@@ -23,8 +23,8 @@ import {
   PROCESS_KILL_SWITCH_ENV, RUN_FILE_RE, SUPPLY_SOURCES,
   adaptKeyOf, hasWork, judgeJitDemand, judgeProcessRun,
   mayWriteRunState, planCommonPhase, planPending, planSourcePhase,
-  runCommonPhase, runSourcePhase, runStatusOf, sourceOfDataFile, verifyRun,
-  type ExecResult, type ProcessStage, type StagePlan, type SupplySourceId, type StageGate,
+  runCommonPhase, runSourcePhase, runStatusOf, sourceOfDataFile, verifyRun, runVerifyInputOf, expiredDuringRun,
+  type ExecResult, type RunStockSide, type ProcessStage, type StagePlan, type SupplySourceId, type StageGate,
 } from '../src/lib/supply-process'
 import { DATA_DIR_NAME } from '../src/lib/micro-seed-82cook-thin-adapt'
 import { RULE_VERSION as AUTO_JUDGE_RULE_VERSION, PROMPT_VERSION as AUTO_JUDGE_PROMPT_VERSION }
@@ -550,6 +550,7 @@ console.log('\n⑪ 발행하지 않는다')
   const base = {
     postBefore: 10, postAfter: 10, stockBefore: 5, stockAfter: 7,
     machineBefore: 3, machineAfter: 5, queuedMachine: 2, queuedNonMachine: 0,
+    expiredDuring: { profiled: 0, machine: 0 },
   }
   check('🟢 정상 회차는 통과', verifyRun(base).ok)
   check('🔴 Post 가 늘면 사고다', !verifyRun({ ...base, postAfter: 11 }).ok)
@@ -557,6 +558,45 @@ console.log('\n⑪ 발행하지 않는다')
   check('🔴 (2026-09-30) 700 창고 천장 조항은 없다 — 형식 행이 많아도 그것만으로 사고가 아니다',
     verifyRun({ ...base, stockAfter: 5000, machineAfter: 4998, queuedMachine: 4995 }).ok)
   check('🔴 기계가 아닌 행이 적재되면 사고다', !verifyRun({ ...base, queuedNonMachine: 1 }).ok)
+
+  /**
+   * 🔴 (2026-11-29 · 11-28 판정 F 함정 1) 회차 중 발행 러너의 만료 전이 — id 로 센다(`expiredDuringRun`) · 입력은 `runVerifyInputOf` 하나
+   */
+  const side = (open: Record<string, 'human' | 'machine'>, expired: string[] = [], post = 10): RunStockSide => {
+    const m = new Map(Object.entries(open))
+    return {
+      profiled: m.size, machine: [...m.values()].filter((p) => p === 'machine').length, post,
+      openProfiled: m, releaseExpired: new Set(expired),
+    }
+  }
+  const B = side({ h1: 'human', h2: 'human', m1: 'machine', m2: 'machine', m3: 'machine' }, ['old1'])
+  const onlyExpired = side({ h2: 'human', m2: 'machine', m3: 'machine' }, ['old1', 'h1', 'm1'])
+  check('🔴 🔴 **회차 중 만료 전이 2건(사람 1 · 기계 1)만 있으면 통과 — 재고 5 → 3 이어도 실패로 세지 않는다**',
+    verifyRun(runVerifyInputOf(B, onlyExpired)).ok
+    && JSON.stringify(expiredDuringRun(B, onlyExpired)) === JSON.stringify({ profiled: 2, machine: 1 }),
+    JSON.stringify(verifyRun(runVerifyInputOf(B, onlyExpired)).problems))
+  check('🔴 (반례) 만료 수를 빼지 않으면 같은 회차가 "재고가 줄었다" 로 실패한다 — 함정이 실제다',
+    !verifyRun({ ...runVerifyInputOf(B, onlyExpired), expiredDuring: { profiled: 0, machine: 0 } }).ok)
+  const realLoss = side({ h1: 'human', m1: 'machine', m2: 'machine', m3: 'machine' }, ['old1'])
+  check('🔴 🔴 **진짜 감소(만료 사유 없이 사라진 행 — 발행 · 철회 · 삭제)는 여전히 실패**',
+    !verifyRun(runVerifyInputOf(B, realLoss)).ok && expiredDuringRun(B, realLoss).profiled === 0)
+  const mixed = side({ m2: 'machine', m3: 'machine' }, ['old1', 'h1', 'm1'])
+  check('🔴 만료 2건 + 진짜 감소 1건이 섞여도 실패 — 만료는 자기 몫만 뺀다',
+    !verifyRun(runVerifyInputOf(B, mixed)).ok && expiredDuringRun(B, mixed).profiled === 2)
+  check('🔴 회차 전에 이미 만료였던 행(old1)은 세지 않는다', expiredDuringRun(B, side({}, ['old1'])).profiled === 0)
+  const masked = side({ h2: 'human', m1: 'machine', m2: 'machine', m3: 'machine', n1: 'human' }, ['old1', 'h1'])
+  check('🔴 🔴 **사람 행 만료 1 + 기계 아닌 적재 1 이 상쇄되지 않는다 — queuedNonMachine 1 로 실패**',
+    !verifyRun(runVerifyInputOf(B, masked)).ok && runVerifyInputOf(B, masked).queuedNonMachine === 1,
+    JSON.stringify(runVerifyInputOf(B, masked)))
+  check('🔴 만료 전이 수가 이상하면(음수 · 기계 > 형식) 정합을 판정하지 못한다',
+    !verifyRun({ ...base, expiredDuring: { profiled: -1, machine: 0 } }).ok
+    && !verifyRun({ ...base, expiredDuring: { profiled: 1, machine: 2 } }).ok)
+  {
+    const runnerSrc = readFileSync('scripts/supply-process.mts', 'utf-8')
+    check('🔴 공급 러너가 정합 입력을 정본 runVerifyInputOf 로 만든다(앞판 식 직접 계산 없음)',
+      /const vin = runVerifyInputOf\(before, after\)\s*const v = verifyRun\(vin\)/.test(runnerSrc)
+      && !/const queuedMachine = after\.machine - before\.machine/.test(runnerSrc))
+  }
   const runner = readFileSync('scripts/supply-process.mts', 'utf-8')
   check('🔴 러너가 Post·persona·ActivityLog 를 만들지 않는다',
     !/prisma\.post\.create|personaActivityLog|assignPersona/.test(runner))

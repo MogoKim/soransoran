@@ -868,11 +868,10 @@ export function describeAutoReadyFinalize(f: AutoReadyFinalize): string {
 
 export type RunProblem = string
 
-/**
- * 끝나고 무엇이 어긋났는가 — 🔴 **Post 가 늘었으면 그것만으로 사고다.**
- * 이 러너는 발행하지 않는다. 발행은 auto-publish 의 일이다.
- */
-export function verifyRun(input: {
+/** 🔴 회차 중 만료 전이 수 — 열린 형식 행이었다가 만료로 옮겨진 행(그중 기계 profile) */
+export type ExpiredDuringRun = { profiled: number; machine: number }
+
+export type VerifyRunInput = {
   postBefore: number
   postAfter: number
   stockBefore: number
@@ -881,24 +880,93 @@ export function verifyRun(input: {
   queuedNonMachine: number
   machineBefore: number
   machineAfter: number
-}): { ok: boolean; problems: RunProblem[] } {
+  /**
+   * 🔴 **회차 동안 발행 러너가 옮긴 만료 전이 수** (2026-11-29 · 11-28 판정 F 함정 1) — 필수다.
+   *    발행 러너는 10분마다 `held` 만료 행을 EXPIRED 로 옮긴다. 그 행은 형식 행 수에서 빠진다 — 빼고 센다.
+   */
+  expiredDuring: ExpiredDuringRun
+}
+
+/**
+ * 끝나고 무엇이 어긋났는가 — 🔴 **Post 가 늘었으면 그것만으로 사고다.**
+ * 이 러너는 발행하지 않는다. 발행은 auto-publish 의 일이다.
+ * 🔴 형식 행이 줄었으면 사고다 — 단, 회차 중 만료 전이(`expiredDuring`)로 빠진 행만큼은 뺀다. 그 밖의 감소(발행 · 철회 · 삭제)는 그대로 실패다.
+ */
+export function verifyRun(input: VerifyRunInput): { ok: boolean; problems: RunProblem[] } {
   const problems: RunProblem[] = []
+  const ex = input.expiredDuring
 
   if (input.postAfter !== input.postBefore) {
     problems.push(`🔴 Post 가 ${input.postBefore} → ${input.postAfter} 로 변했다 — 이 러너는 발행하지 않는다`)
   }
-  if (input.stockAfter < input.stockBefore) {
-    problems.push(`🔴 재고가 줄었다 ${input.stockBefore} → ${input.stockAfter}`)
+  if (!Number.isInteger(ex.profiled) || !Number.isInteger(ex.machine) || ex.profiled < 0 || ex.machine < 0 || ex.machine > ex.profiled) {
+    problems.push(`🔴 회차 중 만료 전이 수가 이상하다(형식 ${ex.profiled} · 기계 ${ex.machine}) — 정합을 판정하지 못한다`)
+  }
+  if (input.stockAfter + ex.profiled < input.stockBefore) {
+    problems.push(`🔴 재고가 줄었다 ${input.stockBefore} → ${input.stockAfter}`
+      + `${ex.profiled > 0 ? ` (회차 중 만료 전이 ${ex.profiled}건은 뺐다)` : ''}`)
   }
   // 🔴 700 창고 천장 조항을 지웠다(2026-09-30) — 적재 상한은 JIT 수요(`--up-to`) 하나다
   if (input.queuedNonMachine > 0) {
     problems.push(`🔴 기계가 아닌 행이 ${input.queuedNonMachine}건 적재됐다`)
   }
-  const grew = input.machineAfter - input.machineBefore
+  const grew = input.machineAfter - input.machineBefore + ex.machine
   if (grew !== input.queuedMachine) {
     problems.push(`🔴 적재했다는 수(${input.queuedMachine})와 늘어난 기계 재고(${grew})가 다르다`)
   }
   return { ok: problems.length === 0, problems }
+}
+
+/**
+ * 🔴 **회차 전후 사진 중 정합이 쓰는 칸** — 공급 러너 `snapshot` 이 채운다.
+ *    `openProfiled` 열린(APPROVED·EDITED · 미발행) 형식 행 id → profile · `releaseExpired` 만료 전이 사유를 가진 EXPIRED 행 id
+ */
+export type RunStockSide = {
+  profiled: number
+  machine: number
+  post: number
+  openProfiled: ReadonlyMap<string, 'human' | 'machine'>
+  releaseExpired: ReadonlySet<string>
+}
+
+/**
+ * 🔴 **회차 동안 일어난 만료 전이 수 — id 로 잰다, 시각으로 재지 않는다** (2026-11-29 · 함정 1).
+ *    센다 = 회차 전에 열린 형식 행이었고, 회차 뒤에 만료 전이 사유(`RELEASE_EXPIRED:`)를 가진 EXPIRED 행.
+ *    🔴 시각 창(전후 사진 시각 사이)으로 세지 않는 이유:
+ *       · `updatedAt` 은 Prisma 클라이언트가 쓰기 **직전**에 찍는다 — 회차 전 읽기 직후 커밋된 전이가 읽기보다 이른 값을 가질 수 있다
+ *         (덜 센다 → 거짓 실패)
+ *       · 도장 `evaluatedAt` 은 러너의 계획 시각(RUN_AT)이다 — 쓴 시각이 아니다
+ *       · 전이는 `decidedAt` 을 쓰지 않는다 — 승인 기록 그대로다
+ *    🔴 회차 전에 이미 만료였던 행 · 회차 중 생겨 바로 만료된 행 · 다른 이유로 사라진 행(발행 · 철회 · 삭제)은 세지 않는다.
+ */
+export function expiredDuringRun(before: RunStockSide, after: RunStockSide): ExpiredDuringRun {
+  let profiled = 0
+  let machine = 0
+  for (const [id, profile] of before.openProfiled) {
+    if (!after.releaseExpired.has(id)) continue
+    profiled += 1
+    if (profile === 'machine') machine += 1
+  }
+  return { profiled, machine }
+}
+
+/**
+ * 🔴 **정합 입력 — 공급 러너와 검사가 이 함수 하나로 만든다.**
+ *    적재 수는 전후 차에 회차 중 만료로 빠진 행을 되돌려 센다 — 사람 행 하나가 만료되면서 같은 회차의
+ *    기계 아닌 적재 하나를 가리지 않게(앞판 식이면 둘이 상쇄돼 `queuedNonMachine` 0 으로 보인다).
+ *    🔴 `queuedMachine` 은 지금도 같은 두 사진의 차라 `적재했다는 수 ≠ 늘어난 기계 재고` 검사는 이 호출부에서 늘 같다
+ *       (이 PR 이전부터 그렇다 — 실제 적재 수를 넘기는 일은 별도).
+ */
+export function runVerifyInputOf(before: RunStockSide, after: RunStockSide): VerifyRunInput {
+  const expiredDuring = expiredDuringRun(before, after)
+  const queuedMachine = after.machine - before.machine + expiredDuring.machine
+  const queuedNonMachine = (after.profiled - before.profiled + expiredDuring.profiled) - queuedMachine
+  return {
+    postBefore: before.post, postAfter: after.post,
+    stockBefore: before.profiled, stockAfter: after.profiled,
+    machineBefore: before.machine, machineAfter: after.machine,
+    queuedMachine, queuedNonMachine, expiredDuring,
+  }
 }
 
 /** 화면 한 줄 요약 — 🔴 못 센 값은 0 이 아니라 null 로 두고 '—' 로 찍는다 */

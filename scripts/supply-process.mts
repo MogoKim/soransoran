@@ -34,7 +34,7 @@ import {
   fmtCount, hasWork, judgeJitDemand, judgeProcessRun,
   mayWriteRunState, planBoundedCommonPhase, planCarryOverFill, planCommonPhase, planPending, planSourcePhase,
   ledgerRunIdOf, type WorksetGate,
-  runCommonPhase, runSourcePhase, runFileName, verifyRun,
+  runCommonPhase, runSourcePhase, runFileName, verifyRun, runVerifyInputOf,
   closeRunStatus, describeAutoReadyFinalize, finalizeAutoReady, mayFinalizeAutoReady, type AutoReadyFinalize,
   type LockView, type ProcessRun, type ProcessStage, type StagePlan, type StageGate,
 } from '../src/lib/supply-process'
@@ -127,7 +127,8 @@ import {
 import type { ContractBase } from '../src/lib/content-core/pipeline'
 /** 🔴 판정 모델 이름 — 판정 러너가 쓰는 그 값이다 */
 import { JUDGE_MODEL as JUDGE_MODEL_NAME } from './micro-seed-auto-judge.mjs'
-import { readStock } from '../src/lib/micro-seed-supply-autofill'
+import { queueProfileOf, readStock } from '../src/lib/micro-seed-supply-autofill'
+import { RELEASE_EXPIRED_PREFIX } from '../src/lib/release-expire'
 import { installFromEnv, describeScale } from '../src/lib/scale-runtime'
 import { DATA_DIR_NAME } from '../src/lib/micro-seed-82cook-thin-adapt'
 import {
@@ -548,7 +549,7 @@ function num(out: string, re: RegExp): number | null {
 }
 
 type QueueRow = {
-  status: string; createdPostId: string | null
+  id: string; status: string; createdPostId: string | null; declineReason: string | null
   promptVersion: string; model: string; gateResults: unknown
   rawContent: { sourceSite: string } | null
 }
@@ -566,6 +567,12 @@ type QueueRow = {
  */
 export type SupplySnapshot = {
   profiled: number; human: number; machine: number; post: number; legacy: number
+  /**
+   * 🔴 **정합용 id 칸** (2026-11-29 · 11-28 판정 F 함정 1) — 회차 중 발행 러너가 옮긴 만료 전이를 id 로 센다(`expiredDuringRun`).
+   *    `openProfiled` 열린 형식 행 id → profile(합은 `profiled`) · `releaseExpired` 만료 전이 사유(`RELEASE_EXPIRED:`)를 가진 EXPIRED 행 id
+   */
+  openProfiled: ReadonlyMap<string, 'human' | 'machine'>
+  releaseExpired: ReadonlySet<string>
   classification: StockClassification | null
   classifyError: string | null
   /**
@@ -598,12 +605,12 @@ export async function snapshot(
 ): Promise<SupplySnapshot> {
   const rows: QueueRow[] = await prisma.originalPostApprovalQueue.findMany({
     select: {
-      status: true, createdPostId: true, promptVersion: true, model: true,
+      id: true, status: true, createdPostId: true, declineReason: true, promptVersion: true, model: true,
       gateResults: true, rawContent: { select: { sourceSite: true } },
     },
   })
   const mapped = rows.map((r) => ({
-    status: r.status, createdPostId: r.createdPostId,
+    id: r.id, status: r.status, createdPostId: r.createdPostId, declineReason: r.declineReason,
     promptVersion: r.promptVersion, model: r.model,
     sourceSite: r.rawContent?.sourceSite ?? '', gateResults: r.gateResults,
   }))
@@ -611,6 +618,18 @@ export async function snapshot(
   const liveRows = mapped.filter((r) =>
     (r.status === 'APPROVED' || r.status === 'EDITED')
     && (r.createdPostId === null || r.createdPostId === ''))
+  /**
+   * 🔴 열린 형식 행 — `readStock` 과 같은 두 조건(열림 · 정본 `queueProfileOf`)이다(크기 = `st.usable` · 검사가 대조한다).
+   *    어긋나도 덜 셀 뿐이다(만료 전이를 덜 빼 → 정합이 실패 쪽) — 더 세어 진짜 감소를 가리지 않는다.
+   */
+  const openProfiled = new Map<string, 'human' | 'machine'>()
+  for (const r of liveRows) {
+    const p = queueProfileOf(r)
+    if (p !== null) openProfiled.set(r.id, p)
+  }
+  const releaseExpired = new Set(mapped
+    .filter((r) => r.status === 'EXPIRED' && (r.declineReason ?? '').startsWith(RELEASE_EXPIRED_PREFIX))
+    .map((r) => r.id))
   let classification: StockClassification | null = null
   let classifyError: string | null = null
   let jit: SupplySnapshot['jit'] = null
@@ -643,6 +662,7 @@ export async function snapshot(
   }
   return {
     profiled: st.usable, human: st.human, machine: st.machine,
+    openProfiled, releaseExpired,
     post: await prisma.post.count(),
     // 🔴 legacy 는 세기만 한다. 후보에도 재고에도 발행 대상에도 넣지 않는다
     legacy: liveRows.length - st.usable,
@@ -1390,15 +1410,11 @@ async function main(proof: LeaseProof | null): Promise<number> {
   let ok = record.status === 'done'
   if (before !== null) {
     const after = await snapshot(prisma, { env: process.env, now: RUN_AT, dataDir: DATA_DIR })
-    const queuedMachine = after.machine - before.machine
-    const queuedNonMachine = (after.profiled - before.profiled) - queuedMachine
-    const v = verifyRun({
-      postBefore: before.post, postAfter: after.post,
-      stockBefore: before.profiled, stockAfter: after.profiled,
-      machineBefore: before.machine, machineAfter: after.machine,
-      queuedMachine, queuedNonMachine,
-    })
-    console.log(`   형식 행  ${before.profiled} → ${after.profiled} (적재 정합용 수 — 재고 목표 없음)`)
+    // 🔴 (2026-11-29) 회차 중 발행 러너의 만료 전이는 빼고 센다 — 입력 조립은 정본 `runVerifyInputOf` 하나(검사도 같은 함수)
+    const vin = runVerifyInputOf(before, after)
+    const v = verifyRun(vin)
+    console.log(`   형식 행  ${before.profiled} → ${after.profiled} (적재 정합용 수 — 재고 목표 없음)`
+      + `${vin.expiredDuring.profiled > 0 ? ` · 회차 중 만료 전이 ${vin.expiredDuring.profiled}건(기계 ${vin.expiredDuring.machine})` : ''}`)
     const pn = (x: SupplySnapshot): string => (x.classification === null ? '—' : String(x.classification.counts.publishableNow))
     const hr = (x: SupplySnapshot): string => (x.classification === null ? '—' : String(x.classification.counts.qualityQuarantine))
     console.log(`   발행 가능 ${pn(before)} → ${pn(after)} · 자동 품질 격리 ${hr(before)} → ${hr(after)}`)

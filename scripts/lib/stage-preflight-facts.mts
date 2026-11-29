@@ -888,9 +888,13 @@ export async function readReadyCohort(prisma: PrismaClient, i: {
      * 🔴 **자동 READY 경로 행만** — 자동 도장(`AUTO_DECIDER`) 행, 그리고 **자동 도장 전 기계 적재 행**
      *    (`machine:` · APPROVED · 미발행). 도장 전 행은 아래에서 정본 `eligibilityOf` 로 나눈다 — 적격만 결말 모름(unknown)이고
      *    부적격은 분자에서 뺀다. 사람이 결정한 행은 자동 READY 가 아니다(세지 않는다).
+     *    🔴 (2026-11-29 · 11-28 판정 F 함정 2) **도장 전 기계 행이 EXPIRED 가 돼도 남긴다** — 만료 전이는 `decidedBy` 를 그대로 두므로
+     *       `machine:` 그대로다. 앞판은 APPROVED 만 넣어 그 행이 cohort 밖으로 빠졌다(결말 모름 → 사라짐 · 손실이 안 보였다).
+     *       남기면 아래 `terminal`(`READY_LOSS_STATUSES`)이 lost 로 센다 — 자동 도장 행이 EXPIRED 일 때와 같은 뜻이다.
      */
     const autoPath = found.filter((r) => r.decidedBy === AUTO_DECIDER
-      || ((r.decidedBy ?? '').startsWith('machine:') && r.status === 'APPROVED' && r.createdPostId === null))
+      || ((r.decidedBy ?? '').startsWith('machine:')
+        && ((r.status === 'APPROVED' && r.createdPostId === null) || r.status === 'EXPIRED')))
     /**
      * 🔴 **현재 JIT 계약 행만** (2026-10-04 P0-2 보정 · 최종) — 계약을 주장한 행은 모양만 보고 인정하지 않는다:
      *    그 회차 current-quality `workset-v4`(정본 판독기)의 같은 원천 의도 · 원문 증거 해시와 **정확히** 같아야 한다.
