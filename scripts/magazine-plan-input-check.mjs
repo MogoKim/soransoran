@@ -40,7 +40,7 @@ import { makeWorld, controlText, articlesText, queueText, SNAPSHOT_NAMES } from 
 import { bootWorld, cleanupFixtureBootstrap, fixtureBootstrapFile } from './__fixtures__/magazine/content-plan/bootstrap-fixture.mjs'
 import {
   SNAPSHOT_INPUT_FILES, buildPlanInputBundle, bundleHashOf, canonicalJson, parsePlanInputBundle, planInputRel, prettyCanonical, recordHashOf, sealBundle,
-  sha256Hex, PlanInputError,
+  evidenceRefsOf, sha256Hex, PlanInputError,
 } from './lib/magazine-content-plan-input.mjs'
 import { compileContentPlans } from './lib/magazine-content-plan.mjs'
 import { INPUT_FILES } from './lib/magazine-graph-build.mjs'
@@ -68,6 +68,15 @@ const expectStop = async (w, code, label) => {
 const projection = (b) => canonicalJson({ intents: b.intents, relations: b.relations.map(({ evidence, ...r }) => ({ ...r, refs: evidence.refs.map((x) => x.ref) })), mappings: b.mappings })
 
 try {
+  await check('PI18', '검색 근거는 계정 경로와 파일 이름을 함께 보존한다', async () => {
+    const root = 'evidence/serpapi/test.json'
+    const account = `account-2/${root}`
+    const refs = evidenceRefsOf({ note: `관측 ${account} (재확인 ${account})`, original: root })
+    assert(JSON.stringify(refs) === JSON.stringify([account, root]), '서로 다른 두 파일 신원이 필요하다')
+    for (const invalid of [`../${account}`, `unknown/${root}`, `/${root}`, `${account}.tmp`]) {
+      assert(!evidenceRefsOf({ note: invalid }).length, '잘못된 경로의 일부만 채택했다')
+    }
+  })
   await check('PI1', '기본 world — 근거 있는 관계만 · 제외 사유', async () => {
     const w = world()
     const r = await boot(w)
