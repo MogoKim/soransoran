@@ -331,6 +331,12 @@ async function main(): Promise<void> {
       rows: [{ id: U, decidedBy: u0.decidedBy, gateResults: u0.gateResults }],
     })
     check('🔴 읽은 그때의 updatedAt 이 없으면 결속 불가 — 쓰지 않는다', tu.unbound.length === 1 && untouched(await q(U), u0))
+    // 🔴 gateResults 가 없는 스냅샷 — 도장을 얹으며 기존 칸(원천 증거 · 의도)을 지우는 길이다 → 쓰지 않는다
+    const tg = await expireHeldRows(prisma, {
+      held: [{ queueId: U, expires: true }], verdicts: new Map([[U, verdictAt(u0.gateResults, T1)]]),
+      rows: [{ id: U, decidedBy: u0.decidedBy, updatedAt: u0.updatedAt }],
+    })
+    check('🔴 읽은 그때의 gateResults 가 없으면 결속 불가 — 쓰지 않는다(기존 칸을 지우지 않는다)', tg.unbound.length === 1 && untouched(await q(U), u0))
     // ⓕ 배정을 쥔 행 — 배정을 풀어 준다(발행 트랜잭션과 같은 값)
     const user = await prisma.user.create({ data: { nickname: `rx배정${TAG}` }, select: { id: true } })
     const persona = await prisma.persona.create({ data: { code: `RX${TAG}`.slice(0, 20), userId: user.id, status: 'paused' }, select: { id: true } })
