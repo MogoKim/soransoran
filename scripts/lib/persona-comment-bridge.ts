@@ -16,7 +16,7 @@
  */
 import type { VoiceReferenceBundle } from '../../src/lib/persona-voice-reference'
 import { groundingTextOf } from '../../src/lib/persona-experience-grounding'
-import { pickCommentForm } from '../../src/lib/persona-comment-form'
+import { pickCommentForm, type CommentForm } from '../../src/lib/persona-comment-form'
 import {
   buildPrompt, extractVoiceMarks,
   type PromptPersona, type PromptPlan, type PromptTargetPost, type RecentVoiceMarks,
@@ -86,6 +86,19 @@ export function toRecentMarks(recentTexts: readonly string[] = []): RecentVoiceM
 }
 
 /**
+ * 🔴 **이 자리의 꼴** — 자리(글 · 순번 — 첫 댓글은 1)마다 꼴 풀에서 하나를 결정적으로 뽑는다(본문은 넘기지 않는다).
+ *    프롬프트(`buildPromptFromInput`)와 발행 없는 재생성 도구(`scripts/persona-comment-replay.mts`)가 같은 함수를 쓴다.
+ */
+export function formForInput(input: CommentInput, formPool: readonly string[]): CommentForm | null {
+  return pickCommentForm({
+    pool: formPool,
+    postId: input.post.id,
+    ordinal: input.post.threadSeat?.ordinal ?? 1,
+    experience: input.reactionRole === 'experience',
+  })
+}
+
+/**
  * 🔴 **단일 흐름의 이음매.** planner 가 고른 것을 기존 프롬프트 정본으로 넘긴다.
  *
  *    `buildPrompt` 가 막으면 그대로 막힌 채 돌려준다 — 여기서 우회하지 않는다.
@@ -104,12 +117,7 @@ export function buildPromptFromInput(
    */
   opts: { requireReference?: boolean; formPool?: readonly string[] } = {},
 ): PromptPlan {
-  const form = pickCommentForm({
-    pool: opts.formPool ?? [],
-    postId: input.post.id,
-    ordinal: input.post.threadSeat?.ordinal ?? 1,
-    experience: input.reactionRole === 'experience',
-  })
+  const form = formForInput(input, opts.formPool ?? [])
   return buildPrompt({
     persona: toPromptPersona(input),
     post: toPromptPost(input),
