@@ -573,8 +573,7 @@ console.log('\n⑪ 발행하지 않는다')
   const onlyExpired = side({ h2: 'human', m2: 'machine', m3: 'machine' }, ['old1', 'h1', 'm1'])
   check('🔴 🔴 **회차 중 만료 전이 2건(사람 1 · 기계 1)만 있으면 통과 — 재고 5 → 3 이어도 실패로 세지 않는다**',
     verifyRun(runVerifyInputOf(B, onlyExpired)).ok
-    && JSON.stringify(expiredDuringRun(B, onlyExpired)) === JSON.stringify({ profiled: 2, machine: 1 }),
-    JSON.stringify(verifyRun(runVerifyInputOf(B, onlyExpired)).problems))
+    && JSON.stringify(expiredDuringRun(B, onlyExpired)) === JSON.stringify({ profiled: 2, machine: 1 }))
   check('🔴 (반례) 만료 수를 빼지 않으면 같은 회차가 "재고가 줄었다" 로 실패한다 — 함정이 실제다',
     !verifyRun({ ...runVerifyInputOf(B, onlyExpired), expiredDuring: { profiled: 0, machine: 0 } }).ok)
   const realLoss = side({ h1: 'human', m1: 'machine', m2: 'machine', m3: 'machine' }, ['old1'])
@@ -586,8 +585,7 @@ console.log('\n⑪ 발행하지 않는다')
   check('🔴 회차 전에 이미 만료였던 행(old1)은 세지 않는다', expiredDuringRun(B, side({}, ['old1'])).profiled === 0)
   const masked = side({ h2: 'human', m1: 'machine', m2: 'machine', m3: 'machine', n1: 'human' }, ['old1', 'h1'])
   check('🔴 🔴 **사람 행 만료 1 + 기계 아닌 적재 1 이 상쇄되지 않는다 — queuedNonMachine 1 로 실패**',
-    !verifyRun(runVerifyInputOf(B, masked)).ok && runVerifyInputOf(B, masked).queuedNonMachine === 1,
-    JSON.stringify(runVerifyInputOf(B, masked)))
+    !verifyRun(runVerifyInputOf(B, masked)).ok && runVerifyInputOf(B, masked).queuedNonMachine === 1)
   check('🔴 만료 전이 수가 이상하면(음수 · 기계 > 형식) 정합을 판정하지 못한다',
     !verifyRun({ ...base, expiredDuring: { profiled: -1, machine: 0 } }).ok
     && !verifyRun({ ...base, expiredDuring: { profiled: 1, machine: 2 } }).ok)

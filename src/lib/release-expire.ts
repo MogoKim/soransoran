@@ -63,7 +63,7 @@ export type HeldExpireTally = {
   expired: string[]
   /** CAS 0건 — 그 사이 다른 회차가 옮겼거나 행이 바뀌었다(덮지 않았다) */
   raced: string[]
-  /** 읽은 그때의 `updatedAt` 이 없어 결속할 수 없다 — 쓰지 않았다(fail-closed) */
+  /** 읽은 그때의 `updatedAt` · `gateResults` 가 없어 결속할 수 없다 — 쓰지 않았다(fail-closed) */
   unbound: string[]
   /** 쓰기가 예외로 끝났다 — 그 행은 열린 채 남는다(다음 틱이 다시 본다) · 예외 이름만 */
   errors: { id: string; error: string }[]
@@ -80,7 +80,8 @@ type QueueWriter = Pick<PrismaClient | Prisma.TransactionClient, 'originalPostAp
 export async function expireHeldRows(prisma: QueueWriter, input: {
   held: readonly { queueId: string; expires: boolean }[]
   verdicts: ReadonlyMap<string, SlotReleaseVerdict>
-  rows: readonly { id: string; decidedBy: string | null; updatedAt?: Date; gateResults: unknown }[]
+  /** 🔴 계획이 읽은 행 — 발행 선택기 행(`AutoRow`)을 그대로 받는다. `updatedAt` · `gateResults` 가 없으면 결속하지 않는다 */
+  rows: readonly { id: string; decidedBy: string | null; updatedAt?: Date; gateResults?: unknown }[]
 }): Promise<HeldExpireTally> {
   const out: HeldExpireTally = { expired: [], raced: [], unbound: [], errors: [] }
   const byId = new Map(input.rows.map((r) => [r.id, r]))
@@ -88,7 +89,8 @@ export async function expireHeldRows(prisma: QueueWriter, input: {
     const v = input.verdicts.get(h.queueId)
     if (!h.expires || v === undefined || v.verdict === 'eligible' || !v.expires) continue
     const row = byId.get(h.queueId)
-    if (row === undefined || row.updatedAt === undefined) { out.unbound.push(h.queueId); continue }
+    // 🔴 `gateResults` 가 없는 스냅샷으로 쓰면 도장을 얹으며 기존 칸(원천 증거 · 의도 · 계약 표식)을 지운다 — 쓰지 않는다
+    if (row === undefined || row.updatedAt === undefined || row.gateResults === undefined) { out.unbound.push(h.queueId); continue }
     try {
       const r = await prisma.originalPostApprovalQueue.updateMany(releaseExpireCasOf({
         id: row.id, decidedBy: row.decidedBy, updatedAt: row.updatedAt, gateResults: row.gateResults,
