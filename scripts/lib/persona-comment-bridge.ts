@@ -16,7 +16,7 @@
  */
 import type { VoiceReferenceBundle } from '../../src/lib/persona-voice-reference'
 import { groundingTextOf } from '../../src/lib/persona-experience-grounding'
-import { bodyEndingOf, pickCommentForm, type CommentForm } from '../../src/lib/persona-comment-form'
+import { authorReplyEndingOf, pickCommentForm, type CommentForm } from '../../src/lib/persona-comment-form'
 import {
   buildPrompt, extractVoiceMarks,
   type PromptPersona, type PromptPlan, type PromptTargetPost, type RecentVoiceMarks,
@@ -108,10 +108,10 @@ export function formForInput(input: CommentInput, formPool: readonly string[]): 
     ordinal: input.post.threadSeat?.ordinal ?? 1,
     experience: input.reactionRole === 'experience',
   })
-  // 🔴 글쓴이 답글 자리 — 말끝은 뽑지 않고 자기 글(본문)의 말끝을 쓴다(2026-11-29 ③ · 창업자 11-20 "글 말투는 원문에서").
-  //    길이 · 줄 · 끝부호는 그대로 뽑은 꼴이다. 존댓말 글의 글쓴이가 반말로 답하던 것이 여기서 끝난다
+  // 🔴 글쓴이 답글 자리 — 말투(존댓말 · 반말)는 뽑지 않고 자기 글(본문)에서 가져온다(2026-11-29 ③ · 창업자 11-20 "글 말투는 원문에서").
+  //    길이 · 줄 · 끝부호 · 끊김/명사 모양은 그대로 뽑은 꼴이다. 존댓말 글의 글쓴이가 반말로 답하던 것이 여기서 끝난다
   if (drawn === null || input.post.authorReply !== true) return drawn
-  return { ...drawn, 말끝: bodyEndingOf(input.post.bodyDigest) }
+  return { ...drawn, 말끝: authorReplyEndingOf(drawn.말끝, input.post.bodyDigest) }
 }
 
 /**

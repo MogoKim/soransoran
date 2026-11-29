@@ -53,6 +53,22 @@ console.log('\nA 본문의 말끝 종류')
     check(`${name} → ${want}`, got === want, `지금 ${got}`)
   }
   check('같은 글이면 같은 값(순수)', F.bodyEndingOf('잘 지내요. 고마워요.') === F.bodyEndingOf('잘 지내요. 고마워요.'))
+  // 글쓴이 답글 말끝 — 말투는 본문에서 · 모양(끊김 · 명사)은 뽑은 그대로
+  const polite = '오늘 장 보고 왔어요\n날이 많이 춥네요'
+  const banmal = '오늘은 그냥 쉬었다\n내일은 나가야겠다'
+  const cases2: [string, Parameters<typeof F.authorReplyEndingOf>[0], string, string][] = [
+    ['🔴 존댓말 글 · 뽑은 다 → 요', '다', polite, '요'],
+    ['존댓말 글 · 뽑은 요 → 요', '요', polite, '요'],
+    ['🔴 존댓말 글 · 뽑은 명사 → 명사(요로 몰지 않는다)', '명사', polite, '명사'],
+    ['🔴 존댓말 글 · 뽑은 끊김 → 끊김', '끊김', polite, '끊김'],
+    ['🔴 반말 글 · 뽑은 요 → 다', '요', banmal, '다'],
+    ['반말 글 · 뽑은 명사 → 명사', '명사', banmal, '명사'],
+    ['말투 없는 글 · 뽑은 다 → 다', '다', '머리가 아파서\n누워 있었는데', '다'],
+  ]
+  for (const [name, drawn, body, want] of cases2) {
+    const got = F.authorReplyEndingOf(drawn, body)
+    check(name, got === want, `지금 ${got}`)
+  }
 }
 
 // 반말 '-다' 꼴만 있는 풀 — 해시가 어느 줄을 집어도 말끝이 "다"다(행운에 기대지 않는다)
@@ -84,6 +100,14 @@ console.log('\nB 글쓴이 답글 자리의 꼴 말끝')
     author !== null && drawn !== null && JSON.stringify({ ...author, 말끝: '-' }) === JSON.stringify({ ...drawn, 말끝: '-' }))
   const banmal = B.formForInput(inputOf(postOf({ ...reply, authorReply: true, bodyDigest: '오늘은 그냥 쉬었다\n내일은 나가야겠다' })), ['오늘 장 봤어요', '날이 춥네요', '그래도 다녀왔어요'])
   check('글쓴이 답글 자리 · 반말 글 → 꼴 말끝 다(말투를 본문에 맞춘다 · 존댓말로 고치는 규칙이 아니다)', banmal?.말끝 === '다', `지금 ${banmal?.말끝}`)
+  // 🔴 모양(끊김 · 명사)은 말투를 정하지 않는다 — 뽑은 그대로 둬야 글쓴이 답글이 전부 "…요"로 몰리지 않는다
+  const nounPool = ['완전 최고', '진짜 대박', '오늘 날씨 최고']
+  const noun = B.formForInput(inputOf(postOf({ ...reply, authorReply: true })), nounPool)
+  check('🔴 글쓴이 답글 자리 · 뽑은 말끝이 명사면 그대로 명사(요로 몰지 않는다)', noun?.말끝 === '명사', `지금 ${noun?.말끝}`)
+  const cut = B.formForInput(inputOf(postOf({ ...reply, authorReply: true })), ['먹고 싶은데', '비가 와서', '좋긴 한데..'])
+  check('🔴 글쓴이 답글 자리 · 뽑은 말끝이 끊김이면 그대로 끊김', cut?.말끝 === '끊김', `지금 ${cut?.말끝}`)
+  const noTone = B.formForInput(inputOf(postOf({ ...reply, authorReply: true, bodyDigest: '머리가 아파서\n누워 있었는데' })), DA_POOL)
+  check('본문에 말투가 없으면(끊김뿐) 뽑은 말끝 그대로', noTone?.말끝 === '다', `지금 ${noTone?.말끝}`)
   const first = B.formForInput(inputOf(postOf({ threadSeat: undefined, existingCommentDigests: [] })), DA_POOL)
   const firstDrawn = F.pickCommentForm({ pool: DA_POOL, postId: 'post-speaker-1', ordinal: 1, experience: false })
   check('첫 댓글 자리의 꼴은 그대로', JSON.stringify(first) === JSON.stringify(firstDrawn))
