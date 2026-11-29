@@ -900,9 +900,14 @@ console.log('\n⑨ 배선 · 발행 시점 재검사 (소스 잠금)')
     && /timeoutMs: DRAFT_TIMEOUT_MS, sourceKey: COST_KEY, supplyContract: COST_CONTRACT,/.test(draft) && /COST_KEY = S\(j\.sourceSite\)/.test(draft)
     && /COST_CONTRACT = ik === null \? null : RUN_INTENTS\?\.get\(ik\)\?\.contract \?\? null/.test(draft))
   const tx = strip('src/lib/original-post-publish-tx.ts')
+  // 🔴 (2026-11-29) 만료 쓰기의 조건 · 값은 `releaseExpireCasOf` 하나로 옮겼다 — 러너 계획의 held 정리도 같은 함수다
+  const expireLib = strip('src/lib/release-expire.ts')
   check('🔴 발행 시점 재검사 유지 — 발행 트랜잭션이 그 시각에 정본 판정 · eligible 아니면 EXPIRED',
     /judgeSlotRelease\(\{\s*gateResults: row\.gateResults, slotAt: txNow, now: txNow,/.test(tx)
-    && /if \(release\.verdict !== 'eligible'\) \{/.test(tx) && /status: 'EXPIRED', declineReason: `RELEASE_EXPIRED:/.test(tx))
+    && /if \(release\.verdict !== 'eligible'\) \{\s*const expired = await tx\.originalPostApprovalQueue\.updateMany\(releaseExpireCasOf\(row, release\)\)/.test(tx)
+    && /status: 'EXPIRED', declineReason: releaseExpiredReasonOf\(v\),/.test(expireLib)
+    && /export const RELEASE_EXPIRED_PREFIX = 'RELEASE_EXPIRED:'/.test(expireLib)
+    && !/status: 'EXPIRED'/.test(tx))
   const fate = strip('src/lib/ready-fate.ts')
   check('🔴 대기 결말 분류는 정본 judgeSlotRelease 하나 — 새 점수 · 가중치 없음',
     (fate.match(/judgeSlotRelease\(/g) ?? []).length === 1 && !/score|weight/i.test(fate))

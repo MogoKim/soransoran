@@ -47,6 +47,7 @@ import { auditBlockInTx } from './auto-ready-audit-store'
 import {
   judgeSlotRelease, releaseStampOf, RELEASE_STAMP_KEY, type ReleaseReason,
 } from './source-slot-release'
+import { releaseExpireCasOf } from './release-expire'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION } from './micro-seed-auto-judge'
 import { routeBoardType, readAutoJudgeFromGateResults } from './original-post-publish'
@@ -506,22 +507,14 @@ async function publishAttempt(
         ? row.gateResults as Record<string, unknown> : {}
       const stamped = { ...baseGate, [RELEASE_STAMP_KEY]: releaseStampOf(release) } as Prisma.InputJsonValue
       if (release.verdict !== 'eligible') {
-        // 🔴 같은 CAS — 읽은 뒤 그 사이 누가 바꿨으면 0건이 되어 롤백한다(아무것도 남지 않는다)
-        const expired = await tx.originalPostApprovalQueue.updateMany({
-          where: {
-            id: row.id, status: { in: ['APPROVED', 'EDITED'] }, createdPostId: null,
-            decidedBy: row.decidedBy, updatedAt: row.updatedAt,
-          },
-          /**
-           * 🔴 **배정을 풀어 준다** — 나가지 않은 행이 Persona 의 주간 사용량 · 최소 간격(`matchedAt` 기준)을 먹으면
-           *    그 Persona 가 며칠 동안 막힌다(러너가 사람 행 배정을 트랜잭션 앞에서 쓰므로 실제로 생긴다).
-           */
-          data: {
-            // 🔴 손상 위치(경로 · 종류)도 사유에 남긴다 — 감사가 "어느 칸이 깨져 만료됐는가" 를 도장 없이도 읽는다(값 · 원문 없음)
-            status: 'EXPIRED', declineReason: `RELEASE_EXPIRED:${release.reasons.join(',')}${release.issue === null ? '' : `@${release.issue}`}`, gateResults: stamped,
-            matchedPersonaId: null, matchedAt: null,
-          },
-        })
+        /**
+         * 🔴 같은 CAS — 읽은 뒤 그 사이 누가 바꿨으면 0건이 되어 롤백한다(아무것도 남지 않는다).
+         *    조건 · 값은 `releaseExpireCasOf` 하나다(2026-11-29) — 러너 계획이 `held` 로 뺀 만료 행을 옮길 때도 같은 함수다.
+         *    🔴 그 값에 **배정 풀기**가 있다 — 나가지 않은 행이 Persona 의 주간 사용량 · 최소 간격(`matchedAt` 기준)을 먹으면
+         *    그 Persona 가 며칠 동안 막힌다(러너가 사람 행 배정을 트랜잭션 앞에서 쓰므로 실제로 생긴다).
+         *    🔴 손상 위치(경로 · 종류)도 사유에 남는다 — 감사가 "어느 칸이 깨져 만료됐는가" 를 도장 없이도 읽는다(값 · 원문 없음)
+         */
+        const expired = await tx.originalPostApprovalQueue.updateMany(releaseExpireCasOf(row, release))
         if (expired.count !== 1) throw new Error(QUEUE_RACE)
         return { kind: 'expired', queueId: row.id, reasons: release.reasons, publishedTodayInTx }
       }

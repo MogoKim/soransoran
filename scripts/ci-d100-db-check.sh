@@ -56,6 +56,8 @@ npm run auto-ready:evidence-db-check
 npm run auto-ready:quality-db-check
 npm run publish:slot-db-check
 npm run publish:heartbeat-db-check
+# 계획 held 만료 전이 — 러너 프로세스 · CAS · 공급 회차 정합이 만료를 재고 감소로 세지 않는다(2026-11-29)
+npm run publish:release-expire-db-check
 npm run supply:stock-parity-db-check
 npm run publish:lane-fairness-db-check
 npm run supply:wip-contract-db-check

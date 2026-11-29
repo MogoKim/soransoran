@@ -691,8 +691,8 @@ export const STOCK_BUCKET_META: Record<StockBucket, { wip: boolean; owner: Recov
   assignmentDeferred: { wip: true, owner: 'time', label: '배정 유예 — 주간 상한 · 최소 간격 (시간이 풀면 나간다)' },
   /**
    * 🔴 **원천 가치 없음 — 사람이 살리는 칸이 아니다** (2026-09-30 · source-slot-v1). 앞판의 `ttlExpired`("사람이 버릴지
-   *    살릴지") · `freshnessHeld`("사람 검수로") 는 sunk-cost 구제 레인이었다. 이제 발행 트랜잭션이 만난 즉시 EXPIRED 로
-   *    옮기고 다음 후보로 교체한다. 레거시 행 일괄 만료는 **계획만** 있다(운영 write 승인 필요).
+   *    살릴지") · `freshnessHeld`("사람 검수로") 는 sunk-cost 구제 레인이었다. 이제 발행 러너가 계획 때(그 틱) · 발행 트랜잭션이
+   *    고른 순간 EXPIRED 로 옮긴다(2026-11-29 · `release-expire`). 선택기 밖 레거시 행 일괄 만료는 **계획만** 있다(운영 write 승인 필요).
    */
   releaseIneligible: { wip: false, owner: 'none', label: '원천 가치 없음 — 예정 슬롯에서 원문 나이 ≥ 72h 또는 수집 뒤 ≥ 6h (만료 예정 · 사람이 살리지 않는다)' },
   releaseUnknown: { wip: false, owner: 'none', label: '원천 증거 모름 — 게시 시각 · 반응 · 동력 없음 (만료 예정 · backfill 없음)' },

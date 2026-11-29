@@ -47,6 +47,7 @@ import { judgeDayGuard } from '../src/lib/release-canary'
 import { describePrepared } from '../src/lib/supply-candidates'
 import { describeRelease } from '../src/lib/source-slot-release'
 import { publishOriginalPostTx } from '../src/lib/original-post-publish-tx'
+import { describeHeldExpire, expireHeldRows } from '../src/lib/release-expire'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 /** 🔴 commit 뒤 댓글 러너 깨움 — failure-open · kill switch `SORAN_EVENT_WAKE` (2026-10-12 Batch C2) */
 import { describeWake, EVENT_WAKE_ENV, publishWakeGate, wakeRunner } from './lib/runner-wake.mjs'
@@ -297,6 +298,22 @@ for (let attempt = 0; attempt <= stock.targets.length; attempt += 1) {
     console.log(`\n③-d 공개 가치  ${describePrepared(prepared)}`)
     for (const h of prepared.held) {
       console.log(`   ⌛ ${h.queueId}  [${h.hold}${h.issue === null ? '' : ` @${h.issue}`}] ${h.expires ? '원천 가치 없음 — 만료 예정(사람이 살리는 칸이 아니다)' : h.reason}`)
+    }
+    /**
+     * ── ③-e 🔴 **만료 사유로 뺀 행은 이 틱에 EXPIRED 로 옮긴다** (2026-11-29 · 11-28 판정 F) ──
+     *    앞판은 발행 트랜잭션만 EXPIRED 를 썼다 — 트랜잭션은 eligible 로 고른 행만 받으므로 여기서 `held` 로 빠진 행은
+     *    열린 채(APPROVED) 매 틱 다시 읽히다가 읽기 범위 밖으로 나가 영구히 남았다(운영 EXPIRED 0 · 열린 만료 행 556).
+     *    🔴 판정은 위 계획의 정본 `judgeSlotRelease` 결과 그대로다(새 판정 0) — 만료 사유(`expires`)만 옮긴다.
+     *    🔴 쓰기는 발행 트랜잭션과 같은 CAS 꼴(`releaseExpireCasOf`) — 그 사이 다른 회차가 옮겼거나 바뀐 행은 덮지 않는다.
+     *    🔴 `--apply` 일 때만 쓴다. 발행 여부(슬롯 · 상한 · 전체 중지)와 무관하다 — 공개 행동이 아니라 큐 상태 정리다
+     *       (댓글 레인 `sweepAutoLane` 과 같은 자리). 쓰기 실패는 그 행을 열린 채 두고 다음 틱이 다시 본다(발행을 막지 않는다).
+     */
+    if (APPLY) {
+      const ex = await expireHeldRows(prisma, { held: prepared.held, verdicts: prepared.verdicts, rows: view.targets })
+      if (prepared.held.some((h) => h.expires)) console.log(`   ⌛→ ${describeHeldExpire(ex)}`)
+      for (const e of ex.errors) console.log(`   🔴 만료 전이 실패 ${e.id} — ${e.error} (열린 채 남는다 · 다음 틱이 다시 본다)`)
+    } else if (prepared.held.some((h) => h.expires)) {
+      console.log('   ⌛→ dry-run — 만료 전이 0 (DB write 0)')
     }
   }
 
