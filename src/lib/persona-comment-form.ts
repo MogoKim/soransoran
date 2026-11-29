@@ -75,9 +75,7 @@ const CUT_ONE = new Set(['고', '며', '면', '서', '데', '듯', '도', '를',
  *    ⑥ 그 밖(명사 · 감탄 · 형용사 어간으로 끝) → 명사
  */
 export function endingKindOf(text: string): CommentEnding {
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')
-  const last = (lines.at(-1) ?? '').replace(/[^가-힣]+$/u, '')
-  const word = last.split(/[^가-힣]+/).filter((w) => w !== '').at(-1) ?? ''
+  const word = lastWordOf(text)
   if (word === '' || NOUN_WORDS.has(word)) return '명사'
   if (/[요죠]$/.test(word)) return '요'
   if (CUT_LONG.some((s) => word.length > s.length && word.endsWith(s))) return '끊김'
@@ -85,6 +83,32 @@ export function endingKindOf(text: string): CommentEnding {
   if (END_DA.has(ch)) return '다'
   if (CUT_ONE.has(ch) && word.length > 1) return '끊김'
   return '명사'
+}
+
+/** 마지막 줄의 마지막 한글 어절 — 끝의 한글 아닌 것(부호 · ㅋㅎ · ㅠ · 이모지)은 뗀다 */
+function lastWordOf(text: string): string {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')
+  const last = (lines.at(-1) ?? '').replace(/[^가-힣]+$/u, '')
+  return last.split(/[^가-힣]+/).filter((w) => w !== '').at(-1) ?? ''
+}
+
+/**
+ * 🔴 **본문의 말끝 종류 — 글쓴이 답글 자리의 말끝은 꼴 추첨이 아니라 이것이다** (2026-11-29 ③ · 창업자 11-20 "글 말투는 원문에서").
+ *    글쓴이는 자기 글과 같은 말투로 답한다. 존댓말로 쓴 글의 글쓴이가 반말로 답하던 것(11-26 · 27 읽기 · 감사)은
+ *    말끝을 (글 id, 순번) 해시로 뽑아 "다"가 나온 자리에서만 생겼다(글쓴이 답글 75자리: 꼴 다 16 → 반말 10 · 다 아님 59 → 0).
+ *    본문을 줄 · 문장부호로 나눠 조각마다 말끝 종류를 재고, 요 · 다 가운데 많은 쪽(같으면 요)이다.
+ *    "…니다/…습니다"는 존댓말이라 요로 센다(`endingKindOf` 는 끝 글자만 봐서 다로 잰다).
+ *    요 · 다가 하나도 없으면 끊김 · 명사 가운데 많은 쪽(같으면 명사). 순수 함수다 — 아무것도 막지 않는다.
+ */
+export function bodyEndingOf(body: string): CommentEnding {
+  const n: Record<CommentEnding, number> = { 요: 0, 다: 0, 끊김: 0, 명사: 0 }
+  for (const part of body.split(/(?<=[.?!~…])\s+|\r?\n+/)) {
+    if (!/[가-힣]/.test(part)) continue
+    const k = endingKindOf(part)
+    n[k === '다' && lastWordOf(part).endsWith('니다') ? '요' : k] += 1
+  }
+  if (n.요 + n.다 > 0) return n.요 >= n.다 ? '요' : '다'
+  return n.끊김 > n.명사 ? '끊김' : '명사'
 }
 
 export function commentFormOf(text: string): CommentForm {

@@ -7,6 +7,7 @@
  *   npx tsx --tsconfig tsconfig.ops.json scripts/persona-comment-replay.mts --slots=... --out=... --call --max-calls=N --max-usd=X [--repeat=K]
  *       🔴 유료 — 상한 둘을 다 적어야 부른다. 넘기 전에 멈춘다
  *   npx tsx --tsconfig tsconfig.ops.json scripts/persona-comment-replay.mts --compare=<앞.json>,<뒤.json> --md=<표.md>
+ *   (공통) --env-from=<env 파일>  DB 주소 · 키를 그 파일에서 읽기만 한다(복사 · 출력 0). 없으면 정본 env 경로
  *       두 판을 같은 자리끼리 나란히 놓는다(DB · provider 0)
  *
  * 🔴 **왜 있나** (2026-11-29 · 품질 근본 설계 E 순서 0). 댓글 생성 코드를 바꿀 때마다 운영에 내보내지 않고
@@ -101,6 +102,8 @@ export type ReplayGeneration = {
   /** 반말 '-다' 로 끝나는가(니다 제외) */
   plainDa: boolean | null
   gateStatus: string | null
+  /** 통과가 아닌 관문(⑧ 되풀이 등) — `관문:결과` */
+  gateBlocks: string[] | null
   followupTextOk: boolean | null
   inputTokens: number | null
   outputTokens: number | null
@@ -202,6 +205,12 @@ async function replay(): Promise<void> {
     console.error('🔴 유료 모드는 --max-calls= · --max-usd= 를 둘 다 적어야 한다 — 부르지 않는다'); process.exit(2)
   }
   const slots = JSON.parse(readFileSync(slotsPath, 'utf-8')) as ReplaySlot[]
+  // 🔴 env 는 복사하지 않고 경로로 읽기만 한다(`--env-from`) — 값은 어디에도 찍지 않는다. 없으면 정본 env(`readEnvKeys` 기본 경로)
+  const envFrom = argOf('env-from')
+  const envKeys = ['DATABASE_URL', 'DIRECT_URL', ...(CALL ? ['GEMINI_API_KEY', 'ANTHROPIC_API_KEY'] : [])]
+  const envRead = envFrom === undefined ? readEnvKeys(envKeys) : readEnvKeys(envKeys, envFrom)
+  if (!envRead.ok) { console.error(`env 를 읽지 못했다 — ${envFrom === undefined ? '정본 경로' : '--env-from 경로'}`); process.exit(2) }
+  for (const [k, v] of Object.entries(envRead.values)) if ((process.env[k] ?? '') === '' && v !== '') process.env[k] = v
   if (!fillDbConnection()) { console.error('DB 주소를 읽지 못했다'); process.exit(2) }
 
   const canon = readConfirmedSelection()
@@ -209,8 +218,6 @@ async function replay(): Promise<void> {
   const price = model === null ? null : priceOf(model)
   if (CALL) {
     if (model === null || price === null) { console.error(`🔴 확정 모델 · 단가를 읽지 못했다 — ${canon.detail}`); process.exit(2) }
-    const keys = readEnvKeys(['GEMINI_API_KEY', 'ANTHROPIC_API_KEY'])
-    for (const [k, v] of Object.entries(keys.values)) if ((process.env[k] ?? '') === '' && v !== '') process.env[k] = v
   }
   const perCallEstimate = price === null ? null
     : (COMMENT_CALL_SHAPE.inputTokens * price.inputPerMTok + COMMENT_CALL_SHAPE.outputTokens * price.outputPerMTok) / 1_000_000
@@ -296,7 +303,7 @@ async function replay(): Promise<void> {
         post: { id: post.id, title: post.title, content: post.content, boardType: String(post.boardType) },
         liveComments: liveComments.map((c) => ({ id: c.id, commentOrigin: String(c.commentOrigin), personaId: c.personaId })),
         contentOf, seat: { ordinal, target, speaker },
-        persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, ownPostTitles,
+        persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: post.personaId, ownPostTitles,
       })
       const built = buildCommentInput({
         persona: {
@@ -361,6 +368,7 @@ async function replay(): Promise<void> {
             errorCode: !res.ok ? res.errorCode : res.maxTokensReached ? 'MAX_TOKENS_REACHED' : parsed !== null && !parsed.ok ? parsed.errorCode : null,
             endingKind: text === null ? null : endingKindOf(text), plainDa: text === null ? null : plainDaOf(text),
             gateStatus: gate === null ? null : gate.status,
+            gateBlocks: gate === null ? null : gate.gates.filter((x) => x.outcome !== 'pass' && x.outcome !== 'notRun').map((x) => `${x.gate}:${x.outcome}`),
             followupTextOk: text === null ? null : judgeFollowupText({ text, existing }).ok,
             inputTokens: res.usageKnown ? res.inputTokens : null, outputTokens: res.usageKnown ? res.outputTokens : null, usd,
           })

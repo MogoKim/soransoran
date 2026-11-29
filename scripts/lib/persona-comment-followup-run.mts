@@ -94,6 +94,8 @@ export type FollowupPostInputFacts = {
   contentOf: ReadonlyMap<string, string>
   seat: { ordinal: number; target: FollowupTarget; speaker: FollowupSpeaker }
   persona: { ageBand: string | null; region: string | null; identity: unknown }
+  /** 이 글을 쓴 Persona — 사람 글이면 null. 답하는 댓글을 글쓴이가 썼는지 가른다 */
+  authorPersonaId: string | null
   /** 이 Persona 가 쓴 다른 글의 제목 — 자기 이야기로 말해도 되는 사실(`selfFactsOf`) */
   ownPostTitles: readonly string[]
 }
@@ -106,6 +108,11 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
   const { post, liveComments, contentOf, seat: seatGo, persona: pe } = f
   const replyToDigest = seatGo.target.kind === 'reply'
     ? (contentOf.get(seatGo.target.commentId) ?? '').slice(0, FOLLOWUP_REPLY_DIGEST_CHARS) : undefined
+  // 🔴 답하는 댓글을 누가 썼나(2026-11-29 ③) — 글쓴이 · 다른 사람. 대상을 못 찾으면 적지 않는다(지어내지 않는다)
+  const target = seatGo.target
+  const replyTarget = target.kind === 'reply' ? liveComments.find((c) => c.id === target.commentId) : undefined
+  const replyToWriter = replyTarget === undefined ? undefined
+    : replyTarget.personaId !== null && replyTarget.personaId === f.authorPersonaId ? 'author' as const : 'other' as const
   // 🔴 자리 순번(꼴 추첨의 열쇠) · 이 글의 앞 Persona 댓글 표지(실회원 댓글 제외 · 표지만) ·
   //    이 사람이 자기 이야기로 말해도 되는 사실(카드 생활 축 · 자기가 쓴 글 제목 — 이미 있는 칸만)
   const threadSeat = {
@@ -120,6 +127,7 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
     id: post.id, title: post.title, bodyDigest: post.content.slice(0, DIGEST_CHARS), boardLabel: post.boardType,
     existingCommentDigests: liveComments.map((c) => (contentOf.get(c.id) ?? '').slice(0, COMMENT_DIGEST_CHARS)),
     ...(replyToDigest === undefined ? {} : { replyToDigest }),
+    ...(replyToWriter === undefined ? {} : { replyToWriter }),
     ...(seatGo.speaker.kind === 'author' ? { authorReply: true as const } : {}),
     threadSeat,
   }
@@ -675,7 +683,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
         const inputPost = followupInputPostOf({
           post: { id: postId, title: src.title, content: src.content, boardType: src.boardType },
           liveComments, contentOf, seat: seatGo,
-          persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity },
+          persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: facts.authorPersonaId ?? null,
           ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),
         })
         let built: ReturnType<typeof buildCommentInput> | null = null
