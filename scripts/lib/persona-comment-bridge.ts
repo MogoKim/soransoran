@@ -16,7 +16,7 @@
  */
 import type { VoiceReferenceBundle } from '../../src/lib/persona-voice-reference'
 import { groundingTextOf } from '../../src/lib/persona-experience-grounding'
-import { pickCommentForm } from '../../src/lib/persona-comment-form'
+import { authorReplyEndingOf, pickCommentForm, type CommentForm } from '../../src/lib/persona-comment-form'
 import {
   buildPrompt, extractVoiceMarks,
   type PromptPersona, type PromptPlan, type PromptTargetPost, type RecentVoiceMarks,
@@ -42,6 +42,16 @@ export function toPromptPersona(input: CommentInput): PromptPersona {
 }
 
 /**
+ * 🔴 **답하는 댓글을 누가 썼나** (2026-11-29 ③) — 답글 머리에 붙인다. 모르면(`unknown`) 아무것도 붙이지 않는다 —
+ *    그래서 `replyToWriter` 가 없는 입력은 옛 판과 바이트가 같다.
+ */
+const REPLY_WRITER_NOTE: Readonly<Record<'author' | 'other' | 'unknown', string>> = {
+  author: ' — 이 글의 글쓴이가 단 댓글입니다',
+  other: ' — 글쓴이가 아닌 다른 회원이 단 댓글입니다',
+  unknown: '',
+}
+
+/**
  * `CommentInput.post` → `buildPrompt` 가 받는 모양.
  *
  * 🔴 본문 자리에 **요약과 기존 댓글 문맥**을 함께 싣는다. 원문 전문은 싣지 않는다 —
@@ -61,11 +71,13 @@ export function toPromptPost(input: CommentInput): PromptTargetPost {
     // 🔴 추가 댓글만 — 첫 댓글 입력에는 이 칸이 없어 위 줄들과 바이트가 같다
     ...(input.post.replyToDigest === undefined
       ? []
-      : ['', `[이 댓글에 이어서 답합니다]\n- ${input.post.replyToDigest}`]),
+      : ['', `[이 댓글에 이어서 답합니다${REPLY_WRITER_NOTE[input.post.replyToWriter ?? 'unknown']}]\n- ${input.post.replyToDigest}`]),
     // 🔴 글쓴이 답글 자리만 — 본문 바로 곁에서도 한 번 더 말한다(지시는 system 쪽 `seat.ownPost` 절이 정본이다)
     ...(input.post.authorReply === true
       ? ['', '[이 글은 당신이 쓴 글입니다 — 글쓴이로서 위 댓글에 답합니다. 글에 없는 사실을 새로 더하지 않습니다]']
-      : []),
+      // 🔴 글쓴이가 아닌 사람의 답글 자리 — 이 글을 쓴 사람이 따로 있다는 사실(2026-11-29 ③ · 규칙이 아니라 사실)
+      : input.post.replyToWriter === undefined ? []
+      : ['', '[이 글은 다른 회원(글쓴이)이 쓴 글입니다 — 당신은 글쓴이가 아닙니다]']),
   ]
   return {
     title: input.post.title,
@@ -83,6 +95,23 @@ export function toPromptPost(input: CommentInput): PromptTargetPost {
 export function toRecentMarks(recentTexts: readonly string[] = []): RecentVoiceMarks {
   if (recentTexts.length > 0) return extractVoiceMarks(recentTexts)
   return { openers: [], endings: [], openerInitials: [], dominant: { endings: [], hooks: [], grams: [] } }
+}
+
+/**
+ * 🔴 **이 자리의 꼴** — 자리(글 · 순번 — 첫 댓글은 1)마다 꼴 풀에서 하나를 결정적으로 뽑는다(본문은 넘기지 않는다).
+ *    프롬프트(`buildPromptFromInput`)와 발행 없는 재생성 도구(`scripts/persona-comment-replay.mts`)가 같은 함수를 쓴다.
+ */
+export function formForInput(input: CommentInput, formPool: readonly string[]): CommentForm | null {
+  const drawn = pickCommentForm({
+    pool: formPool,
+    postId: input.post.id,
+    ordinal: input.post.threadSeat?.ordinal ?? 1,
+    experience: input.reactionRole === 'experience',
+  })
+  // 🔴 글쓴이 답글 자리 — 말투(존댓말 · 반말)는 뽑지 않고 자기 글(본문)에서 가져온다(2026-11-29 ③ · 창업자 11-20 "글 말투는 원문에서").
+  //    길이 · 줄 · 끝부호 · 끊김/명사 모양은 그대로 뽑은 꼴이다. 존댓말 글의 글쓴이가 반말로 답하던 것이 여기서 끝난다
+  if (drawn === null || input.post.authorReply !== true) return drawn
+  return { ...drawn, 말끝: authorReplyEndingOf(drawn.말끝, input.post.bodyDigest) }
 }
 
 /**
@@ -104,12 +133,7 @@ export function buildPromptFromInput(
    */
   opts: { requireReference?: boolean; formPool?: readonly string[] } = {},
 ): PromptPlan {
-  const form = pickCommentForm({
-    pool: opts.formPool ?? [],
-    postId: input.post.id,
-    ordinal: input.post.threadSeat?.ordinal ?? 1,
-    experience: input.reactionRole === 'experience',
-  })
+  const form = formForInput(input, opts.formPool ?? [])
   return buildPrompt({
     persona: toPromptPersona(input),
     post: toPromptPost(input),

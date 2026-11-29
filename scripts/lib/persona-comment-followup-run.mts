@@ -22,7 +22,7 @@ import {
   followupSpentRoleKeys, followupStageOf, orderFollowupGo, partitionFollowupSourceContexts, pickFollowupSeat, withoutAuthorOwnPost,
   FOLLOWUP_POST_AGE_MAX_MS, readFollowupProfileRaw, readFollowupSwitch, stampOf, validateFollowupProfile,
   type FollowupCommentRow, type FollowupFailureCode, type FollowupIsolation, type FollowupPersonaFacts, type FollowupPostFacts,
-  type FollowupPostVerdict,
+  type FollowupPostVerdict, type FollowupSpeaker, type FollowupTarget,
 } from '../../src/lib/persona-comment-followup'
 import {
   FOLLOWUP_LANE_DECIDED_BY, judgeConversationAudit, personaCommentProvenanceOf,
@@ -34,7 +34,7 @@ import { isAutoLaneCandidatePost } from '../../src/lib/persona-comment-auto-lane
 import { OPEN_STATUSES } from '../../src/lib/persona-comment-queue'
 import { judgePostAuthor, type ModelSelection } from '../../src/lib/persona-comment-release'
 import type { ModelCanon } from '../../src/lib/persona-comment-provenance'
-import { buildCommentInput, postPersonaMarksOf, selfFactsOf, voiceEvidenceFromAssets, type CommentInput } from '../../src/lib/persona-comment-input'
+import { buildCommentInput, postPersonaMarksOf, selfFactsOf, voiceEvidenceFromAssets, type CommentInput, type CommentInputPost } from '../../src/lib/persona-comment-input'
 import { hasMenopauseExperience, hasSpouseStrain } from '../../src/lib/persona-life-facts'
 import { isAdviceForbidden } from '../../src/lib/persona-reaction-roles'
 import { judgeSourceContext } from '../../src/lib/persona-comment-source-context'
@@ -84,6 +84,54 @@ export const FOLLOWUP_SWEEP_MAX = 20
 export const FOLLOWUP_REPLY_DIGEST_CHARS = 120
 const DIGEST_CHARS = 600
 const COMMENT_DIGEST_CHARS = 60
+
+/** 추가 댓글 한 자리의 입력 글 칸을 만드는 사실 — 회차가 읽은 그대로 넘긴다 */
+export type FollowupPostInputFacts = {
+  post: { id: string; title: string; content: string; boardType: string }
+  /** 이 글의 살아 있는 댓글(지운 것 제외) — 회차가 읽은 순서 그대로 */
+  liveComments: readonly Pick<FollowupCommentRow, 'id' | 'commentOrigin' | 'personaId'>[]
+  /** 댓글 본문 — 답글 대상 · 앞 댓글 요약에 쓴다 */
+  contentOf: ReadonlyMap<string, string>
+  seat: { ordinal: number; target: FollowupTarget; speaker: FollowupSpeaker }
+  persona: { ageBand: string | null; region: string | null; identity: unknown }
+  /** 이 글을 쓴 Persona — 사람 글이면 null. 답하는 댓글을 글쓴이가 썼는지 가른다 */
+  authorPersonaId: string | null
+  /** 이 Persona 가 쓴 다른 글의 제목 — 자기 이야기로 말해도 되는 사실(`selfFactsOf`) */
+  ownPostTitles: readonly string[]
+}
+
+/**
+ * 🔴 **추가 댓글 한 자리의 입력 글 칸 — 회차(`prepare`)와 발행 없는 재생성 도구(`scripts/persona-comment-replay.mts`)가 같은 함수를 쓴다.**
+ *    두 곳에 따로 적으면 재생성이 운영과 다른 입력을 만들고, 그 비교는 운영을 재지 못한다. 순수 함수다(DB · 파일 0).
+ */
+export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost {
+  const { post, liveComments, contentOf, seat: seatGo, persona: pe } = f
+  const replyToDigest = seatGo.target.kind === 'reply'
+    ? (contentOf.get(seatGo.target.commentId) ?? '').slice(0, FOLLOWUP_REPLY_DIGEST_CHARS) : undefined
+  // 🔴 답하는 댓글을 누가 썼나(2026-11-29 ③) — 글쓴이 · 다른 사람. 대상을 못 찾으면 적지 않는다(지어내지 않는다)
+  const target = seatGo.target
+  const replyTarget = target.kind === 'reply' ? liveComments.find((c) => c.id === target.commentId) : undefined
+  const replyToWriter = replyTarget === undefined ? undefined
+    : replyTarget.personaId !== null && replyTarget.personaId === f.authorPersonaId ? 'author' as const : 'other' as const
+  // 🔴 자리 순번(꼴 추첨의 열쇠) · 이 글의 앞 Persona 댓글 표지(실회원 댓글 제외 · 표지만) ·
+  //    이 사람이 자기 이야기로 말해도 되는 사실(카드 생활 축 · 자기가 쓴 글 제목 — 이미 있는 칸만)
+  const threadSeat = {
+    ordinal: seatGo.ordinal,
+    postPersonaMarks: postPersonaMarksOf(liveComments.filter((c) => c.commentOrigin === 'PERSONA').map((c) => contentOf.get(c.id) ?? '')),
+    selfFacts: selfFactsOf({ ageBand: pe.ageBand, region: pe.region, identity: pe.identity, ownPostTitles: f.ownPostTitles }),
+    menopauseExperienced: hasMenopauseExperience(
+      pe.identity !== null && typeof pe.identity === 'object' ? (pe.identity as { menopauseStatus?: string | null }).menopauseStatus : null),
+    spouseStrain: hasSpouseStrain(pe.identity),
+  }
+  return {
+    id: post.id, title: post.title, bodyDigest: post.content.slice(0, DIGEST_CHARS), boardLabel: post.boardType,
+    existingCommentDigests: liveComments.map((c) => (contentOf.get(c.id) ?? '').slice(0, COMMENT_DIGEST_CHARS)),
+    ...(replyToDigest === undefined ? {} : { replyToDigest }),
+    ...(replyToWriter === undefined ? {} : { replyToWriter }),
+    ...(seatGo.speaker.kind === 'author' ? { authorReply: true as const } : {}),
+    threadSeat,
+  }
+}
 
 export type FollowupSweep = { seen: number; published: number; expired: number; errors: number; lines: string[] }
 
@@ -629,23 +677,15 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
         if (commentLifeBlocksOf({ code: pe.code, identity: pe.identity, noGoTopics: pe.noGoTopics }, { title: src.title, content: src.content }).length > 0) {
           return { ok: false, reason: `${pe.code} 는 이 글과 생활사·No-Go 가 충돌한다` }
         }
-        const replyToDigest = seatGo.target.kind === 'reply'
-          ? (contentOf.get(seatGo.target.commentId) ?? '').slice(0, FOLLOWUP_REPLY_DIGEST_CHARS) : undefined
         // 🔴 오늘 이미 보내 실패한 (글 · Persona · 역할)은 다시 보내지 않는다 — 글쓴이는 남은 역할로 다시 선다
         const roles = seatGo.roles.filter((role) => !spentRoleKeys.has(attemptKeyOf({ postId, personaCode: pe.code, reactionRole: role })))
-        // 🔴 자리 순번(꼴 추첨의 열쇠) · 이 글의 앞 Persona 댓글 표지(실회원 댓글 제외 · 표지만) ·
-        //    이 사람이 자기 이야기로 말해도 되는 사실(카드 생활 축 · 자기가 쓴 글 제목 — 이미 있는 칸만)
-        const threadSeat = {
-          ordinal: seatGo.ordinal,
-          postPersonaMarks: postPersonaMarksOf(liveComments.filter((c) => c.commentOrigin === 'PERSONA').map((c) => contentOf.get(c.id) ?? '')),
-          selfFacts: selfFactsOf({
-            ageBand: pe.ageBand, region: pe.region, identity: pe.identity,
-            ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),
-          }),
-          menopauseExperienced: hasMenopauseExperience(
-            pe.identity !== null && typeof pe.identity === 'object' ? (pe.identity as { menopauseStatus?: string | null }).menopauseStatus : null),
-          spouseStrain: hasSpouseStrain(pe.identity),
-        }
+        // 🔴 입력 글 칸은 재생성 도구와 같은 함수 하나로 만든다(`followupInputPostOf`)
+        const inputPost = followupInputPostOf({
+          post: { id: postId, title: src.title, content: src.content, boardType: src.boardType },
+          liveComments, contentOf, seat: seatGo,
+          persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: facts.authorPersonaId ?? null,
+          ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),
+        })
         let built: ReturnType<typeof buildCommentInput> | null = null
         for (const role of roles) {
           const b = buildCommentInput({
@@ -654,13 +694,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
               voiceCore: pe.voiceCore, voiceVariations: pe.voiceVariations, noGoTopics: pe.noGoTopics,
               noGoExpressions: pe.noGoExpressions, forbiddenReactionRoles: pe.forbiddenReactionRoles,
             },
-            post: {
-              id: postId, title: src.title, bodyDigest: src.content.slice(0, DIGEST_CHARS), boardLabel: src.boardType,
-              existingCommentDigests: liveComments.map((c) => (contentOf.get(c.id) ?? '').slice(0, COMMENT_DIGEST_CHARS)),
-              ...(replyToDigest === undefined ? {} : { replyToDigest }),
-              ...(seatGo.speaker.kind === 'author' ? { authorReply: true as const } : {}),
-              threadSeat,
-            },
+            post: inputPost,
             reactionRole: role,
             voice: voiceEvidenceFromAssets({ voiceCore: pe.voiceCore, voiceVariations: pe.voiceVariations, recentTexts: pe.comments.map((c) => c.content) }),
             memory: { has: false, note: '' },
