@@ -7,6 +7,8 @@
  *   npx tsx --tsconfig tsconfig.ops.json scripts/persona-comment-replay.mts --slots=... --out=... --call --max-calls=N --max-usd=X [--repeat=K]
  *       🔴 유료 — 상한 둘을 다 적어야 부른다. 넘기 전에 멈춘다
  *   npx tsx --tsconfig tsconfig.ops.json scripts/persona-comment-replay.mts --compare=<앞.json>,<뒤.json> --md=<표.md>
+ *   npx tsx ... --slots=... --out=... --texts-from=<앞 판 결과.json>
+ *       다른 판의 생성 글을 이 판의 관문으로 다시 잰다(호출 0)
  *   (공통) --env-from=<env 파일>  DB 주소 · 키를 그 파일에서 읽기만 한다(복사 · 출력 0). 없으면 정본 env 경로
  *       두 판을 같은 자리끼리 나란히 놓는다(DB · provider 0)
  *
@@ -62,6 +64,11 @@ const CALL = process.argv.includes('--call')
 /** 말투 근거가 없는 자리도 근거 없이 프롬프트 모양만 세워 본다(보기 전용 · 유료 모드는 그 자리를 부르지 않는다) */
 const STRUCTURE = process.argv.includes('--structure')
 const COMPARE = argOf('compare')
+/**
+ * 다른 판이 만든 생성 글을 이 판의 관문으로 다시 잰다(호출 0) — 관문 코드가 같은 판끼리 막힘 칸(⑧ 등)을 같은 자로 맞춘다.
+ * 앞 판 도구가 관문별 막힘을 적지 않았을 때 쓴다. 글 · 입력 · 관문 맥락은 이 판에서 다시 세운다.
+ */
+const TEXTS_FROM = argOf('texts-from')
 
 export type ReplaySlot = { label: string; group: string; commentId: string }
 
@@ -259,10 +266,13 @@ async function replay(): Promise<void> {
       },
     })
     const peOf = new Map(personas.map((p) => [p.id, p]))
-    const knownNames = CALL
+    const knownNames = CALL || TEXTS_FROM !== undefined
       ? (await prisma.user.findMany({ select: { nickname: true, name: true } }))
         .flatMap((u) => [u.nickname, u.name]).filter((v): v is string => v !== null && v.trim() !== '')
       : undefined
+    // 🔴 다시 잴 글 — 우리 산출물(생성 글)만 담긴 앞 판 결과 파일
+    const priorRows = new Map(TEXTS_FROM === undefined ? []
+      : (JSON.parse(readFileSync(TEXTS_FROM, 'utf-8')) as { rows: ReplayRow[] }).rows.map((r) => [r.commentId, r] as const))
     const reference = bundlesForPersonas({ repoRoot: process.cwd(), personaCodes: personas.map((p) => p.code) })
     console.log(`자리 ${slots.length} · 글 ${posts.length} · Persona ${personas.length} · 말투 근거 ${reference.byCode.size}명 · 꼴 풀 ${reference.formPool.length} · 모델 ${model ?? '(없음)'}`)
     for (const b of reference.blocks.slice(0, 5)) console.log(`  근거 ${b}`)
@@ -339,7 +349,8 @@ async function replay(): Promise<void> {
       if (formOfPayload(prompt.prompt.userPayload) === null && row.form !== null) row.reason += ' · 🔴 꼴이 요청에 없다'
       row.systemPromptRedacted = redactReference(prompt.prompt.systemPrompt)
       row.systemPromptSha = sha(prompt.prompt.systemPrompt)
-      if (CALL && model !== null && price !== null && !row.referenceMissing) {
+      const prior = TEXTS_FROM === undefined ? undefined : priorRows.get(slot.commentId)
+      if ((CALL || prior !== undefined) && model !== null && price !== null && !row.referenceMissing) {
         const ctxSource = judgeSourceContext({
           visibility: pickPostVisibility(post), sourceSite: post.sourceSite, boardType: String(post.boardType), title: post.title, body: post.content,
         })
@@ -350,7 +361,16 @@ async function replay(): Promise<void> {
         }
         const existing = [{ text: `${post.title}\n${post.content}`, persona: false },
           ...liveComments.map((c) => ({ text: c.content, persona: c.commentOrigin === 'PERSONA' }))]
-        for (let n = 1; n <= repeat; n += 1) {
+        for (const g of prior?.generations ?? []) {
+          const gate = g.text === null ? null : checkCommentCandidate(gateInputOf(gateCtx, input, g.text))
+          row.generations.push({
+            ...g,
+            gateStatus: gate === null ? null : gate.status,
+            gateBlocks: gate === null ? null : gate.gates.filter((x) => x.outcome !== 'pass' && x.outcome !== 'notRun').map((x) => `${x.gate}:${x.outcome}`),
+            followupTextOk: g.text === null ? null : judgeFollowupText({ text: g.text, existing }).ok,
+          })
+        }
+        for (let n = 1; CALL && n <= repeat; n += 1) {
           if (calls >= maxCalls) { stopped = `호출 상한 ${maxCalls} 에 닿았다`; break }
           if (perCallEstimate !== null && spent + perCallEstimate > maxUsd) { stopped = `비용 상한 $${maxUsd} 앞에서 멈췄다(쓴 돈 $${spent.toFixed(4)})`; break }
           calls += 1
@@ -383,7 +403,7 @@ async function replay(): Promise<void> {
   const built = rows.filter((r) => r.status === 'BUILT' && !r.referenceMissing).length
   const shapeOnly = rows.filter((r) => r.status === 'BUILT' && r.referenceMissing).length
   writeFileSync(outPath, JSON.stringify({
-    variant, mode: CALL ? 'call' : 'dry', model, thinkingLevel: AUTO_COMMENT_THINKING_LEVEL, repeat,
+    variant, mode: CALL ? 'call' : TEXTS_FROM !== undefined ? `regate:${TEXTS_FROM.split('/').pop()}` : 'dry', model, thinkingLevel: AUTO_COMMENT_THINKING_LEVEL, repeat,
     perCallEstimateUsd: perCallEstimate, calls, spentUsd: Math.round(spent * 1_000_000) / 1_000_000, stopped, rows,
   }, null, 1))
   console.log(`${CALL ? '유료' : 'dry'} — 자리 ${rows.length} · 조립 ${built}${shapeOnly > 0 ? ` · 근거 없이 모양만 ${shapeOnly}` : ''} · 막힘 ${rows.filter((r) => r.status === 'BLOCKED').length} · 건너뜀 ${rows.filter((r) => r.status === 'SKIPPED').length}`
