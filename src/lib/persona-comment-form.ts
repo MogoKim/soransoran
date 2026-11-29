@@ -18,8 +18,13 @@ import { sourceFormOf } from './content-core/source-form'
 import { unitOf } from './persona-thread-plan'
 
 export type CommentEndMark = '.' | '..' | '?' | '!' | 'ㅋㅎ류' | 'ㅠㅜ류' | '~' | '없음'
-/** 말끝 종류 — 요(…요 · …죠) · 다(평서 · 반말 종결) · 끊김(연결어미 · 조사로 끝) · 명사(낱말 · 감탄 한마디) */
-export type CommentEnding = '요' | '다' | '끊김' | '명사'
+/**
+ * 말끝 종류 — 요(…요 · …죠) · 니다(…니다 · …습니다 — 합쇼체 존댓말) · 다(평서 · 반말 종결) · 끊김(연결어미 · 조사로 끝) · 명사(낱말 · 감탄 한마디)
+ * 🔴 **니다를 다에서 떼었다** (2026-11-29). 끝 글자만 보면 "감사합니다"가 반말 "다"로 잡히고, 프롬프트는 "다"를 반말로 끝내라고
+ *    시킨다 — 실제 꼴 풀 794 중 다 176 의 136(77%)이 니다였다(진짜 반말 40 · 5%). 요로 뭉치면 요가 63% → 80% 로 몰려
+ *    말끝이 한쪽으로 쏠리고(Gate ⑧ 반복 축), 실제 풀의 합쇼체 17% 가 사라진다. 그래서 따로 둔다 — 풀 분포 그대로다.
+ */
+export type CommentEnding = '요' | '니다' | '다' | '끊김' | '명사'
 
 export type CommentForm = {
   /** 빈 줄을 뺀 줄들의 글자 수 합 — `sourceFormOf` 와 같은 값 */
@@ -68,7 +73,7 @@ const CUT_ONE = new Set(['고', '며', '면', '서', '데', '듯', '도', '를',
 /**
  * 🔴 **말끝 종류 — 순수 분류.** 마지막 줄에서 끝의 한글 아닌 것(부호 · ㅋㅎ · ㅠ · 이모지)을 떼고 마지막 어절을 본다.
  *    ① 한글이 없다(ㅋㅋ 만 · 이모지만) · 흔한 한마디(`NOUN_WORDS`) → 명사
- *    ② …요 · …죠 → 요
+ *    ② …요 · …죠 → 요 · …니다 → 니다(합쇼체 존댓말 — 반말 다가 아니다)
  *    ③ 두 글자 이상 연결어미 · 조사(`CUT_LONG`) → 끊김
  *    ④ 평서 · 반말 종결 한 글자(`END_DA`) → 다
  *    ⑤ 연결어미 · 조사 한 글자(`CUT_ONE`) → 끊김
@@ -78,6 +83,7 @@ export function endingKindOf(text: string): CommentEnding {
   const word = lastWordOf(text)
   if (word === '' || NOUN_WORDS.has(word)) return '명사'
   if (/[요죠]$/.test(word)) return '요'
+  if (word.endsWith('니다')) return '니다'
   if (CUT_LONG.some((s) => word.length > s.length && word.endsWith(s))) return '끊김'
   const ch = [...word].at(-1)!
   if (END_DA.has(ch)) return '다'
@@ -96,18 +102,18 @@ function lastWordOf(text: string): string {
  * 🔴 **본문의 말끝 종류 — 글쓴이 답글 자리의 말끝은 꼴 추첨이 아니라 이것이다** (2026-11-29 ③ · 창업자 11-20 "글 말투는 원문에서").
  *    글쓴이는 자기 글과 같은 말투로 답한다. 존댓말로 쓴 글의 글쓴이가 반말로 답하던 것(11-26 · 27 읽기 · 감사)은
  *    말끝을 (글 id, 순번) 해시로 뽑아 "다"가 나온 자리에서만 생겼다(글쓴이 답글 75자리: 꼴 다 16 → 반말 10 · 다 아님 59 → 0).
- *    본문을 줄 · 문장부호로 나눠 조각마다 말끝 종류를 재고, 요 · 다 가운데 많은 쪽(같으면 요)이다.
- *    "…니다/…습니다"는 존댓말이라 요로 센다(`endingKindOf` 는 끝 글자만 봐서 다로 잰다).
- *    요 · 다가 하나도 없으면 끊김 · 명사 가운데 많은 쪽(같으면 명사). 순수 함수다 — 아무것도 막지 않는다.
+ *    본문을 줄 · 문장부호로 나눠 조각마다 말끝 종류를 잰다. 존댓말(요 + 니다)과 반말(다) 가운데 많은 쪽이 말투다(같으면 존댓말).
+ *    존댓말이면 요 · 니다 가운데 본문에 많은 쪽(같으면 요)이다 — 합쇼체로 쓴 글쓴이는 합쇼체로 답한다.
+ *    존댓말 · 반말이 하나도 없으면 끊김 · 명사 가운데 많은 쪽(같으면 명사). 순수 함수다 — 아무것도 막지 않는다.
  */
 export function bodyEndingOf(body: string): CommentEnding {
-  const n: Record<CommentEnding, number> = { 요: 0, 다: 0, 끊김: 0, 명사: 0 }
+  const n: Record<CommentEnding, number> = { 요: 0, 니다: 0, 다: 0, 끊김: 0, 명사: 0 }
   for (const part of body.split(/(?<=[.?!~…])\s+|\r?\n+/)) {
     if (!/[가-힣]/.test(part)) continue
-    const k = endingKindOf(part)
-    n[k === '다' && lastWordOf(part).endsWith('니다') ? '요' : k] += 1
+    n[endingKindOf(part)] += 1
   }
-  if (n.요 + n.다 > 0) return n.요 >= n.다 ? '요' : '다'
+  const polite = n.요 + n.니다
+  if (polite + n.다 > 0) return polite >= n.다 ? (n.니다 > n.요 ? '니다' : '요') : '다'
   return n.끊김 > n.명사 ? '끊김' : '명사'
 }
 

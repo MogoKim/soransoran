@@ -38,9 +38,11 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 글쓴이 · 다른 사람 판별을 뒤집는다', file: 'run',
     from: 'replyTarget.personaId === f.authorPersonaId', to: 'replyTarget.personaId !== f.authorPersonaId' },
   { name: '🔴 본문 말끝에서 …니다 를 존댓말로 세지 않는다', file: 'form',
-    from: "    n[k === '다' && lastWordOf(part).endsWith('니다') ? '요' : k] += 1", to: '    n[k] += 1' },
-  { name: '본문 말끝 동률을 다로', file: 'form',
-    from: "return n.요 >= n.다 ? '요' : '다'", to: "return n.요 > n.다 ? '요' : '다'" },
+    from: '  const polite = n.요 + n.니다', to: '  const polite = n.요' },
+  { name: '🔴 …니다 를 다시 반말 다로 잰다', file: 'form',
+    from: "  if (word.endsWith('니다')) return '니다'\n", to: '' },
+  { name: '본문 말끝 동률을 반말로', file: 'form',
+    from: 'return polite >= n.다 ?', to: 'return polite > n.다 ?' },
 ]
 
 const hashAll = (): string => createHash('sha256').update(Object.values(FILES).map((f) => readFileSync(f, 'utf-8')).join('\u0000')).digest('hex')
