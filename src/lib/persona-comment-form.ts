@@ -99,7 +99,7 @@ function lastWordOf(text: string): string {
 }
 
 /**
- * 🔴 **본문의 말끝 종류 — 글쓴이 답글 자리의 말끝은 꼴 추첨이 아니라 이것이다** (2026-11-29 ③ · 창업자 11-20 "글 말투는 원문에서").
+ * 🔴 **본문의 말끝 종류 — 글쓴이 답글 자리의 말투(존댓말 · 반말)는 꼴 추첨이 아니라 이것이다** (2026-11-29 ③ · 창업자 11-20 "글 말투는 원문에서" · `authorReplyEndingOf`).
  *    글쓴이는 자기 글과 같은 말투로 답한다. 존댓말로 쓴 글의 글쓴이가 반말로 답하던 것(11-26 · 27 읽기 · 감사)은
  *    말끝을 (글 id, 순번) 해시로 뽑아 "다"가 나온 자리에서만 생겼다(글쓴이 답글 75자리: 꼴 다 16 → 반말 10 · 다 아님 59 → 0).
  *    본문을 줄 · 문장부호로 나눠 조각마다 말끝 종류를 잰다. 존댓말(요 + 니다)과 반말(다) 가운데 많은 쪽이 말투다(같으면 존댓말).
@@ -115,6 +115,22 @@ export function bodyEndingOf(body: string): CommentEnding {
   const polite = n.요 + n.니다
   if (polite + n.다 > 0) return polite >= n.다 ? (n.니다 > n.요 ? '니다' : '요') : '다'
   return n.끊김 > n.명사 ? '끊김' : '명사'
+}
+
+/**
+ * 🔴 **글쓴이 답글 자리의 말끝 — 말투(존댓말 · 반말)는 본문에서, 모양(끊김 · 명사)은 뽑은 꼴에서** (2026-11-29 ③).
+ *    해시로 뽑은 꼴이 정하던 것은 말투였다 — 존댓말 글에 "다"(반말)가 뽑히면 반말로 답했다. 그 결정만 본문으로 옮긴다.
+ *    · 뽑은 말끝이 끊김 · 명사(말투를 정하지 않는 모양)면 그대로 둔다 — 글쓴이 답글이 전부 "…요"로 몰리지 않는다
+ *    · 본문이 존댓말이면 반말 "다"를 본문의 존댓말 종류로, 본문이 반말이면 존댓말 "요"를 "다"로
+ *    · 본문에 말투가 없으면(끊김 · 명사뿐) 뽑은 말끝 그대로
+ *    순수 함수다 — 아무것도 막지 않는다.
+ */
+export function authorReplyEndingOf(drawn: CommentEnding, body: string): CommentEnding {
+  if (drawn === '끊김' || drawn === '명사') return drawn
+  const level = bodyEndingOf(body)
+  if (level === '끊김' || level === '명사') return drawn
+  if (level === '다') return '다'
+  return drawn === '다' ? level : drawn
 }
 
 export function commentFormOf(text: string): CommentForm {
