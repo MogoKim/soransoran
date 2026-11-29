@@ -121,16 +121,15 @@ export function bodyEndingOf(body: string): CommentEnding {
  * 🔴 **글쓴이 답글 자리의 말끝 — 말투(존댓말 · 반말)는 본문에서, 모양(끊김 · 명사)은 뽑은 꼴에서** (2026-11-29 ③).
  *    해시로 뽑은 꼴이 정하던 것은 말투였다 — 존댓말 글에 "다"(반말)가 뽑히면 반말로 답했다. 그 결정만 본문으로 옮긴다.
  *    · 뽑은 말끝이 끊김 · 명사(말투를 정하지 않는 모양)면 그대로 둔다 — 글쓴이 답글이 전부 "…요"로 몰리지 않는다
- *    · 본문이 존댓말이면 반말 "다"를 본문의 존댓말 종류로, 본문이 반말이면 존댓말 "요"를 "다"로
+ *    · 그 밖(요 · 니다 · 다)은 본문의 말끝 종류 — 해요체 글은 요 · 합쇼체 글은 니다 · 반말 글은 다(2026-11-29 니다 판).
+ *      해요체로 쓴 글쓴이가 "…습니다"(니다 꼴)로 답하면 존댓말이어도 본문보다 딱딱하다(host 재생성: 니다 판 글쓴이 답글 26/37 이 …습니다)
  *    · 본문에 말투가 없으면(끊김 · 명사뿐) 뽑은 말끝 그대로
  *    순수 함수다 — 아무것도 막지 않는다.
  */
 export function authorReplyEndingOf(drawn: CommentEnding, body: string): CommentEnding {
   if (drawn === '끊김' || drawn === '명사') return drawn
   const level = bodyEndingOf(body)
-  if (level === '끊김' || level === '명사') return drawn
-  if (level === '다') return '다'
-  return drawn === '다' ? level : drawn
+  return level === '끊김' || level === '명사' ? drawn : level
 }
 
 export function commentFormOf(text: string): CommentForm {
