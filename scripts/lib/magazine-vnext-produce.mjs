@@ -72,7 +72,7 @@ export async function runProduce({ deps, mode }) {
   const fs = deps.fs ?? nodeFs
   const L = { ...PRODUCE_LIMITS, ...(deps.limits ?? {}) }
   const report = { schemaVersion: PRODUCE_SCHEMA, mode, at: new Date(deps.now()).toISOString(), runId: deps.runId, provider: deps.provider?.kind ?? null,
-    stage: deps.stage ?? null, rollout: null, baseSha: null, graphVersion: null, selected: [], jobs: [], notices: [], calls: { submit: 0, retrieve: 0, remove: 0, image: 0 }, stop: null, outcome: null }
+    stage: deps.stage ?? null, rollout: null, baseSha: null, graphVersion: null, selected: [], jobs: [], readyThisRun: [], notices: [], calls: { submit: 0, retrieve: 0, remove: 0, image: 0 }, stop: null, outcome: null }
   const ro = deps.readRollout()
   report.rollout = { code: ro.code, ...ro.effective }
   if (!(ro.code === 'VALID' && ro.effective.path === 'vnext')) return { ...report, outcome: 'NOT_VNEXT' }
@@ -635,6 +635,7 @@ async function finishHero(ctx, job, n, bytes) {
   if (near && near.distance <= HERO_DUP_DISTANCE) return rejectHero(ctx, job, n, 'HERO_DUPLICATE', { duplicateOf: near.name, distance: near.distance })
   const hero = writeArtifact(deps.jobsRoot, job.planHash, 'hero.webp', h.webp, { fs: ctx.fs })
   job = save(ctx, event(ctx, { ...setRequest(job, n, { consumed: true }), hero: { ...hero, width: HERO_WIDTH, height: HERO_HEIGHT, dhash: hash, fromRequest: n, crop: h.crop, source: h.source, nearest: near } }, 'HERO_READY', { n }))
+  ctx.report.readyThisRun.push(job.planHash)
   return { job, stopJob: true }
 }
 
