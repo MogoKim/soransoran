@@ -313,6 +313,8 @@ const EXPECTED_D100_DB_COMMANDS = [
   'auto-ready:quality-db-check',
   'publish:slot-db-check',
   'publish:heartbeat-db-check',
+  // 2026-11-29 계획 held 만료 전이 · 공급 정합 함정 — 같은 격리 DB 한 번에서 러너 프로세스 · CAS 를 잰다(새 job·step 없음)
+  'publish:release-expire-db-check',
   'supply:stock-parity-db-check',
   'publish:lane-fairness-db-check',
   'supply:wip-contract-db-check',

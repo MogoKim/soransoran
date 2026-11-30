@@ -96,7 +96,7 @@ const MUTATIONS = [
   ['IM59', '구조화 오류가 errno 를 버린다(P1-9)', 'PI17', [{ file: CLI, from: '    if (e instanceof BootstrapStop) return { ok: false, code: e.code, why: e.why, ...(e.errno ? { errno: e.errno } : {}) }', to: '    if (e instanceof BootstrapStop) return { ok: false, code: e.code, why: e.why }' }]],
   ['IM60', '정리가 고정 폴더 상대가 아니라 절대 경로 이름을 지운다(P1-7)', 'PI14', [{ file: CLI, from: '    if (linked) dropOwn(name)\n', to: '    if (linked) dropOwn(join(rootReal, outRel))\n' }]],
   ['IM49', 'mapping 원시 중복을 조용히 줄인다(P1-D)', 'PI15', [{ file: LIB, from: "    if (mapKeys.has(k)) fail('RESEARCH_MAPPING_INVALID', `mapping 원시 중복 ${m.intentId} → ${m.slug}`)", to: '    if (mapKeys.has(k)) continue' }]],
-  ['IM33', 'intent 자기 증거가 불량이어도 CLEAR 로 본다(P1-E)', 'PI13', [{ file: LIB, from: '    if (!own.every((p) => isStr(p) && SOURCE_REF_RE.test(p) && acceptEvidenceDoc(evidenceTexts?.[p]))) return', to: '    if (!own.every((p) => isStr(p))) return' }]],
+  ['IM33', 'intent 자기 증거가 불량이어도 CLEAR 로 본다(P1-E)', 'PI13', [{ file: LIB, from: '    if (!own.every((p) => isStr(p) && EVIDENCE_REF_RE.test(p) && acceptEvidenceDoc(evidenceTexts?.[p]))) return', to: '    if (!own.every((p) => isStr(p))) return' }]],
 ]
 
 const lines = []

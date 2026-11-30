@@ -657,7 +657,7 @@ async function main(): Promise<void> {
   console.log('\n④-c 발행 후보 준비 (러너와 같은 함수 · source-slot-v1)')
   console.log(`   ${describePrepared(prepared)}`)
   for (const h of prepared.held) console.log(`   ⌛ ${h.queueId}  [${h.hold}]${h.expires ? ' 만료 예정' : ''}`)
-  console.log('   🔴 제외 행은 사람이 살리는 칸이 아니다 — 발행 트랜잭션이 만나면 EXPIRED 로 옮긴다(일괄 정리는 계획만)')
+  console.log('   🔴 제외 행은 사람이 살리는 칸이 아니다 — 만료 사유 행은 발행 러너가 그 틱에 EXPIRED 로 옮긴다(선택기 밖 옛 행 일괄 정리는 계획만)')
 
   console.log(`\n⑤ 판정 ${report.level}${report.exitCode === 1 ? ' — exit 1' : ''}`)
   console.log('   🔴 CRITICAL 만 exit 1 이다. WARNING 은 사람이 보고 판단한다\n')

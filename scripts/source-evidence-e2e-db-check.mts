@@ -559,6 +559,15 @@ async function main(): Promise<void> {
     check('🔴 🔴 **⑦ founder 표식 + 위조 eligible 도장도 우회 못 한다** — 보류 SOURCE_TOO_OLD_AT_SLOT · 발행 0',
       F.createdPostId === null && F.status !== 'PUBLISHED' && pub.out.includes(`${founder.id}  [SOURCE_TOO_OLD_AT_SLOT]`), F.status)
     check('🔴 그 자리는 정본 순위 1위 기계 행이 채웠다(exit 0 · 1건)', pub.code === 0 && published.length === 1 && published[0]!.id === order[0]!.id)
+    /**
+     * 🔴 (2026-11-29 · 11-28 판정 F) 러너가 **그 틱에** 두 행을 EXPIRED 로 옮긴다(③-e · 계획 판정 그대로 · 발행 트랜잭션과 같은 CAS).
+     *    앞판은 두 행이 열린 채(APPROVED) 남았고, 아래 트랜잭션 직접 호출이 처음으로 EXPIRED 를 썼다.
+     */
+    check('🔴 🔴 **⑥ ⑦ 러너가 그 틱에 옮겼다 — founder 행 RELEASE_EXPIRED:SOURCE_TOO_OLD_AT_SLOT · 옛 READY RELEASE_EXPIRED:EVIDENCE_MISSING · 배정 풀림**',
+      F.status === 'EXPIRED' && F.declineReason === 'RELEASE_EXPIRED:SOURCE_TOO_OLD_AT_SLOT' && F.matchedPersonaId === null
+      && L.status === 'EXPIRED' && L.declineReason === 'RELEASE_EXPIRED:EVIDENCE_MISSING' && L.matchedPersonaId === null
+      && /⌛→ 만료 전이 \d+건/.test(pub.out),
+      JSON.stringify({ F: [F.status, F.declineReason], L: [L.status, L.declineReason] }))
     // 🔴 발행 트랜잭션을 사람 경로로 직접 불러도 — 13:31 (d3 도래 2 · 발행 1) · 계획 스냅샷 그대로
     const planOf = async (id: string) => {
       const r = await prisma.originalPostApprovalQueue.findUniqueOrThrow({ where: { id }, select: { id: true, status: true, createdPostId: true, updatedAt: true, decidedBy: true } })
@@ -568,12 +577,16 @@ async function main(): Promise<void> {
     const env = markedStageEnv({ SORAN_RELEASE_STAGE: 'd3', SORAN_CAPACITY_STAGE: 'd3' }, '2026-10-01')
     const txF = await publishOriginalPostTx(prisma, { queueId: founder.id, publishedToday: 1, mode: { kind: 'scheduled', releaseStage: 'd3', planned: await planOf(founder.id), unattended: false }, autoReadyEnv: env }, { now: () => at1331 })
     const txL = await publishOriginalPostTx(prisma, { queueId: legacy.id, publishedToday: 1, mode: { kind: 'scheduled', releaseStage: 'd3', planned: await planOf(legacy.id), unattended: false }, autoReadyEnv: env }, { now: () => at1331 })
-    check('🔴 🔴 **⑦ 사람 경로로 발행 트랜잭션을 직접 불러도 — founder 행 EXPIRED(SOURCE_TOO_OLD_AT_SLOT) · 옛 READY EXPIRED(EVIDENCE_MISSING)**',
-      txF.kind === 'expired' && txF.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT' && txL.kind === 'expired' && txL.reasons[0] === 'EVIDENCE_MISSING',
+    const F2 = await prisma.originalPostApprovalQueue.findUniqueOrThrow({ where: { id: founder.id }, select: { gateResults: true, status: true, updatedAt: true } })
+    const L2 = await prisma.originalPostApprovalQueue.findUniqueOrThrow({ where: { id: legacy.id }, select: { status: true, updatedAt: true } })
+    check('🔴 🔴 **⑦ 사람 경로로 발행 트랜잭션을 직접 불러도 — 이미 만료된 두 행은 NOT_PUBLISHABLE · 쓰기 0(updatedAt 그대로)**',
+      txF.kind === 'blocked' && txF.code === 'NOT_PUBLISHABLE' && txL.kind === 'blocked' && txL.code === 'NOT_PUBLISHABLE'
+      && F2.status === 'EXPIRED' && L2.status === 'EXPIRED'
+      && F2.updatedAt.getTime() === F.updatedAt.getTime() && L2.updatedAt.getTime() === L.updatedAt.getTime(),
       JSON.stringify([txF, txL]))
-    const F2 = await prisma.originalPostApprovalQueue.findUniqueOrThrow({ where: { id: founder.id }, select: { gateResults: true, status: true } })
-    check('🔴 위조 도장은 트랜잭션의 진짜 판정으로 덮였다(ineligible) · 단계 증거는 STALE 로 읽는다',
+    check('🔴 위조 도장은 진짜 판정(러너 계획의 정본 judgeSlotRelease · 회차 시각)으로 덮였다(ineligible) · 단계 증거는 STALE 로 읽는다',
       F2.status === 'EXPIRED' && ((F2.gateResults as Record<string, unknown>)[RELEASE_STAMP_KEY] as Record<string, unknown>)?.verdict === 'ineligible'
+      && ((F2.gateResults as Record<string, unknown>)[RELEASE_STAMP_KEY] as Record<string, unknown>)?.slotAt === iso(PUBLISH_AT)
       && releaseStampStatusOf(F2.gateResults, null) === 'STALE')
     check('🔴 Post 는 러너가 낸 1건뿐', (await postsNow()) === 1 && (await logsNow()) === 1)
   }

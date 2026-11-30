@@ -45,7 +45,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readPreflightFacts, readReadyCohort } from './lib/stage-preflight-facts.mjs'
 import { loadPublishableStock } from './lib/publishable-stock.mjs'
-import { buildSourceEvidence, SOURCE_STATS_METHOD } from '../src/lib/source-slot-release'
+import { buildSourceEvidence, judgeSlotRelease, SOURCE_STATS_METHOD } from '../src/lib/source-slot-release'
+import { releaseExpireCasOf } from '../src/lib/release-expire'
 import {
   OPPORTUNITY_KIND, OPPORTUNITY_VERSION, WORKSET_KIND, WORKSET_VERSION, WORKSET_VERSION_JIT, SUPPLY_JIT_CONTRACT, SUPPLY_INTENT_KEY,
   opportunitiesFileName, worksetFileName,
@@ -1195,6 +1196,33 @@ contractValidPersonas: async () => 30,
         JSON.stringify({ src: cohort.worksetSources, legacy: cohort.legacyExcluded }))
       check('제외 사실이 메모로 남는다 — 조용히 사라지지 않는다',
         cohort.notes.some((x) => /자동 부적격 미도장 기계 행 3건/.test(x)), JSON.stringify(cohort.notes))
+      /**
+       * 🔴 (2026-11-29 · 11-28 판정 F 함정 2) 도장 전 기계 행(자동 적격 · 결말 모름)이 **만료 전이**를 받으면 lost 로 남는다.
+       *    전이는 정본 CAS(`releaseExpireCasOf`)로 쓴다 — `decidedBy`(machine:) 를 그대로 둔다. 앞판 cohort 는 APPROVED 만 넣어
+       *    그 행이 cohort 밖으로 빠졌다(모름 1 → 사라짐 · lost 0 · readyCount 2).
+       */
+      {
+        const elig = await prisma.originalPostApprovalQueue.findFirstOrThrow({
+          where: { dedupKey: 'p0a-elig' }, select: { id: true, decidedBy: true, updatedAt: true, gateResults: true },
+        })
+        const later = new Date(now.getTime() + 12 * 3_600_000)
+        const v = judgeSlotRelease({
+          gateResults: elig.gateResults, slotAt: later, now: later,
+          hardGates: { ok: true, codes: [] }, assignment: 'pending', tieBreak: elig.id,
+        })
+        const w = await prisma.originalPostApprovalQueue.updateMany(releaseExpireCasOf(elig, v))
+        const exp = await readReadyCohort(prisma, { windowFrom, windowTo, dataDir: dir, matched: new Set(), horizon: slotTimesOn('2026-10-09', profileOf('d3')), now })
+        const fx = exp.fates
+        check('🔴 🔴 **도장 전 기계 행이 EXPIRED(만료 전이 · machine: 그대로) → cohort 에 남아 lost 1 · 모름 0 · readyCount 3 그대로**',
+          w.count === 1 && v.expires && fx !== null && fx.lost === 1 && fx.unknown === 0 && fx.published === 2 && exp.readyCount === 3
+          && exp.autoIneligibleExcluded === 3 && exp.worksetSources === 100,
+          JSON.stringify({ w: w.count, v: v.reasons, f: fx, n: exp.readyCount, ex: exp.autoIneligibleExcluded }))
+        // 🔴 뒤 검사가 쓰는 원래 상태(열린 기계 행)로 되돌린다 — 시험 틀 조작이다(운영 경로에 EXPIRED → APPROVED 는 없다)
+        await prisma.originalPostApprovalQueue.updateMany({
+          where: { dedupKey: 'p0a-elig' },
+          data: { status: 'APPROVED', declineReason: null, gateResults: { ...evOf('p0a-elig'), [SUPPLY_INTENT_KEY]: intentOf('p0a-elig', runs[4]!) } as Prisma.InputJsonValue },
+        })
+      }
       // 🔴 현재 묶음에 옛 품질 계약 Queue 행이 섞여도 현재 품질 수율의 분자가 되지 않는다.
       await prisma.originalPostApprovalQueue.updateMany({
         where: { dedupKey: 'p0a-elig' },
