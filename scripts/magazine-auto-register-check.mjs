@@ -2139,7 +2139,13 @@ const watchBad = await AM.runWatch({
     readBaseSha: () => BASE,
     showFile: () => ART([{ slug: 'old-one', publishAt: '2026-09-20T10:30:00+09:00' }]),
     httpStatus: () => 200,
-    httpBody: () => '<p>목록이 비었다</p>',
+    httpBody: () => [
+      '<script>self.__next_f.push([1,"/magazine/old-one"])</script>',
+      '<!-- <a href="/magazine/old-one">기사</a> -->',
+      '<template><a href="/magazine/old-one">기사</a></template>',
+      '<a href="/magazine/old-one-followup">old-one</a>',
+      '<a href="https://example.com/magazine/old-one">다른 사이트</a>',
+    ].join(''),
   },
 })
 expect('🔴 목록에서 빠지면 감시가 잡는다', watchBad.blockedBy.map((b) => b.code), ['LIST_MISSING'])
