@@ -1,6 +1,6 @@
 {
-  "bundleHash": "8ef851813ea0b1ceb6c6dac4a35efa5fa42e9fe6a25d9ceab10d64c83059c29a",
-  "graphVersion": "g-20261128-3fbfc8",
+  "bundleHash": "0e9dbadb7f16c635a6b4a67f973b8987ad6f06b98b9c9494bc561c5a4c7b4c61",
+  "graphVersion": "g-20261130-4b9670",
   "intents": [
     {
       "answerScope": "호칭이 문서마다 다르다는 사실과, 제도에서 쓰는 구분이 생활의 구분과 다르다는 점",
@@ -4280,32 +4280,73 @@
   ],
   "provenance": {
     "product": {
-      "controlSha256": "22d1bf79aad635727ab674c3d47b2120a00c48fbe1c06155c94675dc3c07f180",
-      "currentSha256": "a9c544e131d9783310d260b8d7fb5805bf5b0aa8792d677d9a651d9cd939b9d2",
-      "graphFile": "src/content/magazine/graph/g-20261128-3fbfc8.ts",
-      "graphFileSha256": "a49464047c46347af5274f243ec6ecc34fa86abe446f94dd75857d31eff03c57"
+      "controlSha256": "32ca98e7da7e1abb596758b66c97f58f3295ff058da0a85ac128ab9c43557216",
+      "currentSha256": "c42fccc004e48b704b865b797c636ed0b941c0a779bc9b41639e36de274d7879",
+      "graphFile": "src/content/magazine/graph/g-20261130-4b9670.ts",
+      "graphFileSha256": "a484cccab7ba62e332f2921b6e99b43a07ed08936e98aa742105b24e8843f8ad"
     },
     "research": {
-      "contentCombined": "3fbfc857bd341bb3",
-      "exportHash": "209486dc3fed6baa",
+      "contentCombined": "4b9670838e9b3711",
+      "exportHash": "87f7e9b35bc97f61",
       "inputHashes": {
         "assets-published.jsonl": "386144e1b188e37a12727fa5e96c7708aa5f1a620a02d7b90d4d9de0b180f997",
         "assets-queue.jsonl": "50b7ac2e2ab4220aef92f8795c960f9dcb79dc6eb91df14b487bf805d5143dbc",
         "g4-automation-2026-09-23.jsonl": "ca06cb18a288c005c3712130df444dd78fca7d81f8b0bb269dafa519ab3bebcb",
         "g4-intents-canonical.jsonl": "7f257115254ca4c57ee77bc7ab1d7fd2ee8c4c388104ba43c144545aa619f17e",
-        "g5-graph-2026-09-23.jsonl": "4a1e84facb0b010e11b02cc4681e74087e41d2d36a42dd0fc79e7930d8394251"
+        "g5-graph-2026-09-23.jsonl": "18d0dc0ce78bf42368f623f9c983a7e05b85e0de76eaebd0ce3559c3fb9ea141"
       },
-      "manifestSha256": "c32bdb9f23a548727644ba1fb482d78ac5b8236cca4dce5d0c40dd417663972a",
-      "semanticHash": "3e75f71ed30d1410",
-      "treeSha256": "525eb819798178042ee9979168024a42bebe422b17d2fb1d3020ad824b63b035"
+      "manifestSha256": "b3fabf3f4b4a46e54fe1d541e4f9aa1bcb84aee3710293ff1a2947c195b2190d",
+      "semanticHash": "76dbf3a740220f14",
+      "treeSha256": "4003d8bce5c4e6f96a50bbb16dea186556878e6b3e49aaba6cb73203d8a1ab68"
     },
     "sourceText": {
-      "corpusSha256": "de3d9ae9fec9173c0ab0aeebfba94ae94ce54e7829c08cc0d434ad52f216f712",
+      "corpusSha256": "768f761b50212868f18c9bf5c34a5bddaa3cfb1820111c36069a2ed744a9f151",
       "rule": "magazine-source-text-rule/1"
     }
   },
-  "recordHash": "097381312025fbdc2536f71dc41283c17eff260f1844d43013245cfd477734c4",
+  "recordHash": "a89d169ccedfa4a1210c7e7d40e5cf5e45c85d9024a401cb82233362406ea1ab",
   "relations": [
+    {
+      "anchorLabel": "남편이 갱년기를 이해 못 할 때",
+      "edgeId": "E-0049",
+      "evidence": {
+        "basisSha256": "8bcc8aa92328d88ec3245d57bc4851c9c5fa114fb5a06ae0124da8d76b6a5f61",
+        "objectSha256": "80b8cec5c88c08e3e0407b558b431421cc8039bea962c7c1011fdee05bfb5384",
+        "refs": [
+          {
+            "ref": "account-2/evidence/serpapi/2026-09-22T01-37-52-381Z_cbb81cf3.json",
+            "sha256": "fdbb545230b9c1c5b66174c1459b685e78c22d7320ba511c2d5aaeac9c054b07"
+          },
+          {
+            "ref": "account-2/evidence/serpapi/2026-09-22T02-36-39-931Z_33821880.json",
+            "sha256": "3c07e3e99333eb7231c2ef8bf98c89b932a37aef59d787b9a254ef0d3aebdb71"
+          },
+          {
+            "ref": "evidence/serpapi/2026-09-21T06-43-49-568Z_0838d7c8.json",
+            "sha256": "007b50935ab4d8177139731105bf3c22210f9122f1304d6ff38068aaa18dd86b"
+          },
+          {
+            "ref": "evidence/serpapi/2026-09-21T07-05-31-717Z_f44da352.json",
+            "sha256": "ee2672934b04a2ae141ff95c1144cc7e48ca966f69f903cdd416ba75ec915d8c"
+          },
+          {
+            "ref": "evidence/serpapi/2026-09-21T12-23-19-120Z_4cd5caa8.json",
+            "sha256": "5282d5e22590b5c93b7f488a26c6dc0b65399f4a4ac33c91bb4d68e432af2606"
+          },
+          {
+            "ref": "evidence/serpapi/2026-09-21T12-23-39-168Z_67fe787c.json",
+            "sha256": "899ae614d936b22de05b2e232d45aa21c987d1e78219415d19e6012ca59a5b46"
+          }
+        ]
+      },
+      "fromIntentId": "I-T3-44",
+      "placement": "FOOTER_SIBLING",
+      "priority": 2,
+      "readerReason": "서로의 변화를 다르게 느낀다면, 배우자에게 내 어려움을 설명할 첫마디를 이어 읽는다",
+      "relationType": "SIBLING",
+      "slot": "SAME_EXPERIENCE",
+      "toIntentId": "I-T3-01"
+    },
     {
       "anchorLabel": "내세울 스펙이 없다고 느낄 때",
       "edgeId": "E-0092",
@@ -4326,6 +4367,31 @@
       "relationType": "NEXT_QUESTION",
       "slot": "DIRECT_NEXT",
       "toIntentId": "I-T6-13"
+    },
+    {
+      "anchorLabel": "자녀가 결혼을 안 하겠다고 할 때",
+      "edgeId": "E-0320",
+      "evidence": {
+        "basisSha256": "442fbb6707090c5a36a71efa360f876fa5d71e592a762667168cf3c7ffb5d5f6",
+        "objectSha256": "e0836006f8c3a1ffc1d981dc3666d79b100f59670ade991003110b6b0ddad917",
+        "refs": [
+          {
+            "ref": "account-2/evidence/serpapi/2026-09-22T03-40-13-117Z_04a2850d.json",
+            "sha256": "0c12d69e6d33b3dcfbcea1b3bb36ed274ded13b966ea334d3880dcdb7866534f"
+          },
+          {
+            "ref": "evidence/serpapi/2026-09-21T12-24-03-617Z_f3c4807a.json",
+            "sha256": "619a9b0ca9babd2377bdcbe5d9ecce40d6c954a6afc6a7b2b6e5143d59434c80"
+          }
+        ]
+      },
+      "fromIntentId": "I-T3-39",
+      "placement": "FOOTER_SIBLING",
+      "priority": 2,
+      "readerReason": "결혼 준비에 어디까지 관여할지 고민된다면, 자녀의 결정을 존중하면서 내 마음을 말하는 대화 예시를 이어 읽는다",
+      "relationType": "SIBLING",
+      "slot": "SAME_EXPERIENCE",
+      "toIntentId": "I-T3-47"
     },
     {
       "anchorLabel": "자녀가 독립한 뒤 집이 조용할 때",
@@ -4468,6 +4534,35 @@
       "relationType": "NEXT_QUESTION",
       "slot": "DIRECT_NEXT",
       "toIntentId": "I-T3-04"
+    },
+    {
+      "anchorLabel": "은퇴하고 나서 다른 사람들은 어떤 일을 할까",
+      "edgeId": "E-0342",
+      "evidence": {
+        "basisSha256": "557ffdabaa9b23fa87a9faa1b01c4624a93c76b0d73d01fc2f2101445d8d3820",
+        "objectSha256": "33d32aa1b0bbdea9092c98120c21eed24506280f97ab0ac68113a9627dcbb27d",
+        "refs": [
+          {
+            "ref": "account-2/evidence/serpapi/2026-09-22T03-40-13-758Z_b578dc5e.json",
+            "sha256": "458a1dcd830faa51a81282f9675bfd80ed81c2c158eb2f1477b3455784a66114"
+          },
+          {
+            "ref": "account-2/evidence/serpapi/2026-09-22T04-40-37-592Z_a6d9971c.json",
+            "sha256": "20cd68080acc2cbce2105012a0c7b43b8de4cd3bef01dec3b3a429a966fc4e15"
+          },
+          {
+            "ref": "evidence/serpapi/2026-09-21T06-43-53-839Z_39b025c1.json",
+            "sha256": "678c66b28d1ba0949b24fe37f23e5d9ffb16dbc82ee79050141b79e2f9177489"
+          }
+        ]
+      },
+      "fromIntentId": "I-T5-09",
+      "placement": "FOOTER_NEXT",
+      "priority": 1,
+      "readerReason": "은퇴 뒤 하루에 다시 일을 넣고 싶다면, 먼저 시간을 정한 사람과 오전에만 일하는 사람의 선택을 비교해 본다",
+      "relationType": "NEXT_QUESTION",
+      "slot": "DIRECT_NEXT",
+      "toIntentId": "I-T6-12"
     }
   ],
   "schemaVersion": "magazine-content-plan-input/1"

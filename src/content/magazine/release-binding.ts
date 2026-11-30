@@ -7,20 +7,21 @@
 import type { ReleaseBinding } from '@/lib/magazine-provenance-rule.mjs'
 
 export const RELEASE_BINDING: ReleaseBinding | null = {
-  "graphVersion": "g-20261130-355c95",
-  "bundleHash": "c38010552ba9c72e62c34eb958f875248f9a6e4d6bc0d1f7507d937f4b38d22d",
+  "graphVersion": "g-20261130-4b9670",
+  "bundleHash": "0e9dbadb7f16c635a6b4a67f973b8987ad6f06b98b9c9494bc561c5a4c7b4c61",
   "policyBoard": {
     "id": "magazine-content-plan-policy/1",
     "hash": "c21d58fd6089c49a1bf3475e74fa8cddc774051d37be777707de07670a15250d"
   },
   "planHashOf": {
-    "I-T3-03": "b9ea2884107158241a6962c0299a124dfd7fb08e6184de7d095ecb1898304e0b",
-    "I-T3-39": "ce4296e4a6618a6e68af24ab8075c73984017b8601fdc190353275de02412fb5",
-    "I-T3-44": "7ef5ee209e21eafb5124abcdc1ed0e4cda497cdd141b820e39e62cd6521d32a8",
-    "I-T3-47": "2a8ed07dd3f26d260428a5e45ff0a2ae2ddd7104f4f5e5176e309a8d46e7dac5",
-    "I-T6-03": "6152bf3cfc215ea2acaf2de40830122a6c837b632981246d4f0ce2ebe948c578",
-    "I-T6-05": "8386dc9fcabcdc25ff3d02f6c43affc3afdabbcc5d7db52c49fec0fbaf773a2e",
-    "I-T6-11": "c07aa86af5f0b0c7b9722358d8c9a732b6a4652f381f3c763e44b158afb48b75"
+    "I-T3-03": "043a57ae3eb67c55a2bdf8e1c12493d5035826e2b1fad3de0b45be66b5563556",
+    "I-T3-39": "0b5211c43eb3686b60d923cb342188eeb12eea38c3867439e5b06d207b22a71e",
+    "I-T3-44": "55a237e6cde73164152e9d82dd74f3da95d0b1855867db097b5ab8e5dc6682de",
+    "I-T3-47": "0d8d544d52585a1fc26e881a22513cef560ca9920a440e383217e3610939df69",
+    "I-T5-09": "639521cf0010f10f8147b010898e8f4cfe89405dd7d435ffc3d44f1471cf3922",
+    "I-T6-03": "efd07eaa2a898240054e257befade81017978af5f81cba9fbec544486743edd6",
+    "I-T6-05": "7b746854930b0dd9cb55a5330b638f5e85158061a690ab5a9b2ca2cf43adab2b",
+    "I-T6-11": "5083f0de6966b06d49f3e447368ec1350c288eae854b2e40cb8fefae83c78a58"
   },
   "relationsOf": {
     "I-T3-03": [
@@ -34,6 +35,9 @@ export const RELEASE_BINDING: ReleaseBinding | null = {
     ],
     "I-T3-47": [
       "E-0326"
+    ],
+    "I-T5-09": [
+      "E-0342"
     ],
     "I-T6-03": [
       "E-0338",

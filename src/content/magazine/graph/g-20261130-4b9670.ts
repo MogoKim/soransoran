@@ -1,11 +1,11 @@
 // 🔴 자동 생성 — 손으로 고치지 않는다. scripts/magazine-graph-build.mjs 가 만든다.
-// graphVersion: g-20261130-355c95
-// 생성: 2026-11-30T00:15:00.000Z
+// graphVersion: g-20261130-4b9670
+// 생성: 2026-11-30T00:45:00.000Z
 // 🔴 immutable — 이 파일을 덮어쓰지 않는다. 새 버전은 새 파일이다.
 import type { MagazineGraph } from './types'
 
 export const GRAPH: MagazineGraph = {
-  "graphVersion": "g-20261130-355c95",
+  "graphVersion": "g-20261130-4b9670",
   "schemaVersion": {
     "intent": "intent/2",
     "edge": "edge/3",
@@ -15,12 +15,12 @@ export const GRAPH: MagazineGraph = {
   },
   "contentHash": {
     "intents": "4b37a389a5684217",
-    "edges": "1a2ac71aed9873ff",
+    "edges": "e8ee64f3907f89e3",
     "mappings": "fb4daff0b0b378ce",
     "participation": "5f2e2dfbf927111c",
-    "combined": "355c9527804841b1"
+    "combined": "4b9670838e9b3711"
   },
-  "generatedAt": "2026-11-30T00:15:00.000Z",
+  "generatedAt": "2026-11-30T00:45:00.000Z",
   "edges": [
     {
       "id": "E-0001",
@@ -4210,6 +4210,20 @@ export const GRAPH: MagazineGraph = {
     },
     {
       "id": "E-0342",
+      "from": "I-T5-09",
+      "to": "I-T6-12",
+      "type": "NEXT_QUESTION",
+      "slot": "DIRECT_NEXT",
+      "anchor": "은퇴하고 나서 다른 사람들은 어떤 일을 할까",
+      "reason": "은퇴 뒤 하루에 다시 일을 넣고 싶다면, 먼저 시간을 정한 사람과 오전에만 일하는 사람의 선택을 비교해 본다",
+      "placement": "FOOTER_NEXT",
+      "priority": 1,
+      "fromCluster": "money-work",
+      "toCluster": "money-work",
+      "active": false
+    },
+    {
+      "id": "E-0343",
       "from": "I-T1-07",
       "to": "I-T1-05",
       "type": "PREREQUISITE",
@@ -4223,7 +4237,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0343",
+      "id": "E-0344",
       "from": "I-T1-16",
       "to": "I-T1-05",
       "type": "PREREQUISITE",
@@ -4237,7 +4251,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0344",
+      "id": "E-0345",
       "from": "I-T1-17",
       "to": "I-T1-05",
       "type": "PREREQUISITE",
@@ -4251,7 +4265,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0345",
+      "id": "E-0346",
       "from": "I-T8-41",
       "to": "I-T1-05",
       "type": "PREREQUISITE",
@@ -4265,7 +4279,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0346",
+      "id": "E-0347",
       "from": "I-T1-02",
       "to": "I-T1-07",
       "type": "PREREQUISITE",
@@ -4279,7 +4293,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0347",
+      "id": "E-0348",
       "from": "I-T1-26",
       "to": "I-T1-11",
       "type": "PREREQUISITE",
@@ -4293,7 +4307,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0348",
+      "id": "E-0349",
       "from": "I-T2-02",
       "to": "I-T2-01",
       "type": "PREREQUISITE",
@@ -4307,7 +4321,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0349",
+      "id": "E-0350",
       "from": "I-T2-03",
       "to": "I-T2-02",
       "type": "PREREQUISITE",
@@ -4321,7 +4335,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0350",
+      "id": "E-0351",
       "from": "I-T2-04",
       "to": "I-T2-03",
       "type": "PREREQUISITE",
@@ -4335,7 +4349,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0351",
+      "id": "E-0352",
       "from": "I-T2-08",
       "to": "I-T2-07",
       "type": "PREREQUISITE",
@@ -4349,7 +4363,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0352",
+      "id": "E-0353",
       "from": "I-T4-04",
       "to": "I-T4-03",
       "type": "PREREQUISITE",
@@ -4363,7 +4377,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0353",
+      "id": "E-0354",
       "from": "I-T1-26",
       "to": "I-T4-05",
       "type": "PREREQUISITE",
@@ -4377,7 +4391,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0354",
+      "id": "E-0355",
       "from": "I-T6-03",
       "to": "I-T6-13",
       "type": "PREREQUISITE",
@@ -4391,7 +4405,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0355",
+      "id": "E-0356",
       "from": "I-T7-04",
       "to": "I-T7-01",
       "type": "PREREQUISITE",
@@ -4405,7 +4419,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0356",
+      "id": "E-0357",
       "from": "I-T7-03",
       "to": "I-T7-02",
       "type": "PREREQUISITE",
@@ -4419,7 +4433,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0357",
+      "id": "E-0358",
       "from": "I-T1-10",
       "to": "I-T1-26",
       "type": "PREREQUISITE",
@@ -4433,7 +4447,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0358",
+      "id": "E-0359",
       "from": "I-T1-08",
       "to": "I-T1-03",
       "type": "PREREQUISITE",
@@ -4447,7 +4461,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0359",
+      "id": "E-0360",
       "from": "I-T1-11",
       "to": "I-T1-10",
       "type": "PREREQUISITE",
@@ -4461,7 +4475,7 @@ export const GRAPH: MagazineGraph = {
       "active": false
     },
     {
-      "id": "E-0360",
+      "id": "E-0361",
       "from": "I-T3-05",
       "to": "I-T3-47",
       "type": "PREREQUISITE",
@@ -5661,4 +5675,4 @@ export const GRAPH: MagazineGraph = {
 } as const
 
 /** 🔴 런타임이 대조한다. 다르면 폴백한다 */
-export const EXPORT_HASH = '6746215cb89dce01'
+export const EXPORT_HASH = '87f7e9b35bc97f61'
