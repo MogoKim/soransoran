@@ -13,7 +13,7 @@ import { buildMessage, send } from './lib/slack-notify.mjs'
 
 const kstDay = ms => new Date(ms + 9 * 3600000).toISOString().slice(0, 10)
 const failure = code => ({ kind: 'FAILURE', code })
-const earlyStops = new Set(['LIVE_PRICE_UNVERIFIED', 'LIVE_OFF', 'KEY_UNAVAILABLE', 'KEYCHAIN_CONFIG_MISMATCH', 'PRODUCE_ERROR', 'VNEXT_NOT_IMPLEMENTED'])
+const earlyStops = new Set(['LIVE_PRICE_UNVERIFIED', 'CANARY_CONFIG_INVALID', 'KEY_MISSING', 'LIVE_OFF', 'KEY_UNAVAILABLE', 'KEYCHAIN_CONFIG_MISMATCH', 'PRODUCE_ERROR', 'VNEXT_NOT_IMPLEMENTED'])
 const incidentCode = code => typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(code) ? code : 'UNRECOGNIZED_FAILURE'
 
 export function classify(row, expected) {

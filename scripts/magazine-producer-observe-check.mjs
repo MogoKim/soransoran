@@ -32,6 +32,10 @@ try {
   const deliver = msg=>send(msg,{dryRun:false,path:hook})
   const inspect = expected=>observe({log,ledger,day,expected,deliver})
   assert.deepEqual(readObservation(log,day,'live'),{kind:'FAILURE',code:'RUN_MISSING'})
+  for (const early of ['CANARY_CONFIG_INVALID', {outcome:'KEY_MISSING'}]) {
+    writeRows({...report,outcome:'PLAN_ONLY'}, early)
+    assert.equal(readObservation(log,day,'plan').code, typeof early === 'string' ? early : early.outcome)
+  }
   writeRows({...report,outcome:'PLAN_ONLY'})
   assert.equal((await inspect('plan')).delivery,'QUIET')
   assert.equal(classify({...report,outcome:'PLAN_ONLY'},'live').code,'EXPECTED_LIVE')
