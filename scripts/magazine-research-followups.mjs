@@ -7,7 +7,8 @@ import { parseArgs } from 'node:util'
 import { INPUT_FILES } from './lib/magazine-graph-build.mjs'
 import { parseGraphControl } from './lib/magazine-graph-control.mjs'
 import { acceptEvidenceDoc, parsePlanInputBundle, planInputRel } from './lib/magazine-content-plan-input.mjs'
-import { compileContentPlans, parseArticleIdentityText } from './lib/magazine-content-plan.mjs'
+import { compileContentPlans, parseArticleIdentityText, releaseBindingOf } from './lib/magazine-content-plan.mjs'
+import { provenanceOverlay } from '../src/lib/magazine-provenance-rule.mjs'
 import { isPublicAt } from './lib/magazine-public-rule.mjs'
 
 const options = Object.fromEntries(['product-root','snapshot','archive','as-of','since'].map(k => [k,{type:'string'}]))
@@ -33,11 +34,35 @@ const intents = new Map(snapshotRows(INPUT_FILES.canonical).map(i => [i.intentId
 const edges = snapshotRows(INPUT_FILES.graph)
 const articles = parseArticleIdentityText(read(join(product,'src/content/magazine/articles.ts')))
 if (!articles.ok) throw Error(articles.code)
-const publicSlugs = new Set(articles.rows.filter(a => isPublicAt(a,asOf)).map(a => a.slug))
+const compiled = compileContentPlans({bundle})
+const publiclyVisible = articles.rows.filter(article => isPublicAt(article, asOf))
+const publicSlugs = new Set(publiclyVisible.map(article => article.slug))
 const mapped = new Set([...bundle.mappings.map(m => m.intentId), ...articles.rows.map(a=>a.release?.intentId).filter(Boolean)])
-const destinations = bundle.mappings.filter(m => publicSlugs.has(m.slug))
+// 새로 발행한 글도 공개 시각과 release 출처가 제품과 일치하면 다음 글의 읽을거리가 된다.
+const canonical = bundle.mappings.map(m => ({intent:m.intentId, slug:m.slug}))
+const released = provenanceOverlay({
+  canonical,
+  graphIntentIds: bundle.intents.map(i => i.intentId),
+  rows: publiclyVisible.filter(a => a.release),
+  binding: releaseBindingOf(compiled),
+})
+const byIntent = new Map()
+for (const {intent, slug} of [...canonical, ...released]) {
+  if (!publicSlugs.has(slug)) continue
+  if (!byIntent.has(intent)) byIntent.set(intent, new Set())
+  byIntent.get(intent).add(slug)
+}
+const destinations = [...byIntent].filter(([, slugs]) => slugs.size === 1)
+  .map(([intentId, slugs]) => ({intentId, slug:[...slugs][0]}))
 const clusters = new Map(bundle.intents.map(i => [i.intentId,i.cluster]))
-const edgeIds = new Map(edges.map(e => [e.fromIntentId+'/'+e.toIntentId,e.edgeId]))
+const adjacent = new Map()
+for (const {fromIntentId, toIntentId} of edges) {
+  for (const [from, to] of [[fromIntentId,toIntentId],[toIntentId,fromIntentId]]) {
+    if (!adjacent.has(from)) adjacent.set(from,new Set())
+    adjacent.get(from).add(to)
+  }
+}
+const plannedIntents = new Set(compiled.plans.map(plan => plan.intentId))
 const docs = new Map()
 function observation(ref) {
   if (docs.has(ref)) return docs.get(ref)
@@ -71,12 +96,18 @@ function* seeds(id) {
   }
 }
 const proposals = []
-for (const h of compileContentPlans({bundle}).held) {
+const awaitingPublicTarget = []
+for (const h of compiled.held) {
   const source = h.intentId
   if (mapped.has(source) || !control.enabled || control.killSwitch.tripped || !control.enabledClusters.includes(clusters.get(source))) continue
   if (h.reasons.length !== 1 || h.reasons[0] !== 'DIRECT_RELATION_MINIMUM_UNMET') continue
-  for (const {intentId:target,slug} of destinations) {
-    if (source === target || !(edgeIds.has(source+'/'+target) || edgeIds.has(target+'/'+source))) continue
+  const neighbors = adjacent.get(source) ?? new Set()
+  const targets = destinations.filter(d => d.intentId !== source && neighbors.has(d.intentId))
+  if (!targets.length) {
+    const plannedNeighbors = [...neighbors].filter(id => id !== source && plannedIntents.has(id) && !mapped.has(id)).sort()
+    awaitingPublicTarget.push({source,plannedNeighbors})
+  }
+  for (const {intentId:target,slug} of targets) {
     const matches = new Map()
     for (const a of seeds(source)) {
       if (a.kind !== 'QUERY') continue
@@ -92,4 +123,4 @@ for (const h of compileContentPlans({bundle}).held) {
     if (matches.size) proposals.push({source,target,slug,matches:[...matches.values()]})
   }
 }
-console.log(JSON.stringify({graphVersion:bundle.graphVersion,since:values.since,asOf:values['as-of'],proposals},null,2))
+console.log(JSON.stringify({graphVersion:bundle.graphVersion,since:values.since,asOf:values['as-of'],proposals,awaitingPublicTarget},null,2))
