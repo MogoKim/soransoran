@@ -1,4 +1,4 @@
-import type { BoardType, Prisma, PrismaClient } from '@prisma/client'
+import { $Enums, type Prisma, type PrismaClient } from '@prisma/client'
 import { lockPostRow, type AfterPostLock } from './post-row-lock'
 
 /**
@@ -13,7 +13,8 @@ import { lockPostRow, type AfterPostLock } from './post-row-lock'
  * 🔴 중복은 여전히 unique constraint(dedupKey)가 가른다 — 미리 조회해서 이기려 하지 않는다.
  */
 
-const BOARD_TYPES: readonly string[] = ['MENOPAUSE', 'FREE', 'MAGAZINE'] satisfies readonly BoardType[]
+/** DB 가 아는 게시판 값 전부 — schema 의 enum 에서 파생한다(옛 값 · 새 값 · 매거진) */
+const BOARD_TYPES: readonly string[] = Object.values($Enums.BoardType)
 
 export type CandidateWriteCode = 'POST_GONE' | 'BOARD_UNKNOWN' | 'BOARD_CHANGED' | 'NOT_PUBLISHED' | 'DUPLICATE' | 'ERROR'
 

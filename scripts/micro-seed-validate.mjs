@@ -60,12 +60,30 @@ export const CANDIDATE_STATUSES = [
 ]
 
 /**
- * §6-9-D 발행 게시판 화이트리스트.
+ * §6-9-D 발행 게시판 화이트리스트 — slug → BoardType.
  *
  * 🔴 BoardType enum 에는 MAGAZINE·BEST 가 실재한다. 타입만으로는 못 막는다.
  *    매거진 영역에 Micro Seed 가 발행되면 Codex[1] 도메인 침범이자 정책 13 위반이다.
+ * 🔴 손으로 적지 않는다 — 게시판 정본 표(src/lib/board-registry.ts)에서 커뮤니티 글이 사는 줄
+ *    (`isCommunity: true`)만 읽는다(post-policy.ts 를 읽는 것과 같은 방식). 표를 못 읽으면 멈춘다.
  */
-export const BOARD_WHITELIST = { free: 'FREE', menopause: 'MENOPAUSE' }
+export const BOARD_WHITELIST = readCommunityBoards()
+
+function readCommunityBoards() {
+  const path = join(ROOT, 'src/lib/board-registry.ts')
+  if (!existsSync(path)) throw new Error('src/lib/board-registry.ts 가 없다. 게시판 화이트리스트를 확인할 수 없어 중단한다.')
+  const src = readFileSync(path, 'utf8')
+  const table = src.slice(src.indexOf('export const BOARD_REGISTRY = ['), src.indexOf('] as const satisfies readonly BoardMeta[]'))
+  const out = {}
+  for (const row of table.split(/\n  \{\n/).slice(1)) {
+    const type = /^\s*type: '([A-Z_]+)',$/m.exec(row)?.[1]
+    const slug = /^\s*slug: '([a-z0-9]+)',$/m.exec(row)?.[1]
+    if (!type || !slug) throw new Error('board-registry.ts 의 줄에서 type · slug 를 읽지 못했다.')
+    if (/^\s*isCommunity: true,$/m.test(row)) out[slug] = type
+  }
+  if (Object.keys(out).length === 0) throw new Error('board-registry.ts 에서 커뮤니티 게시판을 찾지 못했다.')
+  return out
+}
 
 /** §6-9-F 운영 상수 초기값. hard cap 은 코드 상수이며 설정으로 넘지 못한다. */
 export const CAPS = {
@@ -239,7 +257,7 @@ export function validateCandidate(input, context = {}) {
         violation(
           'R2',
           DECISION.HOLD,
-          `board 는 free · menopause 만 허용한다. 받은 값: ${input.board}`,
+          `board 는 ${Object.keys(BOARD_WHITELIST).join(' · ')} 만 허용한다. 받은 값: ${input.board}`,
         ),
       )
     }
