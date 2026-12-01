@@ -28,9 +28,7 @@ export interface PostAddress {
  *    보면 스위치를 켜고 끌 때마다 옛 글 주소가 흔들린다.
  */
 export function keepsBoardPath(board: BoardMeta): boolean {
-  // 🟡 03(표의 writable) 이 들어오면 `board.isCommunity && board.writable === false` 한 줄로 줄인다.
-  //    그 전의 표에는 writable 이 없고, 지금 커뮤니티 게시판은 전부 옛 게시판이다.
-  return board.isCommunity && (!('writable' in board) || board.writable === false)
+  return board.isCommunity && board.writable === false
 }
 
 /** 고객이 보는 글 주소 */

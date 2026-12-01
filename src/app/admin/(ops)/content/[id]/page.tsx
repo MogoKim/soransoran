@@ -266,7 +266,6 @@ export default async function AdminContentDetailPage({
       <AdminBoardMovePanel
         postId={post.id}
         current={post.boardType}
-        boardLabels={{ FREE: boardLabel('FREE'), MENOPAUSE: boardLabel('MENOPAUSE') }}
         blockedReason={moveBlock?.message ?? (moveFacts === null ? '글을 찾지 못했습니다.' : null)}
       />
 

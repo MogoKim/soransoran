@@ -45,7 +45,7 @@ type RegistryModule = { BOARD_REGISTRY: readonly BoardRow[] }
 const FAKE = { type: 'PVB_FAKE_NEW', slug: 'pvb-fake-new', href: '/community/pvb-fake-new' }
 const FAKE_ROW = `  { type: '${FAKE.type}', slug: '${FAKE.slug}', label: '가짜', href: '${FAKE.href}', showInMenu: false, icon: 'chat',
     iconBgVar: '--x', iconStrokeVar: '--x', iconTextVar: '--x', isCommunity: true, writable: true,
-    emptyTitle: '', emptyBody: '', emptyCta: '' },\n`
+    legacy: { writable: false, showInMenu: false }, emptyTitle: '', emptyBody: '', emptyCta: '' },\n`
 
 /** 원본(또는 변이본) post-href 와 가짜 줄을 더한 표를 임시 디렉터리에 두고 읽는다 */
 async function loadCopy(hrefSource: string, tag: string): Promise<{ href: HrefModule; registry: RegistryModule; dir: string }> {
@@ -175,11 +175,11 @@ const MUTATIONS: Mutation[] = [
   { id: 'M1', what: '🔴 옛 글을 /post 로(옛 게시판 판정을 끈다)',
     needle: '  if (home && keepsBoardPath(home)) {', replace: '  if (false) {' },
   { id: 'M2', what: '🔴 옛 글을 /post 로(옛 게시판 = 아무것도 아님)',
-    needle: "  return board.isCommunity && (!('writable' in board) || board.writable === false)", replace: '  return false' },
+    needle: "  return board.isCommunity && board.writable === false", replace: '  return false' },
   { id: 'M3', what: '🔴 새 글에 게시판 slug 를',
     needle: '  return `${POST_PATH_PREFIX}/${post.id}`', replace: '  return `${home?.href ?? \'\'}/${post.id}`' },
   { id: 'M4', what: '🔴 새 글에 게시판 slug 를(옛 게시판 판정이 새 게시판까지 덮는다)',
-    needle: "  return board.isCommunity && (!('writable' in board) || board.writable === false)", replace: '  return board.isCommunity' },
+    needle: "  return board.isCommunity && board.writable === false", replace: '  return board.isCommunity' },
   { id: 'M5', what: '308 · 307 을 뒤집는다',
     needle: 'permanent: !keepsBoard }', replace: 'permanent: keepsBoard }' },
   { id: 'M6', what: '들어온 게시판을 보지 않는다(다른 옛 게시판 주소도 200)',

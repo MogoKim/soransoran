@@ -21,6 +21,7 @@
  *    (scripts/operator-persona-voice-check.mts)이 D100 정본 상수를 읽어 확인한다 — 그쪽이 바뀌면 시험이 깨진다.
  */
 import { belongsToMicroSeedLane, type PostVisibilityInput } from './post-visibility'
+import { COMMUNITY_BOARD_TYPES } from './board-registry'
 import { judgeRealMember } from './real-member-gate'
 
 const HOUR_MS = 3_600_000
@@ -63,7 +64,8 @@ export type PersonaVoiceTargetVerdict =
   | { ok: true; kind: PersonaVoiceTargetKind }
   | { ok: false; code: PersonaVoiceTargetBlock; reason: string; opensAtMs?: number }
 
-const VOICE_BOARDS: ReadonlySet<string> = new Set(['MENOPAUSE', 'FREE'])
+/** 커뮤니티 글이 사는 게시판(board-registry · 새 다섯 + 옛 둘) — 손으로 적지 않는다 */
+const VOICE_BOARDS: ReadonlySet<string> = new Set(COMMUNITY_BOARD_TYPES)
 
 /**
  * 이 글에 Persona 목소리로 댓글을 달아도 되는가.
@@ -71,7 +73,7 @@ const VOICE_BOARDS: ReadonlySet<string> = new Set(['MENOPAUSE', 'FREE'])
  */
 export function judgePersonaVoiceTarget(f: PersonaVoiceTargetFacts, nowMs: number): PersonaVoiceTargetVerdict {
   if (f.status !== 'PUBLISHED') return { ok: false, code: 'NOT_PUBLIC', reason: '공개된 글이 아닙니다.' }
-  if (!VOICE_BOARDS.has(f.boardType)) return { ok: false, code: 'NOT_BOARD', reason: '갱년기톡 · 자유게시판 글에만 씁니다.' }
+  if (!VOICE_BOARDS.has(f.boardType)) return { ok: false, code: 'NOT_BOARD', reason: '커뮤니티 게시판 글에만 씁니다.' }
   // 🔴 Persona 가 올린 글이라도 본문이 남의 원문(Micro Seed)이면 쓰지 않는다 — Persona 판정보다 먼저 본다
   if (belongsToMicroSeedLane(f)) return { ok: false, code: 'MICRO_SEED', reason: '외부 원문 글에는 쓰지 않습니다.' }
   if (f.personaId !== null) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 홈 갱년기톡 최소 배분 — 변이 하네스 (죽은 시험 금지)
+ * 홈 게시판마다 최소 배분 — 변이 하네스 (죽은 시험 금지)
  *
  * 원본 popularity.ts · home-exposure-rules.ts 를 **임시 디렉터리**에 복사해 한 곳씩 망가뜨리고,
  * scripts/lib/home-popularity-cases.mts 의 사례가 **하나 이상 실패**하는지 본다. 실패가 없으면 그 시험은 죽은 것이다.
@@ -32,11 +32,10 @@ const MUTATIONS: Mutation[] = [
   { id: 'M2', file: POP, catches: 'T-P4',
     needle: '<= freshHours * HOUR_MS', replace: '< freshHours * HOUR_MS' },
   { id: 'M3', file: POP, catches: 'T-P6',
-    needle: 'Math.trunc(minimum) - pinnedGuaranteed', replace: 'Math.trunc(minimum) - 0' },
+    needle: 'const count = countBy([...pinned, ...chosen.map((e) => e.post)])', replace: 'const count = countBy(chosen.map((e) => e.post))' },
   { id: 'M4', file: POP, catches: 'T-P3',
-    needle: 'for (let i = chosen.length - 1; i >= 0 && have < need && waiting.length > 0; i -= 1) {',
-    replace: 'for (let i = 0; i < chosen.length && have < need && waiting.length > 0; i += 1) {' },
-  { id: 'M5', file: POP, catches: 'T-P15(자동부 점수순)',
+    needle: 'for (let i = chosen.length - 1; i >= 0; i -= 1) {', replace: 'for (let i = 0; i < chosen.length; i += 1) {' },
+  { id: 'M5', file: POP, catches: 'T-P18(점수순) · T-P15',
     needle: 'return chosen.sort(byScore).map((e) => e.post)', replace: 'return chosen.map((e) => e.post)' },
   { id: 'M6', file: POP, catches: 'T-P12',
     needle: 'b.post.createdAt.getTime() - a.post.createdAt.getTime() ||\n    (a.post.id < b.post.id ? 1 : a.post.id > b.post.id ? -1 : 0)',
@@ -46,12 +45,21 @@ const MUTATIONS: Mutation[] = [
   { id: 'M8', file: RULES, catches: 'T-P16',
     needle: 'if (!allowed.has(post.id) || seen.has(post.id)) continue', replace: 'if (seen.has(post.id)) continue' },
   { id: 'M9', file: POP, catches: 'T-P1 · T-P2',
-    needle: "if (unusedStale > 0 && unusedFresh === 0 && autoFree > 0) reasons.push('fresh-short')", replace: '' },
+    needle: "if (unusedStale > 0 && unusedFresh === 0 && autoOther > 0) reasons.push('fresh-short')", replace: '' },
   { id: 'M10', file: POP, catches: 'T-P7',
-    needle: "if (pinnedM + slots < minimum) reasons.push('slots-short')", replace: '' },
+    needle: "if (pinnedB + slots < minimum || (unusedFresh > 0 && spareAuto(boardType) === 0)) reasons.push('slots-short')", replace: '' },
   { id: 'M11', file: POP, catches: 'T-P3 · T-P15',
-    needle: '.filter((e) => isGuaranteed(e) && isWithinFreshWindow(e.post, freshHours, now))',
-    replace: '.filter((e) => isWithinFreshWindow(e.post, freshHours, now))' },
+    needle: '.filter((e) => guaranteed.has(e.post.boardType) && isWithinFreshWindow(e.post, freshHours, now))',
+    replace: '.filter((e) => guaranteed.has(e.post.boardType))' },
+  // 🔴 게시판마다로 넓힌 뒤 새로 생긴 지점 — 최소에 딱 걸린 게시판의 글을 내주면 안 된다(T-P19)
+  { id: 'M14', file: POP, catches: 'T-P18 · T-P19',
+    needle: "const spare = (b: BoardType) => !guaranteed.has(b) || (count.get(b) ?? 0) > min",
+    replace: "const spare = (b: BoardType) => !short(b)" },
+  { id: 'M15', file: POP, catches: 'T-P18 · T-P20',
+    needle: "const short = (b: BoardType) => guaranteed.has(b) && (count.get(b) ?? 0) < min",
+    replace: "const short = (b: BoardType) => b === boards[0] && (count.get(b) ?? 0) < min" },
+  { id: 'M16', file: POP, catches: 'T-P17(진단 게시판 순서)',
+    needle: 'return boards.map((boardType) => {', replace: 'return [...boards].reverse().map((boardType) => {' },
 ]
 const STRING_MUTATIONS = [
   { id: 'M12', catches: 'loaderProblems(가입인사 제외 2곳)', needle: '        AND: [EXCLUDE_GREETING],\n', replace: '' },

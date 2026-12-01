@@ -28,7 +28,7 @@
  *
  * 🔴 DB·네트워크·env 를 건드리지 않는다. 가짜 localStorage 와 가짜 gtag 만 쓴다.
  */
-import { COMMUNITY_BOARD_SLUGS, type CommunityBoardSlug } from '../src/lib/board-registry'
+import { PIVOT_IA, WRITABLE_BOARD_SLUGS, type WritableBoardSlug } from '../src/lib/board-registry'
 import type { SoranEventMap, SoranEventName } from '../src/lib/analytics/events'
 
 // ── 타입 차단 (컴파일 시점) ───────────────────────────────
@@ -39,13 +39,16 @@ import type { SoranEventMap, SoranEventName } from '../src/lib/analytics/events'
  */
 const typeGuardSamples: string[] = []
 {
-  const okSlug: CommunityBoardSlug = 'menopause'
-  const okSlug2: CommunityBoardSlug = 'free'
+  const okSlug: WritableBoardSlug = 'menopause'
+  const okSlug2: WritableBoardSlug = 'free'
   // @ts-expect-error magazine 은 콘텐츠 영역이라 글쓰기·계측 board_slug 로 올 수 없다
-  const blockedMagazine: CommunityBoardSlug = 'magazine'
+  const blockedMagazine: WritableBoardSlug = 'magazine'
   // @ts-expect-error best 는 모아보기 영역이라 글쓰기·계측 board_slug 로 올 수 없다
-  const blockedBest: CommunityBoardSlug = 'best'
-  typeGuardSamples.push(okSlug, okSlug2, blockedMagazine, blockedBest)
+  const blockedBest: WritableBoardSlug = 'best'
+  const okSlug3: WritableBoardSlug = '30s'
+  // @ts-expect-error all(전체글)은 모아보기 영역이라 글쓰기·계측 board_slug 로 올 수 없다
+  const blockedAll: WritableBoardSlug = 'all'
+  typeGuardSamples.push(okSlug, okSlug2, blockedMagazine, blockedBest, okSlug3, blockedAll)
 
   const okEvent: SoranEventMap['post_publish'] = { board_slug: 'free' }
   // @ts-expect-error 이벤트 파라미터에도 magazine 이 오면 안 된다
@@ -284,18 +287,19 @@ for (const c of CASES) {
   )
 }
 
-// 10. 커뮤니티 게시판 목록 (magazine·best 가 섞이면 board_slug 타입이 넓어진다)
+// 10. 글을 쓰는 게시판 목록 (magazine·best·all 이 섞이면 board_slug 타입이 넓어진다) — 전환 스위치별 기대값
 check(
-  '커뮤니티 게시판은 menopause·free 둘뿐',
-  [...COMMUNITY_BOARD_SLUGS].sort().join(',') === 'free,menopause',
+  PIVOT_IA ? '글쓰기 게시판은 새 다섯(30s·40s·50plus·beauty·ent)' : '글쓰기 게시판은 menopause·free 둘(스위치 꺼짐)',
+  [...WRITABLE_BOARD_SLUGS].sort().join(',') === (PIVOT_IA ? '30s,40s,50plus,beauty,ent' : 'free,menopause'),
 )
 check(
-  '  magazine·best 는 커뮤니티 목록에 없다',
-  !COMMUNITY_BOARD_SLUGS.includes('magazine' as CommunityBoardSlug) &&
-    !COMMUNITY_BOARD_SLUGS.includes('best' as CommunityBoardSlug),
+  '  magazine·best·all 은 글쓰기 목록에 없다',
+  !WRITABLE_BOARD_SLUGS.includes('magazine' as WritableBoardSlug) &&
+    !WRITABLE_BOARD_SLUGS.includes('best' as WritableBoardSlug) &&
+    !WRITABLE_BOARD_SLUGS.includes('all' as WritableBoardSlug),
 )
 check('이벤트 이름 8종이 그대로다 (타입 대조)', eventNamesAreExact === true)
-check('타입 차단 표본이 전부 살아 있다', typeGuardSamples.length === 7)
+check('타입 차단 표본이 전부 살아 있다', typeGuardSamples.length === 9)
 
 // ── 보고 ─────────────────────────────────────────────────
 const failed = results.filter(([, ok]) => !ok)
