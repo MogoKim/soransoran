@@ -3,6 +3,8 @@ import type { BoardType, MicroSeedCandidateStatus } from '@prisma/client'
 import { MICRO_SEED_POST_VISIBILITY_FLAGS } from './post-visibility'
 // 🔴 실회원 판별은 단일 정본이다. 여기서 다시 쓰지 않는다
 import { judgeRealMember } from './real-member-gate'
+// 🔴 게시판 목록은 정본 표 하나에서 파생한다 — 손으로 적은 목록은 언젠가 어긋난다
+import { COMMUNITY_BOARDS, COMMUNITY_BOARD_TYPES } from './board-registry'
 
 /**
  * Micro Seed write-path 가드
@@ -54,14 +56,14 @@ export const PUBLISH_GRACE_MINUTES = 30
  *
  * 🔴 BoardType enum 에 MAGAZINE 이 실재한다. 타입만으로는 못 막는다 —
  *    매거진 영역에 Micro Seed 가 발행되면 Codex[1] 도메인 침범이자 정책 13 위반이다.
+ * 허용 = 커뮤니티 글이 사는 게시판(board-registry isCommunity · 새 다섯 + 옛 둘 · 스위치와 무관).
  */
-export const PUBLISHABLE_BOARD_TYPES = ['FREE', 'MENOPAUSE'] as const satisfies readonly BoardType[]
+export const PUBLISHABLE_BOARD_TYPES: readonly BoardType[] = COMMUNITY_BOARD_TYPES
 
-/** Sheet 의 board 문자열 → BoardType. 화이트리스트 밖은 매핑 자체가 없다 */
-export const BOARD_TYPE_BY_SHEET_VALUE: Record<string, BoardType> = {
-  free: 'FREE',
-  menopause: 'MENOPAUSE',
-}
+/** Sheet 의 board 문자열(게시판 slug) → BoardType. 화이트리스트 밖은 매핑 자체가 없다 */
+export const BOARD_TYPE_BY_SHEET_VALUE: Record<string, BoardType> = Object.fromEntries(
+  COMMUNITY_BOARDS.map((b) => [b.slug, b.type]),
+)
 
 /** §10-1 · 정책 12 — unao_legacy 는 학습 자산이며 직접 발행 금지 */
 export const PUBLISHABLE_RAW_ORIGINS = ['live'] as const

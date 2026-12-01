@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import type { BoardType } from '@prisma/client'
 import { movePostBoard, type BoardMoveActionState } from '@/lib/actions/admin'
 import { MOVABLE_BOARDS, type MovableBoard } from '@/lib/board-move'
+import { getBoardByType } from '@/lib/board-registry'
 import { adminButtonClass } from '@/components/admin/AdminButton'
 import { AdminNotice, adminBadgeClass } from '@/components/admin/AdminUi'
 import { useToast } from '@/components/ui/toast'
@@ -25,13 +26,10 @@ const KEEPS = '제목·본문·작성자·댓글·공개 상태·작성 시각�
 export default function AdminBoardMovePanel({
   postId,
   current,
-  boardLabels,
   blockedReason,
 }: {
   postId: string
   current: BoardType
-  /** 게시판 이름 — board-registry 가 정본이라 서버에서 받는다 */
-  boardLabels: Record<MovableBoard, string>
   /** 글 자체가 옮길 수 없는 이유(자동 운영 · 가입인사 · 열린 후보 · 숨김). null 이면 옮길 수 있다 */
   blockedReason: string | null
 }) {
@@ -49,9 +47,9 @@ export default function AdminBoardMovePanel({
     setTarget(MOVABLE_BOARDS.find((b) => b !== current) ?? '')
   }, [current])
 
-  const currentLabel = (MOVABLE_BOARDS as readonly string[]).includes(current)
-    ? boardLabels[current as MovableBoard]
-    : current
+  /** 게시판 이름 — board-registry 가 정본이다(화면에 문자열로 적지 않는다) */
+  const boardLabels = (b: BoardType | MovableBoard) => getBoardByType(b)?.label ?? b
+  const currentLabel = boardLabels(current)
   const locked = blockedReason !== null
   const canReview = !locked && target !== '' && target !== current && !pending
 
@@ -62,7 +60,7 @@ export default function AdminBoardMovePanel({
       setResult(res)
       setStep('edit')
       if (res.ok) {
-        toast.success(`${boardLabels[res.from]}에서 ${boardLabels[res.to]}으로 옮겼어요.`, { key: 'admin:board-move' })
+        toast.success(`${boardLabels(res.from)}에서 ${boardLabels(res.to)}으로 옮겼어요.`, { key: 'admin:board-move' })
         router.refresh()
       }
     })
@@ -79,7 +77,7 @@ export default function AdminBoardMovePanel({
       {result !== null && (
         <div role={result.ok ? 'status' : 'alert'} className="mb-3">
           {result.ok ? (
-            <AdminNotice tone="info" title={`완료 — ${boardLabels[result.from]}에서 ${boardLabels[result.to]}으로 옮겼습니다.`}>
+            <AdminNotice tone="info" title={`완료 — ${boardLabels(result.from)}에서 ${boardLabels(result.to)}으로 옮겼습니다.`}>
               {result.href ? (
                 <>
                   <Link href={result.href} className="inline-flex min-h-[52px] items-center text-link lg:min-h-[44px]">
@@ -115,7 +113,7 @@ export default function AdminBoardMovePanel({
           >
             {MOVABLE_BOARDS.map((b) => (
               <option key={b} value={b} disabled={b === current}>
-                {boardLabels[b]}{b === current ? ' (지금 게시판)' : ''}
+                {boardLabels(b)}{b === current ? ' (지금 게시판)' : ''}
               </option>
             ))}
           </select>
@@ -134,7 +132,7 @@ export default function AdminBoardMovePanel({
       {step === 'confirm' && target !== '' && (
         <div className="mt-4 rounded-md border-2 border-content-primary p-3 lg:p-4" data-board-move-confirm="">
           <p className="m-0 text-base font-bold text-content-primary">
-            {currentLabel}에서 {boardLabels[target]}으로 변경합니다.
+            {currentLabel}에서 {boardLabels(target)}으로 변경합니다.
           </p>
           <p className="mb-3 mt-1 text-sm text-content-secondary">
             {KEEPS} 예전 고객 주소는 새 주소로 연결됩니다.

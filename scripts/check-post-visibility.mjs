@@ -82,7 +82,7 @@ const BEST = {
   isolatedFiles: ['src/app/best/page.tsx', 'src/lib/queries/best.ts'],
   // 🔴 모듈 경로(home-popular-views)도 막는다 — `import { x as y } from` 별칭이면 함수 이름이 코드에 남지 않는다.
   mustNotMatch:
-    /getHomePopularViews\b|getGuestHomePopularViews\b|composeHomePopularViews\b|loadHomePopularInputs\b|applyHomeExposure\w*\b|HomeExposureOverride\b|homeExposureOverride\b|fillMenopauseMinimum\b|diagnoseMenopauseQuota\b|orderPinOverrides\b|pickBoardPopular\b|home-popular-views\b/,
+    /getHomePopularViews\b|getGuestHomePopularViews\b|composeHomePopularViews\b|loadHomePopularInputs\b|applyHomeExposure\w*\b|HomeExposureOverride\b|homeExposureOverride\b|fillBoardMinimum\b|diagnoseBoardMinimum\b|orderPinOverrides\b|home-popular-views\b/,
 }
 
 /**
@@ -95,7 +95,7 @@ const HOME_EXPOSURE = {
   symbol: 'applyHomeExposure',
   rulesFile: 'src/lib/home-exposure-rules.ts',
   callerFile: 'src/lib/home-popular-views.ts',
-  // 모바일 한 줄 · 데스크톱 게시판별 열을 한 함수가 함께 만든다 — 호출은 여러 번이어도 자리는 하나다.
+  // 섞은 한 줄과 게시판마다 진단을 한 함수가 함께 만든다 — 자리는 하나다.
   callerFn: 'composeHomePopularViews',
   // 홈 후보 조회. 자동 후보와 PIN 글이 같은 discovery where 를 지나야 한다.
   loaderFn: 'loadHomePopularInputs',

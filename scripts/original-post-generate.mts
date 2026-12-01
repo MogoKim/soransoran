@@ -65,6 +65,7 @@ import { READ_QUERIES, loadUnaoReadonlyUrl } from './lib/voice-unao-readonly.mjs
 import pg from 'pg'
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { WRITABLE_BOARD_TYPES } from '../src/lib/board-registry'
 
 const OUTPUT_PATH = 'tmp/original-post-candidates.json'
 /**
@@ -89,7 +90,8 @@ const arg = (k: string): string | undefined => {
 }
 const CALL = argv.includes('--call')
 const RAW_IDS = (arg('--raw-id') ?? '').split(',').map((s) => s.trim()).filter((s) => s !== '')
-const BOARD = (arg('--board') ?? 'MENOPAUSE').trim()
+// 기본값 = 지금 쓰는 첫 게시판(board-registry · 스위치 꺼짐이면 갱년기톡)
+const BOARD = (arg('--board') ?? WRITABLE_BOARD_TYPES[0] ?? '').trim()
 // 🔴 무검증 캐스팅을 하지 않는다. 오타 하나가 apiModelIdFor 의 throw 로만 드러나면
 //    "왜 죽었는지" 를 스택에서 읽어야 한다 — 여기서 이름을 대고 막는다
 const MODEL_RAW = (arg('--model') ?? DEFAULT_MODEL).trim()

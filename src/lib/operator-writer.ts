@@ -26,6 +26,7 @@ import { isOwnPublicUrl } from './r2-public'
 import { MAX_POST_TITLE_LENGTH, MIN_POST_TITLE_LENGTH } from './post-policy'
 // 🔴 실회원 판별은 단일 정본이다. 여기서 `accountCount > 0` 을 다시 적지 않는다
 import { judgeRealMember } from './real-member-gate'
+import { COMMUNITY_BOARD_TYPES, WRITABLE_BOARDS, isWritableBoardType, type CommunityBoardType } from './board-registry'
 
 // ─────────────────────────────────────────────────────────
 // ① 작성자 자격 — 고를 수 있는 사람인가
@@ -130,13 +131,15 @@ export function judgeOperatorWriter(f: OperatorWriterFacts | null, voice: Writer
 // ─────────────────────────────────────────────────────────
 
 /**
- * 🔴 IA 정본: 갱년기톡 · 자유게시판만 게시판이다.
- *    매거진은 콘텐츠 영역이고 베스트는 모아보기다 — 글쓰기 진입점이 없다.
- *    `board-registry` 의 `isCommunity` 와 같은 뜻이지만, 여기서는 **값으로** 못박는다:
- *    레지스트리에 게시판이 하나 늘어도 운영 직접 작성이 자동으로 따라 열리지 않는다.
+ * 🔴 IA 정본(board-registry): 매거진은 콘텐츠 영역이고 베스트 · 전체글은 모아보기다 — 운영 작성 대상이 아니다.
+ *    두 축을 가른다.
+ *      OPERATOR_BOARDS        = 커뮤니티 글이 **사는** 게시판(새 다섯 + 옛 둘) — 댓글 · 답글 대상 글을 고르는 자리
+ *      OPERATOR_POST_BOARDS   = 지금 글을 **쓰는** 게시판(스위치 꺼짐 = 옛 둘 · 켬 = 새 다섯) — 새 글을 쓰는 자리
+ *    둘 다 표에서 파생한다 — 손으로 적은 목록은 게시판이 바뀔 때 어긋난다.
  */
-export const OPERATOR_BOARDS = ['MENOPAUSE', 'FREE'] as const
-export type OperatorBoard = (typeof OPERATOR_BOARDS)[number]
+export const OPERATOR_BOARDS: readonly CommunityBoardType[] = COMMUNITY_BOARD_TYPES
+export type OperatorBoard = CommunityBoardType
+export const OPERATOR_POST_BOARDS = WRITABLE_BOARDS
 
 export function isOperatorBoard(v: string): v is OperatorBoard {
   return (OPERATOR_BOARDS as readonly string[]).includes(v)
@@ -247,8 +250,8 @@ export function assertOperatorPostData(data: Record<string, unknown>): void {
   }
   if (data.source !== 'USER') throw new Error(`source=${JSON.stringify(data.source)}`)
   if (data.status !== 'PUBLISHED') throw new Error(`status=${JSON.stringify(data.status)}`)
-  if (!isOperatorBoard(String(data.boardType))) {
-    throw new Error(`boardType=${JSON.stringify(data.boardType)} — 게시판이 아닌 곳에 쓰지 않는다`)
+  if (!isWritableBoardType(String(data.boardType))) {
+    throw new Error(`boardType=${JSON.stringify(data.boardType)} — 지금 글을 쓰는 게시판이 아닌 곳에 쓰지 않는다`)
   }
   for (const key of ['authorId', 'operatorWriterId'] as const) {
     const v = data[key]

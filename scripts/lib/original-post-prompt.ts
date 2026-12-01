@@ -27,6 +27,7 @@
  *    그날부터 Gate 는 자기가 막는 것을 프롬프트가 시킨다.
  */
 import { BRAND_BANNED_WORDS } from '../../src/lib/content-guard'
+import { COMMUNITY_BOARD_TYPES, type CommunityBoardType } from '../../src/lib/board-registry'
 import {
   SOURCE_SPECIFIC_TERMS, SORANSORAN_REGISTER_TERMS,
   TARGET_DESCRIPTOR_TERMS, SOURCE_CONTEXT_TERMS,
@@ -289,14 +290,23 @@ export type PromptRawContent = {
   sourceSite: string
 }
 
-/** 이 초안을 어느 게시판에 둘 생각인가. 말투가 달라진다 */
-export const POST_BOARD_HINTS = ['MENOPAUSE', 'FREE'] as const
-export type PostBoardHint = (typeof POST_BOARD_HINTS)[number]
+/**
+ * 이 초안을 어느 게시판에 둘 생각인가. 말투가 달라진다.
+ * 게시판 목록은 정본 표(board-registry)의 커뮤니티 게시판에서 파생한다 — 게시판이 늘면 아래 안내 한 줄만 더한다
+ * (Record 라 빠뜨리면 컴파일이 깨진다).
+ */
+export const POST_BOARD_HINTS: readonly CommunityBoardType[] = COMMUNITY_BOARD_TYPES
+export type PostBoardHint = CommunityBoardType
 
 export const isPostBoardHint = (v: unknown): v is PostBoardHint =>
   typeof v === 'string' && (POST_BOARD_HINTS as readonly string[]).includes(v)
 
 const BOARD_GUIDE: Record<PostBoardHint, string> = {
+  THIRTIES: '30대의 지금 — 일 · 아이 · 관계 이야기. 내 하루의 한 장면으로 씁니다.',
+  FORTIES: '40대의 지금 — 일 · 아이 · 몸의 변화 이야기. 내 하루의 한 장면으로 씁니다.',
+  FIFTIES_PLUS: '50대 이후의 지금 — 가족 · 일 · 건강 이야기. 내 하루의 한 장면으로 씁니다.',
+  BEAUTY: '피부 · 시술 · 꾸밈 이야기. 내가 겪은 것으로 씁니다.',
+  ENT: '연예 · 방송 · 뉴스 이야기. 내가 본 것과 내 생각으로 씁니다.',
   MENOPAUSE: '몸과 마음이 달라지는 시기의 이야기. 증상을 나열하지 말고 하루의 한 장면으로 씁니다.',
   FREE: '무엇이든 쓰는 자리. 소재가 가볍더라도 내 이야기로 씁니다.',
 }

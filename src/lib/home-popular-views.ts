@@ -9,14 +9,13 @@
  * 쓰는 곳: src/lib/queries/posts.ts getHomePopularViews · getGuestHomePopularViews · scripts/home-popularity-*
  */
 import type { BoardType, Prisma } from '@prisma/client'
-import { COMMUNITY_BOARDS } from '@/lib/board-registry'
+import { COMMUNITY_BOARD_TYPES, WRITABLE_BOARD_TYPES } from '@/lib/board-registry'
 import { DISCOVERY_ELIGIBLE_WHERE } from '@/lib/post-visibility'
 import { EXCLUDE_GREETING } from '@/lib/greeting-policy'
 import {
-  diagnoseMenopauseQuota,
-  fillMenopauseMinimum,
-  pickBoardPopular,
-  type MenopauseQuota,
+  diagnoseBoardMinimum,
+  fillBoardMinimum,
+  type BoardQuota,
   type ScorablePost,
 } from '@/lib/popularity'
 import { withRealReactions } from '@/lib/popularity-db'
@@ -25,17 +24,18 @@ import { applyHomeExposure, isOverrideActive, type OverrideRow } from '@/lib/hom
 import {
   HOME_POPULAR_CANDIDATES_PER_BOARD,
   HOME_POPULAR_COUNT,
-  HOME_POPULAR_MENOPAUSE_FRESH_HOURS,
-  HOME_POPULAR_MIN_MENOPAUSE,
-  HOME_POPULAR_PER_BOARD,
+  HOME_POPULAR_FRESH_HOURS,
+  HOME_POPULAR_MIN_PER_BOARD,
 } from '@/lib/home-exposure'
 
-const COMMUNITY_BOARD_TYPES = COMMUNITY_BOARDS.map((b) => b.type) as BoardType[]
+/** 후보를 읽는 게시판 = 커뮤니티 글이 사는 곳 전부(옛 게시판 포함 · 스위치와 무관) */
+const CANDIDATE_BOARDS = COMMUNITY_BOARD_TYPES as readonly BoardType[]
+/** 최소를 받는 게시판 = 지금 글을 쓰는 곳(스위치 꺼짐 = 옛 둘 · 켬 = 새 다섯) */
+const MINIMUM_BOARDS = WRITABLE_BOARD_TYPES as readonly BoardType[]
 
-/** 편성 입력 한 벌 — 로더가 만들고, 검사는 표본으로 직접 만든다. */
+/** 편성 입력 한 벌 — 로더가 만들고, 검사는 표본으로 직접 만든다. 게시판이 늘어도 모양이 그대로다 */
 export type HomePopularInputs<T extends ScorablePost> = {
-  menopause: readonly T[]
-  free: readonly T[]
+  byBoard: ReadonlyMap<BoardType, readonly T[]>
   pinnedPosts: readonly T[]
   overrides: readonly OverrideRow[]
 }
@@ -43,7 +43,7 @@ export type HomePopularInputs<T extends ScorablePost> = {
 /**
  * 홈 인기 편성의 입력 — 게시판별 후보 한 벌 · 홈 노출 예외 · 고정 글.
  *
- * 🔴 모바일(섞은 20)과 데스크톱(게시판별 10|10)은 **이 한 벌**에서 함께 나온다.
+ * 🔴 홈(모바일 · 데스크톱 같은 한 줄)과 어드민 홈 노출은 **이 한 벌**에서 함께 나온다.
  *    화면마다 따로 조회하지 않는다 — 조회가 늘고, 두 화면이 다른 시점의 후보를 보게 된다.
  *
  * 🔴 홈 전용이다. /best 는 이것을 쓰지 않는다 — 자기 입성 기준(best-ranking.ts)과
@@ -52,8 +52,8 @@ export type HomePopularInputs<T extends ScorablePost> = {
  * getRecentDiscoveryPosts 와 짝이다. 둘 다 discovery 표면이고 고르는 기준만 다르다 —
  * 상세 하단 이어읽기는 최신순, 인기글은 점수순이라 함수를 나눈다.
  *
- * 게시판별로 따로 가져오는 이유는 배분 때문이다. 한 번에 가져오면 자유게시판이
- * 상위를 채웠을 때 갱년기톡 후보가 애초에 손에 들어오지 않는다.
+ * 게시판별로 따로 가져오는 이유는 배분 때문이다. 한 번에 가져오면 글이 많은 게시판이
+ * 상위를 채웠을 때 다른 게시판 후보가 애초에 손에 들어오지 않는다.
  *
  * 점수와 배분은 popularity.ts 가 맡는다 — 여기는 조회만 한다.
  * 차단 목록을 인자로 받는다 — 차단은 로그인 세션(auth)을 읽어야 해서 queries/posts.ts 가 구해 넘긴다.
@@ -79,10 +79,8 @@ export async function loadHomePopularInputs(db: Prisma.TransactionClient, blocke
       take: HOME_POPULAR_CANDIDATES_PER_BOARD,
     })
 
-  const [[menopause, free], overrides] = await Promise.all([
-    Promise.all([candidatesFor('MENOPAUSE'), candidatesFor('FREE')]).then(([menopauseRows, freeRows]) =>
-      Promise.all([withRealReactions(db, menopauseRows), withRealReactions(db, freeRows)]),
-    ),
+  const [perBoard, overrides] = await Promise.all([
+    Promise.all(CANDIDATE_BOARDS.map(async (boardType) => [boardType, await withRealReactions(db, await candidatesFor(boardType))] as const)),
     // 🔴 만료 판정을 SQL 로 하지 않는다. isActive 만 좁혀 가져오고
     //    expiresAt 비교는 규칙 함수가 한 곳에서 한다 — 두 곳이면 언젠가 어긋난다.
     db.homeExposureOverride.findMany({
@@ -97,7 +95,7 @@ export async function loadHomePopularInputs(db: Prisma.TransactionClient, blocke
    *    운영자가 "고정했는데 안 보인다" 를 겪는다. PIN 은 자동 점수를 이겨야 한다.
    *
    * 🔴 그러나 노출 안전 규칙은 이기지 않는다.
-   *    자동 후보와 **똑같은 where** 를 쓴다 — 게시판(MENOPAUSE·FREE) ·
+   *    자동 후보와 **똑같은 where** 를 쓴다 — 게시판(커뮤니티 글이 사는 곳) ·
    *    DISCOVERY_ELIGIBLE_WHERE(PUBLISHED · Micro Seed 아님 ·
    *    indexPromotionBlocked=false) · 가입인사 제외 · 차단 회원 제외.
    *    조건을 못 지난 글은 여기서 조회되지 않아 홈에 나가지 않는다.
@@ -114,7 +112,7 @@ export async function loadHomePopularInputs(db: Prisma.TransactionClient, blocke
     ? await withRealReactions(db, await db.post.findMany({
         where: {
           id: { in: activePinIds },
-          boardType: { in: COMMUNITY_BOARD_TYPES },
+          boardType: { in: [...CANDIDATE_BOARDS] },
           ...DISCOVERY_ELIGIBLE_WHERE,
           AND: [EXCLUDE_GREETING],
           ...(blockedIds.length ? { authorId: { notIn: blockedIds } } : {}),
@@ -123,77 +121,64 @@ export async function loadHomePopularInputs(db: Prisma.TransactionClient, blocke
       }))
     : []
 
-  return { menopause, free, pinnedPosts, overrides }
+  return { byBoard: new Map(perBoard), pinnedPosts, overrides }
 }
 
-/** 홈 인기 편성 결과 — 모바일 한 줄 · 그 진단 · 데스크톱 게시판별 열 */
+/** 홈 인기 편성 결과 — 섞은 한 줄 · 게시판마다 최소 진단 */
 export type HomePopularViews<T> = {
   mobile: T[]
-  /** 모바일 갱년기톡 최소 진단 — 어드민 홈 노출이 보여 준다 */
-  mobileQuota: MenopauseQuota
-  desktop: { MENOPAUSE: T[]; FREE: T[] }
+  /** 게시판마다 최소 진단(최소를 받는 게시판 순서) — 어드민 홈 노출이 보여 준다 */
+  boardQuotas: BoardQuota[]
 }
 
 /**
- * 홈 인기 편성 — 순수 점수 위에 홈 노출 예외를 한 겹 얹어 모바일·데스크톱 결과를 함께 만든다.
+ * 홈 인기 편성 — 순수 점수 위에 홈 노출 예외를 한 겹 얹어 섞은 한 줄과 그 진단을 만든다.
  *
- *   mobile   두 게시판을 섞은 한 줄 · 갱년기톡 최소를 **최종 목록**에서 보장 · HOME_POPULAR_COUNT
- *   desktop  게시판별 열 · 최소 없음(열 구조가 갱년기톡 자리를 따로 준다) · 각 HOME_POPULAR_PER_BOARD
+ *   mobile       커뮤니티 게시판을 섞은 한 줄 · 글 쓰는 게시판마다 최소를 **최종 목록**에서 보장 · HOME_POPULAR_COUNT
+ *   boardQuotas  최소를 받는 게시판마다 진단
+ *   (데스크톱도 같은 한 줄이다 — 게시판별 열을 두지 않는다 · brand spec §14-3)
  *
  * 🔴 applyHomeExposure 를 부르는 곳은 여기 하나다.
  *    예전에 순수 점수 함수 안에 두었더니 그 함수를 함께 쓰던 /best 까지
  *    홈 고정·숨김을 따라갔다. 홈 큐레이션은 홈(/) 과 /admin/home 의 것이다.
  *
- * 🔴 우선순위: 노출 안전(조회 단계) > HIDE > PIN > 갱년기톡 최소(끼워 넣는 글은 최근 14일) > 점수.
+ * 🔴 우선순위: 노출 안전(조회 단계) > HIDE > PIN > 게시판마다 최소(끼워 넣는 글은 최근 14일) > 점수.
  * 🔴 자동 후보를 미리 자르지 않는다 — 전부 넘기고 규칙 함수가 남은 자리 수를 알고 fill 로 고른다.
- * 🔴 `now` 하나를 점수·만료·신선도 판정 전부에 넘긴다. 결과마다 시각이 다르면 같은 HIDE 가
- *    한쪽에서만 풀리고, 같은 글이 열과 한 줄에서 다른 순서를 받는다.
- * 🔴 HIDE 는 세 결과 모두에 걸린다. PIN 은 글이 속한 게시판 열 맨 위에만, 열 안에서 같은 PIN 순서로 선다.
- * 🔴 커뮤니티 게시판(MENOPAUSE·FREE) 밖 글은 받아도 버린다 — 매거진이 커뮤니티 목록에 섞이지 않는다.
+ * 🔴 `now` 하나를 점수·만료·신선도 판정 전부에 넘긴다.
+ * 🔴 커뮤니티 게시판 밖 글은 받아도 버린다 — 매거진이 커뮤니티 목록에 섞이지 않는다.
+ *    `byBoard` 의 열쇠가 그 글의 게시판과 달라도 글의 boardType 을 믿는다.
  * 후보가 모자라면 있는 만큼만 — 최신 글·비적격 글로 채우지 않는다.
  */
 export function composeHomePopularViews<T extends ScorablePost>(
-  { menopause, free, pinnedPosts, overrides }: HomePopularInputs<T>,
+  { byBoard, pinnedPosts, overrides }: HomePopularInputs<T>,
   now: Date,
 ): HomePopularViews<T> {
-  const community = (p: T) => p.boardType === 'MENOPAUSE' || p.boardType === 'FREE'
-  const pinnedCommunity = pinnedPosts.filter(community)
+  const candidateBoards = new Set<BoardType>(CANDIDATE_BOARDS)
+  const community = (p: T) => candidateBoards.has(p.boardType)
+  const candidates = [...byBoard.values()].flat().filter(community)
 
-  const mobileSeat = applyHomeExposure({
-    candidates: [...menopause, ...free].filter(community),
-    pinnedPosts: pinnedCommunity,
+  const seat = applyHomeExposure({
+    candidates,
+    pinnedPosts: pinnedPosts.filter(community),
     overrides,
     take: HOME_POPULAR_COUNT,
     now,
     fill: (rest, { slots, pinned }) =>
-      fillMenopauseMinimum(rest, {
+      fillBoardMinimum(rest, {
         slots,
         pinned,
-        minimum: HOME_POPULAR_MIN_MENOPAUSE,
-        freshHours: HOME_POPULAR_MENOPAUSE_FRESH_HOURS,
+        boards: MINIMUM_BOARDS,
+        minimum: HOME_POPULAR_MIN_PER_BOARD,
+        freshHours: HOME_POPULAR_FRESH_HOURS,
         now,
       }),
   })
-  const mobileQuota = diagnoseMenopauseQuota(mobileSeat, {
-    minimum: HOME_POPULAR_MIN_MENOPAUSE,
-    freshHours: HOME_POPULAR_MENOPAUSE_FRESH_HOURS,
+  const boardQuotas = diagnoseBoardMinimum(seat, {
+    boards: MINIMUM_BOARDS,
+    minimum: HOME_POPULAR_MIN_PER_BOARD,
+    freshHours: HOME_POPULAR_FRESH_HOURS,
     now,
   })
 
-  const column = (boardType: BoardType, posts: readonly T[]) =>
-    applyHomeExposure({
-      candidates: posts.filter((p) => p.boardType === boardType),
-      // 다른 게시판의 고정 글은 이 열에서 찾지 못하게 한다 — 규칙 함수가 찾지 못한 PIN 은 건너뛴다.
-      pinnedPosts: pinnedCommunity.filter((p) => p.boardType === boardType),
-      overrides,
-      take: HOME_POPULAR_PER_BOARD,
-      now,
-      fill: (rest, { slots }) => pickBoardPopular({ posts: rest, boardType, take: slots, now }),
-    }).posts
-
-  return {
-    mobile: mobileSeat.posts,
-    mobileQuota,
-    desktop: { MENOPAUSE: column('MENOPAUSE', menopause), FREE: column('FREE', free) },
-  }
+  return { mobile: seat.posts, boardQuotas }
 }
