@@ -112,7 +112,7 @@ export const COHORTS: Readonly<Record<CohortId, CohortManifest>> = {
    * 🔴 **D50 계약 유효 100명 회차** (2026-11-23 · 창업자 11-19 #3·#6 · 11-22).
    *    D50 은 contract-valid ≥ 100 · stage-active ≥ 100 을 요구한다(`PERSONA_CANARY_FLOOR.d50`).
    *    기존 60명(P01~P63, P09·P31·P33 없음)은 배정 · 말투 · 코드 · 공개 범위를 그대로 두고, 사람이 설계한 카드 43장
-   *    (P64~P106 = 승인 40 + 예비 3 · 30대 10명 P94~P103 — 30대는 하한 수에 센다)을 append-only 로 더한다.
+   *    (P64~P106 = 승인 40 + 예비 3)을 append-only 로 더한다.
    *    fixture `scripts/__fixtures__/persona-expansion-d50.json` 이 생활사 · creative · 표시명의 정본이고,
    *    말투 묶음은 보충 v3 스냅샷(증거 시각 상한 고정)이 정본이다.
    *    🔴 이 manifest 만으로 DB 행을 만들거나 활성화하지 않는다. create → seed → check → activate 는 각각 43명 전원을
@@ -351,6 +351,55 @@ export const CLOSED_COHORTS: readonly CohortId[] = [
  *    🔴 코드상 준비 인원이다 — 운영 active 는 wave8 전체 활성화가 성공하기 전까지 60명이다.
  */
 export const TARGET_PERSONA_COUNT = 103
+
+// ─────────────────────────────────────────────────────────
+// 🔴 글 쓰는 명단 (2026-12-01 35+ 피벗 · 설계서 4판 2절 D)
+// ─────────────────────────────────────────────────────────
+
+/**
+ * 🔴 **명단의 나이 구성 목표 — 명단 구성이 곧 비율이다.** 런타임은 나이를 보지 않는다 —
+ *    `author-roster-check` 가 명단의 생일로 나이를 세어 이 표와 대조한다.
+ *    45세 이상 칸(`fill: true`)은 하한이다: 새 Persona 가 아직 자리를 받을 수 없는 밤에는 모자란 만큼을
+ *    45세 이상 기존 Persona 로 채우고 다음 밤에 바꾼다(비율보다 하루 편수가 먼저다).
+ */
+export const AUTHOR_ROSTER_COMPOSITION: readonly { label: string; from: number; to: number; count: number; fill: boolean }[] = [
+  { label: '30~34', from: 30, to: 34, count: 8, fill: false },
+  { label: '35~39', from: 35, to: 39, count: 35, fill: false },
+  { label: '40~44', from: 40, to: 44, count: 35, fill: false },
+  { label: '45~50', from: 45, to: 50, count: 15, fill: true },
+  { label: '51~55', from: 51, to: 55, count: 6, fill: true },
+  { label: '56+', from: 56, to: 200, count: 1, fill: true },
+]
+
+/** 🔴 명단 나이를 세는 날(KST 만 나이 · `materializePersonaAt` 과 같은 계산). 명단을 바꿀 때 같이 고친다 */
+export const AUTHOR_ROSTER_AS_OF = '2026-12-03'
+
+/**
+ * 🔴 **글 쓰는 명단 — 원문 글의 화자 자리를 받을 수 있는 Persona 100명.** 댓글은 이 명단과 무관하다.
+ *    그 밤에 실제로 자리를 받을 수 있는 사람(정본 카드 · 말투 근거가 선 production Persona)으로만 채운다.
+ *    지금 판: 35~44 새 Persona 회차가 들어오기 전이다 — 44세 이하 12명 전원 + 45세 이상 88명(코드순 · 예비 P104~P106 제외).
+ *    새 회차가 들어오는 밤에 표(`AUTHOR_ROSTER_COMPOSITION`) 구성으로 바꾼다.
+ */
+export const AUTHOR_ROSTER: readonly string[] = [
+  'P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08', 'P10', 'P11',
+  'P12', 'P13', 'P14', 'P15', 'P16', 'P17', 'P18', 'P19', 'P20', 'P21',
+  'P22', 'P23', 'P24', 'P25', 'P26', 'P27', 'P28', 'P29', 'P30', 'P32',
+  'P34', 'P35', 'P36', 'P37', 'P38', 'P39', 'P40', 'P41', 'P42', 'P43',
+  'P44', 'P45', 'P46', 'P47', 'P48', 'P49', 'P50', 'P51', 'P52', 'P53',
+  'P54', 'P55', 'P56', 'P57', 'P58', 'P59', 'P60', 'P61', 'P62', 'P63',
+  'P64', 'P65', 'P66', 'P67', 'P68', 'P69', 'P70', 'P71', 'P72', 'P73',
+  'P74', 'P75', 'P76', 'P77', 'P78', 'P79', 'P80', 'P81', 'P82', 'P83',
+  'P84', 'P85', 'P86', 'P87', 'P88', 'P89', 'P90', 'P91', 'P92', 'P93',
+  'P94', 'P95', 'P96', 'P97', 'P98', 'P99', 'P100', 'P101', 'P102', 'P103',
+]
+
+/**
+ * 🔴 **자리를 받을 수 있는 사람 = 말투 근거가 선 화자 ∩ 명단.** 고르는 로직은 손대지 않는다 — 집합만 좁힌다.
+ *    말투 집합을 모르면(`null`) 명단 그대로다. 명단 밖 코드는 어떤 경우에도 들어오지 않는다.
+ */
+export function authorEligibleOf(voiceEligible: ReadonlySet<string> | null): ReadonlySet<string> {
+  return new Set(AUTHOR_ROSTER.filter((code) => voiceEligible === null || voiceEligible.has(code)))
+}
 
 /** 🔴 회차 전용 입력 파일. gitignored 이며 다른 회차 파일을 덮어쓰지 않는다 */
 export function displayNamePathOf(id: CohortId): string { return `tmp/persona-${id}-displayname.json` }

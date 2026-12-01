@@ -892,6 +892,8 @@ jobs:
           npm run supply:automation-check
           # 🔴 공급 capacity 준비 · 재고 분류 일치 · Persona 여력 대기 (순수 · DB 0)
           npm run supply:stock-parity-check
+          # 🔴 글 쓰는 명단 — 구성 · 크기 · 자리 배선 + 변이 (순수 · DB 0 · 2026-12-01 35+ 피벗)
+          npm run persona:author-roster-check
 
       # 목적·North Star·Lane·AI 모델·현재 운영 상태의 단일 진입점.
       # 날짜별 문서가 다시 현재 정본을 자처하거나 코드의 기본 모델·d1 workflow와
