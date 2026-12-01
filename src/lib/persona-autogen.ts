@@ -195,31 +195,72 @@ export type AutogenCandidate = {
 
 /** 🔴 나이대 → 그 나이대에서 **모순 없는** 갱년기 단계. `checkLifeConsistency` 가 다시 본다 */
 const MENOPAUSE_BY_AGE: Readonly<Record<string, string>> = {
+  '30대 초반': '전', '30대 중반': '전', '30대 후반': '전', '40대 초반': '전',
   '40대 중반': '전', '40대 후반': '전', '50대 초반': '진행중', '50대 후반': '후', '60대 초반': '후',
 }
+/**
+ * 🔴 **Persona 가 가질 수 있는 나이대 — 자동 골격과 확장 관문이 같은 목록을 쓴다** (2026-12-01 35+ 피벗).
+ *    중심은 35~44 다. 20대 · 60대 중반 이상은 관문에서 `AGE_OUT_OF_AUDIENCE` 이고,
+ *    생일 ↔ 나이대 · 갱년기 · 자녀 터울 · 은퇴는 `lifeProblems` 가 본다. 나이 비율은 여기서 정하지 않는다 —
+ *    글 쓰는 명단(`AUTHOR_ROSTER`)의 구성이 비율이고 `author-roster-check` 가 잰다.
+ */
 export const AUTOGEN_AGE_BANDS = Object.keys(MENOPAUSE_BY_AGE)
 
 /**
- * 🔴 **확장 관문이 받는 나이대** — 사람이 설계한 확장 fixture 의 대상 연령 (2026-11-23).
- *    창업자 결정(2026-11-18 · 11-19 · 11-22): 30대 여성 Persona 를 전체의 10% 로 넣고 단계 하한 수에 센다.
- *    그래서 관문은 30대 초반·중반·후반을 받는다. 그 밖의 나이 규칙은 그대로다 — 20대 · 60대 중반 이상은 여전히
- *    `AGE_OUT_OF_AUDIENCE` 이고, 생일 ↔ 나이대 · 갱년기 · 자녀 터울 · 은퇴는 `lifeProblems` 가 같은 기준으로 본다.
- *    🔴 자동 골격(`AUTOGEN_AGE_BANDS` · `birthDateFor`)은 30대를 만들지 않는다 — 30대 카드는 사람이 설계한 fixture 로만 온다.
+ * 🔴 **엄마 나이별 출생 비중 — 아이 나이를 엄마 나이에서 거꾸로 세는 표** (지어내지 않는다).
+ *    출처: 통계청 「2024년 출생 통계」(2025-08-27 발표) 모의 연령별 출생아 비중 —
+ *    24세 이하 2.3% · 25~29세 13.9% · 30~34세 47.9% · 35~39세 29.5% · 40세 이상 6.5%.
+ *    🟡 첫째아만의 연령 분포가 아니라 **전체 출생아** 분포다(첫째아 평균 출산 연령 33.1세 · 같은 발표).
+ *    양끝은 20세 · 44세로 닫는다 — 자녀 터울 하한 18(`checkLifeConsistency`)보다 안쪽이다.
  */
-export const EXPANSION_AGE_BANDS: readonly string[] = ['30대 초반', '30대 중반', '30대 후반', ...AUTOGEN_AGE_BANDS]
-
-/** 🔴 자녀 구성 후보 — 매칭이 아는 밴드(`CHILD_AGE_BANDS`)만 쓴다 */
-const KID_PROFILES: ReadonlyArray<{ count: number; bands: ChildAgeBand[] }> = [
-  { count: 0, bands: [] },
-  { count: 1, bands: ['초등'] },
-  { count: 1, bands: ['중고등'] },
-  { count: 2, bands: ['중고등', '초등'] },
-  { count: 1, bands: ['대학·취준'] },
-  { count: 2, bands: ['대학·취준', '중고등'] },
-  { count: 2, bands: ['성인'] },
-  { count: 2, bands: ['성인', '대학·취준'] },
+export const BIRTH_AGE_SHARES: ReadonlyArray<{ from: number; to: number; share: number }> = [
+  { from: 20, to: 24, share: 0.023 },
+  { from: 25, to: 29, share: 0.139 },
+  { from: 30, to: 34, share: 0.479 },
+  { from: 35, to: 39, share: 0.295 },
+  { from: 40, to: 44, share: 0.065 },
 ]
-const WORKS = ['전업', '파트타임', '직장', '자영업', '은퇴'] as const
+
+/** 🔴 분위 `u`(0~1) → 출산 나이. 구간 안에서는 고르게 편다. 표 합이 1 이 아니어도 합으로 나눈다 */
+export function birthAgeAtQuantile(u: number): number {
+  const total = BIRTH_AGE_SHARES.reduce((a, g) => a + g.share, 0)
+  let acc = 0
+  for (const g of BIRTH_AGE_SHARES) {
+    const p = g.share / total
+    if (u < acc + p) return Math.min(g.to, g.from + Math.floor(((u - acc) / p) * (g.to - g.from + 1)))
+    acc += p
+  }
+  return BIRTH_AGE_SHARES[BIRTH_AGE_SHARES.length - 1]!.to
+}
+
+/** 🔴 아이 실제 나이 → 정본 자녀 나이대(`CHILD_AGE_BANDS`). 아래 끝은 `draft-life-gates` 의 나이대 하한과 같다 */
+export function childBandOfAge(age: number): ChildAgeBand {
+  if (age <= 6) return '영유아'
+  if (age <= 12) return '초등'
+  if (age <= 18) return '중고등'
+  if (age <= 24) return '대학·취준'
+  return '성인'
+}
+
+/**
+ * 🔴 **자녀 구성 후보 — 엄마 나이에서 거꾸로 센다** (2026-12-01).
+ *    코드 번호로 두 분위를 정해(무작위 아님 — 같은 코드는 언제나 같다) 표 `BIRTH_AGE_SHARES` 에서 출산 나이를 읽는다.
+ *    아이 나이 = 엄마 나이 − 출산 나이. 아직 태어나지 않은 아이(음수)는 그 구성을 만들지 않는다 —
+ *    서른 살 엄마에게 대학생 자녀가 붙는 골격이 나오지 않는다. 둘째는 첫째보다 적어도 한 해 뒤다.
+ */
+export function kidProfilesFor(motherAge: number, codeNumber: number): { count: number; bands: ChildAgeBand[] }[] {
+  const u1 = (((codeNumber * 61) % 100) + 0.5) / 100
+  const u2 = (((codeNumber * 37 + 50) % 100) + 0.5) / 100
+  const [a, b] = [birthAgeAtQuantile(u1), birthAgeAtQuantile(u2)].sort((x, y) => x - y) as [number, number]
+  const first = motherAge - a
+  const second = motherAge - Math.max(b, a + 1)
+  const out: { count: number; bands: ChildAgeBand[] }[] = [{ count: 0, bands: [] }]
+  if (first >= 0) out.push({ count: 1, bands: [childBandOfAge(first)] })
+  if (second >= 0) out.push({ count: 2, bands: [...new Set([childBandOfAge(first), childBandOfAge(second)])] })
+  return out
+}
+/** 🔴 `구직` = 경력 단절 뒤 다시 일을 찾는 사람 — 미혼 · 딩크 · 워킹맘 · 전업 · 경력 단절이 다 나올 수 있게 둔다 */
+const WORKS = ['전업', '파트타임', '직장', '자영업', '구직', '은퇴'] as const
 const ECONOMY = ['빠듯', '보통', '여유'] as const
 const HOUSING = ['자가', '전세', '월세'] as const
 const CARE = ['없음', '간헐', '상시'] as const
@@ -234,7 +275,7 @@ const AGE_OFFSET: Readonly<Record<string, number>> = { 초반: 2, 중반: 5, 후
  *    한 번 카드에 적히면 그 뒤로는 카드가 정본이다(여기서 다시 계산하지 않는다).
  */
 export function birthDateFor(ageBand: string, codeNumber: number): string | null {
-  const m = /^([4-6]0)대 (초반|중반|후반)$/.exec(ageBand)
+  const m = /^([3-6]0)대 (초반|중반|후반)$/.exec(ageBand)
   if (m === null) return null
   const age = Number(m[1]) + AGE_OFFSET[m[2]!]!
   const year = Number(ANCHOR_BASE_DATE.slice(0, 4)) - age
@@ -361,8 +402,10 @@ export function proposeLifeSkeletons(input: {
     for (const ageBand of AUTOGEN_AGE_BANDS) {
       const birthDate = birthDateFor(ageBand, n)
       if (birthDate === null) continue
+      const motherAge = exactAgeOn(birthDate, ANCHOR_BASE_DATE)
+      if (motherAge === null) continue
       for (const maritalStatus of MARITAL_VALUES) {
-        for (const kids of KID_PROFILES) {
+        for (const kids of kidProfilesFor(motherAge, n)) {
           for (const workStatus of WORKS) {
             for (const economicStatus of ECONOMY) {
               for (const housing of HOUSING) {

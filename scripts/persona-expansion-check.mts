@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 
 import { PERSONA_CANARY_FLOOR, PERSONA_SUSTAINED_TARGET } from '../src/lib/d100-capacity'
 import {
-  AUTOGEN_AGE_BANDS, autogenCodeOf, birthDateFor, EXPANSION_AGE_BANDS, RETIRED_AUTOGEN_CODES, type Cadence,
+  AUTOGEN_AGE_BANDS, autogenCodeOf, birthDateFor, RETIRED_AUTOGEN_CODES, type Cadence,
 } from '../src/lib/persona-autogen'
 import { PERSONA_CODE_MAX } from '../src/lib/persona-code'
 import {
@@ -20,7 +20,7 @@ import {
 } from '../src/lib/persona-cohort'
 import {
   activityConcentration, CODE_FORMAT_LIMITS, codeCeiling, codeLimitsToLift, codeOrderSafe, codeRoom,
-  diversitySubjectOf, diversitySubjectOfCard, expansionFixtureComparisonInputs, EXPANSION_STEPS,
+  DIVERSITY_RULES, diversitySubjectOf, diversitySubjectOfCard, expansionFixtureComparisonInputs, EXPANSION_STEPS,
   expansionStepOf, judgeExpansionFixtureScope, judgePopulationDiversity, planExpansionStep, PROPOSED_COHORTS,
   type DiversityRule, type DiversitySubject, type ExpansionResources,
 } from '../src/lib/persona-expansion'
@@ -236,11 +236,10 @@ const mut = (f: (s: DiversitySubject, i: number) => Partial<DiversitySubject>): 
 
 check('반례 — 43명 전원 같은 자녀 구성 → BATCH_MONOCULTURE',
   rules(mut(() => ({ childrenCount: 2, childrenAgeBands: ['중고등', '초등'] }))).includes('BATCH_MONOCULTURE'))
-check('반례 — 43명 전원 40대 → CORE_DECADE_NOT_PLURALITY',
-  rules(mut((s, i) => ({ ageBand: i % 2 === 0 ? '40대 중반' : '40대 후반', code: s.code }))).includes('CORE_DECADE_NOT_PLURALITY'))
-// 🔴 30대도 십년대로 센다(2026-11-23) — 30대가 50대보다 많아지는 묶음을 잡는다(옛 `[4-6]0대` 는 30대를 세지 않고 지나갔다)
-check('🔴 반례 — 30대가 50대보다 많아지면 → CORE_DECADE_NOT_PLURALITY (30대도 센다)',
-  rules(mut((s, i) => ({ ageBand: i % 2 === 0 ? '30대 초반' : '30대 후반', code: s.code })), existing.slice(0, 10)).includes('CORE_DECADE_NOT_PLURALITY'))
+// 🔴 나이 비율은 이 관문이 보지 않는다(2026-12-01 35+ 피벗) — 글 쓰는 명단 구성이 비율이고 `author-roster-check` 가 잰다
+check('묶음 전원이 30대 · 40대 초반이어도 나이 쏠림으로 막지 않는다 (다른 축만 본다)',
+  !rules(mut((s, i) => ({ ageBand: i % 2 === 0 ? '30대 후반' : '40대 초반', code: s.code }))).some((r) => r !== 'LIFE_KEY_DUPLICATE' && r !== 'BATCH_MONOCULTURE')
+  && !(DIVERSITY_RULES as readonly string[]).includes('CORE_DECADE_NOT_PLURALITY'))
 check('반례 — 43명 전원 같은 성격어 → PERSONALITY_TERM_OVERUSED',
   rules(mut((s) => ({ personality: [...s.personality.slice(0, 2), '정 많음'] }))).includes('PERSONALITY_TERM_OVERUSED'))
 check('반례 — 돌봄 없음 43명 → POPULATION_AXIS_DOMINANT',
@@ -277,10 +276,12 @@ check('반례 — 묶음 안 같은 이름 → NAME_BATCH_CONFUSABLE 만',
 check('반례 — 대상 밖 연령대(20대 후반 · 60대 중반) → AGE_OUT_OF_AUDIENCE 포함',
   conf(edit({ lifePatch: { ageBand: '20대 후반' } })).includes('AGE_OUT_OF_AUDIENCE')
   && conf(edit({ lifePatch: { ageBand: '60대 중반' } })).includes('AGE_OUT_OF_AUDIENCE'))
-// 🔴 30대는 확장 관문 대상이다(창업자 2026-11-18 · 11-19 · 11-22) — 그 밖의 나이 규칙은 그대로, 자동 골격은 30대를 만들지 않는다
-check('🔴 확장 관문 나이대 = 30대 초반·중반·후반 + 자동 골격 나이대 · 자동 골격에는 30대가 없다',
-  EXPANSION_AGE_BANDS.join(',') === ['30대 초반', '30대 중반', '30대 후반', ...AUTOGEN_AGE_BANDS].join(',')
-  && AUTOGEN_AGE_BANDS.every((b) => !b.startsWith('30대')) && birthDateFor('30대 후반', 94) === null)
+// 🔴 관문과 자동 골격은 같은 나이대 목록을 쓴다(2026-12-01 35+ 피벗) — 30대 초반~60대 초반 · 40대 초반 포함
+check('🔴 관문 나이대 = 30대 초반 ~ 60대 초반 아홉 칸 · 자동 골격도 30대 · 40대 초반 생일을 만든다',
+  AUTOGEN_AGE_BANDS.join(',') === ['30대 초반', '30대 중반', '30대 후반', '40대 초반', '40대 중반', '40대 후반', '50대 초반', '50대 후반', '60대 초반'].join(',')
+  && birthDateFor('30대 후반', 94) !== null && birthDateFor('40대 초반', 107) !== null && birthDateFor('20대 후반', 1) === null)
+check('반례 — 40대 초반 카드는 AGE_OUT_OF_AUDIENCE 가 아니다',
+  !conf(edit({ lifePatch: { ageBand: '40대 초반', birthDate: '1984-03-01', menopauseStatus: '전', childrenAgeBands: ['초등'], childrenCount: 1 } })).includes('AGE_OUT_OF_AUDIENCE'))
 const d50Read = loadExpansionFixture(repoRoot, 'scripts/__fixtures__/persona-expansion-d50.json')
 const d50 = d50Read.ok ? d50Read.fixture.candidates : []
 const d50Thirties = d50.filter((c) => c.life.ageBand.startsWith('30대'))

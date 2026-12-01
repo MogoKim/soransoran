@@ -353,9 +353,6 @@ export const BATCH_MIN_SIZE = 5
 export const PERSONALITY_TERM_SHARE = 0.1
 export const PERSONALITY_TERM_FLOOR = 3
 
-/** 🔴 핵심 타겟 연령대 — CLAUDE.md "핵심 타겟 50대". 집단에서 가장 큰 연령 십년대여야 한다 */
-export const CORE_DECADE = '50대'
-
 export type AxisShare = { axis: DiversityAxis; value: string; count: number; total: number; share: number }
 
 /** 축별 최빈 값과 점유 — 값이 없는 사람은 그 축 분모에서 뺀다 */
@@ -402,19 +399,8 @@ function personalityOwners(subjects: readonly DiversitySubject[]): Map<string, s
   return owners
 }
 
-const decadeShares = (subjects: readonly DiversitySubject[]): Map<string, number> => {
-  const m = new Map<string, number>()
-  for (const s of subjects) {
-    // 🔴 30대도 센다(2026-11-23) — 30대가 들어온 집단에서 50대가 여전히 가장 큰 십년대인지 본다
-    const d = /^(\d0대)/.exec(s.ageBand)?.[1]
-    if (d !== undefined) m.set(d, (m.get(d) ?? 0) + 1)
-  }
-  return m
-}
-
 export const DIVERSITY_RULES = [
-  'POPULATION_AXIS_DOMINANT', 'BATCH_MONOCULTURE', 'PERSONALITY_TERM_OVERUSED', 'CORE_DECADE_NOT_PLURALITY',
-  'LIFE_KEY_DUPLICATE',
+  'POPULATION_AXIS_DOMINANT', 'BATCH_MONOCULTURE', 'PERSONALITY_TERM_OVERUSED', 'LIFE_KEY_DUPLICATE',
 ] as const
 export type DiversityRule = (typeof DIVERSITY_RULES)[number]
 
@@ -483,18 +469,6 @@ export function judgePopulationDiversity(input: {
     if (codes.length > prev) {
       problems.push({ rule: 'PERSONALITY_TERM_OVERUSED',
         detail: `성격어 "${term}" ${codes.length}명 > 상한 ${cap(merged.length)} (기존 ${prev}명 · ${codes.filter((c) => !(prevOwners.get(term) ?? []).includes(c)).join(',')})` })
-    }
-  }
-
-  // ── 핵심 연령 — 50대가 가장 큰 십년대여야 한다 · 나빠질 때만 ──
-  const dec = decadeShares(merged)
-  const core = dec.get(CORE_DECADE) ?? 0
-  const rival = [...dec.entries()].filter(([d]) => d !== CORE_DECADE).sort((a, b) => b[1] - a[1])[0]
-  if (rival !== undefined && rival[1] > core) {
-    const decPrev = decadeShares(input.existing)
-    const gapPrev = (decPrev.get(rival[0]) ?? 0) - (decPrev.get(CORE_DECADE) ?? 0)
-    if (rival[1] - core > gapPrev) {
-      problems.push({ rule: 'CORE_DECADE_NOT_PLURALITY', detail: `${rival[0]} ${rival[1]}명 > ${CORE_DECADE} ${core}명` })
     }
   }
 
