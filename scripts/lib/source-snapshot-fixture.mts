@@ -52,8 +52,12 @@ function isSubsequence(needles: readonly string[], haystack: readonly string[]):
 
 /**
  * 옛 runtime 코드가 현재 Prisma Client를 빌려 써도 되는 additive schema인지 판정한다.
- * 기존 datasource·generator·model·enum은 그대로여야 한다. 예외는 새 model로 향하는
- * 역관계 배열뿐이다. 새 scalar나 기존 필드 변경은 계속 fail-closed다.
+ * 기존 datasource·generator·model·enum은 그대로여야 한다. 더하기만 허용한다:
+ *   - 새 model 과 그쪽으로 향하는 역관계 배열
+ *   - enum 끝에 붙인 값(기존 값의 순서 · 이름은 그대로 — 앞이나 사이에 끼우면 거절)
+ *   - nullable scalar 칸(`name Type?` · 관계 아님) — 옛 코드는 그 칸을 모른 채 쓰고 읽는다
+ *   - `@@index(...)` — client 모양을 바꾸지 않는다
+ * 필수 칸 · 기존 필드 변경 · `@@unique` · `@@id` · 관계 칸은 계속 fail-closed다.
  */
 export function schemaCompatibleForBorrowedClient(runtimeSource: string, currentSource: string): boolean {
   if (withoutBlocks(runtimeSource) !== withoutBlocks(currentSource)) return false
@@ -70,13 +74,17 @@ export function schemaCompatibleForBorrowedClient(runtimeSource: string, current
     const next = current.get(key)
     if (!next || next.kind !== oldBlock.kind) return false
     if (oldBlock.kind === 'enum') {
-      if (JSON.stringify(oldBlock.lines) !== JSON.stringify(next.lines)) return false
+      // 🔴 끝에 붙인 값만 — 기존 값 목록이 새 목록의 앞부분과 글자까지 같아야 한다
+      if (JSON.stringify(oldBlock.lines) !== JSON.stringify(next.lines.slice(0, oldBlock.lines.length))) return false
+      if (next.lines.slice(oldBlock.lines.length).some((line) => !/^\w+$/.test(line))) return false
       continue
     }
 
     const extras = next.lines.filter((line) => !oldBlock.lines.includes(line))
     if (!isSubsequence(oldBlock.lines, next.lines)) return false
     if (extras.some((line) => {
+      if (/^@@index\(/.test(line)) return false
+      if (/^\w+\s+(String|Int|BigInt|Float|Decimal|Boolean|DateTime|Json|Bytes)\?(?:\s+(?!.*@relation).*)?$/.test(line)) return false
       const field = /^(\w+)\s+(\w+)\[\](?:\s+.*)?$/.exec(line)
       return field === null || !newModels.has(field[2]!)
     })) return false
