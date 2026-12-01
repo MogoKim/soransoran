@@ -39,13 +39,15 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '그림자 회차가 명단을 건너뛴다',
     edits: [{ file: F.shadow, find: 'dataDir, slotEligible: authorEligibleSet(now) })', replace: 'dataDir, slotEligible: null })' }] },
   { name: '명단 한 명을 뺀다(99)',
-    edits: [{ file: F.cohort, find: "'P94', 'P95', 'P96', 'P97', 'P98', 'P99', 'P100', 'P101', 'P102', 'P103',\n]", replace: "'P94', 'P95', 'P96', 'P97', 'P98', 'P99', 'P100', 'P101', 'P102',\n]" }] },
+    edits: [{ file: F.cohort, find: "export const AUTHOR_ROSTER: readonly string[] = [\n  'P01', ", replace: "export const AUTHOR_ROSTER: readonly string[] = [\n  " }] },
+  { name: '명단에 한 명을 더한다(101)',
+    edits: [{ file: F.cohort, find: 'export const AUTHOR_ROSTER: readonly string[] = [\n', replace: "export const AUTHOR_ROSTER: readonly string[] = [\n  'P104',\n" }] },
   { name: '44세 이하 한 명을 명단 밖 예비로 바꾼다',
-    edits: [{ file: F.cohort, find: "'P94', 'P95', 'P96', 'P97', 'P98', 'P99', 'P100', 'P101', 'P102', 'P103',\n]", replace: "'P94', 'P95', 'P96', 'P97', 'P98', 'P99', 'P100', 'P101', 'P102', 'P104',\n]" }] },
+    edits: [{ file: F.cohort, find: '\n]\n\n/**\n * 🔴 **자리를 받을 수 있는 사람', replace: "\n].map((c) => (c === 'P103' ? 'P104' : c))\n\n/**\n * 🔴 **자리를 받을 수 있는 사람" }] },
   { name: '목표 표를 바꾼다(30~34 8 → 7)',
     edits: [{ file: F.cohort, find: "{ label: '30~34', from: 30, to: 34, count: 8, fill: false },", replace: "{ label: '30~34', from: 30, to: 34, count: 7, fill: false }," }] },
-  { name: '나이 세는 날을 옮긴다 — 생일이 지나 칸이 바뀐다',
-    edits: [{ file: F.cohort, find: "export const AUTHOR_ROSTER_AS_OF = '2026-12-03'", replace: "export const AUTHOR_ROSTER_AS_OF = '2031-12-03'" }] },
+  { name: '나이 세는 날을 옮긴다 — 표에 없는 나이(30세 미만)가 생긴다',
+    edits: [{ file: F.cohort, find: "export const AUTHOR_ROSTER_AS_OF = '2026-12-03'", replace: "export const AUTHOR_ROSTER_AS_OF = '2020-12-03'" }] },
 ]
 
 const CHECKS = ['scripts/author-roster-check.mts'] as const
