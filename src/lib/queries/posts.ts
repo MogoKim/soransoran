@@ -51,6 +51,8 @@ export async function getBlockedUserIds(): Promise<string[]> {
 const POST_LIST_SELECT = {
   id: true,
   title: true,
+  // 글 주소(postHref)가 게시판으로 갈린다 — 옛 게시판 글은 게시판 주소 · 그 밖은 /post.
+  boardType: true,
   // 목록 미리보기용. 전체를 실어 나르지 않도록 화면에서 잘라 쓴다.
   content: true,
   createdAt: true,

@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import { getBoardBySlug, isWritableBoardSlug, type WritableBoardSlug } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { checkActionRateLimit, retryMessage } from '@/lib/rate-limit'
 import { checkPostContent, type PostGuardBlock } from '@/lib/post-guard-check'
 import { requireOnboarded } from '@/lib/onboarding-guard'
@@ -168,7 +169,7 @@ export async function createPost(
    */
   return {
     ok: true,
-    destination: `${board.href}/${post.id}`,
+    destination: postHref({ id: post.id, boardType: board.type }),
     boardSlug: board.slug as WritableBoardSlug,
   }
 }
@@ -255,7 +256,8 @@ export async function updatePost(
     data: { title, content, thumbnailUrl: firstImageUrl(content) },
   })
 
+  const href = postHref({ id: postId, boardType: post.boardType })
   revalidatePath(board.href)
-  revalidatePath(`${board.href}/${postId}`)
-  redirect(`${board.href}/${postId}`)
+  revalidatePath(href)
+  redirect(href)
 }

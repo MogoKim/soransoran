@@ -4,6 +4,7 @@ import { COMMUNITY_BOARDS } from '@/lib/board-registry'
 import { getAllMagazineArticles } from '@/lib/magazine'
 import { prisma } from '@/lib/prisma'
 import { SEARCH_INDEXABLE_WHERE } from '@/lib/post-visibility'
+import { postHref } from '@/lib/post-href'
 import type { BoardType } from '@prisma/client'
 
 /**
@@ -65,21 +66,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }))
 
-  const posts = await getPublishedPosts()
-  const hrefByType = new Map(COMMUNITY_BOARDS.map((b) => [b.type as string, b.href as string]))
-
-  const postEntries: MetadataRoute.Sitemap = posts.flatMap((post) => {
-    const href = hrefByType.get(post.boardType)
-    if (!href) return []
-    return [
-      {
-        url: `${SITE.url}${href}/${post.id}`,
-        lastModified: post.updatedAt,
-        changeFrequency: 'weekly' as const,
-        priority: 0.6,
-      },
-    ]
-  })
+  // 커뮤니티 게시판 글만 읽었다(getPublishedPosts) — 주소는 화면 · canonical 과 같은 postHref 하나에서 나온다.
+  const postEntries: MetadataRoute.Sitemap = (await getPublishedPosts()).map((post) => ({
+    url: `${SITE.url}${postHref(post)}`,
+    lastModified: post.updatedAt,
+    changeFrequency: 'weekly' as const,
+    priority: 0.6,
+  }))
 
   return [...staticEntries, ...magazineEntries, ...postEntries]
 }

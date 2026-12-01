@@ -4,7 +4,7 @@
  *
  *   ① 판정표 — 허용 · 막힘 사유 · 우선순위 (board-move.ts)
  *   ② 소스 계약 — 권한이 먼저 · 바꾸는 값은 boardType 하나 · 자동 운영 기록 · OperatorWriteLog write 0 ·
- *      best-v1 이름 0 · 브라우저 확인창 0 · 옛 주소 redirect 는 공개 조회 뒤에만(307)
+ *      best-v1 이름 0 · 브라우저 확인창 0 · 옛 주소 redirect 는 공개 조회 뒤에만(옛 게시판 사이 307 · 308 은 /post 목적지만)
  *   ③ 공용 Post 잠금 — 게시판 변경 · 자동 후보 적재 · 수동 대상 지정이 전부 잠금을 먼저 잡는다(live writer 연결)
  *
  *   DB 쪽(실제 트랜잭션 · 동시성 · 불변)은 board-move-db-check.mts, 화면 주소는 board-move-http-check.mts.
@@ -127,17 +127,26 @@ console.log('\n■ 5. 화면 — 이름 · 확인 단계 · 숨기지 않고 이
   check('관리자 글 상세가 서버와 같은 사실 읽기 · 판정을 쓴다', /readBoardMoveFacts\(prisma, post\.id\)/.test(page) && /judgeBoardMoveSource\(moveFacts\)/.test(page) && /<AdminBoardMovePanel/.test(page))
 }
 
-console.log('\n■ 6. 옛 고객 주소 — 공개 글만 새 정식 주소로 307(임시) · 308(영구) 0')
+console.log('\n■ 6. 옛 고객 주소 — 공개 조회 뒤에만 이동 · 옛 게시판 사이는 307(임시) · 308 은 /post 목적지만')
 {
-  const detail = code('src/app/community/[boardSlug]/[postId]/page.tsx')
-  const at = detail.indexOf('export default async function PostDetailPage(')
-  const body = detail.slice(at)
-  const nf = body.indexOf('if (!detail) notFound()')
+  // 주소 규칙은 post-href.ts resolvePostRoute 하나 · 라우트 입구는 post-detail-route.ts openPostRoute 하나다(설계 4판 2절 B).
+  //   표 단위 사례(옛 글 문자열 동일 · 307 · 308 · 404) 와 변이는 check:post-href 가 돈다. 여기서는 게시판 변경과 닿는 계약만 본다.
+  const entry = code('src/lib/post-detail-route.ts')
+  const body = entry.slice(entry.indexOf('export async function openPostRoute('))
+  const read = body.indexOf('await getPostDetail(postId)')
+  const nf = body.indexOf('notFound()')
   const rd = body.indexOf('redirect(')
-  check('공개 조회(getPostDetail)가 null 이면 404 가 먼저 — 숨김 · 삭제 · 차단 글은 redirect 로 새지 않는다', nf >= 0 && rd > nf)
-  check('redirect 는 게시판이 다를 때만 · 커뮤니티 게시판이 아니면 404', /if \(detail\.post\.boardType !== board\.type\) \{/.test(body) && /!current\.isCommunity\) notFound\(\)/.test(body))
-  check('정식 주소는 board-registry 에서 만든다 · 임시 redirect()', /\bredirect\(`\$\{current\.href\}\/\$\{detail\.post\.id\}`\)/.test(body))
-  check('🔴 permanentRedirect(308) 0 — 게시판은 다시 옮겨질 수 있다', !/permanentRedirect/.test(detail))
+  check('공개 조회(getPostDetail)가 null 이면 404 가 먼저 — 숨김 · 삭제 · 차단 글은 redirect 로 새지 않는다',
+    read >= 0 && nf > read && rd > nf && /if \(decision\.kind === 'notFound' \|\| !detail\) notFound\(\)/.test(body))
+  const rule = code('src/lib/post-href.ts')
+  const resolve = rule.slice(rule.indexOf('export function resolvePostRoute('))
+  check('커뮤니티 게시판이 아닌 주소 · 글은 404', /!getBoardBySlug\(request\.boardSlug\)\?\.isCommunity\) return \{ kind: 'notFound' \}/.test(resolve)
+    && /if \(!home \|\| !home\.isCommunity\) return \{ kind: 'notFound' \}/.test(resolve))
+  check('옛 게시판 글은 들어온 게시판이 그 글의 게시판일 때만 그린다 · 아니면 그 글의 주소로',
+    /keepsBoard \? request\.boardSlug === home\.slug : request\.boardSlug === null/.test(resolve)
+    && /to: `\$\{postHref\(post\)\}\$\{suffix\}`/.test(resolve))
+  check('🔴 영구 이동(308)은 목적지가 /post 일 때만 — 옛 게시판 주소는 다시 옮겨질 수 있어 307',
+    /permanent: !keepsBoard \}/.test(resolve) && /if \(decision\.permanent\) permanentRedirect\(decision\.to\)\n\s*redirect\(decision\.to\)/.test(body))
 }
 
 console.log('\n■ 7. 게시글 단위 공용 mutex — 같은 글의 게시판 · 열린 후보를 바꾸는 writer 는 전부 Post 잠금을 먼저 잡는다')

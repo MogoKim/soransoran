@@ -43,7 +43,7 @@ function check(name: string, ok: boolean, detail = ''): void {
 
 const P = {
   login: 'src/app/login/page.tsx',
-  community: 'src/app/community/[boardSlug]/[postId]/page.tsx',
+  community: 'src/components/features/PostDetailScreen.tsx', // 옛 글 · 새 글 상세가 같이 그리는 화면
   magazine: 'src/app/magazine/[slug]/page.tsx',
   handler: 'src/components/features/signup-funnel/SignupReturnHandler.tsx',
   dialog: 'src/components/features/signup-funnel/SignupPromptDialog.tsx',
@@ -86,6 +86,7 @@ const okCases: Array<[string, Array<string | undefined>, string]> = [
   ['임의 fragment 는 고정 실패 fragment 로 교체', [wrap(`${cpath}#evil`)], `${cpath}#signup-return-comments-failed`],
   ['query 는 버린다', [wrap(`${cpath}?x=1#signup-return-comments`)], `${cpath}#signup-return-comments-failed`],
   ['안쪽이 같은 origin 절대 URL', [wrap(`${ORIGIN}${cpath}`)], `${cpath}#signup-return-comments-failed`],
+  ['새 글 주소(/post/글번호)', [wrap('/post/abc123#signup-return-comments')], '/post/abc123#signup-return-comments-failed'],
 ]
 for (const [name, cookies, expected] of okCases) {
   const got = resolveSignupFailureReturn(cookies, ORIGIN)
@@ -110,6 +111,8 @@ const badCases: Array<[string, Array<string | undefined>]> = [
   ['홈', [wrap('/')]],
   ['게시판 목록', [wrap('/community/free')]],
   ['글 수정 화면', [wrap('/community/free/abc/edit')]],
+  ['새 글 수정 화면', [wrap('/post/abc/edit')]],
+  ['/post 만', [wrap('/post')]],
   ['커뮤니티가 아닌 게시판', [wrap('/community/magazine/abc')]],
   ['없는 게시판', [wrap('/community/nope/abc')]],
   ['매거진 목록', [wrap('/magazine')]],
@@ -302,6 +305,7 @@ check('복귀 상수 import 는 타입 하나', JSON.stringify(imports(P.ret)) =
 check('복귀 검증 import 고정(D100 0)', JSON.stringify(imports(P.authRet)) === JSON.stringify([
   "import { getBoardBySlug } from '@/lib/board-registry'",
   "import { toInternalPath } from '@/lib/callback-url'",
+  "import { POST_PATH_PREFIX } from '@/lib/post-href'",
   "import type { SignupFunnelContentType } from '@/lib/signup-funnel'",
   "import { signupFailedFragment } from '@/lib/signup-return'",
 ]))

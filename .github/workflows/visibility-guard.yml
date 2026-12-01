@@ -279,8 +279,12 @@ jobs:
       #      · 자릿수가 긴 값이 Prisma skip 에 닿아 404 가 아니라 500 이 나는 것
       #    셋 다 빌드도 타입도 통과하고, 사람이 알아채는 때는 이미 배포된 뒤다 —
       #    check:visibility · check:tokens 를 여기 둔 것과 같은 이유로 CI 가 본다.
+      #    🔴 글 주소 함수 하나(postHref) · 상세 라우트 규칙(옛 글 주소 문자열 동일 · 307 · 308 · 404)과 그 변이도
+      #       같은 step 에서 돈다(임시 디렉터리만 · 새 step 이 아니다). 옛 글 주소가 한 글자라도 바뀌면 여기서 FAIL 이다.
       - name: 목록 쪽 이동 가드
-        run: npm run check:pagination
+        run: |
+          npm run check:pagination
+          npm run check:post-href
 
       # 🔴 /best 순위 식의 성질 가드. 순수 파일 검사라 Prisma 앞에 둔다(약 1초).
       #    막는 것: 계수를 고쳤더니 Persona 댓글이 순위를 올리거나, 조회만으로 기록 자격이 생기거나,

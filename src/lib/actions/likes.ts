@@ -79,7 +79,9 @@ export async function togglePostLike(postId: string): Promise<LikeToggleState> {
       return { liked: !existing, likeCount: after?.likeCount ?? 0 }
     })
 
+    // 글 상세는 두 라우트다 — 옛 글(게시판 주소) · 새 글(/post). 둘 다 비운다
     revalidatePath(`/community/[boardSlug]/[postId]`, 'page')
+    revalidatePath(`/post/[postId]`, 'page')
     return result
   } catch (error) {
     // 🔴 어느 계정인지 남기지 않는다.

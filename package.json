@@ -27,6 +27,8 @@
     "check:board-move": "tsx scripts/board-move-check.mts",
     "board-move:db-check": "tsx scripts/board-move-db-check.mts",
     "board-move:http-check": "tsx scripts/board-move-http-check.mts",
+    "check:post-href": "tsx scripts/post-href-check.mts",
+    "post-href:http-check": "tsx scripts/post-href-http-check.mts",
     "best:backfill": "tsx scripts/best-ranking-backfill.mts",
     "check:home-exposure": "tsx scripts/home-exposure-check.mts",
     "check:home-popularity": "tsx scripts/home-popularity-check.mts",

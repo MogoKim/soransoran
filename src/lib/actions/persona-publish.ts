@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import { requireAdmin } from '@/lib/admin'
-import { getBoardByType, type BoardType } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { publishCandidateTx } from '@/lib/persona-publish-tx'
 import {
   planTakedown, type PublishBlock, type TakedownBlock,
@@ -36,12 +36,6 @@ export type TakedownState = {
   ok?: true
 }
 
-/** 대상 글의 게시판 경로. 등록되지 않은 게시판이면 revalidate 를 건너뛴다 */
-function postPath(boardType: BoardType, postId: string): string | null {
-  const board = getBoardByType(boardType)
-  return board ? `${board.href}/${postId}` : null
-}
-
 /**
  * 승인된 후보 1건을 실제 댓글로 발행한다.
  *
@@ -65,8 +59,7 @@ export async function publishPersonaCandidate(id: string): Promise<PublishState>
   if (res.kind === 'error') return { error: res.message }
   if (res.kind === 'blocked') return { blocks: res.blocks }
 
-  const path = postPath(res.boardType, res.postId)
-  if (path) revalidatePath(path)
+  revalidatePath(postHref({ id: res.postId, boardType: res.boardType }))
   revalidatePath('/admin/persona-candidates')
   revalidatePath(`/admin/persona-candidates/${id}`)
   return { publishedCommentId: res.commentId }
@@ -118,8 +111,7 @@ export async function takedownPersonaComment(commentId: string): Promise<Takedow
     })
     if (res.count === 0) return { error: '이미 내려간 댓글입니다.' }
 
-    const path = postPath(row.post.boardType, row.postId)
-    if (path) revalidatePath(path)
+    revalidatePath(postHref({ id: row.postId, boardType: row.post.boardType }))
     revalidatePath('/admin/persona-candidates')
     return { ok: true }
   } catch {

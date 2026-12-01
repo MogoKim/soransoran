@@ -4,6 +4,7 @@ import { formatRelativeTime } from '@/lib/date'
 import BoardBadge from '@/components/ui/board-badge'
 import StatIcon from '@/components/icons/StatIcon'
 import { getBoardByType } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { cn } from '@/lib/utils'
 import { TITLE_RANKED } from '@/lib/typography'
 import type { BoardType } from '@prisma/client'
@@ -60,7 +61,7 @@ export default function PostListItem({
           `last:border-b-0` 은 <a> 가 <li> 의 유일한 자식이라 항상 참이었고,
           그래서 선이 한 줄도 그려지지 않았다. 목록이 `[&>li+li]` 로 사이에만 긋는다. */
     <Link
-      href={`${board.href}/${post.id}`}
+      href={postHref(post)}
       data-post-exposure-id={post.id}
       data-surface={surface}
       className={`group flex ${TOUCH_MIN} items-start gap-3 px-4 py-3.5 no-underline`}
