@@ -1,4 +1,5 @@
 import { getBoardByType, type BoardType } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 
 /**
  * 어드민 화면 공통 표기.
@@ -101,16 +102,14 @@ export function postStatusLabel(status: 'PUBLISHED' | 'HIDDEN' | 'DELETED'): str
 /**
  * 글 상세의 고객 경로. 만들 수 없으면 null 이다.
  *
- * 🔴 매거진은 제외한다.
- *    MAGAZINE 의 href 는 /magazine 인데 그 하위는 Post.id 가 아니라 파일 slug 를 받는다.
- *    붙이면 404 로 가는 링크가 만들어진다. 커뮤니티 게시판만 {href}/{postId} 가 성립한다.
+ * 🔴 커뮤니티 게시판 글만 고객 상세가 있다. 매거진 · 모아보기 글은 null 이다 —
+ *    /magazine 하위는 Post.id 가 아니라 파일 slug 를 받아, 주소를 만들면 404 로 가는 링크가 된다.
  *
- * 🔴 경로를 문자열로 적지 않는다. board-registry 가 유일한 출처다.
+ * 🔴 경로를 문자열로 적지 않는다. 고객 글 주소는 postHref 하나가 만든다(옛 글은 게시판 주소 · 새 글은 /post).
  *
  * 🔴 여기 둔 이유 — actions/admin.ts 는 'use server' 라 동기 함수를 export 할 수 없다.
  */
 export function communityPostHref(postId: string, boardType: BoardType): string | null {
-  const board = getBoardByType(boardType)
-  if (!board || !board.href.startsWith('/community/')) return null
-  return `${board.href}/${postId}`
+  if (!getBoardByType(boardType)?.isCommunity) return null
+  return postHref({ id: postId, boardType })
 }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getMyScraps } from '@/lib/queries/my'
 import { getBoardByType } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { formatRelativeTime } from '@/lib/date'
 import PageShell from '@/components/layouts/PageShell'
 import { requireMyUserId, BackToMy, EmptyNotice } from '@/components/features/my/shell'
@@ -44,7 +45,7 @@ export default async function MyScrapsPage() {
               return (
                 <li key={scrap.id}>
                   <Link
-                    href={`${board.href}/${scrap.post.id}`}
+                    href={postHref(scrap.post)}
                     className="group block py-3.5 no-underline"
                   >
                     <span className={`line-clamp-2 break-keep ${TITLE_CARD} text-content-primary transition-colors duration-150 group-hover:text-brand-strong group-active:text-brand-strong`}>

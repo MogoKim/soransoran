@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getMyComments } from '@/lib/queries/my'
 import { getBoardByType } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { formatRelativeTime } from '@/lib/date'
 import PageShell from '@/components/layouts/PageShell'
 import { requireMyUserId, BackToMy, EmptyNotice } from '@/components/features/my/shell'
@@ -43,7 +44,7 @@ export default async function MyCommentsPage() {
               return (
                 <li key={comment.id}>
                   <Link
-                    href={`${board.href}/${comment.post.id}`}
+                    href={postHref(comment.post)}
                     className="group block py-3.5 no-underline"
                   >
                     <span className="line-clamp-2 break-keep leading-[1.5] text-content-primary transition-colors duration-150 group-hover:text-brand-strong group-active:text-brand-strong">

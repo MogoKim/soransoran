@@ -20,6 +20,7 @@ const nextConfig = {
     outputFileTracingIncludes: {
       '/opengraph-image': ['./public/brand/soransoran-logo.png'],
       '/community/[boardSlug]/[postId]/opengraph-image': ['./public/brand/soransoran-logo.png'],
+      '/post/[postId]/opengraph-image': ['./public/brand/soransoran-logo.png'],
     },
   },
   images: {

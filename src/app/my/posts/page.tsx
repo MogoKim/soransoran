@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getMyPosts } from '@/lib/queries/my'
 import { getBoardByType } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { formatRelativeTime } from '@/lib/date'
 import PageShell from '@/components/layouts/PageShell'
 import { requireMyUserId, BackToMy, EmptyNotice } from '@/components/features/my/shell'
@@ -43,7 +44,7 @@ export default async function MyPostsPage() {
               if (!board) return null
               return (
                 <li key={post.id}>
-                  <Link href={`${board.href}/${post.id}`} className="group block py-3.5 no-underline">
+                  <Link href={postHref(post)} className="group block py-3.5 no-underline">
                     <h2 className={`line-clamp-2 break-keep ${TITLE_CARD} text-content-primary transition-colors duration-150 group-hover:text-brand-strong group-active:text-brand-strong`}>
                       {post.title}
                     </h2>

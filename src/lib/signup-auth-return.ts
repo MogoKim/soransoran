@@ -1,5 +1,6 @@
 import { getBoardBySlug } from '@/lib/board-registry'
 import { toInternalPath } from '@/lib/callback-url'
+import { POST_PATH_PREFIX } from '@/lib/post-href'
 import type { SignupFunnelContentType } from '@/lib/signup-funnel'
 import { signupFailedFragment } from '@/lib/signup-return'
 
@@ -16,7 +17,7 @@ import { signupFailedFragment } from '@/lib/signup-return'
  *      2 내부 절대경로는 toInternalPath, 절대 URL 은 요청 origin 과 정확히 같을 때만
  *      3 protocol-relative · 다른 origin · 다른 scheme · 깨진 URL 거부
  *      4 /onboarding?callbackUrl=… 은 정확히 한 단계만 벗기고 같은 검증을 다시 한다(겹쳐 감싼 값은 거부)
- *      5 커뮤니티 · 매거진 상세 경로만
+ *      5 커뮤니티 · 매거진 상세 경로만(커뮤니티 글은 옛 글 `/community/<게시판>/<글>` · 새 글 `/post/<글>` 둘)
  *      6 query 와 원래 fragment 는 버리고 콘텐츠 유형의 고정 실패 fragment 를 붙인다
  * 🔴 요청 origin 을 정하지 못하거나 어떤 값이 들어와도 throw 하지 않는다 — null 로 닫힌다(fail-closed).
  *    인증 오류 화면이 계측·복귀 판정 때문에 500 이 되면 안 된다.
@@ -87,6 +88,7 @@ function detailContentType(pathname: string): SignupFunnelContentType | null {
   const parts = pathname.split('/')
   if (parts.length === 4 && parts[0] === '' && parts[1] === 'community' && SEGMENT.test(parts[2]) && SEGMENT.test(parts[3]))
     return getBoardBySlug(parts[2])?.isCommunity ? 'community' : null
+  if (parts.length === 3 && parts[0] === '' && parts[1] === POST_PATH_PREFIX.slice(1) && SEGMENT.test(parts[2])) return 'community'
   if (parts.length === 3 && parts[0] === '' && parts[1] === 'magazine' && SEGMENT.test(parts[2])) return 'magazine'
   return null
 }

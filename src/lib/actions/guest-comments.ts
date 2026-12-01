@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { getBoardBySlug } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { checkRateLimit, getClientIp, retryMessage } from '@/lib/rate-limit'
 import { checkContent } from '@/lib/content-guard'
 import { verifyTurnstile } from '@/lib/turnstile'
@@ -58,7 +59,7 @@ const GUEST_VERIFY_WINDOW_MS = 5 * 60 * 1000
 
 function revalidateBoardPost(boardSlug: string, postId: string): void {
   const board = getBoardBySlug(boardSlug)
-  if (board) revalidatePath(`${board.href}/${postId}`)
+  if (board) revalidatePath(postHref({ id: postId, boardType: board.type }))
 }
 
 /** 본문 공통 검증 — 회원 댓글과 같은 기준을 쓴다. */

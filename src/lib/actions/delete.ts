@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import { getBoardBySlug } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { requireOnboarded } from '@/lib/onboarding-guard'
 import { POST_NOT_FOUND } from '@/lib/post-policy'
 import { COMMENT_NOT_FOUND } from '@/lib/comment-policy'
@@ -77,7 +78,7 @@ export async function deletePost(
   const board = getBoardBySlug(boardSlug)
   if (board) {
     revalidatePath(board.href)
-    revalidatePath(`${board.href}/${postId}`)
+    revalidatePath(postHref({ id: postId, boardType: board.type }))
   }
 
   // 상세 페이지는 삭제 직후 notFound() 가 된다.
@@ -121,7 +122,7 @@ export async function deleteComment(
   })
 
   const board = getBoardBySlug(boardSlug)
-  if (board && postId) revalidatePath(`${board.href}/${postId}`)
+  if (board && postId) revalidatePath(postHref({ id: postId, boardType: board.type }))
 
   return {}
 }
