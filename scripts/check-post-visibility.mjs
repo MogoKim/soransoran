@@ -31,9 +31,25 @@ const REQUIRED = [
     why: 'sitemap 은 색인 대상만 담는다 (§7-B)',
   },
   {
-    file: 'src/app/community/[boardSlug]/[postId]/page.tsx',
+    // 상세 두 라우트(옛 글 게시판 주소 · 새 글 /post)가 metadata 를 이 파일 하나에서 받는다
+    file: 'src/lib/post-detail-route.ts',
     needs: ['robotsMetaFor', 'isSearchIndexable'],
     why: '상세는 접근 허용 + noindex 다. OG·canonical 도 색인 가부에 따른다 (§7-A)',
+  },
+  {
+    file: 'src/app/community/[boardSlug]/[postId]/page.tsx',
+    needs: ['postDetailMetadata'],
+    why: '옛 글 상세의 metadata 는 공용 postDetailMetadata 다 — 따로 만들면 noindex 판정을 우회한다 (§7-A)',
+  },
+  {
+    file: 'src/app/post/[postId]/page.tsx',
+    needs: ['postDetailMetadata'],
+    why: '새 글 상세의 metadata 는 공용 postDetailMetadata 다 — 따로 만들면 noindex 판정을 우회한다 (§7-A)',
+  },
+  {
+    file: 'src/lib/post-og-image.tsx',
+    needs: ['isSearchIndexable'],
+    why: '공유 카드는 검색 비노출 글의 제목을 그리지 않는다 — 그림으로 새는 원문은 noindex 로 못 막는다 (§7-A)',
   },
   {
     file: 'src/lib/queries/posts.ts',
