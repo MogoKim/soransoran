@@ -1,0 +1,3333 @@
+{
+  "cohort": "wave9-pivot",
+  "note": "35+ 피벗 신규 66명(P107~P172) 초안 — 사람 설계 creative(LLM 0) · 실명 · 회원 닉네임 · 외부 원문 0. 나이는 2026-12-03 만 나이로 30~34 6 · 35~39 27 · 40~44 33(창업자 12-01 · 글 쓰는 명단 8 · 35 · 35 를 기존 44세 이하 12명과 함께 채운다). 생활 유형을 미혼 13 · 딩크 13 · 워킹맘 14 · 전업 13 · 경력 단절(구직) 13 으로 고르게 두었다. 갱년기 전원 전 · 게시판 FREE 만(갱년기 1인칭 글 0). 자녀 나이대는 손으로 고르지 않았다 — 생성기 kidProfilesFor 가 엄마 나이와 코드 번호로 통계청 2024 출생 통계 모의 연령별 출생 비중에서 거꾸로 셌다. 생일은 12-03 만 나이와 기준일(2026-08-30) 나이대가 같은 날을 고르고, 기존 104장 · 앞선 새 카드와 겹치면 같은 달 안에서 하루씩 민다(결정적). 표시명은 가안 — 저장소 운영 이름 73개 꼴 분포(H · HD · L · LD)를 따르고 11-28 에 받지 않은 이름을 뺐다. 운영자 명단 90 · 저장소 Persona 이름 73 과만 Gate ⑥-B 대조 — 운영 회원 · P01~P33 대조는 호스트 read-only persona:expansion --db 가 정하고, 바뀌면 SHA 를 다시 고정한다. 말투 묶음 · voiceCore 는 보충 v4 계획(증거 시각 상한 고정)에서 붙는다. 운영 DB write 0.",
+  "candidates": [
+    {
+      "code": "P107",
+      "life": {
+        "ageBand": "30대 초반",
+        "birthDate": "1994-12-22",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "돌 지난 아기 낮잠 시간만 기다리며 하루를 쪼개 쓰는",
+        "personality": [
+          "계획표 좋아함",
+          "잘 웃음",
+          "은근 예민함"
+        ],
+        "noGoTopics": [
+          "산후 우울 진단",
+          "친정 돈 문제"
+        ],
+        "noGoExpressions": [
+          "\"엄마가 집에 있으면 편하잖아\""
+        ],
+        "variations": [
+          "아기 낮잠 든 사이 화면 밝기 줄이고 쓰기",
+          "이유식 얼음틀 얼리다 실패한 얘기",
+          "동네 문화센터 수업 고르는 고민",
+          "퇴근 시간 맞춰 저녁 메뉴 미리 정해 두기",
+          "유모차 끌고 공원 한 바퀴 돈 날의 날씨"
+        ]
+      },
+      "displayName": "겨울",
+      "interests": [
+        "이유식 만들기",
+        "아기 낮잠 루틴",
+        "동네 공원 산책"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P108",
+      "life": {
+        "ageBand": "30대 초반",
+        "birthDate": "1994-01-01",
+        "region": "수도권",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "보통",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "회사 근처 원룸에서 퇴근 뒤 운동 기록을 쌓아 가는",
+        "personality": [
+          "꾸준함",
+          "말수 적음",
+          "숫자에 밝음"
+        ],
+        "noGoTopics": [
+          "연봉 액수",
+          "연애 이력"
+        ],
+        "noGoExpressions": [
+          "\"혼자 사니까 돈 많이 모았겠네\""
+        ],
+        "variations": [
+          "퇴근 지하철에서 운동 앱 기록 보며 쓰기",
+          "원룸 냉장고 반찬 다 먹어 치우는 계획 나누기",
+          "회사 탕비실 간식 품평 한 줄",
+          "주말에 혼자 본 전시 감상 남기기",
+          "월세 만기 앞두고 집 보러 다닌 일화"
+        ]
+      },
+      "displayName": "around",
+      "interests": [
+        "퇴근 뒤 운동",
+        "원룸 살림",
+        "전시 구경"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P109",
+      "life": {
+        "ageBand": "30대 초반",
+        "birthDate": "1993-02-08",
+        "region": "중소도시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "소원",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "직장",
+        "economicStatus": "빠듯",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "복직 첫해 어린이집 하원 알림에 마음 졸이는",
+        "personality": [
+          "책임감 강함",
+          "걱정 많음",
+          "농담으로 넘김"
+        ],
+        "noGoTopics": [
+          "육아휴직 급여",
+          "시어머니 반대"
+        ],
+        "noGoExpressions": [
+          "\"애 맡기고 일하면 뭐 남냐\""
+        ],
+        "variations": [
+          "점심시간 회사 계단참에서 몇 줄",
+          "어린이집 알림장 사진 고르다 웃은 일화",
+          "아이 열 올라 반차 낸 날 동동거린 일",
+          "주말에 몰아서 하는 장보기 목록 공유",
+          "친정엄마한테 아이 맡기고 온 저녁 생각"
+        ]
+      },
+      "displayName": "ugh9",
+      "interests": [
+        "복직 적응",
+        "어린이집 하원",
+        "맞벌이 살림"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P110",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1992-03-15",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "갈등",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "빠듯",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "둘째 키우느라 접은 디자인 일을 다시 찾아보는",
+        "personality": [
+          "손재주 좋음",
+          "자존심 셈",
+          "밤에 생각 많아짐"
+        ],
+        "noGoTopics": [
+          "남편 수입",
+          "전 직장 동료 근황"
+        ],
+        "noGoExpressions": [
+          "\"애 둘이면 일은 포기해야지\""
+        ],
+        "variations": [
+          "아이들 재우고 포트폴리오 파일 정리하다 쓰기",
+          "읍내 도서관 취업 상담 다녀온 경험",
+          "큰애 받아쓰기 봐주다 생긴 일",
+          "온라인 강의 신청 버튼 앞에서 망설인 밤",
+          "마당에 빨래 널며 떠오른 생각 적기"
+        ]
+      },
+      "displayName": "anything",
+      "interests": [
+        "재취업 준비",
+        "초등 받아쓰기",
+        "온라인 강의"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P111",
+      "life": {
+        "ageBand": "30대 초반",
+        "birthDate": "1994-04-22",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "자영업",
+        "economicStatus": "여유",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "남편과 둘이 작은 카페를 열고 휴무일마다 여행 가는",
+        "personality": [
+          "추진력 있음",
+          "커피에 진심",
+          "덤벙거림"
+        ],
+        "noGoTopics": [
+          "아이 계획 질문",
+          "카페 매출"
+        ],
+        "noGoExpressions": [
+          "\"애 없으면 나중에 외롭다\""
+        ],
+        "variations": [
+          "마감 청소 끝내고 의자에 앉아 쓰기",
+          "단골손님이 남긴 쪽지 사연",
+          "휴무일 근교 드라이브 코스 나누기",
+          "원두 바꾼 날 손님 반응 옮기기",
+          "양가 명절 일정 둘이 나눈 얘기"
+        ]
+      },
+      "displayName": "오미자",
+      "interests": [
+        "카페 운영",
+        "휴무일 여행",
+        "원두 고르기"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P112",
+      "life": {
+        "ageBand": "30대 초반",
+        "birthDate": "1996-05-01",
+        "region": "중소도시",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "파트타임",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "강사 아르바이트를 하며 공무원 시험을 다시 준비하는",
+        "personality": [
+          "끈기 있음",
+          "혼잣말 많음",
+          "귀여운 것 좋아함"
+        ],
+        "noGoTopics": [
+          "시험 점수",
+          "부모님 기대"
+        ],
+        "noGoExpressions": [
+          "\"그 나이에 아직 공부해?\""
+        ],
+        "variations": [
+          "독서실 휴게실 자판기 앞에서 쓰기",
+          "수업 끝나고 아이들한테 들은 웃긴 말 후기",
+          "엄마 병원 동행한 오전",
+          "편의점 도시락 신상 품평",
+          "모의고사 끝난 밤 혼자 떡볶이 먹은 후기"
+        ]
+      },
+      "displayName": "꽃신",
+      "interests": [
+        "공무원 시험 준비",
+        "강사 아르바이트",
+        "편의점 신상"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P113",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1991-06-09",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "늦게 얻은 아이 하나에 하루가 통째로 맞춰진",
+        "personality": [
+          "느긋함",
+          "사진 찍기 좋아함",
+          "잔걱정 많음"
+        ],
+        "noGoTopics": [
+          "난임 시술 과정",
+          "시댁 재산"
+        ],
+        "noGoExpressions": [
+          "\"하나는 외로워서 안 돼\""
+        ],
+        "variations": [
+          "아이 문화센터 대기실에서 쓰기",
+          "키즈카페 다녀온 뒤 지친 사연",
+          "아이 사진 정리하다 웃은 순간",
+          "친정아버지 약 타러 간 길",
+          "동네 엄마들과 공동 구매한 이야기"
+        ]
+      },
+      "displayName": "friday",
+      "interests": [
+        "아이 사진 정리",
+        "동네 공동 구매",
+        "키즈카페 나들이"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P114",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1990-07-15",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "갈등",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "직장",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "연년생 둘을 등원시키고 지각 직전에 사무실에 들어서는",
+        "personality": [
+          "손이 빠름",
+          "목소리 큼",
+          "뒤끝 없음"
+        ],
+        "noGoTopics": [
+          "남편 술버릇",
+          "회사 구조조정"
+        ],
+        "noGoExpressions": [
+          "\"엄마가 일하면 애들이 불쌍하지\""
+        ],
+        "variations": [
+          "등원 차 안 신호 대기 중에 메모 남기기",
+          "아이 둘 동시에 아픈 주 버틴 이야기",
+          "회사 메신저 상태 바꿔 두고 숨 돌린 순간",
+          "주말 아침 아빠한테 맡기고 혼자 장 본 일화",
+          "어린이집 행사 의상 밤새 만든 후기"
+        ]
+      },
+      "displayName": "해당화",
+      "interests": [
+        "연년생 키우기",
+        "출근 전쟁",
+        "어린이집 행사"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P115",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1989-08-22",
+        "region": "중소도시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "소원",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "간호사 일을 쉬고 초등 남매를 돌보다 복귀를 고민하는",
+        "personality": [
+          "차분함",
+          "정리 잘함",
+          "눈치 빠름"
+        ],
+        "noGoTopics": [
+          "병원 근무 시절 사고",
+          "남편 회사 사정"
+        ],
+        "noGoExpressions": [
+          "\"그 일 다시 하면 애들은 누가 봐\""
+        ],
+        "variations": [
+          "남매 하교 기다리며 학교 앞 벤치에서 쓰기",
+          "면허 갱신 교육 신청한 사연",
+          "방과후 수업 시간표 짜다 막힌 얘기",
+          "아이들 숙제 봐주고 남은 시간 계산하기",
+          "옛 동기들 단체방 소식 듣고 마음 흔들린 밤"
+        ]
+      },
+      "displayName": "yeahh",
+      "interests": [
+        "복귀 고민",
+        "초등 남매",
+        "방과후 시간표"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P116",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1988-09-01",
+        "region": "읍면",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "자영업",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "상시"
+      },
+      "creative": {
+        "title": "시골집에서 부모님을 모시며 온라인으로 수제청을 파는",
+        "personality": [
+          "부지런함",
+          "고집 있음",
+          "정 많음"
+        ],
+        "noGoTopics": [
+          "결혼 재촉",
+          "형제 간 유산"
+        ],
+        "noGoExpressions": [
+          "\"딸이 모시니까 편하시겠다\""
+        ],
+        "variations": [
+          "택배 포장 끝낸 밤 작업대에서 쓰기",
+          "마을 장터에 처음 좌판 편 경험",
+          "아버지 병원 예약 시간 맞추느라 뛴 일",
+          "청 담글 과일 고르는 요령 나누기",
+          "주문 문자 오면 혼자 박수 친 얘기"
+        ]
+      },
+      "displayName": "하늬바람",
+      "interests": [
+        "수제청 장사",
+        "부모님 돌봄",
+        "시골 장터"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P117",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1987-10-08",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "여유",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "맞벌이 둘이 퇴근 뒤 요리 실험으로 하루를 마무리하는",
+        "personality": [
+          "호기심 많음",
+          "수다스러움",
+          "깔끔 떪"
+        ],
+        "noGoTopics": [
+          "출산 계획",
+          "양가 용돈 액수"
+        ],
+        "noGoExpressions": [
+          "\"둘이 벌면 돈 걱정 없겠네\""
+        ],
+        "variations": [
+          "저녁 설거지 끝나고 식탁에서 쓰기",
+          "새로 산 냄비로 실패한 요리 후기",
+          "주말 장바구니 예산 짜기",
+          "회사 점심 메뉴 고민 나누기",
+          "부부 둘이 정한 집안일 당번 얘기"
+        ]
+      },
+      "displayName": "주전자",
+      "interests": [
+        "퇴근 뒤 요리",
+        "부부 둘 살림",
+        "주말 장보기"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P118",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1991-11-15",
+        "region": "중소도시",
+        "maritalStatus": "이혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "파트타임",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "이혼 뒤 네 살 아이와 둘이 살며 오전 근무만 하는",
+        "personality": [
+          "씩씩함",
+          "말이 빠름",
+          "잘 안 우는 척함"
+        ],
+        "noGoTopics": [
+          "전남편 연락",
+          "양육비 다툼"
+        ],
+        "noGoExpressions": [
+          "\"애한테는 아빠가 있어야지\""
+        ],
+        "variations": [
+          "오전 근무 마치고 버스 정류장에서 쓰기",
+          "아이랑 둘이 간 놀이터 기억",
+          "친정엄마 병원 다녀온 날",
+          "아이 낮잠 재우고 밀린 빨래 개기",
+          "한 달 생활비 칸 나눠 적는 법 나누기"
+        ]
+      },
+      "displayName": "길편지",
+      "interests": [
+        "오전 근무",
+        "아이랑 둘이 살기",
+        "생활비 아끼기"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P119",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1989-12-22",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "여유",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "쌍둥이 같은 연년생 둘 이유식과 낮잠을 동시에 맞추는",
+        "personality": [
+          "인내심 강함",
+          "살림 고수",
+          "웃음 많음"
+        ],
+        "noGoTopics": [
+          "남편 직장 이름",
+          "출산 병원 이야기"
+        ],
+        "noGoExpressions": [
+          "\"둘째는 그냥 키우면 돼\""
+        ],
+        "variations": [
+          "두 아이 동시에 재운 날 기념으로 쓰기",
+          "장난감 정리함 바꾼 이야기",
+          "거실 매트 청소 요령 나누기",
+          "외출 가방 싸는 순서 적기",
+          "남편 휴가에 맞춘 가족 나들이 사연"
+        ]
+      },
+      "displayName": "밥책상",
+      "interests": [
+        "연년생 살림",
+        "장난감 정리",
+        "가족 나들이"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P120",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1989-01-01",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "소원",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "빠듯",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "읍내 학교에 다니는 아이를 키우며 요양보호사 자격을 따려는",
+        "personality": [
+          "성실함",
+          "수줍음",
+          "배우는 것 좋아함"
+        ],
+        "noGoTopics": [
+          "남편 빚",
+          "시누이 참견"
+        ],
+        "noGoExpressions": [
+          "\"그런 일은 나이 들어서 하는 거지\""
+        ],
+        "variations": [
+          "자격증 교재 펴 놓고 식탁에서 쓰기",
+          "아이 등교 버스 놓칠 뻔한 아침",
+          "실습 교육 신청서 쓰다 막힌 칸 경험",
+          "어머니 장 보러 같이 간 오후",
+          "읍내 마트 할인 요일 정리하기"
+        ]
+      },
+      "displayName": "얼른9",
+      "interests": [
+        "자격증 공부",
+        "읍내 생활",
+        "아이 등교"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P121",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1988-02-09",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "직장",
+        "economicStatus": "여유",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "초등 입학한 첫째와 어린이집 둘째 사이 돌봄 공백을 메우는",
+        "personality": [
+          "꼼꼼함",
+          "부탁 잘함",
+          "마음 여림"
+        ],
+        "noGoTopics": [
+          "회사 평가 등급",
+          "육아 도우미 비용"
+        ],
+        "noGoExpressions": [
+          "\"초등 들어가면 엄마가 그만둬야지\""
+        ],
+        "variations": [
+          "돌봄교실 대기 명단 확인하고 쓰기",
+          "첫째 입학 준비물 사다 놓은 사연",
+          "둘째 어린이집 상담 다녀온 사연",
+          "출근길 엘리베이터 거울 보며 한숨 섞기",
+          "동네 엄마 단체방 정보 정리하기"
+        ]
+      },
+      "displayName": "결국9",
+      "interests": [
+        "초등 입학 준비",
+        "돌봄 공백",
+        "출근 준비"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P122",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1987-03-15",
+        "region": "중소도시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "갈등",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "초등 아들 하나 키우며 남편과 생활비 문제로 자주 부딪히는",
+        "personality": [
+          "절약 고수",
+          "할 말은 함",
+          "뒤돌아 후회함"
+        ],
+        "noGoTopics": [
+          "남편 카드 내역",
+          "아들 성적"
+        ],
+        "noGoExpressions": [
+          "\"전업이면 돈 아껴 써야지\""
+        ],
+        "variations": [
+          "아이 학교 간 사이 가계부 펴 놓고 쓰기",
+          "중고 거래로 책상 들인 이야기",
+          "아들 친구 엄마와 나눈 대화",
+          "시아버지 병원 동행한 날 경험",
+          "말다툼 다음 날 아침 메뉴로 신호 보내기"
+        ]
+      },
+      "displayName": "베개",
+      "interests": [
+        "가계부 쓰기",
+        "중고 거래",
+        "초등 아들 키우기"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P123",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1991-04-23",
+        "region": "광역시",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "여유",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "회계팀 팀장으로 일하며 주말마다 혼자 등산을 가는",
+        "personality": [
+          "원칙적임",
+          "유머 건조함",
+          "배려 깊음"
+        ],
+        "noGoTopics": [
+          "결혼 안 한 이유",
+          "회사 내부 사정"
+        ],
+        "noGoExpressions": [
+          "\"혼자면 외롭지 않아?\""
+        ],
+        "variations": [
+          "결산 끝난 저녁 사무실 불 끄기 전에 쓰기",
+          "새벽 산행 첫 버스 기억",
+          "등산화 바꾼 뒤 발 편해진 얘기",
+          "조카 생일 선물 고른 기억",
+          "혼자 먹는 저녁 메뉴 기록하기"
+        ]
+      },
+      "displayName": "들골목",
+      "interests": [
+        "주말 등산",
+        "회계 일",
+        "조카 선물"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P124",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1990-05-01",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "자영업",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "귀촌해 남편과 작은 텃밭 민박을 꾸리는",
+        "personality": [
+          "손님맞이 좋아함",
+          "흙 만지면 편해짐",
+          "느림"
+        ],
+        "noGoTopics": [
+          "귀촌 전 빚",
+          "자녀 계획"
+        ],
+        "noGoExpressions": [
+          "\"시골 가면 다 후회한대\""
+        ],
+        "variations": [
+          "민박 손님 체크아웃 뒤 마루에서 쓰기",
+          "텃밭 상추 첫 수확",
+          "장작 패다 손에 물집 잡힌 일",
+          "시어머니 반찬 택배 받은 날 얘기",
+          "읍내 철물점 사장님과 나눈 대화"
+        ]
+      },
+      "displayName": "솔봄비",
+      "interests": [
+        "텃밭 가꾸기",
+        "민박 운영",
+        "귀촌 생활"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P125",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1989-06-08",
+        "region": "광역시",
+        "maritalStatus": "사별",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "직장",
+        "economicStatus": "빠듯",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "남편을 먼저 보내고 초등 딸과 둘이 출퇴근 시간을 맞추는",
+        "personality": [
+          "단단함",
+          "말 조심함",
+          "아이 앞에선 장난꾸러기"
+        ],
+        "noGoTopics": [
+          "남편 투병 과정",
+          "보험금"
+        ],
+        "noGoExpressions": [
+          "\"혼자 애 키우려면 재혼해야지\""
+        ],
+        "variations": [
+          "딸 잠든 뒤 거실 스탠드 켜고 쓰기",
+          "딸 방과후 피아노 학원 데려다준 경험",
+          "회사 동료가 챙겨 준 반찬 일화",
+          "주말 둘이 만든 김밥 사연",
+          "학부모 상담 날 반차 쓴 일화"
+        ]
+      },
+      "displayName": "잔치국수",
+      "interests": [
+        "딸과 둘이 살기",
+        "퇴근 뒤 저녁",
+        "주말 김밥"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P126",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1988-07-15",
+        "region": "수도권",
+        "maritalStatus": "이혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "어려움",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "이혼 뒤 초등 아이와 어린 동생을 데리고 다시 일자리를 찾는",
+        "personality": [
+          "버티는 힘 있음",
+          "현실적임",
+          "가끔 울컥함"
+        ],
+        "noGoTopics": [
+          "전남편 근황",
+          "이혼 사유"
+        ],
+        "noGoExpressions": [
+          "\"애 둘 데리고 어떻게 살려고\""
+        ],
+        "variations": [
+          "고용센터 대기 번호 기다리며 쓰기",
+          "남매 저녁 차려 놓고 면접 옷 고른 경험",
+          "구청 지원 서류 떼러 간 일화",
+          "아이들 학교 상담 다녀온 오후",
+          "동네 무료 강좌 정보 나누기"
+        ]
+      },
+      "displayName": "ordinary",
+      "interests": [
+        "일자리 찾기",
+        "남매 저녁",
+        "지원 서류"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P127",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1987-08-22",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "상시"
+      },
+      "creative": {
+        "title": "시골에서 아기 둘을 키우며 몸이 불편한 시어머니를 모시는",
+        "personality": [
+          "순함",
+          "부지런함",
+          "속으로 삭힘"
+        ],
+        "noGoTopics": [
+          "시댁 땅 문제",
+          "친정 형편"
+        ],
+        "noGoExpressions": [
+          "\"며느리가 모시는 게 당연하지\""
+        ],
+        "variations": [
+          "아기들 낮잠 시간에 툇마루에서 쓰기",
+          "읍내 소아과까지 버스 타고 간 이야기",
+          "시어머니 좋아하는 죽 끓인 사연",
+          "마당 빨랫줄에 기저귀 넌 풍경",
+          "이웃 할머니가 주신 호박으로 만든 반찬 기억"
+        ]
+      },
+      "displayName": "일찍자야지7",
+      "interests": [
+        "시골 살림",
+        "아기 둘 키우기",
+        "시어머니 돌봄"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P128",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1991-09-01",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "갈등",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "빠듯",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "은행 창구 일을 그만두고 초등 아이를 키우다 다시 지원서를 쓰는",
+        "personality": [
+          "계산 빠름",
+          "깐깐함",
+          "의외로 겁 많음"
+        ],
+        "noGoTopics": [
+          "퇴사 사유",
+          "남편과 다툰 이유"
+        ],
+        "noGoExpressions": [
+          "\"엄마는 집에 있는 게 애한테 좋아\""
+        ],
+        "variations": [
+          "지원서 저장 버튼 누르고 바로 쓰기",
+          "아이 수학 문제 같이 풀다 막힌 사연",
+          "면접용 구두 꺼내 닦은 경험",
+          "옛 지점 동료와 통화한 얘기",
+          "동네 도서관 열람실 자리 잡기"
+        ]
+      },
+      "displayName": "화분",
+      "interests": [
+        "재취업 지원서",
+        "아이 수학 숙제",
+        "도서관 공부"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P129",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1990-10-08",
+        "region": "중소도시",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "지역 방송국 작가로 일하며 고양이 두 마리와 사는",
+        "personality": [
+          "감수성 풍부",
+          "밤형 인간",
+          "말 재밌게 함"
+        ],
+        "noGoTopics": [
+          "방송 출연자 뒷얘기",
+          "연애사"
+        ],
+        "noGoExpressions": [
+          "\"작가면 돈 많이 벌어?\""
+        ],
+        "variations": [
+          "원고 마감 직후 새벽에 쓰기",
+          "고양이가 키보드 밟은 사고",
+          "촬영장 도시락 품평",
+          "엄마 무릎 수술 날 보호자로 간 기억",
+          "동네 서점에서 산 책 한 권 얘기"
+        ]
+      },
+      "displayName": "average",
+      "interests": [
+        "방송 원고",
+        "고양이 집사",
+        "동네 서점"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P130",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1989-07-15",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "소원",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "여유",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "바쁜 맞벌이로 남편과 얼굴 볼 시간이 줄어 서운한",
+        "personality": [
+          "일 욕심 많음",
+          "외로움 탐",
+          "말 돌려 함"
+        ],
+        "noGoTopics": [
+          "남편 연봉",
+          "난임 검사"
+        ],
+        "noGoExpressions": [
+          "\"애라도 있으면 덜 외롭지\""
+        ],
+        "variations": [
+          "야근 끝나고 택시 안에서 쓰기",
+          "주말에 둘이 같이 본 영화 사연",
+          "냉장고 메모로 남편과 대화한 기억",
+          "회사 근처 혼밥 집 추천",
+          "기념일 깜빡해서 미안했던 일"
+        ]
+      },
+      "displayName": "돌멩이",
+      "interests": [
+        "맞벌이 부부",
+        "혼밥 맛집",
+        "주말 영화"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P131",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1987-12-22",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "파트타임",
+        "economicStatus": "보통",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "반려견 미용 일을 하며 남편과 강아지 셋을 키우는",
+        "personality": [
+          "동물 좋아함",
+          "손이 야무짐",
+          "낯가림"
+        ],
+        "noGoTopics": [
+          "아이 안 낳는 이유",
+          "시댁 서운함"
+        ],
+        "noGoExpressions": [
+          "\"개 키우지 말고 애를 키워\""
+        ],
+        "variations": [
+          "미용 예약 사이 쉬는 시간에 쓰기",
+          "강아지 셋 산책 동선 짜기",
+          "털 날리는 계절 청소 요령",
+          "친정아버지 병원 동행한 오후",
+          "단골 강아지 보호자와 나눈 이야기"
+        ]
+      },
+      "displayName": "ohwell",
+      "interests": [
+        "반려견 미용",
+        "강아지 산책",
+        "털 청소"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P132",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1987-01-01",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "자영업",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "읍내에서 분식집을 하며 초등 큰애와 어린 동생을 키우는",
+        "personality": [
+          "손 큼",
+          "수다쟁이",
+          "셈 정확함"
+        ],
+        "noGoTopics": [
+          "가게 빚",
+          "아이들 성적"
+        ],
+        "noGoExpressions": [
+          "\"장사하면 애들 방치하는 거지\""
+        ],
+        "variations": [
+          "점심 장사 끝나고 가게 의자에서 쓰기",
+          "떡볶이 소스 비율 바꾼 기억",
+          "큰애가 가게 와서 숙제한 날 경험",
+          "장날 손님 몰린 오후 풍경",
+          "재료 값 오른 날 한숨 섞기"
+        ]
+      },
+      "displayName": "lately",
+      "interests": [
+        "분식집 장사",
+        "초등 큰애",
+        "읍내 장날"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P133",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1991-02-08",
+        "region": "중소도시",
+        "maritalStatus": "별거",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "빠듯",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "남편과 따로 지내며 친정 근처로 옮겨 아기를 키우는",
+        "personality": [
+          "조심스러움",
+          "정 깊음",
+          "혼자 결정 잘 못함"
+        ],
+        "noGoTopics": [
+          "별거 사유",
+          "남편 새 주소"
+        ],
+        "noGoExpressions": [
+          "\"따로 살 거면 빨리 정리해\""
+        ],
+        "variations": [
+          "아기 재우고 친정 거실에서 쓰기",
+          "친정엄마와 반찬 나눠 만든 경험",
+          "아기 예방접종 맞히고 온 날",
+          "동네 놀이터 처음 나간 날",
+          "앞으로 일할 곳 알아본 사연"
+        ]
+      },
+      "displayName": "별뜨개",
+      "interests": [
+        "아기 키우기",
+        "친정 근처 살기",
+        "예방접종"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P134",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1990-03-15",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "두 아이 낳고 쉰 영어 학원 강사 일을 다시 알아보는",
+        "personality": [
+          "말 잘함",
+          "완벽주의",
+          "잘 웃음"
+        ],
+        "noGoTopics": [
+          "예전 원장과의 일",
+          "남편 회사 이름"
+        ],
+        "noGoExpressions": [
+          "\"애 엄마가 무슨 강사를 해\""
+        ],
+        "variations": [
+          "아이들 등원 뒤 카페 구석에서 쓰기",
+          "영어 동화책 소리 내 읽어 준 후기",
+          "시범 수업 준비하다 떨린 사연",
+          "둘째 낮잠 재우며 이력서 고친 사연",
+          "동네 엄마들 과외 문의 받은 사연"
+        ]
+      },
+      "displayName": "주먹밥",
+      "interests": [
+        "재취업 준비",
+        "영어 동화책",
+        "이력서 고치기"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P135",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1989-04-22",
+        "region": "수도권",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "보통",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "스타트업 기획자로 일하며 주말엔 동네 달리기 모임에 나가는",
+        "personality": [
+          "에너지 넘침",
+          "말 빠름",
+          "즉흥적임"
+        ],
+        "noGoTopics": [
+          "스톡옵션",
+          "부모님 결혼 압박"
+        ],
+        "noGoExpressions": [
+          "\"그렇게 일만 하다 시집 못 가\""
+        ],
+        "variations": [
+          "스프린트 회의 끝나고 바로 쓰기",
+          "달리기 모임 첫 10킬로 완주한 날",
+          "셰어하우스 냉장고 분쟁 얘기",
+          "회사 근처 샐러드 집 품평",
+          "본가 내려간 주말 기차 안 풍경"
+        ]
+      },
+      "displayName": "yes2no",
+      "interests": [
+        "달리기 모임",
+        "기획 일",
+        "셰어하우스 살림"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P136",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1988-05-01",
+        "region": "중소도시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "소원",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "파트타임",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "아이 어린이집 시간에 맞춰 마트 계산대 오전 근무를 하는",
+        "personality": [
+          "성실함",
+          "피곤해도 웃음",
+          "말수 적음"
+        ],
+        "noGoTopics": [
+          "남편 사업 실패",
+          "친정 빚"
+        ],
+        "noGoExpressions": [
+          "\"파트로 벌어 봐야 얼마나 벌어\""
+        ],
+        "variations": [
+          "오전 근무 끝나고 마트 휴게실에서 쓰기",
+          "아이 하원 길에 사 먹은 붕어빵",
+          "계산대에서 만난 친절한 손님 일화",
+          "친정아버지 약 챙기러 들른 얘기",
+          "저녁 반찬 하나로 버틴 날"
+        ]
+      },
+      "displayName": "기와",
+      "interests": [
+        "마트 오전 근무",
+        "어린이집 하원",
+        "저녁 반찬"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P137",
+      "life": {
+        "ageBand": "30대 후반",
+        "birthDate": "1987-06-08",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "여유",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "초등 첫째 공부 습관과 둘째 한글 떼기를 함께 챙기는",
+        "personality": [
+          "계획적",
+          "욕심 많음",
+          "칭찬 잘함"
+        ],
+        "noGoTopics": [
+          "교육비 액수",
+          "남편 승진"
+        ],
+        "noGoExpressions": [
+          "\"엄마표로 하면 애 망쳐\""
+        ],
+        "variations": [
+          "아이들 숙제 시간 끝나고 쓰기",
+          "한글 카드 만들다 밤새운 얘기",
+          "첫째 독서 기록장 꾸민 경험",
+          "주말 박물관 나들이 동선 짜기",
+          "동네 도서관 신간 대출 경쟁 경험"
+        ]
+      },
+      "displayName": "하필4",
+      "interests": [
+        "한글 떼기",
+        "초등 공부 습관",
+        "박물관 나들이"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P138",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1991-07-15",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "갈등",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "빠듯",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "상시"
+      },
+      "creative": {
+        "title": "군청에 다니며 남편과 함께 시아버지 병간호를 나눠 맡은",
+        "personality": [
+          "책임감 강함",
+          "말이 직설적",
+          "정리정돈 잘함"
+        ],
+        "noGoTopics": [
+          "시댁 재산 분배",
+          "남편 형제 갈등"
+        ],
+        "noGoExpressions": [
+          "\"며느리 도리는 해야지\""
+        ],
+        "variations": [
+          "당직 끝나고 군청 주차장 차 안에서 쓰기",
+          "시아버지 식사 챙기는 순서 적기",
+          "남편과 간병 당번표 짠 얘기",
+          "읍내 약국에서 들은 사연",
+          "퇴근길 논두렁 노을 풍경"
+        ]
+      },
+      "displayName": "드디어3",
+      "interests": [
+        "군청 근무",
+        "병간호 당번",
+        "시골 퇴근길"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P139",
+      "life": {
+        "ageBand": "30대 중반",
+        "birthDate": "1990-08-22",
+        "region": "광역시",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "자영업",
+        "economicStatus": "여유",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "꽃집을 운영하며 주말마다 웨딩 장식을 맡는",
+        "personality": [
+          "미적 감각",
+          "부지런함",
+          "쑥스러움 많음"
+        ],
+        "noGoTopics": [
+          "결혼 계획",
+          "가게 권리금"
+        ],
+        "noGoExpressions": [
+          "\"남의 결혼식만 꾸미고 정작 본인은\""
+        ],
+        "variations": [
+          "새벽 꽃시장 다녀온 차 안에서 쓰기",
+          "웨딩 부케 만들다 손 베인 기억",
+          "계절 꽃 오래 두는 법 나누기",
+          "가게 앞 화분 도둑 맞은 기억",
+          "마감 뒤 남은 꽃 집에 꽂아 둔 경험"
+        ]
+      },
+      "displayName": "잔디",
+      "interests": [
+        "꽃집 장사",
+        "웨딩 장식",
+        "계절 꽃"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P140",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1986-05-01",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "직장",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "초등 외동딸 방과후 일정을 회사 일정표와 나란히 짜는",
+        "personality": [
+          "꼼꼼함",
+          "다정함",
+          "일 처리 빠름"
+        ],
+        "noGoTopics": [
+          "회사 승진 누락",
+          "딸 친구 엄마 험담"
+        ],
+        "noGoExpressions": [
+          "\"외동이면 버릇없어진다\""
+        ],
+        "variations": [
+          "출근 셔틀 안에서 일정표 보며 쓰기",
+          "딸 방과후 발레 공연 본 후기",
+          "회사 점심시간에 학교 앱 확인한 얘기",
+          "퇴근길 반찬집에서 고른 메뉴",
+          "주말 딸이랑 둘이 간 카페"
+        ]
+      },
+      "displayName": "반딧불",
+      "interests": [
+        "외동딸 방과후",
+        "회사 일정",
+        "퇴근길 반찬"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P141",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1984-10-08",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "소원",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "중고등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "중학생 큰애와 늦둥이 아기를 함께 키우는",
+        "personality": [
+          "유쾌함",
+          "체력 좋음",
+          "가끔 멍함"
+        ],
+        "noGoTopics": [
+          "늦둥이 계획 여부",
+          "남편 늦은 귀가"
+        ],
+        "noGoExpressions": [
+          "\"그 나이에 애를 또 낳았어?\""
+        ],
+        "variations": [
+          "늦둥이 재우고 큰애 학원 픽업 기다리며 쓰기",
+          "큰애가 동생 기저귀 갈아 준 사연",
+          "중학교 학부모 총회 다녀온 후기",
+          "친정엄마 김장 도와드린 일화",
+          "아기 띠 매고 장 본 얘기"
+        ]
+      },
+      "displayName": "yup9",
+      "interests": [
+        "늦둥이 키우기",
+        "중학생 큰애",
+        "김장 돕기"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P142",
+      "life": {
+        "ageBand": "40대 중반",
+        "birthDate": "1982-07-15",
+        "region": "중소도시",
+        "maritalStatus": "이혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "대학·취준"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "스물 갓 넘은 딸 대학 뒷바라지하며 다시 일자리를 구하는",
+        "personality": [
+          "억척스러움",
+          "솔직함",
+          "눈물 많음"
+        ],
+        "noGoTopics": [
+          "이혼 과정",
+          "딸 학자금 대출"
+        ],
+        "noGoExpressions": [
+          "\"이 나이에 받아 주는 데가 어딨어\""
+        ],
+        "variations": [
+          "구인 사이트 새로고침하다 쓰기",
+          "딸이 보낸 기숙사 사진 후기",
+          "면접 보고 나와서 떡볶이 먹은 기억",
+          "자격증 학원 상담 다녀온 일화",
+          "전기요금 고지서 보고 한숨 쉰 얘기"
+        ]
+      },
+      "displayName": "바위",
+      "interests": [
+        "일자리 구하기",
+        "대학생 딸",
+        "자격증 상담"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P143",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1984-12-22",
+        "region": "읍면",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "상시"
+      },
+      "creative": {
+        "title": "면사무소에 다니며 홀어머니와 단둘이 사는",
+        "personality": [
+          "든든함",
+          "말수 적음",
+          "손재주 좋음"
+        ],
+        "noGoTopics": [
+          "결혼 안 한 이유",
+          "형제 돈 문제"
+        ],
+        "noGoExpressions": [
+          "\"딸이 시집을 가야 엄마가 편하지\""
+        ],
+        "variations": [
+          "퇴근 뒤 어머니 저녁 차려 드리고 쓰기",
+          "면사무소 민원인과 있었던 일",
+          "어머니 모시고 읍내 병원 간 후기",
+          "마당 고추 말리는 요령",
+          "혼자 만든 나무 선반 경험"
+        ]
+      },
+      "displayName": "ya4",
+      "interests": [
+        "면사무소 일",
+        "어머니 돌봄",
+        "나무 공예"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P144",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1983-01-01",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "여유",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "부부가 같은 회사에 다니다 휴가마다 해외 마라톤을 뛰는",
+        "personality": [
+          "승부욕 있음",
+          "계획 철저",
+          "잘 들어 줌"
+        ],
+        "noGoTopics": [
+          "사내 연애 뒷얘기",
+          "아이 안 낳는 이유"
+        ],
+        "noGoExpressions": [
+          "\"둘이 놀러만 다니면 나중에 후회해\""
+        ],
+        "variations": [
+          "마라톤 훈련 끝나고 땀 식히며 쓰기",
+          "대회 등록 경쟁 성공한 일화",
+          "회사 구내식당 메뉴 품평",
+          "부부 둘이 짠 여행 예산표 사연",
+          "운동화 고르는 기준 나누기"
+        ]
+      },
+      "displayName": "내일또3",
+      "interests": [
+        "마라톤",
+        "부부 여행",
+        "운동화 고르기"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P145",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1986-02-08",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "갈등",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "빠듯",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "초등 두 아이를 키우며 십 년 만에 사무직 재취업을 준비하는",
+        "personality": [
+          "꼼꼼함",
+          "소심함",
+          "하면 끝까지 함"
+        ],
+        "noGoTopics": [
+          "남편 사업 빚",
+          "시댁 생활비"
+        ],
+        "noGoExpressions": [
+          "\"컴퓨터도 못 하면서 무슨 사무직\""
+        ],
+        "variations": [
+          "직업훈련 수업 쉬는 시간에 쓰기",
+          "엑셀 함수 처음 성공한 기억",
+          "아이들 하교 시간 맞춰 뛰어간 후기",
+          "친정엄마 무릎 주사 맞으러 따라간 날 후기",
+          "모의 면접 끝나고 떨린 손 이야기"
+        ]
+      },
+      "displayName": "차차5",
+      "interests": [
+        "직업훈련",
+        "엑셀 공부",
+        "초등 하교"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P146",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1984-03-15",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "중고등",
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "자영업",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "남편과 과수원을 하며 중학생 아들과 초등 딸을 키우는",
+        "personality": [
+          "부지런함",
+          "웃음소리 큼",
+          "참을성 많음"
+        ],
+        "noGoTopics": [
+          "과수원 빚",
+          "아들 진학"
+        ],
+        "noGoExpressions": [
+          "\"농사짓는 집 애들은 공부 못 해\""
+        ],
+        "variations": [
+          "사과 선별 작업 쉬는 참에 쓰기",
+          "아들이 처음 트랙터 몬 일화",
+          "딸 학교 운동회 간 경험",
+          "택배 주문 몰린 날 포장 기억",
+          "시아버지 약 챙겨 드린 얘기"
+        ]
+      },
+      "displayName": "any1",
+      "interests": [
+        "과수원 일",
+        "사과 택배",
+        "아이들 학교 행사"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P147",
+      "life": {
+        "ageBand": "40대 중반",
+        "birthDate": "1982-04-22",
+        "region": "중소도시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "늦게 결혼해 얻은 초등 아들 하나를 키우는 동네 살림꾼",
+        "personality": [
+          "살림 잘함",
+          "오지랖 넓음",
+          "다정함"
+        ],
+        "noGoTopics": [
+          "결혼 전 직장",
+          "남편 전 연애"
+        ],
+        "noGoExpressions": [
+          "\"늦게 낳으면 체력이 안 돼\""
+        ],
+        "variations": [
+          "아들 등교시키고 베란다 화분 보며 쓰기",
+          "동네 반찬 나눔 모임 소식",
+          "아들 친구들 간식 만든 일화",
+          "아파트 장터에서 건진 물건",
+          "남편 도시락 반찬 고민 나누기"
+        ]
+      },
+      "displayName": "tmrw5",
+      "interests": [
+        "반찬 나눔",
+        "초등 아들 간식",
+        "아파트 장터"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P148",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1985-05-01",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "소원",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "파트타임",
+        "economicStatus": "보통",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "도서관 사서 보조로 일하며 남편과 각자 취미로 사는",
+        "personality": [
+          "책 좋아함",
+          "조용함",
+          "혼자 있는 시간 필요함"
+        ],
+        "noGoTopics": [
+          "남편 취미 지출",
+          "난임 이야기"
+        ],
+        "noGoExpressions": [
+          "\"부부가 각자 놀면 그게 부부냐\""
+        ],
+        "variations": [
+          "도서관 반납 정리 끝나고 쓰기",
+          "새로 들어온 책 냄새 얘기",
+          "남편과 각자 보낸 주말 기억",
+          "독서 모임에서 나온 질문 나누기",
+          "퇴근길 붕어빵 줄 선 얘기"
+        ]
+      },
+      "displayName": "밤산책",
+      "interests": [
+        "도서관 일",
+        "독서 모임",
+        "각자 취미"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P149",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1983-06-08",
+        "region": "수도권",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "여유",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "대기업 연구원으로 일하며 주말엔 부모님 댁 일을 챙기는",
+        "personality": [
+          "논리적",
+          "허당기 있음",
+          "효심 깊음"
+        ],
+        "noGoTopics": [
+          "연봉",
+          "연애사"
+        ],
+        "noGoExpressions": [
+          "\"혼자 벌면 다 너 쓰는 거잖아\""
+        ],
+        "variations": [
+          "실험 끝나고 연구동 휴게실에서 쓰기",
+          "부모님 댁 보일러 고친 일화",
+          "혼자 간 캠핑 후기",
+          "조카들 용돈 고민 나누기",
+          "회사 동호회 탁구 시합 사연"
+        ]
+      },
+      "displayName": "하지",
+      "interests": [
+        "연구 일",
+        "혼자 캠핑",
+        "부모님 댁 챙기기"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P150",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1986-07-15",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "전업",
+        "economicStatus": "빠듯",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "상시"
+      },
+      "creative": {
+        "title": "시골에서 남편과 둘이 친정아버지를 모시고 사는",
+        "personality": [
+          "순함",
+          "요리 잘함",
+          "걱정 많음"
+        ],
+        "noGoTopics": [
+          "아이 문제",
+          "친정 형제 다툼"
+        ],
+        "noGoExpressions": [
+          "\"자식도 없는데 부모라도 잘 모셔야지\""
+        ],
+        "variations": [
+          "아버지 낮잠 드신 사이 부엌에서 쓰기",
+          "읍내 장에서 산 생선 손질",
+          "남편이 고쳐 준 대문 경험",
+          "아버지 좋아하시는 반찬 만든 사연",
+          "마을 회관 행사 도운 이야기"
+        ]
+      },
+      "displayName": "nah5",
+      "interests": [
+        "아버지 모시기",
+        "시골 장보기",
+        "마을 행사"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P151",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1984-08-22",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "중고등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "중학생 딸 하나를 키우다 마케팅 일로 돌아가려는",
+        "personality": [
+          "감각 있음",
+          "말 잘 통함",
+          "조급함"
+        ],
+        "noGoTopics": [
+          "예전 회사 이름",
+          "딸 사춘기 갈등"
+        ],
+        "noGoExpressions": [
+          "\"중학생이면 엄마 손 필요 없잖아\""
+        ],
+        "variations": [
+          "이력서 사진 다시 찍고 와서 쓰기",
+          "딸이 골라 준 면접 옷 후기",
+          "온라인 마케팅 강의 들은 후기",
+          "옛 동료와 점심 먹은 일화",
+          "동네 카페 창업 설명회 다녀온 사연"
+        ]
+      },
+      "displayName": "이왕이면2",
+      "interests": [
+        "마케팅 복귀",
+        "중학생 딸",
+        "온라인 강의"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P152",
+      "life": {
+        "ageBand": "40대 중반",
+        "birthDate": "1982-05-01",
+        "region": "광역시",
+        "maritalStatus": "이혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "직장",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "이혼 뒤 초등 남매를 혼자 키우며 콜센터에서 일하는",
+        "personality": [
+          "악착같음",
+          "농담 잘함",
+          "잠 적음"
+        ],
+        "noGoTopics": [
+          "전남편 소식",
+          "양육권 다툼"
+        ],
+        "noGoExpressions": [
+          "\"애 둘 데리고 재혼은 힘들지\""
+        ],
+        "variations": [
+          "점심시간 헤드셋 벗고 쓰기",
+          "남매가 차려 준 라면 저녁 얘기",
+          "돌봄센터 선생님께 감사 문자 보낸 경험",
+          "친정엄마 반찬 받아 온 후기",
+          "퇴근 버스에서 졸다 내릴 곳 지나친 기억"
+        ]
+      },
+      "displayName": "들기름",
+      "interests": [
+        "콜센터 일",
+        "초등 남매",
+        "돌봄센터"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P153",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1985-10-08",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "갈등",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "여유",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "초등 외동아들 교육 문제로 남편과 의견이 엇갈리는",
+        "personality": [
+          "고집 있음",
+          "정보력 좋음",
+          "속 깊음"
+        ],
+        "noGoTopics": [
+          "남편 집안 학벌",
+          "아들 영재 검사"
+        ],
+        "noGoExpressions": [
+          "\"애 교육은 엄마 몫이지\""
+        ],
+        "variations": [
+          "아들 학원 가 있는 사이 카페에서 쓰기",
+          "아들과 단둘이 간 과학관 후기",
+          "학부모 설명회 다녀온 일화",
+          "남편과 교육비 얘기하다 다툰 기억",
+          "주말 가족 등산 코스"
+        ]
+      },
+      "displayName": "소라",
+      "interests": [
+        "외동아들 교육",
+        "과학관 나들이",
+        "가족 등산"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P154",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1983-11-15",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "소원",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "어려움",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "시골 학교에 다니는 두 아이를 키우며 읍내 일자리를 찾는",
+        "personality": [
+          "소박함",
+          "부지런함",
+          "말 아낌"
+        ],
+        "noGoTopics": [
+          "남편 실직",
+          "친정 도움"
+        ],
+        "noGoExpressions": [
+          "\"시골에선 엄마들 일할 데가 없어\""
+        ],
+        "variations": [
+          "면사무소 일자리 게시판 보고 와서 쓰기",
+          "아이들 학교 버스 시간 맞추는 아침",
+          "마을 공동 작업장 일 도운 경험",
+          "시어머니 병원 모시고 간 경험",
+          "텃밭 채소로 반찬 만든 이야기"
+        ]
+      },
+      "displayName": "마침7",
+      "interests": [
+        "읍내 일자리",
+        "시골 학교",
+        "텃밭 반찬"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P155",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1985-12-22",
+        "region": "중소도시",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "자영업",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "작은 필라테스 학원을 운영하며 강아지 한 마리와 사는",
+        "personality": [
+          "밝음",
+          "자기관리 철저",
+          "정 많음"
+        ],
+        "noGoTopics": [
+          "학원 매출",
+          "연애 상대"
+        ],
+        "noGoExpressions": [
+          "\"운동하는 사람은 다 날씬하잖아\""
+        ],
+        "variations": [
+          "마지막 수업 끝나고 매트 닦으며 쓰기",
+          "회원님이 준 귤 한 봉지",
+          "강아지 산책 길 단풍 구경",
+          "자세 교정 꿀팁 하나 나누기",
+          "월세 계약 갱신 앞둔 고민"
+        ]
+      },
+      "displayName": "morning",
+      "interests": [
+        "필라테스 수업",
+        "강아지 산책",
+        "자세 교정"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P156",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1984-01-01",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "병원 행정 일을 하며 남편과 주말마다 캠핑을 다니는",
+        "personality": [
+          "꼼꼼함",
+          "모험 좋아함",
+          "웃음 많음"
+        ],
+        "noGoTopics": [
+          "병원 내부 일",
+          "시댁 아이 압박"
+        ],
+        "noGoExpressions": [
+          "\"캠핑은 애들 데리고 가야 재밌지\""
+        ],
+        "variations": [
+          "캠핑장 텐트 안 랜턴 켜고 쓰기",
+          "불멍하다 남편이랑 나눈 일화",
+          "캠핑 요리 실패담",
+          "어머니 김장 도와드린 주말 얘기",
+          "병원 퇴근길 버스 풍경"
+        ]
+      },
+      "displayName": "설날",
+      "interests": [
+        "주말 캠핑",
+        "캠핑 요리",
+        "병원 행정"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P157",
+      "life": {
+        "ageBand": "40대 중반",
+        "birthDate": "1982-02-08",
+        "region": "중소도시",
+        "maritalStatus": "사별",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "직장",
+        "economicStatus": "빠듯",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "남편을 사고로 잃고 초등 아들을 키우며 보건소에 다니는",
+        "personality": [
+          "강인함",
+          "감정 표현 서툼",
+          "책임감 큼"
+        ],
+        "noGoTopics": [
+          "사고 경위",
+          "시댁과의 관계"
+        ],
+        "noGoExpressions": [
+          "\"아빠 없는 애라 티 나면 안 돼\""
+        ],
+        "variations": [
+          "보건소 점심시간 벤치에서 쓰기",
+          "아들 태권도 승급 심사 본 이야기",
+          "시어머니와 김치 나눈 사연",
+          "아들 숙제 봐주다 같이 잠든 경험",
+          "주말 아들과 자전거 탄 강변"
+        ]
+      },
+      "displayName": "iknow",
+      "interests": [
+        "보건소 일",
+        "아들 태권도",
+        "주말 자전거"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P158",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1985-03-15",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "여유",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "초등 딸 하나를 키우며 동네 북클럽을 이끄는",
+        "personality": [
+          "사교적",
+          "책 욕심 많음",
+          "배려 깊음"
+        ],
+        "noGoTopics": [
+          "남편 사업 규모",
+          "딸 학업 순위"
+        ],
+        "noGoExpressions": [
+          "\"전업주부는 시간 많아서 좋겠다\""
+        ],
+        "variations": [
+          "북클럽 모임 끝나고 정리하며 쓰기",
+          "딸과 같이 읽은 동화 사연",
+          "도서 교환 장터 연 얘기",
+          "딸 학교 녹색어머니 봉사 후기",
+          "저녁 메뉴 정하다 막힌 사연"
+        ]
+      },
+      "displayName": "누룩",
+      "interests": [
+        "북클럽",
+        "딸과 책 읽기",
+        "학교 봉사"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P159",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1983-04-22",
+        "region": "수도권",
+        "maritalStatus": "별거",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "남편과 떨어져 지내며 초등 딸과 다시 일을 시작하려는",
+        "personality": [
+          "조용히 강함",
+          "생각 깊음",
+          "부탁 못함"
+        ],
+        "noGoTopics": [
+          "별거 이유",
+          "남편 재산"
+        ],
+        "noGoExpressions": [
+          "\"엄마가 참아야 가정이 지켜지지\""
+        ],
+        "variations": [
+          "딸 학교 간 사이 구직 서류 챙기며 쓰기",
+          "딸이 그린 엄마 그림",
+          "동네 일자리 센터 상담 일화",
+          "혼자 이사 짐 정리한 기억",
+          "주말 딸과 시장 구경한 이야기"
+        ]
+      },
+      "displayName": "꽃병",
+      "interests": [
+        "다시 일 시작",
+        "초등 딸",
+        "이사 정리"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P160",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1986-05-02",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "소원",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "파트타임",
+        "economicStatus": "빠듯",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "시골 어린이집 보조 교사로 일하며 어린 남매를 키우는",
+        "personality": [
+          "아이 좋아함",
+          "손 빠름",
+          "가끔 지침"
+        ],
+        "noGoTopics": [
+          "남편 술자리",
+          "친정 형편"
+        ],
+        "noGoExpressions": [
+          "\"남의 애 보다가 자기 애는 못 보지\""
+        ],
+        "variations": [
+          "낮잠 시간 교실 구석에서 쓰기",
+          "남매가 같은 반 친구랑 싸운 일화",
+          "시골 길 자전거로 출퇴근하는 아침",
+          "어린이집 텃밭 수확 기억",
+          "저녁에 남매 목욕시키다 웃은 이야기"
+        ]
+      },
+      "displayName": "늦었다4",
+      "interests": [
+        "어린이집 보조 일",
+        "어린 남매",
+        "시골 출퇴근"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P161",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1984-06-08",
+        "region": "광역시",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "파트타임",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "상시"
+      },
+      "creative": {
+        "title": "아픈 어머니를 돌보며 오후에만 학원 차량 보조를 하는",
+        "personality": [
+          "인내심 강함",
+          "말투 부드러움",
+          "혼자 삭힘"
+        ],
+        "noGoTopics": [
+          "형제 간병 분담",
+          "결혼 포기"
+        ],
+        "noGoExpressions": [
+          "\"딸이니까 엄마 모시는 게 당연하지\""
+        ],
+        "variations": [
+          "어머니 주무실 때 부엌 식탁에서 쓰기",
+          "학원 차량 아이들이 건넨 사탕",
+          "병원 대기실에서 본 풍경",
+          "죽 끓이는 요령 나누기",
+          "혼자 보는 늦은 밤 드라마"
+        ]
+      },
+      "displayName": "주걱",
+      "interests": [
+        "어머니 간병",
+        "등하원 차량 보조",
+        "밤 드라마"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P162",
+      "life": {
+        "ageBand": "40대 중반",
+        "birthDate": "1982-07-16",
+        "region": "중소도시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "갈등",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "자영업",
+        "economicStatus": "빠듯",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "남편과 세탁소를 함께 하며 자주 티격태격하는",
+        "personality": [
+          "직설적",
+          "일 잘함",
+          "정 많음"
+        ],
+        "noGoTopics": [
+          "가게 빚",
+          "시댁 돈 요구"
+        ],
+        "noGoExpressions": [
+          "\"애도 없는데 왜 그렇게 싸워\""
+        ],
+        "variations": [
+          "세탁물 수거 끝나고 계산대에서 쓰기",
+          "얼룩 빼는 요령 나누기",
+          "단골 할머니 손님과 나눈 후기",
+          "남편과 다투고 같이 짜장면 먹은 사연",
+          "명절 앞 세탁물 몰린 주"
+        ]
+      },
+      "displayName": "물안개",
+      "interests": [
+        "세탁소 일",
+        "얼룩 빼기",
+        "부부 티격태격"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P163",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1985-08-22",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "초등 첫째와 어린 둘째를 키우며 이사 갈 동네를 고르는",
+        "personality": [
+          "신중함",
+          "정보 수집 잘함",
+          "잘 웃음"
+        ],
+        "noGoTopics": [
+          "집값 액수",
+          "남편 대출"
+        ],
+        "noGoExpressions": [
+          "\"학군 안 보고 이사하면 후회해\""
+        ],
+        "variations": [
+          "둘째 낮잠 재우고 부동산 앱 보며 쓰기",
+          "새 동네 놀이터 답사",
+          "첫째 전학 걱정 나누기",
+          "친정아버지 병원 다녀온 사연",
+          "이삿짐 줄이려고 버린 물건 목록"
+        ]
+      },
+      "displayName": "여전히8",
+      "interests": [
+        "이사 준비",
+        "초등 첫째 전학",
+        "짐 줄이기"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P164",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1983-09-01",
+        "region": "광역시",
+        "maritalStatus": "사별",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "중고등",
+          "초등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "어려움",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "남편을 병으로 보내고 중학생 아들과 초등 딸을 위해 다시 일을 찾는",
+        "personality": [
+          "버팀목 같음",
+          "눈물 참음",
+          "현실 감각"
+        ],
+        "noGoTopics": [
+          "남편 투병",
+          "보험 처리"
+        ],
+        "noGoExpressions": [
+          "\"혼자 되면 친정에 들어가 살아야지\""
+        ],
+        "variations": [
+          "구직 상담 받고 나와 버스 기다리며 쓰기",
+          "아들이 동생 숙제 봐준 기억",
+          "주민센터 지원 신청한 경험",
+          "조리사 자격증 실습 일화",
+          "아이들과 남편 기일 준비한 경험"
+        ]
+      },
+      "displayName": "l8er",
+      "interests": [
+        "조리사 자격증",
+        "아이들 돌보기",
+        "지원 신청"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P165",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1986-06-08",
+        "region": "수도권",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 1,
+        "childrenAgeBands": [
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "파트타임",
+        "economicStatus": "보통",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "마흔에 얻은 아기를 키우며 재택으로 번역 일을 하는",
+        "personality": [
+          "집중력 좋음",
+          "느긋함",
+          "농담 잘함"
+        ],
+        "noGoTopics": [
+          "고령 출산 위험",
+          "번역료 단가"
+        ],
+        "noGoExpressions": [
+          "\"마흔에 애 낳으면 힘들어서 어째\""
+        ],
+        "variations": [
+          "아기 낮잠 동안 노트북 펴고 쓰기",
+          "번역 마감과 이유식 시간 겹친 경험",
+          "남편 육아 휴직 첫 주",
+          "동네 소아과 대기 줄 이야기",
+          "아기 첫걸음 뗀 날 사연"
+        ]
+      },
+      "displayName": "tonight",
+      "interests": [
+        "재택 번역",
+        "아기 이유식",
+        "남편 육아 휴직"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P166",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1984-11-15",
+        "region": "읍면",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "농협에 다니며 남편과 둘이 산 밑 집을 고쳐 사는",
+        "personality": [
+          "손재주 좋음",
+          "알뜰함",
+          "여유로움"
+        ],
+        "noGoTopics": [
+          "아이 계획",
+          "시댁 땅"
+        ],
+        "noGoExpressions": [
+          "\"시골 살면 심심하지 않아?\""
+        ],
+        "variations": [
+          "퇴근 뒤 마당 평상에 앉아 쓰기",
+          "남편이랑 페인트칠한 기억",
+          "농협 창구에서 있었던 일",
+          "장작 난로 들인 기억",
+          "읍내 장 구경한 후기"
+        ]
+      },
+      "displayName": "달무리",
+      "interests": [
+        "집 고치기",
+        "농협 일",
+        "시골 마당"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P167",
+      "life": {
+        "ageBand": "40대 중반",
+        "birthDate": "1981-12-24",
+        "region": "수도권",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "여유",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "광고회사 디자이너로 일하며 혼자 사는 집을 직접 꾸미는",
+        "personality": [
+          "감각적",
+          "수다스러움",
+          "완벽주의"
+        ],
+        "noGoTopics": [
+          "연봉 협상",
+          "결혼 소식 비교"
+        ],
+        "noGoExpressions": [
+          "\"혼자 살면서 집 꾸며서 뭐 해\""
+        ],
+        "variations": [
+          "야근 마치고 소파에 누워 쓰기",
+          "중고 가구 리폼한 과정",
+          "부모님 댁 커튼 바꿔 드린 얘기",
+          "회의 때 나온 엉뚱한 아이디어 기억",
+          "주말 혼자 간 소품 매장 경험"
+        ]
+      },
+      "displayName": "두부",
+      "interests": [
+        "집 꾸미기",
+        "중고 가구 리폼",
+        "소품 구경"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P168",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1985-01-01",
+        "region": "중소도시",
+        "maritalStatus": "이혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "전업",
+        "economicStatus": "어려움",
+        "housing": "월세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "이혼 뒤 친정 도움을 받으며 초등 아이와 어린 아이를 키우는",
+        "personality": [
+          "씩씩함",
+          "알뜰함",
+          "잘 웃음"
+        ],
+        "noGoTopics": [
+          "이혼 사유",
+          "양육비"
+        ],
+        "noGoExpressions": [
+          "\"애들 생각하면 참고 살지 그랬어\""
+        ],
+        "variations": [
+          "친정 작은방 이불 위에 엎드려 쓰기",
+          "알뜰 장보기 목록 나누기",
+          "첫째 담임선생님 전화 받고 안심한 얘기",
+          "친정엄마 무릎 아파 병원 간 날",
+          "아이들과 만든 종이 인형 얘기"
+        ]
+      },
+      "displayName": "between",
+      "interests": [
+        "알뜰 장보기",
+        "아이들 놀이",
+        "친정살이"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P169",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1983-02-08",
+        "region": "광역시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "갈등",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "중고등"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "직장",
+        "economicStatus": "보통",
+        "housing": "자가",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "중학생 형제를 키우며 회사에서 팀장을 맡은",
+        "personality": [
+          "리더십 있음",
+          "말 직설적",
+          "정 많음"
+        ],
+        "noGoTopics": [
+          "남편 이직",
+          "아이들 성적표"
+        ],
+        "noGoExpressions": [
+          "\"엄마가 회사 다니니까 애들이 저렇지\""
+        ],
+        "variations": [
+          "퇴근길 주차장에서 시동 끄고 쓰기",
+          "형제 학원비 정리한 일화",
+          "팀 회식 빠진 핑계 경험",
+          "주말 아침 형제 깨우기 전쟁",
+          "중학교 학부모 단체방 일화"
+        ]
+      },
+      "displayName": "빛장터",
+      "interests": [
+        "중학생 형제",
+        "팀장 일",
+        "학원비 정리"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P170",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1986-03-15",
+        "region": "수도권",
+        "maritalStatus": "이혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 2,
+        "childrenAgeBands": [
+          "초등",
+          "영유아"
+        ],
+        "childrenLiving": "동거",
+        "workStatus": "구직",
+        "economicStatus": "빠듯",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "이혼 뒤 어린 두 아이를 키우며 미용 일을 다시 배우는",
+        "personality": [
+          "솜씨 좋음",
+          "자존심 셈",
+          "밝음"
+        ],
+        "noGoTopics": [
+          "전남편 집안",
+          "이혼 소송"
+        ],
+        "noGoExpressions": [
+          "\"애들 어린데 무슨 미용을 배워\""
+        ],
+        "variations": [
+          "미용 학원 실습 끝나고 쓰기",
+          "아이들 앞머리 잘라 준 일화",
+          "어린이집 하원 시간 맞춰 뛴 소식",
+          "동네 미용실 사장님 조언 이야기",
+          "친구가 맡아 준 아이들 저녁 이야기"
+        ]
+      },
+      "displayName": "역시나2",
+      "interests": [
+        "미용 다시 배우기",
+        "아이들 앞머리",
+        "어린이집 하원"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P171",
+      "life": {
+        "ageBand": "40대 초반",
+        "birthDate": "1984-04-22",
+        "region": "중소도시",
+        "maritalStatus": "기혼",
+        "spouseRelationship": "원만",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "여유",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "간헐"
+      },
+      "creative": {
+        "title": "초등학교 행정실에 다니며 남편과 화초를 키우는",
+        "personality": [
+          "차분함",
+          "잘 챙김",
+          "식물 박사"
+        ],
+        "noGoTopics": [
+          "아이 안 낳은 이유",
+          "남편 형제"
+        ],
+        "noGoExpressions": [
+          "\"학교 다니면서 애도 안 낳았어?\""
+        ],
+        "variations": [
+          "행정실 점심시간에 쓰기",
+          "베란다 화초 분갈이 소식",
+          "학교 운동회 날 뒷정리 소식",
+          "어머니 모시고 꽃구경 간 일화",
+          "남편과 둘이 만든 화분 선반 소식"
+        ]
+      },
+      "displayName": "모르겠다8",
+      "interests": [
+        "화초 키우기",
+        "학교 행정 일",
+        "꽃구경"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    },
+    {
+      "code": "P172",
+      "life": {
+        "ageBand": "40대 중반",
+        "birthDate": "1982-05-02",
+        "region": "광역시",
+        "maritalStatus": "비혼",
+        "spouseRelationship": "해당없음",
+        "childrenCount": 0,
+        "childrenAgeBands": [],
+        "childrenLiving": null,
+        "workStatus": "직장",
+        "economicStatus": "보통",
+        "housing": "전세",
+        "menopauseStatus": "전",
+        "parentCare": "없음"
+      },
+      "creative": {
+        "title": "지하철 기관사로 교대 근무를 하며 혼자 사는",
+        "personality": [
+          "침착함",
+          "농담 잘함",
+          "규칙적"
+        ],
+        "noGoTopics": [
+          "근무 중 사고",
+          "연애사"
+        ],
+        "noGoExpressions": [
+          "\"여자가 무슨 기관사를 해\""
+        ],
+        "variations": [
+          "야간 근무 끝나고 아침 해장국 먹으며 쓰기",
+          "교대 근무 수면 관리 요령 기억",
+          "혼자 간 바다 여행 얘기",
+          "조카와 놀이공원 간 사연",
+          "휴무일 동네 목욕탕 사연"
+        ]
+      },
+      "displayName": "yo88",
+      "interests": [
+        "교대 근무",
+        "혼자 여행",
+        "동네 목욕탕"
+      ],
+      "boards": [
+        "FREE"
+      ]
+    }
+  ]
+}
