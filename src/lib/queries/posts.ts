@@ -98,6 +98,9 @@ const POST_LIST_SELECT = {
  *    캐시하면 A 가 차단한 사람의 글이 B 에게 그대로 나간다. 우나어 목록에는
  *    차단 필터가 없어 캐시가 성립하지만, 그 구조를 여기로 가져올 수 없다.
  *
+ * 🔴 게시판 목록은 게시판 하나, 전체글은 커뮤니티 게시판 전부(옛 글 포함)를 넘긴다 — 쿼리는 하나다.
+ *    전체글만 따로 쿼리를 두면 차단 필터 · 가입 인사 제외 · 쪽 나눔 규칙이 한쪽에서만 바뀐다.
+ *
  * 🔴 정렬 마지막은 언제나 `{ id: 'desc' }` 다.
  *    `createdAt` 이 같은 글이 여럿이면 순서가 정해지지 않아 `skip/take` 경계에서
  *    같은 글이 두 번 나오거나 한 건이 빠진다. 하루 100건을 일괄 발행하는 구조라
@@ -105,14 +108,14 @@ const POST_LIST_SELECT = {
  *    이 tie-breaker 는 **같은 데이터 상태 안에서만** 순서를 보장한다.
  */
 export async function getPostsByBoard(
-  boardType: BoardType,
+  boardTypes: readonly BoardType[],
   sort: BoardSort = 'latest',
   page = 1,
 ) {
   const blockedIds = await getBlockedUserIds()
 
   const where = {
-    boardType,
+    boardType: { in: [...boardTypes] },
     ...COMMUNITY_VISIBLE_WHERE,
     ...(blockedIds.length ? { authorId: { notIn: blockedIds } } : {}),
     AND: [EXCLUDE_GREETING],

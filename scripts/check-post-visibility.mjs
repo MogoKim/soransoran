@@ -61,6 +61,11 @@ const REQUIRED = [
     needs: ['robots'],
     why: 'board list 는 목록 카드에 Micro Seed 발췌가 실리므로 noindex 다',
   },
+  {
+    file: 'src/app/community/all/page.tsx',
+    needs: ['robots', 'getPostsByBoard'],
+    why: '전체글도 게시판 목록과 같은 noindex 목록이고 같은 쿼리(차단 필터 · 3축 노출)를 쓴다',
+  },
 ]
 
 /**

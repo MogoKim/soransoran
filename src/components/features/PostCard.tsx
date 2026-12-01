@@ -5,6 +5,7 @@ import { toPreview } from '@/lib/post-html'
 import { displayName } from '@/lib/display-name'
 import { TITLE_CARD } from '@/lib/typography'
 import { postHref } from '@/lib/post-href'
+import BoardBadge from '@/components/ui/board-badge'
 import type { BoardType } from '@prisma/client'
 
 export type PostCardData = {
@@ -18,7 +19,11 @@ export type PostCardData = {
   _count: { comments: number }
 }
 
-export default function PostCard({ post }: { post: PostCardData }) {
+/**
+ * @param showBoard 게시판 이름 배지를 붙인다 — 여러 게시판 글이 섞이는 목록(전체글)에서만.
+ *   게시판 목록은 상단 메뉴가 이미 어느 방인지 말해 붙이지 않는다.
+ */
+export default function PostCard({ post, showBoard = false }: { post: PostCardData; showBoard?: boolean }) {
   const preview = toPreview(post.content)
   const commentCount = post._count.comments
 
@@ -53,6 +58,8 @@ export default function PostCard({ post }: { post: PostCardData }) {
           작성자·시간을 한 span 으로 묶어, 줄이 바뀌어도 "누가"와 "언제"가 갈라지지 않게 한다.
           작성자에만 굵기를 줘 "누가 썼는지"가 통계 숫자보다 먼저 잡히게 한다. */}
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-content-muted">
+        {/* 배지는 메타 줄 맨 앞 — 홈 · 베스트 줄(PostListItem)과 같은 quiet 굵기라 제목보다 앞서지 않는다 */}
+        {showBoard ? <BoardBadge boardType={post.boardType} quiet /> : null}
         <span className="flex items-center gap-1.5 font-medium">
           {displayName(post.author)}
           <span aria-hidden>·</span>

@@ -100,7 +100,8 @@ const listRoute = readFileSync('src/app/api/view/route.ts', 'utf8')
 const listTracker = readFileSync('src/components/features/PostExposureList.tsx', 'utf8')
 const listWiring = [
   readFileSync('src/app/page.tsx', 'utf8'),
-  readFileSync('src/app/community/[boardSlug]/page.tsx', 'utf8'),
+  // 게시판 목록 · 전체글이 같이 그리는 목록 화면
+  readFileSync('src/components/features/BoardListScreen.tsx', 'utf8'),
   readFileSync('src/app/best/page.tsx', 'utf8'),
   readFileSync('src/components/features/NextToRead.tsx', 'utf8'),
   readFileSync('src/components/features/PostListItem.tsx', 'utf8'),
