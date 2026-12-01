@@ -13,6 +13,7 @@ import { PrismaClient } from '@prisma/client'
 
 import { judgeCommentVitality, type VitalityOrigin, type VitalityPost } from '../src/lib/comment-vitality'
 import { fillDbConnection } from './lib/ops-signals.mjs'
+import { COMMUNITY_BOARD_TYPES } from '../src/lib/board-registry'
 
 const KST_MS = 9 * 3_600_000
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -40,7 +41,7 @@ try {
   const rows = await prisma.post.findMany({
     where: {
       status: 'PUBLISHED',
-      boardType: { in: ['MENOPAUSE', 'FREE'] },
+      boardType: { in: [...COMMUNITY_BOARD_TYPES] },
       createdAt: { gte: new Date(kstStartMs(from)), lt: new Date(kstStartMs(to) + 86_400_000) },
     },
     select: {

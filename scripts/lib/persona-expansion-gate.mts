@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { BRAND_BANNED_WORDS } from '../../src/lib/content-guard'
+import { BOARD_REGISTRY, COMMUNITY_BOARD_TYPES, type CommunityBoardType } from '../../src/lib/board-registry'
 import { CHILD_AGE_BANDS } from '../../src/lib/original-post-persona-match'
 import {
   EXPANSION_AGE_BANDS, lifeProblems, voiceBandOfBundle, type AutogenCandidate, type Cadence, type LifeSkeleton, type PersonaCreative,
@@ -40,12 +41,14 @@ import { selectDistinctNames } from './persona-name-space.mjs'
 // ─────────────────────────────────────────────────────────
 
 /**
- * 🔴 **게시판 — 게시판인 것만.** IA 정본: 갱년기톡 · 자유게시판 = 게시판, 매거진 = 콘텐츠 영역(게시판 아님).
+ * 🔴 **게시판 — 게시판인 것만.** IA 정본(board-registry): 커뮤니티 글이 사는 게시판(새 다섯 + 옛 둘)만 게시판이다.
+ *    매거진 = 콘텐츠 영역 · 베스트 · 전체글 = 모아보기(게시판 아님).
  *    Persona 가 매거진에 "활동" 한다고 적히면 매거진 글이 커뮤니티 활동처럼 읽힌다.
+ *    둘 다 표에서 파생한다 — 손으로 적은 목록은 게시판이 바뀔 때 어긋난다.
  */
-export const PERSONA_BOARDS = ['MENOPAUSE', 'FREE'] as const
-export type PersonaBoard = (typeof PERSONA_BOARDS)[number]
-const NOT_A_BOARD = ['MAGAZINE', 'BEST'] as const
+export const PERSONA_BOARDS: readonly CommunityBoardType[] = COMMUNITY_BOARD_TYPES
+export type PersonaBoard = CommunityBoardType
+const NOT_A_BOARD: readonly string[] = BOARD_REGISTRY.filter((b) => !b.isCommunity).map((b) => b.type)
 
 export const INTEREST_MIN = 2
 export const INTEREST_MAX = 5

@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 홈 "지금 뜨는 이야기" replay — 갱년기톡 최종 최소 7 · 끼워 넣는 글 14일 상한을 운영 데이터로 관측한다.
+ * 홈 "지금 뜨는 이야기" replay — 글 쓰는 게시판마다 최종 최소 3 · 끼워 넣는 글 14일 상한을 운영 데이터로 관측한다.
  *
  * 🔴 읽기 전용이다. 클라이언트 확장이 **허용 목록**(find·count·groupBy·aggregate) 밖의 연산을 모두 던진다.
  *    raw query 도 허용 목록 밖이다. 운영 데이터를 한 줄도 읽기 전에 그 차단을 먼저 증명한다(proveWriteBlocked) —
@@ -17,14 +17,15 @@
  *
  * 과거 시점의 한계 — 글·댓글을 createdAt ≤ 그 시각으로 자를 뿐, 그 뒤의 숨김·삭제·복구는 되돌리지 못한다
  * (지금 상태를 쓴다). 그래서 과거 시점은 근사다. 판정 근거는 지금 시점이다.
- * 배분 결함(mobileQuota.allocationDefect)이 지금 시점에 나오면 exit 1 이다.
+ * 배분 결함(boardQuotas[].allocationDefect)이 지금 시점에 나오면 exit 1 이다.
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { PrismaClient, type BoardType, type CommentOrigin, type Prisma } from '@prisma/client'
 
 import { withRealReactions } from '../src/lib/popularity-db'
 import { isWithinFreshWindow } from '../src/lib/popularity'
-import { HOME_POPULAR_CANDIDATES_PER_BOARD, HOME_POPULAR_MENOPAUSE_FRESH_HOURS } from '../src/lib/home-exposure'
+import { HOME_POPULAR_CANDIDATES_PER_BOARD, HOME_POPULAR_FRESH_HOURS } from '../src/lib/home-exposure'
+import { COMMUNITY_BOARD_TYPES } from '../src/lib/board-registry'
 import { composeHomePopularViews } from '../src/lib/home-popular-views'
 import { DISCOVERY_ELIGIBLE_WHERE } from '../src/lib/post-visibility'
 import { EXCLUDE_GREETING, GREETING_CATEGORY } from '../src/lib/greeting-policy'
@@ -78,7 +79,8 @@ const tag = (id: string) => 'h' + createHash('sha256').update(SALT).update(id).d
 type Cand = { id: string; boardType: BoardType; createdAt: Date; shown: number; realReactions: number }
 
 async function candidatesAt(at: Date): Promise<{ cands: Cand[]; origins: Partial<Record<CommentOrigin, number>> }> {
-  const boards: BoardType[] = ['MENOPAUSE', 'FREE']
+  // 🔴 화면 로더와 같은 게시판 — 커뮤니티 글이 사는 곳(board-registry · 손 목록 0)
+  const boards = COMMUNITY_BOARD_TYPES as readonly BoardType[]
   const posts = (
     await Promise.all(
       boards.map((boardType) =>
@@ -114,10 +116,12 @@ async function candidatesAt(at: Date): Promise<{ cands: Cand[]; origins: Partial
 
 const kst = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')
 const ageH = (c: Cand, now: Date) => ((now.getTime() - c.createdAt.getTime()) / 3600_000).toFixed(1)
-const split = (cands: Cand[]) => ({
-  menopause: cands.filter((c) => c.boardType === 'MENOPAUSE'),
-  free: cands.filter((c) => c.boardType === 'FREE'),
-})
+/** 로더와 같은 모양(게시판 → 후보) */
+const byBoardOf = (cands: Cand[]) => {
+  const byBoard = new Map<BoardType, Cand[]>()
+  for (const c of cands) byBoard.set(c.boardType, [...(byBoard.get(c.boardType) ?? []), c])
+  return byBoard
+}
 
 async function main(): Promise<void> {
   const host = (process.env.DATABASE_URL ?? '').replace(/^.*@/, '').replace(/[/?].*$/, '')
@@ -134,20 +138,19 @@ async function main(): Promise<void> {
   })
   const pinIds = new Set(overrides.filter((o) => o.action === 'PIN').map((o) => o.postId))
   const pinned = cands.filter((c) => pinIds.has(c.id))
-  const views = composeHomePopularViews({ ...split(cands), pinnedPosts: pinned, overrides }, now)
-  const q = views.mobileQuota
+  const views = composeHomePopularViews({ byBoard: byBoardOf(cands), pinnedPosts: pinned, overrides }, now)
 
   console.log(`\n[1] 지금 ${kst(now)} KST — 후보 ${cands.length}글 · 실반응 신호 ≥ 1 인 후보 ${cands.filter((c) => c.realReactions > 0).length}`)
   console.log(`  출처별 댓글(삭제 제외): ${JSON.stringify(origins)}`)
   console.log(`  활성 예외: PIN ${pinIds.size}(후보 밖 ${[...pinIds].filter((id) => !cands.some((c) => c.id === id)).length}) · HIDE ${overrides.filter((o) => o.action === 'HIDE').length}`)
-  console.log(`  갱년기톡 진단: ${JSON.stringify(q)}`)
-  if (q.allocationDefect) {
-    console.error('  🔴 배분 결함 — 갱년기톡 최소 규칙이 지켜지지 않았다')
+  for (const q of views.boardQuotas) console.log(`  게시판 최소 진단 ${q.boardType}: ${JSON.stringify(q)}`)
+  if (views.boardQuotas.some((q) => q.allocationDefect)) {
+    console.error('  🔴 배분 결함 — 게시판 최소 규칙이 지켜지지 않았다')
     process.exitCode = 1
   }
-  console.log(`\n  | 순위 | 글(해시) | 게시판 | 경과h | 최근 ${HOME_POPULAR_MENOPAUSE_FRESH_HOURS / 24}일 안 | 실반응 |`)
+  console.log(`\n  | 순위 | 글(해시) | 게시판 | 경과h | 최근 ${HOME_POPULAR_FRESH_HOURS / 24}일 안 | 실반응 |`)
   views.mobile.forEach((c, i) => {
-    const fresh = isWithinFreshWindow(c, HOME_POPULAR_MENOPAUSE_FRESH_HOURS, now) ? '예' : '아니오'
+    const fresh = isWithinFreshWindow(c, HOME_POPULAR_FRESH_HOURS, now) ? '예' : '아니오'
     console.log(`  | ${i + 1} | ${tag(c.id)} | ${c.boardType} | ${ageH(c, now)} | ${fresh} | ${c.realReactions} |`)
   })
 
@@ -160,26 +163,16 @@ async function main(): Promise<void> {
   console.log(`\n  가입인사인데 indexPromotionBlocked=false 인 글: ${greetingLeaks}${greetingLeaks ? ' 🔴 (홈은 글 종류로도 빼지만 별도 결함으로 보고)' : ''}`)
   console.log(`  같은 position 을 가진 활성 PIN 묶음: ${samePositionGroups} (순서는 orderPinOverrides 로 결정적)`)
 
-  const cross = views.desktop.MENOPAUSE.filter((c) => views.desktop.FREE.some((f) => f.id === c.id)).length
-  console.log(`\n  데스크톱 갱년기톡 ${views.desktop.MENOPAUSE.length} · 자유게시판 ${views.desktop.FREE.length} · 교집합 ${cross}`)
-  console.log('  | # | 갱년기톡(해시) | 경과h | 실반응 | 자유게시판(해시) | 경과h | 실반응 |')
-  for (let i = 0; i < Math.max(views.desktop.MENOPAUSE.length, views.desktop.FREE.length); i += 1) {
-    const m = views.desktop.MENOPAUSE[i]
-    const f = views.desktop.FREE[i]
-    const cell = (c: Cand | undefined) => (c ? `${tag(c.id)} | ${ageH(c, now)} | ${c.realReactions}` : '- | - | -')
-    console.log(`  | ${i + 1} | ${cell(m)} | ${cell(f)} |`)
-  }
-
   // ── 지난 시점: 예외 없이 편성 (근사) ──
   console.log(`\n[2] 지난 ${DAYS}일 · 매일 21:00 KST · 예외 미적용 · 근사`)
-  console.log('  | 시점 | 후보 | mobile | 갱년기톡 | 최근 14일 후보 | 원인 | 결함 |')
+  console.log('  | 시점 | 후보 | 섞은 한 줄 | 게시판별 노출(최소) | 원인 | 결함 |')
   for (let i = 1; i <= DAYS; i += 1) {
     const day = new Date(now.getTime() - i * 86_400_000)
     const at = new Date(`${kst(day).slice(0, 10)}T12:00:00Z`) // 21:00 KST
     const { cands: cs } = await candidatesAt(at)
-    const v = composeHomePopularViews({ ...split(cs), pinnedPosts: [], overrides: [] }, at)
-    const qq = v.mobileQuota
-    console.log(`  | ${kst(at)} | ${cs.length} | ${v.mobile.length} | ${qq.shown} | ${qq.freshEligible} | ${qq.reasons.join('·') || '-'} | ${qq.allocationDefect ? '🔴' : '-'} |`)
+    const v = composeHomePopularViews({ byBoard: byBoardOf(cs), pinnedPosts: [], overrides: [] }, at)
+    const qs = v.boardQuotas
+    console.log(`  | ${kst(at)} | ${cs.length} | ${v.mobile.length} | ${qs.map((q) => `${q.boardType} ${q.shown}/${q.minimum}`).join(' · ')} | ${qs.flatMap((q) => q.reasons).join('·') || '-'} | ${qs.some((q) => q.allocationDefect) ? '🔴' : '-'} |`)
   }
   console.log('\n  쓰기 0 — 허용 목록 밖 연산은 확장이 거부한다 · 제목·본문·원문 ID 출력 0')
 }

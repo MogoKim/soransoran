@@ -1,49 +1,180 @@
 /**
- * 보드 정본 (SSoT)
+ * 보드 정본 (SSoT) — 게시판을 더하거나 닫을 때 고칠 곳은 이 표 한 줄이다.
  *
- * IA 정본 (soransoran-d7-dday-milestone.md §4)
- *   갱년기톡 · 자유게시판 = 게시판
- *   매거진               = 콘텐츠 영역 (게시판 아님)
- *   베스트               = 모아보기 영역 (게시판 아님)
+ * IA 정본 (35+ 피벗 · 2026-12-01 · 설계 4판 A)
+ *   30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 = 게시판 (지금 글을 쓰는 곳 — writable)
+ *   갱년기톡 · 자유게시판                       = 옛 게시판 (옛 글이 주소 그대로 산다 · 쓰기 닫힘 · 메뉴 없음)
+ *   전체글 · 베스트                             = 모아보기 영역 (게시판 아님)
+ *   매거진                                      = 콘텐츠 영역 (게시판 아님)
+ *
+ * 🔴 두 축을 섞지 않는다.
+ *    isCommunity = 커뮤니티 글이 **사는** 곳(sitemap · 목록 쿼리 · 베스트 · 홈 후보 · 상세 라우트가 읽는다)
+ *    writable    = 지금 글을 **쓸** 수 있는 곳(글쓰기 · FAB · 글쓰기 계측 · 운영 직접 작성 · 게시판 이동이 읽는다)
+ *
+ * 🔴 전환 스위치 `PIVOT_IA` 는 이 파일에만 있다. 다른 파일은 스위치를 읽지 않고 여기서 파생한 값만 쓴다.
+ *    꺼짐 = 옛 메뉴(베스트 · 갱년기톡 · 자유게시판 · 매거진) · 옛 글쓰기 게시판(옛 둘) — 지금 운영 화면 그대로.
+ *    켬   = 새 메뉴 · 새 글쓰기 게시판 다섯.
+ *    전환 일주일 뒤 스위치 · 각 줄의 `legacy` 칸 · 아래 분기를 함께 지운다(설계 15절).
  */
-export type BoardType = 'MENOPAUSE' | 'FREE' | 'MAGAZINE' | 'BEST'
+export type BoardType =
+  | 'MENOPAUSE'
+  | 'FREE'
+  | 'MAGAZINE'
+  | 'BEST'
+  | 'ALL'
+  | 'THIRTIES'
+  | 'FORTIES'
+  | 'FIFTIES_PLUS'
+  | 'BEAUTY'
+  | 'ENT'
 
-/** 상단 메뉴 아이콘 종류 */
+/** 상단 메뉴 아이콘 종류 — 새 게시판의 아이콘 모양은 화면 작업(08)이 정한다. 그 전에는 있는 모양을 쓴다 */
 export type MenuIconName = 'heart' | 'chat' | 'book' | 'star'
+
+/**
+ * 🔴 피벗 전환 스위치 — 빌드 시점 값이다(`NEXT_PUBLIC_*`). Preview 는 켬 · 운영은 전환 밤에 켠다.
+ *    이 파일 밖에서 `NEXT_PUBLIC_PIVOT_IA` 를 읽지 않는다(check:board-registry 가 막는다).
+ */
+export const PIVOT_IA = process.env.NEXT_PUBLIC_PIVOT_IA === 'on'
 
 export interface BoardMeta {
   type: BoardType
   slug: string
   label: string
   href: string
-  /** 회원이 글을 쓰는 게시판인가 */
+  /** 커뮤니티 글이 사는 곳인가 — 새 게시판 다섯 + 옛 게시판 둘 */
   isCommunity: boolean
-  /** 상단 메뉴에 노출하는가 — 준비 중인 면을 내릴 때 여기서만 끈다 */
+  /** 전환 뒤(스위치 켬) 회원이 글을 쓰는 게시판인가 */
+  writable: boolean
+  /** 전환 뒤 상단 메뉴에 노출하는가 — 준비 중인 면을 내릴 때 여기서만 끈다 */
   showInMenu: boolean
+  /** 🔴 전환 전(스위치 꺼짐) 값 — 지금 운영 화면. 전환 일주일 뒤 이 칸을 지운다 */
+  legacy: { writable: boolean; showInMenu: boolean }
   icon: MenuIconName
-  /** 보드 색 토큰명. 실제 hex 는 globals.css 에만 있다 */
+  /** 보드 색 토큰명. 실제 hex 는 globals.css 에만 있다 (값 정본: brand spec §5) */
   iconBgVar: string
   iconStrokeVar: string
   /** 글자용. stroke 를 그대로 글자에 쓰면 배경 위 대비가 모자란다 */
   iconTextVar: string
-  /** empty state 문구 (창업자 확정) */
+  /** empty state 문구 */
   emptyTitle: string
   emptyBody: string
   emptyCta: string
 }
 
+/** 새 게시판의 빈 화면 문구 — 창업자 확정 문구를 받기 전의 꼴(지시서 03) */
+const NEW_BOARD_EMPTY = {
+  emptyTitle: '아직 글이 없어요',
+  emptyBody: '첫 이야기를 남겨 보세요.',
+  emptyCta: '글쓰기',
+} as const
+
 export const BOARD_REGISTRY = [
+  {
+    type: 'ALL',
+    slug: 'all',
+    label: '전체글',
+    href: '/community/all',
+    isCommunity: false,
+    writable: false,
+    showInMenu: true,
+    legacy: { writable: false, showInMenu: false },
+    icon: 'star',
+    iconBgVar: '--icon-all-bg',
+    iconStrokeVar: '--icon-all-stroke',
+    iconTextVar: '--icon-all-text',
+    emptyTitle: '아직 모인 글이 없습니다',
+    emptyBody: '글이 올라오면 여기에 모입니다.',
+    emptyCta: '',
+  },
+  {
+    type: 'THIRTIES',
+    slug: '30s',
+    label: '30대',
+    href: '/community/30s',
+    isCommunity: true,
+    writable: true,
+    showInMenu: true,
+    legacy: { writable: false, showInMenu: false },
+    icon: 'chat',
+    iconBgVar: '--icon-30s-bg',
+    iconStrokeVar: '--icon-30s-stroke',
+    iconTextVar: '--icon-30s-text',
+    ...NEW_BOARD_EMPTY,
+  },
+  {
+    type: 'FORTIES',
+    slug: '40s',
+    label: '40대',
+    href: '/community/40s',
+    isCommunity: true,
+    writable: true,
+    showInMenu: true,
+    legacy: { writable: false, showInMenu: false },
+    icon: 'chat',
+    iconBgVar: '--icon-40s-bg',
+    iconStrokeVar: '--icon-40s-stroke',
+    iconTextVar: '--icon-40s-text',
+    ...NEW_BOARD_EMPTY,
+  },
+  {
+    type: 'FIFTIES_PLUS',
+    slug: '50plus',
+    label: '50대+',
+    href: '/community/50plus',
+    isCommunity: true,
+    writable: true,
+    showInMenu: true,
+    legacy: { writable: false, showInMenu: false },
+    icon: 'chat',
+    iconBgVar: '--icon-50plus-bg',
+    iconStrokeVar: '--icon-50plus-stroke',
+    iconTextVar: '--icon-50plus-text',
+    ...NEW_BOARD_EMPTY,
+  },
+  {
+    type: 'BEAUTY',
+    slug: 'beauty',
+    label: '뷰티/시술',
+    href: '/community/beauty',
+    isCommunity: true,
+    writable: true,
+    showInMenu: true,
+    legacy: { writable: false, showInMenu: false },
+    icon: 'heart',
+    iconBgVar: '--icon-beauty-bg',
+    iconStrokeVar: '--icon-beauty-stroke',
+    iconTextVar: '--icon-beauty-text',
+    ...NEW_BOARD_EMPTY,
+  },
+  {
+    type: 'ENT',
+    slug: 'ent',
+    label: '연예/뉴스',
+    href: '/community/ent',
+    isCommunity: true,
+    writable: true,
+    showInMenu: true,
+    legacy: { writable: false, showInMenu: false },
+    icon: 'chat',
+    iconBgVar: '--icon-ent-bg',
+    iconStrokeVar: '--icon-ent-stroke',
+    iconTextVar: '--icon-ent-text',
+    ...NEW_BOARD_EMPTY,
+  },
   {
     type: 'MENOPAUSE',
     slug: 'menopause',
     label: '갱년기톡',
     href: '/community/menopause',
-    showInMenu: true,
+    isCommunity: true,
+    writable: false,
+    showInMenu: false,
+    legacy: { writable: true, showInMenu: true },
     icon: 'heart',
     iconBgVar: '--icon-meno-bg',
     iconStrokeVar: '--icon-meno-stroke',
     iconTextVar: '--icon-meno-text',
-    isCommunity: true,
     emptyTitle: '여기서는 갱년기 이야기를 해도 됩니다',
     emptyBody: '증상도, 기분도, 사소한 것도 괜찮아요.',
     emptyCta: '이야기 남기기',
@@ -53,12 +184,14 @@ export const BOARD_REGISTRY = [
     slug: 'free',
     label: '자유게시판',
     href: '/community/free',
-    showInMenu: true,
+    isCommunity: true,
+    writable: false,
+    showInMenu: false,
+    legacy: { writable: true, showInMenu: true },
     icon: 'chat',
     iconBgVar: '--icon-free-bg',
     iconStrokeVar: '--icon-free-stroke',
     iconTextVar: '--icon-free-text',
-    isCommunity: true,
     emptyTitle: '무슨 이야기든 괜찮습니다',
     emptyBody: '잘 쓰지 않아도 됩니다.',
     emptyCta: '글쓰기',
@@ -68,12 +201,14 @@ export const BOARD_REGISTRY = [
     slug: 'magazine',
     label: '매거진',
     href: '/magazine',
+    isCommunity: false,
+    writable: false,
     showInMenu: true,
+    legacy: { writable: false, showInMenu: true },
     icon: 'book',
     iconBgVar: '--icon-magazine-bg',
     iconStrokeVar: '--icon-magazine-stroke',
     iconTextVar: '--icon-magazine-text',
-    isCommunity: false,
     emptyTitle: '아직 발행된 글이 없습니다',
     emptyBody: '차분히 읽을 만한 글을 준비하고 있습니다.',
     emptyCta: '',
@@ -83,17 +218,22 @@ export const BOARD_REGISTRY = [
     slug: 'best',
     label: '베스트',
     href: '/best',
-    showInMenu: true,
+    isCommunity: false,
+    writable: false,
+    // 전환 뒤에는 메뉴에서 빠지고 홈 「더보기」의 목적지로 남는다
+    showInMenu: false,
+    legacy: { writable: false, showInMenu: true },
     icon: 'star',
     iconBgVar: '--icon-best-bg',
     iconStrokeVar: '--icon-best-stroke',
     iconTextVar: '--icon-best-text',
-    isCommunity: false,
     emptyTitle: '아직 모인 글이 없습니다',
     emptyBody: '글과 댓글이 쌓이면 여기에 모입니다.',
     emptyCta: '',
   },
 ] as const satisfies readonly BoardMeta[]
+
+type Row = (typeof BOARD_REGISTRY)[number]
 
 /**
  * 레지스트리에 실재하는 slug 만.
@@ -103,59 +243,95 @@ export const BOARD_REGISTRY = [
  *    "레지스트리에 있는 것" 이 타입이어야 한다. 여기서 파생시켜 두면
  *    보드를 추가·삭제할 때 이 타입이 따라 움직인다 — 손으로 적은 목록은 언젠가 어긋난다.
  */
-export type BoardSlug = (typeof BOARD_REGISTRY)[number]['slug']
+export type BoardSlug = Row['slug']
 
-/** 회원이 글을 쓰는 보드의 메타 — 매거진·베스트는 여기 들어오지 않는다 */
-type CommunityBoardMeta = Extract<(typeof BOARD_REGISTRY)[number], { isCommunity: true }>
+/** 커뮤니티 글이 사는 보드의 메타 — 매거진 · 베스트 · 전체글은 여기 들어오지 않는다 */
+type CommunityBoardMeta = Extract<Row, { isCommunity: true }>
 
 /**
  * 🔴 술어(predicate)로 거른다. 그냥 filter 하면 결과 타입이 여전히 보드 전체의 합집합이라
  *    COMMUNITY_BOARDS[0].slug 가 'magazine' 일 수도 있는 타입이 된다.
- *    글쓰기·계측처럼 "커뮤니티 게시판" 만 말이 되는 자리가 그 넓은 타입을 받으면,
- *    매거진 slug 를 넣어도 컴파일이 통과한다.
+ *
+ * 글이 **사는** 곳이다 — 스위치와 무관하게 새 다섯 + 옛 둘. 쓰는 곳은 WRITABLE_BOARDS 다.
  */
 export const COMMUNITY_BOARDS = BOARD_REGISTRY.filter(
   (b): b is CommunityBoardMeta => b.isCommunity,
 )
 
+/** 커뮤니티 글이 가질 수 있는 게시판 값 — 러너 · 발행 허용 목록 · 운영 검사가 읽는다(스위치와 무관) */
+export type CommunityBoardType = CommunityBoardMeta['type']
+export const COMMUNITY_BOARD_TYPES: readonly CommunityBoardType[] = COMMUNITY_BOARDS.map((b) => b.type)
+
+/** 스위치 어느 쪽에서든 글을 쓸 수 있는 보드의 메타 — 쓰는 자리의 좁은 타입 */
+type WritableBoardMeta = Extract<Row, { writable: true } | { legacy: { writable: true } }>
+
+/** 이 보드가 **지금**(스위치 상태에서) 글을 쓸 수 있는가 */
+function isWritableNow(b: Row): b is WritableBoardMeta {
+  return PIVOT_IA ? b.writable : b.legacy.writable
+}
+
 /**
- * 글을 쓸 수 있는 게시판의 slug — 지금은 menopause · free 둘뿐이다.
+ * 지금 글을 쓸 수 있는 게시판 — 스위치 꺼짐 = 갱년기톡 · 자유게시판 / 켬 = 새 다섯.
+ * 글쓰기 select · FAB · 글쓰기 서버 검증 · 운영 직접 작성 · 게시판 이동이 이것 하나를 읽는다.
+ */
+export const WRITABLE_BOARDS = BOARD_REGISTRY.filter(isWritableNow)
+
+/**
+ * 글을 쓸 수 있는 게시판의 slug.
  *
- * 🔴 BoardSlug 를 쓰지 않는다. 그쪽은 magazine·best 까지 포함하는데,
- *    그 둘은 글쓰기 화면도 임시저장도 없어 write_* 계측에 올 수가 없다.
+ * 🔴 BoardSlug 를 쓰지 않는다. 그쪽은 magazine·best·all 까지 포함하는데,
+ *    그 셋은 글쓰기 화면도 임시저장도 없어 write_* 계측에 올 수가 없다.
  *    넓은 타입을 그대로 쓰면 "올 수 없는 값" 이 타입상 통과해, 나중에 잘못 넘겨도
  *    컴파일이 잡아 주지 못한다. 좁은 자리에는 좁은 타입을 둔다.
+ *    (타입은 스위치 양쪽의 합집합이다 — 스위치는 실행 값이라 타입이 갈라질 수 없다)
  */
-export type CommunityBoardSlug = CommunityBoardMeta['slug']
+export type WritableBoardSlug = WritableBoardMeta['slug']
+export type WritableBoardType = WritableBoardMeta['type']
 
-/** 런타임에서 커뮤니티 게시판 목록을 확인할 때 쓴다 (가드 스크립트 등) */
-export const COMMUNITY_BOARD_SLUGS: readonly CommunityBoardSlug[] = COMMUNITY_BOARDS.map(
-  (b) => b.slug,
-)
+/** 런타임에서 지금 쓸 수 있는 게시판 slug 목록을 확인할 때 쓴다 (가드 스크립트 등) */
+export const WRITABLE_BOARD_SLUGS: readonly WritableBoardSlug[] = WRITABLE_BOARDS.map((b) => b.slug)
+export const WRITABLE_BOARD_TYPES: readonly WritableBoardType[] = WRITABLE_BOARDS.map((b) => b.type)
+
+/** 지금 글을 쓸 수 있는 게시판의 slug 인가 — 옛 게시판 · 모아보기 · 매거진은 false */
+export function isWritableBoardSlug(slug: string): slug is WritableBoardSlug {
+  return (WRITABLE_BOARD_SLUGS as readonly string[]).includes(slug)
+}
+
+/** 지금 글을 쓸 수 있는 게시판 값인가 */
+export function isWritableBoardType(type: string): type is WritableBoardType {
+  return (WRITABLE_BOARD_TYPES as readonly string[]).includes(type)
+}
 
 /**
  * 상단 메뉴 표시 순서 — 등록 순서와 분리한다.
  *
  * 🔴 BOARD_REGISTRY 를 재정렬하지 않는다. 그 배열은 보드 정본이라
  *    getBoardByType·getBoardBySlug·COMMUNITY_BOARDS 가 함께 읽는다.
- *    메뉴 순서 하나 바꾸자고 정본을 흔들면 다른 화면이 조용히 따라 움직인다.
  *
  * 🔴 Record<BoardType, number> 로 둔다. 배열이면 새 보드를 넣고 여기 빠뜨려도
  *    조용히 맨 앞으로 가지만, Record 는 컴파일이 깨져 알려준다.
+ *    한 줄로 두 스위치 상태를 다 맞춘다 — 꺼짐: 베스트 · 갱년기톡 · 자유게시판 · 매거진 /
+ *    켬: 전체글 · 30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 · 매거진.
  */
 const MENU_ORDER: Record<BoardType, number> = {
   BEST: 0,
-  MENOPAUSE: 1,
-  FREE: 2,
-  MAGAZINE: 3,
+  ALL: 1,
+  MENOPAUSE: 2,
+  FREE: 3,
+  THIRTIES: 4,
+  FORTIES: 5,
+  FIFTIES_PLUS: 6,
+  BEAUTY: 7,
+  ENT: 8,
+  MAGAZINE: 9,
 }
 
-/** 노출 여부는 showInMenu 가, 순서는 MENU_ORDER 가 정한다. */
-export const MENU_BOARDS = BOARD_REGISTRY.filter((b) => b.showInMenu).sort(
+/** 노출 여부는 showInMenu(스위치 꺼짐이면 legacy.showInMenu)가, 순서는 MENU_ORDER 가 정한다. */
+export const MENU_BOARDS = BOARD_REGISTRY.filter((b) => (PIVOT_IA ? b.showInMenu : b.legacy.showInMenu)).sort(
   (a, b) => MENU_ORDER[a.type] - MENU_ORDER[b.type],
 )
 
-/** 커뮤니티 보드 타입 → 메타. 홈처럼 여러 보드 글을 섞어 보여줄 때 쓴다. */
+/** 보드 타입 → 메타. 홈처럼 여러 보드 글을 섞어 보여줄 때 쓴다. */
 export function getBoardByType(type: BoardType): BoardMeta | undefined {
   return BOARD_REGISTRY.find((b) => b.type === type)
 }

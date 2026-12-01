@@ -15,6 +15,7 @@ import {
   BOARD_MOVE_BLOCK_MESSAGE, MOVABLE_BOARDS, OPEN_PERSONA_CANDIDATE_STATUSES, judgeBoardMove, judgeBoardMoveSource,
   type BoardMoveFacts,
 } from '../src/lib/board-move'
+import { PIVOT_IA, WRITABLE_BOARD_TYPES } from '../src/lib/board-registry'
 
 let pass = 0
 let fail = 0
@@ -36,7 +37,7 @@ const verdict = (patch: Partial<BoardMoveFacts>, to: unknown) => {
 }
 
 console.log('\n■ 1. 판정표')
-check('옮길 수 있는 게시판은 FREE · MENOPAUSE 둘뿐', MOVABLE_BOARDS.join() === 'FREE,MENOPAUSE')
+check('옮길 수 있는 게시판 = 지금 쓰는 게시판(표에서 파생 · 스위치 꺼짐 = 갱년기톡 · 자유게시판)', MOVABLE_BOARDS.join() === WRITABLE_BOARD_TYPES.join() && MOVABLE_BOARDS.join() === (PIVOT_IA ? 'THIRTIES,FORTIES,FIFTIES_PLUS,BEAUTY,ENT' : 'MENOPAUSE,FREE'))
 check('열린 후보 = PENDING · APPROVED · EDITED (PUBLISHED · DECLINED · EXPIRED 는 끝난 후보)',
   OPEN_PERSONA_CANDIDATE_STATUSES.join() === 'PENDING,APPROVED,EDITED')
 const cases: [string, Partial<BoardMoveFacts>, unknown, string][] = [
@@ -118,7 +119,7 @@ console.log('\n■ 5. 화면 — 이름 · 확인 단계 · 숨기지 않고 이
   const raw = readFileSync('src/components/admin/AdminBoardMovePanel.tsx', 'utf8')
   check('명칭 "게시판 변경" · "카테고리 변경" 0', raw.includes('게시판 변경') && !raw.includes('카테고리 변경'))
   check('브라우저 확인창 0 — 화면 안 확인 단계가 있다', !/\bconfirm\s*\(/.test(panel) && /step === 'confirm'/.test(panel) && panel.includes('변경 확정'))
-  check('확인 문구 — "…에서 …으로 변경합니다." + 유지 항목', /에서 \{boardLabels\[target\]\}으로 변경합니다\./.test(panel) && /제목·본문·작성자·댓글/.test(raw))
+  check('확인 문구 — "…에서 …으로 변경합니다." + 유지 항목', /에서 \{boardLabels\(target\)\}으로 변경합니다\./.test(panel) && /제목·본문·작성자·댓글/.test(raw))
   check('막힌 글 — 패널을 숨기지 않고 이유 문구를 보인다', /blockedReason/.test(panel) && /\{blockedReason\}/.test(panel) && !/if \(locked\) return null/.test(panel))
   check('같은 게시판은 고를 수 없고 버튼이 닫힌다', /disabled=\{b === current\}/.test(panel) && /target !== current/.test(panel))
   check('임의 hex 색 0', !/#[0-9a-fA-F]{3,8}\b/.test(raw))

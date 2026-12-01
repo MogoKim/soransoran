@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '@prisma/client'
+import type { BoardType, Prisma, PrismaClient } from '@prisma/client'
 import { planPublish, type PublishBlock } from './persona-publish-rules'
 import {
   recheckBeforePublish, type PublishActor, type QueueStatus,
@@ -142,7 +142,7 @@ export type PublishTxResult =
       kind: 'published'
       commentId: string
       postId: string
-      boardType: 'MENOPAUSE' | 'FREE' | 'MAGAZINE'
+      boardType: BoardType
     }
 
 /** 대기열이 그 사이에 바뀌었다는 뜻. 🔴 throw 해야 Comment 까지 되돌아간다 */
