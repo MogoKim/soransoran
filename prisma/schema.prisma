@@ -18,11 +18,19 @@ datasource db {
 }
 
 // ─────────── 게시판 ───────────
-// IA 정본: 갱년기톡 · 자유게시판 = 게시판 / 매거진 = 콘텐츠 영역
+// 게시판 목록 · 쓰기 가능 여부의 정본은 src/lib/board-registry.ts 표 하나다.
+// THIRTIES · FORTIES · FIFTIES_PLUS · BEAUTY · ENT = 지금 글을 쓰는 게시판(35+ 피벗 · 2026-12-01).
+// MENOPAUSE · FREE = 옛 글이 가진 값이다 — 글은 주소 그대로 남고 새 글은 받지 않는다(쓰기 닫힘). 지우지 않는다.
+// MAGAZINE = 콘텐츠 영역(게시판 아님).
 enum BoardType {
   MENOPAUSE
   FREE
   MAGAZINE
+  THIRTIES
+  FORTIES
+  FIFTIES_PLUS
+  BEAUTY
+  ENT
 }
 
 enum PostStatus {
@@ -127,6 +135,11 @@ model User {
   ///    이 값의 목적은 "이미 인사를 했다" 를 기억하는 것이다. FK + Cascade 면
   ///    글을 지운 순간 이력도 사라져 위젯이 다시 뜬다 — 막으려던 일이 그것이다.
   firstGreetingPostId String?
+
+  /// 종 알림 목록을 마지막으로 연 시각. 알림 행을 쌓지 않는다 —
+  /// 종의 숫자는 "내 글의 댓글 + 내 댓글의 답글 중 이 시각 뒤에 달린 것"을 그때 센다.
+  /// null = 한 번도 열지 않았다.
+  notificationsSeenAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -374,6 +387,8 @@ model Post {
   bestSelection         BestSelection?
   /// 실제 고객 열람·목록 노출의 30일 중복 제거 원장. 공개 누적값은 viewCount 다.
   exposureEvents        PostExposureEvent[]
+  /// 태그(진열 정보). 🔴 Cascade — 글이 지워지면 태그 연결도 지워진다
+  tags                  PostTag[]
 
   @@index([boardType, status, createdAt])
   // 🔴 DEPRECATED (best-v2) — best-v1 의 /best 현재 12개 정렬용이었다. 읽는 쿼리가 없다.
@@ -409,6 +424,40 @@ model PostExposureEvent {
   @@unique([postId, kind, viewerKeyHash, windowStart])
   @@index([createdAt])
   @@index([postId, kind, createdAt])
+}
+
+// ─────────── 태그 ───────────
+/// 태그 표 — 진열 정보(게시판과 다른 축). 초기 태그 목록은 코드 쪽 표가 넣는다(migration 에 데이터를 넣지 않는다).
+model Tag {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  label     String
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  posts PostTag[]
+}
+
+/// 누가 붙였나 — 판정(AUTO) · 회원(MEMBER) · 운영자(OPERATOR)
+enum PostTagSource {
+  AUTO
+  MEMBER
+  OPERATOR
+}
+
+/// 글 ↔ 태그. 🔴 글이 지워지면 Cascade · 태그는 지우지 않고 active 로 끈다(Restrict)
+model PostTag {
+  postId    String
+  tagId     String
+  source    PostTagSource
+  createdAt DateTime      @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Restrict)
+
+  @@id([postId, tagId])
+  @@index([tagId, postId])
 }
 
 // ─────────── 댓글 ───────────
@@ -482,6 +531,8 @@ model Comment {
   @@index([authorId])
   @@index([personaId])
   @@index([operatorWriterId, createdAt])
+  // 종 알림 — "내 댓글에 달린 답글" 조회용
+  @@index([parentId])
 }
 
 model Like {
