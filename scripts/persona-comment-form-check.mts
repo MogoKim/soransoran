@@ -59,7 +59,7 @@ console.log('\n① commentFormOf · endingKindOf — 지어낸 댓글의 꼴')
     { body: '아침에 일어났는데\n몸이 무거워서 그냥 누워있음', want: { 글자수: 24, 줄: '여러 줄', 말끝: '다', 끝부호: '없음', 물음표수: 0, 말줄임수: 0, 이모티콘: false } },
     { body: '좋은 하루 되세요^^', want: { 글자수: 11, 줄: '한 줄', 말끝: '요', 끝부호: 'ㅋㅎ류', 물음표수: 0, 말줄임수: 0, 이모티콘: true } },
     { body: 'ㅋㅋㅋㅋ', want: { 글자수: 4, 줄: '한 줄', 말끝: '명사', 끝부호: 'ㅋㅎ류', 물음표수: 0, 말줄임수: 0, 이모티콘: true } },
-    { body: '감사합니다.', want: { 글자수: 6, 줄: '한 줄', 말끝: '다', 끝부호: '.', 물음표수: 0, 말줄임수: 0, 이모티콘: false } },
+    { body: '감사합니다.', want: { 글자수: 6, 줄: '한 줄', 말끝: '니다', 끝부호: '.', 물음표수: 0, 말줄임수: 0, 이모티콘: false } },
   ]
   for (const c of cases) {
     const got = commentFormOf(c.body)
@@ -69,12 +69,14 @@ console.log('\n① commentFormOf · endingKindOf — 지어낸 댓글의 꼴')
   // 🔴 말끝 종류 — 글자가 아니라 종류다(끝 3글자를 맞추게 하자 "화를해" 같은 문장이 나왔다)
   const endings: [string, CommentEnding][] = [
     ['그렇죠', '요'], ['맞아요ㅋㅋ', '요'], ['좋겠네요ㅠㅠ', '요'],
+    // 🔴 합쇼체는 존댓말이다 — 반말 다로 잡히면 프롬프트가 반말로 끝내라고 시킨다(2026-11-29)
+    ['감사합니다', '니다'], ['잘 다녀왔습니다~', '니다'], ['그렇게 하겠습니다ㅎㅎ', '니다'], ['됩니다', '니다'],
     ['좋네', '다'], ['결국 병원 갔음', '다'], ['요즘 고민임', '다'], ['그냥 그런거지', '다'], ['왜 그랬을까', '다'], ['나도 그래', '다'], ['맞는 말이야', '다'],
     ['먹고 싶은데', '끊김'], ['비가 와서', '끊김'], ['보고 왔고', '끊김'], ['몸살인듯', '끊김'], ['그러니까', '끊김'], ['좋긴 한데..', '끊김'], ['힘들지만', '끊김'], ['남편이랑은', '끊김'],
     ['대박', '명사'], ['화이팅!!', '명사'], ['오늘 날씨 최고', '명사'], ['^^', '명사'],
   ]
   const wrong = endings.filter(([t, k]) => endingKindOf(t) !== k)
-  check(`말끝 종류 ${endings.length}건 — 요 · 다 · 끊김 · 명사`, wrong.length === 0, wrong.map(([t, k]) => `"${t}" 기대 ${k} · 지금 ${endingKindOf(t)}`).join(' / '))
+  check(`말끝 종류 ${endings.length}건 — 요 · 니다 · 다 · 끊김 · 명사`, wrong.length === 0, wrong.map(([t, k]) => `"${t}" 기대 ${k} · 지금 ${endingKindOf(t)}`).join(' / '))
   check('말끝은 마지막 줄에서 잰다', endingKindOf('첫 줄은 그래요\n둘째 줄은 끊긴데') === '끊김')
 }
 
@@ -132,7 +134,7 @@ drawCheck('지어낸 풀', fakePool)
     const poolLens = pool.map((t) => commentFormOf(t).글자수)
     check('실제 풀 — 20자 이하 비율이 실제 댓글 전체와 ±2%p', Math.abs(shareIn(poolLens, [0, 20]) - shareIn(real, [0, 20])) <= 0.02,
       `풀 ${(shareIn(poolLens, [0, 20]) * 100).toFixed(1)}% · 실제 ${(shareIn(real, [0, 20]) * 100).toFixed(1)}%`)
-    const kinds = (['요', '다', '끊김', '명사'] as const).map((k) => `${k} ${((pool.filter((t) => endingKindOf(t) === k).length / pool.length) * 100).toFixed(1)}%`)
+    const kinds = (['요', '니다', '다', '끊김', '명사'] as const).map((k) => `${k} ${((pool.filter((t) => endingKindOf(t) === k).length / pool.length) * 100).toFixed(1)}%`)
     console.log(`     실제 풀 말끝 종류 — ${kinds.join(' · ')}`)
   }
 }
