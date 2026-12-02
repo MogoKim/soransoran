@@ -23,7 +23,7 @@
  */
 
 import { qualityContractMismatch, type Envelope, type SkipCode } from './micro-seed-supply-autofill'
-import { CAPTURE_AGE_LIMIT_HOURS } from './source-slot-release'
+import { CAPTURE_AGE_LIMIT_HOURS, sortBySourceRank } from './source-slot-release'
 
 // ─────────────────────────────────────────────────────────
 // ① 회차 안 재시도
@@ -265,7 +265,12 @@ export type CarryCandidateFile = {
   sources?: readonly CarrySource[]
 }
 
-export type CarrySource = { sourceSite: string; sourceArticleId: string }
+export type CarrySource = {
+  sourceSite: string
+  sourceArticleId: string
+  /** 후보가 실어 온 원문 수집 시각(정규 ISO) — 모르면 null. 이월 순위와 만료 셈에 쓴다 */
+  capturedAt?: string | null
+}
 
 export type CarryRejectCode =
   | 'CURRENT' | 'NAME' | 'NO_RUN' | 'DRAFT_NOT_OK' | 'COMPLETED' | 'STALE' | 'FUTURE'
@@ -282,7 +287,7 @@ export const CARRY_REJECT_LABEL: Record<CarryRejectCode, string> = {
   UNREADABLE: '파일을 읽지 못했다',
   EMPTY: '후보가 0건이다',
   CONTRACT: '🔴 품질 계약이 지금 코드와 다르다 — 다른(수정 전) 코드가 만든 파일이다',
-  OVER_MAX: `한 회차 이월 상한(${CARRY_OVER_MAX_FILES}개)을 넘었다 — 다음 회차가 집는다`,
+  OVER_MAX: `한 회차 이월 상한(${CARRY_OVER_MAX_FILES}개)을 넘었다 — 수집이 더 최신인 파일이 먼저다`,
 }
 
 /**
@@ -308,7 +313,43 @@ export function completedCandidateFiles(runs: readonly CarryRunRecord[]): Set<st
   return done
 }
 
-export type CarryPick = { name: string; runId: string; candidateCount: number; sources: readonly CarrySource[] }
+export type CarryPick = {
+  name: string; runId: string; candidateCount: number; sources: readonly CarrySource[]
+  /**
+   * 🔴 **이번 회차에 적재될 수 있는 이월 후보 수** — 수요식이 이만큼 덜 산다(`judgeJitDemand` 의 `carried`).
+   *    = 그 파일을 마지막으로 다룬 적재 보고의 `cut`(관문을 지나고 상한에 잘린 수) 중 아직 만료 전(수집 뒤
+   *    `CAPTURE_AGE_LIMIT_HOURS` 안)인 수. 보고가 없으면(적재 실패 · 옛 기록) 0 — 모르면 덜 사지 않는다.
+   */
+  loadable: number
+}
+
+/** 정규 ISO 만 시각으로 읽는다(적재기와 같은 엄격함) — 아니면 null */
+const isoMs = (s: unknown): number | null => {
+  if (typeof s !== 'string' || s.trim() === '') return null
+  const d = new Date(s)
+  return Number.isNaN(d.getTime()) || d.toISOString() !== s ? null : d.getTime()
+}
+
+/** 파일의 마지막 적재 보고 `cut` — 그 파일을 다룬 가장 늦은 회차의 보고. 없으면 null */
+function lastCutOf(name: string, runs: readonly CarryRunRecord[]): number | null {
+  let hit: { runId: string; cut: number } | null = null
+  for (const r of runs) {
+    const f = r.fill?.report?.files.find((x) => x.name === name)
+    if (f === undefined) continue
+    if (hit === null || r.runId > hit.runId) hit = { runId: r.runId, cut: f.cut }
+  }
+  return hit === null ? null : hit.cut
+}
+
+/** 그 파일 후보 중 가장 늦은 수집 시각 — 이월 파일 순위의 열쇠(`compareReleaseRank`). 모르면 null */
+export function latestCapturedMsOf(sources: readonly CarrySource[]): number | null {
+  let best: number | null = null
+  for (const x of sources) {
+    const t = isoMs(x.capturedAt)
+    if (t !== null && (best === null || t > best)) best = t
+  }
+  return best
+}
 
 /**
  * 이월할 후보 파일을 고른다 — 🔴 **순수 함수.**
@@ -321,7 +362,8 @@ export type CarryPick = { name: string; runId: string; candidateCount: number; s
  *      · 파일을 읽었고 후보가 1건 이상이다
  *      · 🔴 **품질 계약이 지금 코드와 같다** — 적재기와 **같은 함수**(`qualityContractMismatch`)로 본다.
  *        적재기의 `CONTRACT` 관문도 그대로 남는다(두 겹이다. 여기서 빼도 적재기가 막는다).
- *    오래된 것부터 `maxFiles` 개까지. 🔴 **적재 건수 상한은 여기서 늘리지 않는다** —
+ *    🔴 **원천 순위 정본 순서로 `maxFiles` 개까지** — 파일 후보 중 가장 늦은 수집 시각이 최신인 파일부터
+ *    (`compareReleaseRank` · 모르면 뒤 · 같으면 파일 이름). 🔴 **적재 건수 상한은 여기서 늘리지 않는다** —
  *    적재기의 `--up-to` 는 이월이 있어도 이번 회차 상한 그대로다.
  */
 export function selectCarryOver(input: {
@@ -356,11 +398,17 @@ export function selectCarryOver(input: {
     if (f.envelope === null) { rejected.push({ name, code: 'UNREADABLE' }); continue }
     if (f.candidateCount < 1) { rejected.push({ name, code: 'EMPTY' }); continue }
     if (qualityContractMismatch(f.envelope).length > 0) { rejected.push({ name, code: 'CONTRACT' }); continue }
-    ok.push({ name, runId, candidateCount: f.candidateCount, sources: f.sources ?? [] })
+    const sources = f.sources ?? []
+    const fresh = sources.filter((x) => {
+      const t = isoMs(x.capturedAt)
+      return t !== null && t <= input.nowMs && input.nowMs - t < CAPTURE_AGE_LIMIT_HOURS * 3_600_000
+    }).length
+    const cut = lastCutOf(name, input.runs)
+    ok.push({ name, runId, candidateCount: f.candidateCount, sources, loadable: cut === null ? 0 : Math.max(0, Math.min(cut, fresh)) })
   }
-  ok.sort((a, b) => a.runId.localeCompare(b.runId))
-  const picked = ok.slice(0, Math.max(0, maxFiles))
-  for (const x of ok.slice(picked.length)) rejected.push({ name: x.name, code: 'OVER_MAX' })
+  const ranked = sortBySourceRank(ok, (x) => ({ latestAtMs: latestCapturedMsOf(x.sources), tieBreak: x.name }))
+  const picked = ranked.slice(0, Math.max(0, maxFiles))
+  for (const x of ranked.slice(picked.length)) rejected.push({ name: x.name, code: 'OVER_MAX' })
   return { picked, rejected }
 }
 

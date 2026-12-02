@@ -103,6 +103,8 @@ export type CollectRunRecord = {
    *    다음 날 같은 바퀴의 몫을 정하는 근거다(`expectedLaterNew`). 옛 기록에는 없다 — 모르면 없는 것이다.
    */
   newSincePrevious?: number | null
+  /** 🔴 카페 홈 회원 확인 — `ok` 확인 성공 · `skipped` 오늘 이미 확인해 건너뜀(`needsMemberCheck`). 옛 기록에는 없다 */
+  memberCheck?: 'ok' | 'skipped' | null
 }
 
 /**

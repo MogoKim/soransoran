@@ -88,11 +88,11 @@ export function isBoundedSupplyShortage(preflight: PreflightVerdict | null): boo
 
 /** 재고를 읽지 못한 복구는 부족분을 추정해 유료 요청을 열지 않고 닫는다. */
 export function recoveryJitDemand<T extends { upTo: number }>(base: T, deficit: number, inventoryKnown: boolean): T & {
-  llm: true; fill: true; upTo: number; reason: string
+  llm: true; fill: true; upTo: number; buy: number; reason: string
 } {
   if (!inventoryKnown) throw new Error('제한 복구 재고 snapshot을 읽지 못했다 — provider 0 · DB write 0')
   return {
-    ...base, llm: true, fill: true, upTo: deficit,
+    ...base, llm: true, fill: true, upTo: deficit, buy: deficit,
     reason: `제한 복구는 증명 부족분 ${deficit}건만 채운다 (기존 JIT 수요 ${base.upTo}건은 자연 회차가 담당)`,
   }
 }

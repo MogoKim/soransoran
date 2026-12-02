@@ -50,7 +50,7 @@ const H = 3_600_000
 
 /** 🔴 고정 시각 — 2026-10-01(목) KST. d3 슬롯 09:30 · 13:30 · 19:00 */
 const LIST_NC = K('2026-10-01T07:00:00') // 네이버 카페 목록 회차
-const LIST_82 = K('2026-10-01T07:05:00') // 82cook 목록 회차
+const LIST_RT = K('2026-10-01T07:05:00') // 레몬테라스 목록 회차(두 번째 카페)
 /**
  * 공급 러너(JIT 생성) 회차 — 08:20 바퀴의 공급 회차(08:35 · 창 08:50~10:30).
  * 🔴 (2026-11-25 밤 4) 지평 = 지금 창 끝 + 다음 창 첫 자리 — 이 회차의 d3 지평은 09:30 · 13:30 두 칸(부족 2 · 회복 상한 6)이다.
@@ -93,12 +93,9 @@ const { PrismaClient } = await import('@prisma/client')
 const { loadVoice } = await import('./lib/voice-runtime.mjs')
 const { PROVIDER_KEY_ENV } = await import('./lib/voice-m3-provider.mjs')
 const { LAST_SLOT_SCHEDULED_ENV } = await import('./lib/fake-scheduled-slot-env.mjs')
-const { parseListHtml, buildListRow } = await import('./lib/micro-seed-82cook.mjs')
-const { fixture82cookListHtml } = await import('./lib/fixture-82cook-list.mjs')
 const { classifyDetail } = await import('./lib/micro-seed-detail-classify.mjs')
 const { maskSensitive, BODY_HEAD_CHARS } = await import('./lib/micro-seed-raw-originality.mjs')
-const { toThinRow } = await import('../src/lib/micro-seed-82cook-thin')
-const { sourceTimesOf, thinRowFromCollected } = await import('../src/lib/micro-seed-navercafe-thin')
+const { thinRowFromCollected } = await import('../src/lib/micro-seed-navercafe-thin')
 const { SOURCE_EVIDENCE_KEY, RELEASE_STAMP_KEY, RELEASE_CONTRACT, releaseStampStatusOf, publishEventAtOf, parseEvidence } = await import('../src/lib/source-slot-release')
 const { MACHINE_PROMPT_VERSION, MACHINE_MODEL, MACHINE_SITE_PREFIX, MACHINE_PROFILE } = await import('../src/lib/micro-seed-supply-autofill')
 const { HUMAN_DECIDER, AUTO_DECIDER } = await import('../src/lib/auto-ready-v2')
@@ -123,64 +120,55 @@ const NC: Src[] = [
   { id: 'nc903', title: '가을 산책길 추천해 주세요', body: BODY('산책'), postedAt: K('2026-10-01T06:10:00'), comments: 12, views: 300 },
   { id: 'nc904', title: '저녁 메뉴 뭐 하세요', body: BODY('저녁'), postedAt: K('2026-10-01T06:20:00'), comments: 4, views: 120 },
 ]
-/** 🔴 같은 카페 표본 — 댓글 60 인 글이 있어 네이버 후보는 백분위 1 이 아니다(82cook 9300001 이 유일한 선두) */
+/** 🔴 같은 카페 표본 — 댓글 60 인 글이 있어 네이버 후보는 백분위 1 이 아니다(레몬테라스 rt9300001 이 그 카페의 유일한 선두) */
 const NC_POP = [0, 1, 2, 3, 5, 8, 13, 60].map((c, k) => ({ id: `ncp${k}`, comments: c, views: c * 20 + 10, postedAt: K('2026-10-01T05:30:00') }))
 
-function writeNavercafe(): void {
-  const listed = iso(LIST_NC)
-  const rows = [...NC, ...NC_POP.map((p) => ({ ...p, title: `다른 글 ${p.id}`, body: '' }))].map((s, k) => ({
-    // 🔴 네이버 카페 수집기(`buildCollected`)가 쓰는 목록 줄 칸 그대로 — 제목 · 본문은 합성
-    sourceSite: 'navercafe:wgang', sourceArticleId: s.id, sourceUrl: `https://example.invalid/nc/${s.id}`,
+/**
+ * 네이버 카페 한 곳의 목록 · 얇은 행 — 🔴 수집기(`buildCollected`)가 쓰는 목록 줄 칸 그대로 · 제목 · 본문은 합성.
+ *    `cand` 는 본문을 읽은 후보(얇은 행), `pop` 은 같은 카페의 다른 글(비교 표본).
+ */
+function writeCafe(cafe: string, listAt: Date, cand: readonly Src[], pop: readonly Src[], junk: readonly string[] = []): void {
+  const listed = iso(listAt)
+  const site = `navercafe:${cafe}`
+  const rows = [...cand, ...pop].map((s, k) => ({
+    sourceSite: site, sourceArticleId: s.id, sourceUrl: `https://example.invalid/${cafe}/${s.id}`,
     sourceBoardName: '자유게시판', sourceCommentCount: s.comments, originalTitle: s.title, rawBody: '',
-    sourceCapturedAt: listed, dedupKey: `navercafe:wgang|${s.id}`, qualityFlags: [], qualitySignals: {},
+    sourceCapturedAt: listed, dedupKey: `${site}|${s.id}`, qualityFlags: [], qualitySignals: {},
     sourceListedAt: listed, sourcePostedLabel: '05:10', sourcePostedAt: iso(s.postedAt), sourcePage: 1, sourceRankOnPage: k + 1,
-    sourceViewCount: s.views, sourceCommentCountRead: true, sourceRunId: 'lb-nc', sourceRowLabel: null, sourcePinned: false,
+    sourceViewCount: s.views, sourceCommentCountRead: true, sourceRunId: `lb-${cafe}`, sourceRowLabel: null, sourcePinned: false,
     sourceMenuId: '1', sourceBoardKey: 'free', sourceExcludeReason: null,
   }))
-  writeFileSync(join(DATA, `navercafe-wgang-${utcRun(LIST_NC)}.list.jsonl`), `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`)
+  writeFileSync(join(DATA, `navercafe-${cafe}-${utcRun(listAt)}.list.jsonl`), `${[...rows.map((r) => JSON.stringify(r)), ...junk].join('\n')}\n`)
   // 🔴 수집기가 같은 회차에 쓰는 얇은 행 — 정본 조립 함수(`thinRowFromCollected`) · 정본 판정(`classifyDetail`)
-  const thin = NC.map((s) => {
+  const thin = cand.map((s) => {
     const r = rows.find((x) => x.sourceArticleId === s.id)!
     const masked = maskSensitive(s.body)
     const v = classifyDetail({ title: s.title, body: masked, comments: [], imageCount: 0, boardName: '자유게시판', qualityFlags: [], access: 'ok' })
     return thinRowFromCollected({
       collected: { ...r, rawBody: s.body }, maskedBody: masked, bodyHeadChars: BODY_HEAD_CHARS,
       axis: String(v.axis), safetyVerdict: String(v.safety.verdict), safetyReasons: v.safety.reasons.map(String),
-      reason: String(v.reason), runId: 'lb-nc', fetchedAt: listed,
+      reason: String(v.reason), runId: `lb-${cafe}`, fetchedAt: listed,
     })
   })
-  writeFileSync(join(DATA, `navercafe-thin-wgang-${utcRun(LIST_NC)}.thin-detail.jsonl`), `${thin.map((r) => JSON.stringify(r)).join('\n')}\n`)
+  writeFileSync(join(DATA, `navercafe-thin-${cafe}-${utcRun(listAt)}.thin-detail.jsonl`), `${thin.map((r) => JSON.stringify(r)).join('\n')}\n`)
+}
+function writeNavercafe(): void {
+  writeCafe('wgang', LIST_NC, NC, NC_POP.map((p) => ({ ...p, title: `다른 글 ${p.id}`, body: '' })))
 }
 
-/** 82cook — 실제 페이지 구조 fixture → 수집기 조립(parseListHtml → buildListRow) · 얇은 러너 조립(toThinRow + sourceTimesOf) */
-const C82 = [
-  { id: '9300001', kst: '2026-10-01 06:31:00', label: '06:31:00', comments: 31, views: 820, title: '갱년기 열감 어떻게 버티세요' },
-  { id: '9300002', kst: '2026-10-01 06:12:00', label: '06:12:00', comments: 9, views: 240, title: '아침 운동 시작했어요' },
-  { id: '9300003', kst: '2026-10-01 05:58:00', label: '05:58:00', comments: 0, views: 35, title: '다른 글 하나' },
-  { id: '9300004', kst: '2026-10-01 05:40:00', label: '05:40:00', comments: 2, views: 60, title: '다른 글 둘' },
-  { id: '9300005', kst: '2026-10-01 05:20:00', label: '05:20:00', comments: 5, views: 90, title: '다른 글 셋' },
-  { id: '9300006', kst: '2026-10-01 05:02:00', label: '05:02:00', comments: 1, views: 44, title: '다른 글 넷' },
-]
-function write82cook(): void {
-  const listed = iso(LIST_82)
-  const items = parseListHtml(fixture82cookListHtml(C82.map((c) => ({ id: c.id, kst: c.kst, label: c.label, comments: c.comments, views: c.views }))))
-  const rows = items.map((i) => buildListRow({ ...i, sourcePage: 1 }, listed) as unknown as Record<string, unknown>)
+/** 두 번째 카페(레몬테라스) — 후보 둘(본문 읽음) + 같은 카페 다른 글 넷 · 목록 회차 07:05 */
+const RT: Src[] = [
+  { id: 'rt9300001', kst: '2026-10-01T06:31:00', comments: 31, views: 820, title: '갱년기 열감 어떻게 버티세요' },
+  { id: 'rt9300002', kst: '2026-10-01T06:12:00', comments: 9, views: 240, title: '아침 운동 시작했어요' },
+  { id: 'rt9300003', kst: '2026-10-01T05:58:00', comments: 0, views: 35, title: '다른 글 하나' },
+  { id: 'rt9300004', kst: '2026-10-01T05:40:00', comments: 2, views: 60, title: '다른 글 둘' },
+  { id: 'rt9300005', kst: '2026-10-01T05:20:00', comments: 5, views: 90, title: '다른 글 셋' },
+  { id: 'rt9300006', kst: '2026-10-01T05:02:00', comments: 1, views: 44, title: '다른 글 넷' },
+].map((c) => ({ id: c.id, title: c.title, comments: c.comments, views: c.views, postedAt: K(c.kst), body: BODY(c.title) }))
+function writeRemonterrace(): void {
   // 🔴 손상된 목록 줄 — 공급 러너가 죽지 않고 세기만 해야 한다(④ 공급 쪽)
-  const junk = ['null', '[1]', JSON.stringify({ sourceSite: '82cook', sourceArticleId: 'x1', sourceListedAt: '어제' }), '{"sourceSite":']
-  writeFileSync(join(DATA, '82cook.list.jsonl'), `${[...rows.map((r) => JSON.stringify(r)), ...junk].join('\n')}\n`)
-  const thin = C82.slice(0, 2).map((c) => {
-    const r = rows.find((x) => x.sourceArticleId === c.id)!
-    const body = BODY(c.title)
-    const masked = maskSensitive(body)
-    const v = classifyDetail({ title: c.title, body: masked, comments: [], imageCount: 0, boardName: '자유게시판', qualityFlags: [], access: 'ok' })
-    return toThinRow({
-      id: c.id, url: String(r.sourceUrl), title: c.title, commentCount: Number(r.sourceCommentCount), score: 0,
-      maskedBody: masked, bodyHeadChars: BODY_HEAD_CHARS, axis: String(v.axis), safetyVerdict: String(v.safety.verdict),
-      safetyReasons: v.safety.reasons.map(String), reason: String(v.reason), runId: 'lb-82', fetchedAt: iso(new Date(LIST_82.getTime() + 40 * 60_000)),
-      times: sourceTimesOf(r),
-    })
-  })
-  writeFileSync(join(DATA, `82cook-thin-${utcRun(LIST_82)}.thin-detail.jsonl`), `${thin.map((r) => JSON.stringify(r)).join('\n')}\n`)
+  const junk = ['null', '[1]', JSON.stringify({ sourceSite: 'navercafe:remonterrace', sourceArticleId: 'x1', sourceListedAt: '어제' }), '{"sourceSite":']
+  writeCafe('remonterrace', LIST_RT, RT.slice(0, 2), RT.slice(2).map((c) => ({ ...c, body: '' })), junk)
 }
 
 // ─────────────────────────────────────────────────────────
@@ -339,7 +327,7 @@ async function world(label: string, supplyEnv: Record<string, string> = {}): Pro
   await seedPersonas()
   await seedAutoReadyEvidence()
   writeNavercafe()
-  write82cook()
+  writeRemonterrace()
   writeFileSync(join(DATA, 'held-candidates.json'), '{"held":[]}\n')
   resetWake()
   const sup = runSupply(SUPPLY_AT, supplyEnv)
@@ -377,20 +365,20 @@ async function consistent(queueId: string, tag: string, presetMatchedAt: Date | 
     JSON.stringify({ stamp, pub: logs[0]?.publishedAt, log: logs[0]?.createdAt, m: q.matchedAt }))
   const ev = JSON.stringify(g[SOURCE_EVIDENCE_KEY])
   check(`🔴 [${tag}] 공개 글 · 증거에 원문 제목 · 원문 id · URL 이 없다`,
-    post !== null && ![...NC, ...C82].some((s) => post.title.includes(s.title) || post.content.includes(s.title))
-    && !ev.includes('example.invalid') && !ev.includes('82cook.com')
-    && ![...NC.map((s) => s.id), ...C82.map((c) => c.id)].some((id) => ev.includes(`"${id}"`)))
+    post !== null && ![...NC, ...RT].some((s) => post.title.includes(s.title) || post.content.includes(s.title))
+    && !ev.includes('example.invalid')
+    && ![...NC.map((s) => s.id), ...RT.map((c) => c.id)].some((id) => ev.includes(`"${id}"`)))
 }
 
 async function main(): Promise<void> {
   console.log('\n══ 원천 기회 → 공개 글 결정론적 E2E (격리 DB · 주입 시계 · 가짜 provider · 유료 0) ══')
-  console.log(`   목록 네이버 ${iso(LIST_NC)} · 82cook ${iso(LIST_82)} · 공급 ${iso(SUPPLY_AT)} · 발행 ${iso(PUBLISH_AT)} (d3 슬롯 09:30 KST)`)
+  console.log(`   목록 우아한 갱년기 ${iso(LIST_NC)} · 레몬테라스 ${iso(LIST_RT)} · 공급 ${iso(SUPPLY_AT)} · 발행 ${iso(PUBLISH_AT)} (d3 슬롯 09:30 KST)`)
 
   // ── ① ⑤ ⑩ 정상 — JIT 생성 후 같은 슬롯 발행 ──
   {
     const { sup } = await world('① ⑤ ⑩ 정상 후보 — 목록 artifact → 증거 → 슬롯 순위 → JIT 생성 → READY → 같은 슬롯 발행')
     check('공급 러너 정상 종료(exit 0)', sup.code === 0, sup.out.split('\n').slice(-20).join('\n'))
-    check('🔴 JIT — 공급 러너가 다가오는 슬롯 수요로 생성했다(READY 0 → 수요 > 0)', /생성 수요 [1-9]\d*건/.test(sup.out), (/수요 .*/.exec(sup.out) ?? [''])[0])
+    check('🔴 JIT — 공급 러너가 다가오는 슬롯 수요로 생성했다(READY 0 → 수요 > 0)', /새로 사는 수 [1-9]\d*건/.test(sup.out), (/수요 .*/.exec(sup.out) ?? [''])[0])
     const opp = readdirSync(DATA).find((f) => /^supply-opportunities-.*\.json$/.test(f))
     const oppJson = opp === undefined ? null : JSON.parse(readFileSync(join(DATA, opp), 'utf-8')) as {
       version: string; inventory: { basis: string; counts: { autoSeed: number; evidenceMissing: number; written: number } }
@@ -403,18 +391,18 @@ async function main(): Promise<void> {
       && !JSON.stringify(oppJson).includes('example.invalid'), JSON.stringify({ inventory: oppJson?.inventory, n: oppJson?.evidence.length }))
     check('🔴 손상된 목록 줄(null · 배열 · 모양 틀림)이 있어도 공급 러너가 죽지 않고 센다(④ 공급 쪽)', sup.code === 0 && /못 읽음 [1-9]/.test(sup.out))
     const rows = await generated()
-    const c82 = rows.filter((r) => r.rawContent?.sourceSite.endsWith('82cook'))
+    const c82 = rows.filter((r) => r.rawContent?.sourceSite.endsWith('navercafe:remonterrace'))
     const ncs = rows.filter((r) => r.rawContent?.sourceSite.endsWith('navercafe:wgang'))
-    check('🔴 두 원천 모두 생성 · 적재됐다(82cook · 네이버 카페) — 기계 초안 APPROVED', c82.length >= 1 && ncs.length >= 1 && rows.every((r) => r.status === 'APPROVED'), rows.map((r) => `${r.rawContent?.sourceSite}:${srcId(r)}`).join(','))
+    check('🔴 두 카페 모두 생성 · 적재됐다(레몬테라스 · 우아한 갱년기) — 기계 초안 APPROVED', c82.length >= 1 && ncs.length >= 1 && rows.every((r) => r.status === 'APPROVED'), rows.map((r) => `${r.rawContent?.sourceSite}:${srcId(r)}`).join(','))
     check('🔴 모든 적재 행의 sourceEvidence 가 모양 확인을 지난다', rows.every((r) => parseEvidence(evOf(r)).ok))
     const e82 = c82.map(evOf)
-    check('🔴 🔴 **⑤ 82cook 증거 — 반응은 82cook 목록 관측(07:05)에서 · 원천 상대 표본은 82cook 줄만(자기 제외 5) · 목록 = 수집 = 목록 회차**',
-      e82.length > 0 && e82.every((e) => (e?.response as Record<string, unknown>)?.observedAt === iso(LIST_82)
-        && (e?.sourceStats as Record<string, unknown>)?.sourceKey === '82cook' && (e?.sourceStats as Record<string, unknown>)?.n === C82.length - 1
-        && e?.listedAt === iso(LIST_82) && e?.capturedAt === iso(LIST_82)),
+    check('🔴 🔴 **⑤ 레몬테라스 증거 — 반응은 그 카페 목록 관측(07:05)에서 · 원천 상대 표본은 그 카페 줄만(자기 제외 5) · 목록 = 수집 = 목록 회차**',
+      e82.length > 0 && e82.every((e) => (e?.response as Record<string, unknown>)?.observedAt === iso(LIST_RT)
+        && (e?.sourceStats as Record<string, unknown>)?.sourceKey === 'navercafe:remonterrace' && (e?.sourceStats as Record<string, unknown>)?.n === RT.length - 1
+        && e?.listedAt === iso(LIST_RT) && e?.capturedAt === iso(LIST_RT)),
       JSON.stringify(e82.map((e) => [e?.postedAt, e?.response, e?.sourceStats])))
     const t = e82.find((e) => (e?.response as Record<string, unknown>)?.comments === 31)
-    check('🔴 82cook 게시 시각 = 목록 title 06:31:00 KST — 수집 · 초안 시각으로 메우지 않았다', t?.postedAt === iso(K('2026-10-01T06:31:00')), String(t?.postedAt))
+    check('🔴 레몬테라스 게시 시각 = 목록 06:31:00 KST — 수집 · 초안 시각으로 메우지 않았다', t?.postedAt === iso(K('2026-10-01T06:31:00')), String(t?.postedAt))
     check('🔴 네이버 증거 — 반응은 네이버 목록 관측(07:00) · 표본은 같은 카페 다른 글', ncs.every((r) => (evOf(r)?.response as Record<string, unknown>)?.observedAt === iso(LIST_NC)
       && (evOf(r)?.sourceStats as Record<string, unknown>)?.sourceKey === 'navercafe:wgang'))
     const expected = rankAt(rows, PUBLISH_AT)
@@ -429,7 +417,7 @@ async function main(): Promise<void> {
       `${published.length} · ${await postsNow()} · ${await logsNow()}`)
     check('🔴 🔴 **발행된 행 = 정본 순위 1위** (슬롯 나이 → 댓글 백분위 → 조회 백분위 · 2026-10-19 창업자)', published[0]?.id === expected[0]?.id,
       `발행 ${published[0] === undefined ? '-' : srcId(published[0])} · 기대 ${expected[0] === undefined ? '-' : srcId(expected[0])}`)
-    check('🔴 🔴 **⑤ 82cook artifact 가 정상 후보로 발행까지 갔다**', published[0]?.rawContent?.sourceSite.endsWith('82cook') === true && srcId(published[0]!) === '9300001')
+    check('🔴 🔴 **⑤ 가장 최근에 수집된 카페(레몬테라스 07:05)의 후보가 발행까지 갔다**', published[0]?.rawContent?.sourceSite.endsWith('navercafe:remonterrace') === true && srcId(published[0]!) === 'rt9300001')
     if (published[0] !== undefined) await consistent(published[0].id, '①')
     check('🔴 🔴 **C2 commit 뒤 댓글 깨움 정확히 1회** — 표식 trigger=event · kickstart 대상 = 댓글 러너 label',
       wakeCalls().length === 1 && wakeCalls()[0] === KICK && wakeMarker()?.trigger === 'event' && /깨움\(comment\) 표식 REQUESTED · kickstart OK/.test(pub.out),
@@ -518,7 +506,7 @@ async function main(): Promise<void> {
       `${pub.code} · ${published.map(srcId).join(',')}`)
     check('🔴 🔴 **운영 진단이 손상 위치를 식별한다** — 보류 줄 `EVIDENCE_INVALID @observations[0]:not-object` · `@response:not-object`',
       pub.out.includes(`${order[0]!.id}  [EVIDENCE_INVALID @observations[0]:not-object]`) && pub.out.includes(`${order[1]!.id}  [EVIDENCE_INVALID @response:not-object]`))
-    check('🔴 러너 출력에 원문 제목 · 원문 id 가 없다', ![...NC, ...C82].some((s) => pub.out.includes(s.title) || pub.out.includes(`:${s.id}`)))
+    check('🔴 러너 출력에 원문 제목 · 원문 id 가 없다', ![...NC, ...RT].some((s) => pub.out.includes(s.title) || pub.out.includes(`:${s.id}`)))
     if (published[0] !== undefined) await consistent(published[0].id, '④')
   }
 

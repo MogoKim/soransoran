@@ -77,11 +77,11 @@ import {
 } from './lib/collect-run-store.mjs'
 import {
   ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, cycleDetailQuota, cyclesAfterMinute, expectedLaterNew, findSource,
-  isNewSince, kstMinuteOf, listMarkOf, overheadPerCycle, postedAfterOf, readNextPage, sourceIdOf, type ListMark,
+  isNewSince, kstMinuteOf, listMarkOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, postedAfterOf, readNextPage, sourceIdOf, type ListMark,
 } from '../src/lib/collect-sources'
 import {
   alertDueToday, isMemberGateText, judgeSessionExpiry, SESSION_EXPIRY_WARN_DAYS, SESSION_REISSUE_COMMAND,
-  CAFE_HOME_URL, SESSION_ALERT, concludeFailedRun, judgeCafeMembership, judgeCollectTerminal, membershipFailureCode,
+  CAFE_HOME_URL, SESSION_ALERT, concludeFailedRun, judgeCafeMembership, judgeCollectTerminal, membershipFailureCode, needsMemberCheck,
   type CafeMembership, type SessionFailureCode,
 } from '../src/lib/naver-member-gate'
 import { buildMessage, send } from './lib/slack-notify.mjs'
@@ -299,6 +299,16 @@ async function main() {
   console.log(`  계획   목록 1~${cafe!.maxListPages}쪽(쪽이 전부 새 글이면 다음 쪽) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 앞 바퀴 뒤 새 글)`)
   console.log(`  간격   목록 ${DELAY_LIST_MS}ms · 상세 ${DELAY_ARTICLE_MS}ms · 🔴 ±jitter (사람 속도)`)
   console.log(`  kill switch ${KILL_SWITCH_ENV}=${enabled ? 'ON' : 'OFF'} · --live ${LIVE ? '있음' : '없음'}`)
+  /**
+   * 🔴 **회원 확인은 이번 회차를 열기 전에 정한다** — 이번 회차 기록이 판정에 섞이지 않는다.
+   *    건너뛴 회차는 본문 감지기(`isMemberGateText`)가 지킨다(가입 화면 → 회차 멈춤 → 다음 회차 확인).
+   */
+  const memberPlan = needsMemberCheck({
+    mode: cafe!.memberCheck, runs: collapseByRunId(readRunRecords(GUARD_SOURCE)), now,
+  })
+  /** 바퀴 몫(`overheadPerCycle`) 밖에서 이번 회차가 더 쓰는 회원 확인 요청 */
+  const memberExtra = memberPlan.check && cafe!.memberCheck === 'daily' ? MEMBER_CHECK_REQUESTS : 0
+  console.log(`  회원 확인 ${memberPlan.check ? '이번 회차에 한다' : '건너뛴다'} — ${memberPlan.reason} (${cafe!.memberCheck})`)
   console.log(`  세션   ${SESSION_PATH_ENV} ${sessionPath === null ? '🔴 없음' : '설정됨'}`)
   console.log('')
   console.log('  🔴 DB write 없음 · Sheet 접근 없음 · Candidate 없음 · Post 없음 · Queue 없음 · 전문 저장 없음(앞 300자)')
@@ -403,8 +413,8 @@ async function main() {
   {
     const left = Math.min(cafe!.dailyRequests - readGuard(GUARD_SOURCE, now).requestsToday,
       ACCOUNT_DAILY_REQUESTS - accountUsedToday(now))
-    if (left < overheadPerCycle(cafe!) + 1) {
-      console.log(`  ▸ 요청 0 — 남은 하루 예산 ${Math.max(0, left)}건이 이 바퀴 최소(회원 확인 · 목록 ${overheadPerCycle(cafe!)} + 본문 1)보다 적다`)
+    if (left < overheadPerCycle(cafe!) + memberExtra + 1) {
+      console.log(`  ▸ 요청 0 — 남은 하루 예산 ${Math.max(0, left)}건이 이 바퀴 최소(회원 확인 · 목록 ${overheadPerCycle(cafe!) + memberExtra} + 본문 1)보다 적다`)
       return
     }
   }
@@ -544,15 +554,22 @@ async function main() {
     /**
      * ── ⓪ 카페 회원 확인 (2026-10-07) ──
      * 🔴 쿠키 만료일은 로그인 상태를 말해 주지 않는다 — 비밀번호 변경·회원 상태 변경은 만료일 전에도 세션을 끊는다.
-     *    카페 홈을 **보호장치를 지나** 정확히 1회 연다(요청 예산·차단기·간격에 들어간다).
+     *    카페 홈을 **보호장치를 지나** 1회 연다(요청 예산·차단기·간격에 들어간다).
      *    회원이 아니거나 확인할 수 없으면 목록·상세를 열지 않는다 — 요청을 쓰지 않고 실패로 끝낸다.
+     *    🔴 `daily` 카페는 그날 첫 회차(와 세션 · 가입 화면 실패 뒤)에만 연다(`needsMemberCheck`).
      */
-    await open(CAFE_HOME_URL(CAFE_ID))
-    await sleep(randomDelay(DELAY_LIST_MS))
-    const membership = judgeCafeMembership(await readPageText(page))
-    const stop = membershipFailureCode(membership)
-    console.log(`  회원   ${stop === null ? '🟢 카페 회원' : `🔴 ${membership === 'nonMember' ? '회원 아님(카페 가입하기)' : '확인 불가'}`}`)
-    if (stop !== null) throw new MembershipStop(stop, membership)
+    if (memberPlan.check) {
+      await open(CAFE_HOME_URL(CAFE_ID))
+      await sleep(randomDelay(DELAY_LIST_MS))
+      const membership = judgeCafeMembership(await readPageText(page))
+      const stop = membershipFailureCode(membership)
+      console.log(`  회원   ${stop === null ? '🟢 카페 회원' : `🔴 ${membership === 'nonMember' ? '회원 아님(카페 가입하기)' : '확인 불가'}`}`)
+      if (stop !== null) throw new MembershipStop(stop, membership)
+      markRun({ memberCheck: 'ok' })
+    } else {
+      console.log('  회원   ⏭ 오늘 이미 확인했다 — 요청 0 · 본문 감지기가 가입 화면을 지킨다')
+      markRun({ memberCheck: 'skipped' })
+    }
 
     // ── ① 목록 — 1쪽부터, 그 쪽이 전부 새 글이면 다음 쪽(최대 `maxListPages`) ──
     const items: NaverListItem[] = []

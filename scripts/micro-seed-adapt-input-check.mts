@@ -174,14 +174,14 @@ console.log('\n⑦-b 🔴 **실제 오케스트레이터 경로** — planPendin
   // 🔴 어댑터를 직접 spawn 하는 ⑦ 은 예약 실행이 지나가는 길이 아니다.
   //    실제 회차는 planPending 이 완료를 판정하고 planSourcePhase 가 adapt 를 건다.
   //    2026-09-11 Codex 리뷰: 그 길에는 옛 정규식이 그대로 남아 있었다.
-  const THIN = '82cook-thin-20260911-205919.thin-detail.jsonl'
+  const THIN = 'navercafe-thin-wgang-20260911-205919.thin-detail.jsonl'
   const key = adaptKeyOf(THIN)
   const D = `${ADAPT_PREFIX}${key}${DETAIL_SUFFIX}`
   const R = `${ADAPT_PREFIX}${key}${RAW_DETAIL_SUFFIX}`
-  const thinOf = (files: readonly string[]): string[] => planPending(files).thin['82cook'] ?? []
+  const thinOf = (files: readonly string[]): string[] => planPending(files).thin['navercafe:wgang'] ?? []
   const adaptPlanned = (files: readonly string[]): boolean =>
     planSourcePhase(planPending(files))
-      .some((sp) => sp.source === '82cook' && sp.stages.some((st) => st.stage === 'adapt'))
+      .some((sp) => sp.source === 'navercafe:wgang' && sp.stages.some((st) => st.stage === 'adapt'))
 
   check('thin + detail 만 → pending thin 1건', thinOf([THIN, D]).length === 1)
   check('thin + detail 만 → adapt 가 계획된다', adaptPlanned([THIN, D]))
@@ -207,7 +207,7 @@ console.log('\n⑧ 🔴 한 source 실패가 다른 source 를 막지 않는다'
   const pending: Pending = {
     rawCafe: {},
     thin: {
-      '82cook': ['82cook-thin-A.thin-detail.jsonl'],
+      'navercafe:miznett': ['navercafe-thin-miznett-A.thin-detail.jsonl'],
       'navercafe:remonterrace': ['navercafe-thin-remonterrace-B.thin-detail.jsonl'],
       'navercafe:wgang': ['navercafe-thin-wgang-C.thin-detail.jsonl'],
     },
@@ -220,16 +220,16 @@ console.log('\n⑧ 🔴 한 source 실패가 다른 source 를 막지 않는다'
     exec: async (stage) => {
       seen.push(`${stage.source}:${stage.stage}`)
       // 🔴 첫 source 만 떨어뜨린다
-      return stage.source === '82cook'
+      return stage.source === 'navercafe:miznett'
         ? { ok: false, exitCode: 1, spawnError: '' }
         : { ok: true, exitCode: 0, spawnError: '' }
     },
   })
-  check('82cook 이 실패해도 나머지 두 source 가 돈다',
+  check('miznett 이 실패해도 나머지 두 source 가 돈다',
     seen.some((x) => x.startsWith('navercafe:remonterrace'))
     && seen.some((x) => x.startsWith('navercafe:wgang')))
   check('실패한 source 만 failed 로 남는다',
-    r.sources.filter((x) => x.status === 'failed').map((x) => x.source).join(',') === '82cook')
+    r.sources.filter((x) => x.status === 'failed').map((x) => x.source).join(',') === 'navercafe:miznett')
   check('나머지는 ok', r.sources.filter((x) => x.status === 'ok').length === 2)
 }
 

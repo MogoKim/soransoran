@@ -139,6 +139,19 @@ console.log('\n② 반례 — 슬롯 5 · 유효 READY 3 → 부족 2 만')
   check('🔴 묶음 상한은 안전장치 — ceil(2 ÷ 0.05) = 40 이어도 10',
     paidSourcesFor({ deficit: 2, yieldHigh: 0.05, cap: 10 }).sources === 10)
   check('🔴 수요를 모르면(null) 모델 · 적재 0', !judgeJitDemand(null).llm && judgeJitDemand(null).upTo === 0)
+  {
+    // 🔴 계약 2 — 수요식이 이월 후보를 센다
+    const c3 = judgeJitDemand({ slots: 5, readyFilled: 0, writable: 5, carried: 3 })
+    check('🔴 🔴 **이월 후보 3 · 빈 자리 5 → 새로 사는 수 2** (적재는 5까지)', c3.llm && c3.fill && c3.buy === 2 && c3.upTo === 5, JSON.stringify(c3))
+    const c5 = judgeJitDemand({ slots: 3, readyFilled: 0, writable: 3, carried: 5 })
+    check('🔴 이월 5 · 빈 자리 3 → 사지 않고 이월만 적재 3(모델 0)', !c5.llm && c5.fill && c5.buy === 0 && c5.upTo === 3, JSON.stringify(c5))
+    const c0 = judgeJitDemand({ slots: 5, readyFilled: 0, writable: 5 })
+    check('이월을 모르면(0) 이 PR 전과 같다 — 새로 사는 수 = 적재 수요', c0.llm && c0.buy === 5 && c0.upTo === 5)
+    const cw = judgeJitDemand({ slots: 5, readyFilled: 0, writable: 2, carried: 1 })
+    check('🔴 쓸 사람이 있는 자리만 센 뒤 이월을 뺀다 — 쓸 사람 2 · 이월 1 → 1', cw.buy === 1 && cw.upTo === 2, JSON.stringify(cw))
+    const cf = judgeJitDemand({ slots: 4, readyFilled: 4, writable: 4, carried: 3 })
+    check('빈 자리가 없으면 이월이 있어도 적재 0', !cf.fill && cf.upTo === 0 && cf.buy === 0)
+  }
 }
 
 console.log('\n③ 반례 — 지금은 유효하지만 예정 슬롯 전에 만료')
@@ -847,7 +860,7 @@ console.log('\n⑨ 배선 · 발행 시점 재검사 (소스 잠금)')
 {
   const runner = strip('scripts/supply-process.mts')
   check('🔴 러너 유료 묶음 = paidSourcesFor(부족분 · 결말 수율 상한) — 고정 WORKSET_LIMIT 로 판정 · 생성하지 않는다',
-    /const paid = paidSourcesFor\(\{ deficit: policy\.upTo, yieldHigh: before\?\.sourceYield\?\.high \?\? null, cap: WORKSET_LIMIT \}\)/.test(runner)
+    /const paid = paidSourcesFor\(\{ deficit: policy\.buy, yieldHigh: before\?\.sourceYield\?\.high \?\? null, cap: WORKSET_LIMIT \}\)/.test(runner)
     && /judgeStageBudget\(PAID_LIMIT\)/.test(runner)
     // 🔴 (2026-10-10 P0-B1) 배정 · 선택은 `selectWorkset({ jit })` 하나 — 상한은 같은 PAID_LIMIT
     && /jit: \{ slots: unfilledSlots, now: RUN_AT, cap: PAID_LIMIT, qualityContract: currentQualityContract\(\), retryMode \},\s*limit: PAID_LIMIT, runId, takenAt: runAt,/.test(runner)

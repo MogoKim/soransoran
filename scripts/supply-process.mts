@@ -778,7 +778,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
   console.log(`   적재 이월  ${carry.picked.length}개 파일`
     + ` (후보 ${carry.picked.reduce((n, x) => n + x.candidateCount, 0)}건)`
     + ` · 기한 밖 ${carry.staleCount}개는 열지 않았다`)
-  for (const x of carry.picked) console.log(`      · ${x.name} — 후보 ${x.candidateCount}건`)
+  for (const x of carry.picked) console.log(`      · ${x.name} — 후보 ${x.candidateCount}건 · 적재될 수 있는 이월 ${x.loadable}건`)
   {
     const byCode = new Map<CarryRejectCode, string[]>()
     for (const r of carry.rejected) {
@@ -812,11 +812,13 @@ async function main(proof: LeaseProof | null): Promise<number> {
    *    (dry-run 전용 · 슬롯 수는 지금 결정의 단계에서 센다).
    */
   const simSlots = SIM === null ? 0 : upcomingSlots({ now, publishedToday: 0, release: scale.releaseProfile }).length
+  /** 🔴 이번 회차에 얹을 이월 후보 중 적재될 수 있는 수 — 수요가 이만큼 덜 산다(이월은 위 ② 에서 이미 정했다) */
+  const carried = carry.picked.reduce((n, x) => n + x.loadable, 0)
   const jitIn = SIM !== null
     // 🔴 모의는 DB 를 읽지 않는다 — 쓸 사람은 빈 자리만큼 있다고 본다(dry-run 전용)
-    ? { slots: simSlots, readyFilled: SIM, writable: Math.max(0, simSlots - SIM) }
+    ? { slots: simSlots, readyFilled: SIM, writable: Math.max(0, simSlots - SIM), carried }
     : before?.jit == null ? null
-      : { slots: before.jit.slots, readyFilled: before.jit.readyFilled, writable: before.jit.fillable.length }
+      : { slots: before.jit.slots, readyFilled: before.jit.readyFilled, writable: before.jit.fillable.length, carried }
   const basePolicy = judgeJitDemand(jitIn)
   const policy = recoveryIntent === null
     ? basePolicy
@@ -827,7 +829,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
    *    부족 슬롯당 최대 3원천의 작은 회복 canary다.
    *    묶음 상한은 안전장치로만 남는다. 수요 0 이면 묶음 · 유료 호출 0 이다(`policy.llm` false).
    */
-  const paid = paidSourcesFor({ deficit: policy.upTo, yieldHigh: before?.sourceYield?.high ?? null, cap: WORKSET_LIMIT })
+  const paid = paidSourcesFor({ deficit: policy.buy, yieldHigh: before?.sourceYield?.high ?? null, cap: WORKSET_LIMIT })
   const PAID_LIMIT = policy.llm && paid.sources > 0 ? paid.sources : WORKSET_LIMIT
   console.log('\n③ 다가오는 슬롯 · READY')
   if (SIM !== null) console.log(`   🟡 모의 — eligible READY ${SIM}건으로 계획만 본다 (DB 를 읽지 않았다)`)
@@ -849,6 +851,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
     console.log(`   ▸ ${d.date} 빈 자리 ${d.unfilled}개 · 그날부터 쓸 수 있는 사람 ${d.writers}명 → 이 회차가 채울 자리 ${d.fill}개`)
   }
   console.log(`   수요 ${policy.reason}`)
+  console.log(`   이월 얹힘 ${policy.upTo - policy.buy}건 · 새로 산 수 ${policy.buy}건 (적재 상한 ${policy.upTo})`)
   if (policy.llm) {
     console.log(`   유료 원천 ${paid.sources}건 / 묶음 상한 ${WORKSET_LIMIT} — 근거 ${paid.basis}`
       + ` (결말 수율 상한 ${before?.sourceYield?.high?.toFixed(3) ?? '모름'})`)
@@ -1287,8 +1290,9 @@ async function main(proof: LeaseProof | null): Promise<number> {
    * 🔴 새 묶음이 없는 회차도 **이월 적재**는 한다 — 고를 원천이 0건이어도 앞 회차의 끝내지 못한
    *    후보는 남아 있다. 버퍼 정책이 적재를 허락할 때만 · 상한은 묶음 크기 그대로.
    */
+  // 🔴 이월이 수요를 다 덮은 회차(모델 단계 없음 · 적재 허락)도 이월을 적재한다
   const common = workset === undefined
-    ? (worksetEmpty ? planCarryOverFill(policy, carryPaths, WORKSET_LIMIT) : [])
+    ? (worksetEmpty || !policy.llm ? planCarryOverFill(policy, carryPaths, WORKSET_LIMIT) : [])
     : planBoundedCommonPhase(after1, policy, {
       kind: 'ready', snapshotPath: snapPath, runId,
     }, workset)

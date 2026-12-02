@@ -215,7 +215,7 @@ check('절대 마감은 생성+50분과 07:50 중 이른 시각',
   && activeRecoveryDeadlineAt('2026-11-05', atKst('07:25').toISOString())?.getTime() === atKst('07:50').getTime())
 check('재고를 읽었을 때만 증명 부족분 정확히만 연다', (() => {
   const demand = recoveryJitDemand({ upTo: 8 }, 3, true)
-  const covered = { llm: false, fill: false, upTo: 0 }
+  const covered = { llm: false, fill: false, upTo: 0, buy: 0 }
   const coveredBefore = JSON.stringify(covered)
   const recoveredFromCovered = recoveryJitDemand(covered, 3, true)
   let failedClosed = false
@@ -505,6 +505,8 @@ console.log('\n⑤ 소스 배선 — 실행 경계와 자연 증거 분리')
   const facts = readFileSync(join(process.cwd(), 'scripts/lib/stage-preflight-facts.mts'), 'utf-8')
   check('collector 내부 timeout 후 3분에만 외부 process-group 종료를 시작한다',
     /RUN_TIMEOUT_MS \+ 3 \* 60_000/.test(worker))
+  check('🔴 회복 수집은 수집기가 읽는 인자(--source · --live)만 넘긴다 — 원천 없이 부르면 「모르는 원천」으로 실패한다',
+    /'--source=wgang', '--live'/.test(worker) && !/--board=|--max=|'--thin'/.test(worker))
   check('recovery 자식은 launchd 자연 회차 라벨을 상속하지 않는다',
     /delete env\.XPC_SERVICE_NAME/.test(worker))
   check('collector는 SIGTERM과 SIGINT 둘 다 소유 lock 해제 경로에 연결한다',

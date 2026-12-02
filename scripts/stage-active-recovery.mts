@@ -57,8 +57,9 @@ async function main(): Promise<number> {
     delete env.XPC_SERVICE_NAME
     const collectCode = await runDetachedProcessGroup({
       command: process.execPath,
+      // 🔴 수집기가 읽는 인자는 `--source` · `--live` 둘뿐이다 — 회차 몫은 수집기의 `cycleDetailQuota` 가 정한다
       args: [...loaderArgs(), resolve('scripts/micro-seed-collect-navercafe.mts'),
-        '--board=wgang:all', `--max=${intent.collectMax}`, '--thin', '--live'],
+        '--source=wgang', '--live'],
       // collector 내부 15분 timeout이 자기 종료 기록과 lock 해제를 먼저 수행하게 한다.
       // 외부 process-group kill은 그 뒤 3분 동안 끝나지 않는 비정상 후손만 정리한다.
       cwd: process.cwd(), env, logFd, timeoutMs: Math.min(left(), RUN_TIMEOUT_MS + 3 * 60_000),

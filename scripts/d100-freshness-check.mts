@@ -31,7 +31,7 @@ import { toDetailRecord, toRawDetailRecord } from '../src/lib/micro-seed-82cook-
 import { sourceEvidenceOf, type Candidate } from '../src/lib/micro-seed-supply-autofill'
 import { buildCollected, parsePostedLabel, postedDayOfLabel } from './lib/micro-seed-navercafe.mjs'
 import { planAutoFetch, type AutoFetchInput } from './lib/micro-seed-supply.mjs'
-import { COLLECT_SOURCES, findSource } from '../src/lib/collect-sources'
+import { ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, findSource } from '../src/lib/collect-sources'
 import { CYCLES } from '../src/lib/cycle-schedule'
 import { evidenceMaterialFor, postedOfListRow, readListObservations, type ListObservationIndex } from './lib/source-list-observations.mjs'
 import { worksetRows } from './supply-process.mjs'
@@ -430,15 +430,16 @@ console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑦ 원천 목록 — 쫑알 1쪽부터 · 유머 게시판 없음 · 하루 상한 150 · 13바퀴')
+console.log('\n⑦ 원천 목록 — 쫑알 1쪽부터 · 유머 게시판 없음 · 카페 하루 상한 합 = 계정 상한 · 13바퀴')
 // ─────────────────────────────────────────────────────────
 {
   const jjong = findSource('remonterrace')!
   const wgang = findSource('wgang')!
   check('🔴 쫑알은 1쪽(가장 새 글)부터 읽는다', jjong.menuId === '23' && jjong.maxListPages >= 1)
   check('🔴 유머 게시판을 읽지 않는다', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56'))
-  check('wgang 전체글보기 · 최대 3쪽', wgang.menuId === '0' && wgang.maxListPages === 3)
-  check('🔴 카페 하루 상한 150 그대로 · 바퀴 13회', COLLECT_SOURCES.every((c) => c.dailyRequests === 150) && CYCLES.length === 13)
+  check('wgang 전체글보기 · 1쪽', wgang.menuId === '0' && wgang.maxListPages === 1)
+  check('🔴 카페 하루 상한 합이 계정 상한(300) 안 · 바퀴 13회',
+    COLLECT_SOURCES.reduce((n, c) => n + c.dailyRequests, 0) <= ACCOUNT_DAILY_REQUESTS && CYCLES.length === 13)
 }
 
 // ─────────────────────────────────────────────────────────
