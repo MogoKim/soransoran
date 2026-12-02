@@ -31,18 +31,21 @@ export const POST_NOT_FOUND = '글을 찾을 수 없어요. 목록으로 돌아�
  * 🔴 서버가 되돌려 주는 문장(POST_*_TOO_SHORT)과 다른 자리다.
  *    저쪽은 "보냈는데 안 됐다", 이쪽은 "아직 보낼 수 없다" 다.
  */
+export const POST_BLOCK_BOARD = '게시판을 골라 주세요'
 export const POST_BLOCK_UPLOADING = '사진을 올리는 중이에요'
 export const POST_BLOCK_TITLE = '제목을 입력해 주세요'
 export const POST_BLOCK_CONTENT = `내용을 ${MIN_POST_CONTENT_LENGTH}자 이상 입력해 주세요`
 export const POST_BLOCK_CONTENT_LONG = POST_CONTENT_TOO_LONG
 
 export type PostSubmitBlock =
+  | 'BOARD'
   | 'UPLOADING'
   | 'TITLE'
   | 'CONTENT'
   | 'CONTENT_LONG'
 
 const BLOCK_MESSAGE: Record<PostSubmitBlock, string> = {
+  BOARD: POST_BLOCK_BOARD,
   UPLOADING: POST_BLOCK_UPLOADING,
   TITLE: POST_BLOCK_TITLE,
   CONTENT: POST_BLOCK_CONTENT,
@@ -64,11 +67,15 @@ export function postBlockMessage(block: PostSubmitBlock): string {
  *    사진으로 세지 않는다. 그걸 세면 "버튼은 열렸는데 서버가 막는" 상태가 된다.
  */
 export function postSubmitBlock(input: {
+  /** 새 글에서 게시판을 아직 안 골랐다 — 고치기는 게시판을 바꾸지 않아 넘기지 않는다 */
+  boardMissing?: boolean
   uploading: boolean
   title: string
   textLength: number
   hasImage: boolean
 }): PostSubmitBlock | null {
+  // 맨 위 칸이 게시판이라 먼저 말한다 — 서버(createPost)도 게시판을 가장 먼저 본다
+  if (input.boardMissing) return 'BOARD'
   if (input.uploading) return 'UPLOADING'
   if (input.title.trim().length < MIN_POST_TITLE_LENGTH) return 'TITLE'
   if (!input.hasImage && input.textLength < MIN_POST_CONTENT_LENGTH) return 'CONTENT'

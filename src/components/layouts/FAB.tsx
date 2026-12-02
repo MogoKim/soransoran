@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { WRITABLE_BOARDS } from '@/lib/board-registry'
+import { BOARD_REGISTRY, WRITABLE_BOARDS } from '@/lib/board-registry'
+import { tagHref } from '@/lib/list-query'
 import { cn } from '@/lib/utils'
 
 /** 이 아래로는 접지 않는다 — 화면 맨 위에서 버튼이 깜빡이며 줄어드는 것을 막는다 */
@@ -14,12 +15,16 @@ const BOARD_HREF_TO_SLUG: Record<string, string> = Object.fromEntries(
   WRITABLE_BOARDS.map((b) => [b.href, b.slug]),
 )
 
+/** 여러 게시판 글이 섞이는 모아보기 — 전체글 · 태그 페이지. 게시판을 정하지 않은 /write 로 보낸다 */
+const ALL_HREF = BOARD_REGISTRY.find((b) => b.type === 'ALL')?.href
+const TAG_PREFIX = tagHref('')
+
 /**
  * 노출 여부와 목적지를 한 곳에서 정한다.
  * 둘을 따로 두면 버튼은 보이는데 엉뚱한 게시판으로 가는 상태가 생긴다.
  */
 function resolveWriteHref(pathname: string): string | null {
-  if (pathname === '/') return '/write'
+  if (pathname === '/' || pathname === ALL_HREF || pathname.startsWith(TAG_PREFIX)) return '/write'
 
   const slug = BOARD_HREF_TO_SLUG[pathname]
   return slug ? `/write?board=${slug}` : null

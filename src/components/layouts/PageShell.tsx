@@ -18,6 +18,8 @@ type PageShellProps = {
   children: React.ReactNode
   chrome?: 'full' | 'minimal'
   showWriteFab?: boolean
+  /** 상단 메뉴에서 켤 방 — 주소에 게시판이 없는 화면(새 글 상세)만 넘긴다(IconMenu) */
+  menuActiveHref?: string
 }
 
 /** Header / 본문 / FAB / Footer 를 한 곳에서 조립한다. */
@@ -25,6 +27,7 @@ export default function PageShell({
   children,
   chrome = 'full',
   showWriteFab = false,
+  menuActiveHref,
 }: PageShellProps) {
   const isFull = chrome === 'full'
   const hasWriteFab = isFull && showWriteFab
@@ -32,7 +35,7 @@ export default function PageShell({
   return (
     <ToastProvider>
       <Header />
-      {isFull ? <IconMenu /> : null}
+      {isFull ? <IconMenu activeHref={menuActiveHref} /> : null}
 
       {/* 페이지가 각자 <main> 을 가지므로 여기서는 래퍼만 둔다.
           FAB 이 마지막 요소를 가리지 않게 비우고, 넓은 화면은 버튼이 글 옆에 놓여 되돌린다. */}

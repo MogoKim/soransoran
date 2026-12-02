@@ -19,9 +19,11 @@ import {
   POST_CONTENT_TOO_SHORT,
   POST_CONTENT_TOO_LONG,
   POST_NOT_FOUND,
+  POST_BLOCK_BOARD,
 } from '@/lib/post-policy'
 import { sanitizePostHtml, isHtmlContent, postContentToText } from '@/lib/post-html'
 import { firstImageUrl } from '@/lib/post-media'
+import { normalizeMemberTagSlugs, resolveMemberTagIds } from '@/lib/member-post-tags'
 import type { BoardType } from '@prisma/client'
 
 /**
@@ -124,10 +126,15 @@ export async function createPost(
 
   // 🔴 새 글은 **지금 쓸 수 있는** 게시판에만(board-registry WRITABLE_BOARDS · 전환 스위치가 정한다).
   //    옛 게시판(갱년기톡 · 자유게시판)은 글이 남아 있어도 전환 뒤에는 새 글을 받지 않는다.
+  //    고르지 않은 채 온 요청은 고르라고 말한다(화면은 미리 골라 두지 않는다 — WRITE_PRESELECTED_BOARD_SLUG).
+  if (!boardSlug) return { error: POST_BLOCK_BOARD }
   const board = isWritableBoardSlug(boardSlug) ? getBoardBySlug(boardSlug) : undefined
   if (!board) {
     return { error: '글을 쓸 수 없는 게시판입니다.' }
   }
+  // 🔴 태그 — 3개 넘게 · 표에 없는 것은 저장 전에 거절한다(member-post-tags). DB 는 3개 이하일 때만 묻는다.
+  const picked = normalizeMemberTagSlugs(formData.getAll('tags'))
+  if (!picked.ok) return { error: picked.error }
   if (title.length < MIN_POST_TITLE_LENGTH) {
     return { error: POST_TITLE_TOO_SHORT }
   }
@@ -146,9 +153,16 @@ export async function createPost(
   const guardBlock = checkPostContent({ title, text })
   if (guardBlock) return guardFailure(guardBlock)
 
+  const tagRows = picked.slugs.length
+    ? await prisma.tag.findMany({ where: { slug: { in: picked.slugs }, active: true }, select: { id: true, slug: true } })
+    : []
+  const tags = resolveMemberTagIds(picked.slugs, tagRows)
+  if (!tags.ok) return { error: tags.error }
+
   const limited = checkActionRateLimit('post', userId, POST_LIMIT, POST_WINDOW_MS)
   if (!limited.ok) return { error: retryMessage(limited.retryAfterSec) }
 
+  // 글과 태그는 한 번에 쓴다(중첩 create = 한 트랜잭션) — 태그만 빠진 글 · 글 없는 태그가 남지 않는다
   const post = await prisma.post.create({
     data: {
       boardType: board.type as BoardType,
@@ -157,6 +171,9 @@ export async function createPost(
       thumbnailUrl: firstImageUrl(content),
       authorId: userId,
       source: 'USER',
+      ...(tags.tagIds.length
+        ? { tags: { create: tags.tagIds.map((tagId) => ({ tagId, source: 'MEMBER' as const })) } }
+        : {}),
     },
     select: { id: true },
   })

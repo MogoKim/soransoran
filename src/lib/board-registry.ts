@@ -326,10 +326,50 @@ const MENU_ORDER: Record<BoardType, number> = {
   MAGAZINE: 9,
 }
 
+/**
+ * 글쓰기에 게시판 없이 들어왔을 때(`/write` · `?board=` 가 쓸 수 없는 값) 미리 골라 둘 게시판.
+ *
+ * 🔴 켬 = 없음(사람이 고른다). 첫 게시판을 미리 고르면 30대 게시판에 40대 글이 쌓인다 —
+ *    나이대 게시판은 고르는 일이 곧 "나는 이 또래다" 라는 말이라 화면이 대신 말하지 않는다.
+ *    꺼짐 = 옛 첫 게시판(갱년기톡) — 지금 운영 화면 그대로. 전환 일주일 뒤 꺼짐 갈래를 지운다.
+ */
+export const WRITE_PRESELECTED_BOARD_SLUG: WritableBoardSlug | null = PIVOT_IA ? null : (WRITABLE_BOARDS[0]?.slug ?? null)
+
+/**
+ * 태그를 화면에 그리는가 — 목록 위 칩 · 카드 · 글 상세 · 글쓰기 칸. 켬만 그린다.
+ * 🔴 꺼짐이면 태그 표 · 글 태그 행이 DB 에 먼저 들어와 있어도(05 의 넣기 · 옛 갱년기톡 #갱년기) 지금 운영 화면 그대로다.
+ *    전환 일주일 뒤 이 값과 부르는 곳의 갈래를 지운다.
+ */
+export const SHOW_TAGS: boolean = PIVOT_IA
+
+/**
+ * 홈 「최근 새로 온 이웃」 — 거는 인사 수와 「더보기」 목적지(/neighbors).
+ * 켬 = 5명 + 더보기(나머지는 /neighbors 가 받는다) / 꺼짐 = 6명 · 더보기 없음(지금 운영 화면).
+ * 🔴 /neighbors 는 moreHref 가 있을 때만 열린다(꺼짐이면 404 — 메뉴에 없어도 주소로 열리면 색인될 수 있다).
+ *    더 실으면 인사 목록이 홈의 주인공이 된다. 전환 일주일 뒤 꺼짐 갈래를 지운다.
+ */
+export const HOME_NEWCOMERS: { take: number; moreHref: string | null } = PIVOT_IA
+  ? { take: 5, moreHref: '/neighbors' }
+  : { take: 6, moreHref: null }
+
+/**
+ * "글 보러 가기" 처럼 게시판 하나를 고르지 않고 글을 둘러보게 보낼 곳(빈 화면의 버튼).
+ * 켬 = 전체글 / 꺼짐 = 자유게시판(지금 운영 화면). 전환 일주일 뒤 꺼짐 갈래를 지운다.
+ */
+export const BROWSE_HREF: string = (
+  PIVOT_IA ? BOARD_REGISTRY.find((b) => b.type === 'ALL') : BOARD_REGISTRY.find((b) => b.type === 'FREE')
+)!.href
+
 /** 노출 여부는 showInMenu(스위치 꺼짐이면 legacy.showInMenu)가, 순서는 MENU_ORDER 가 정한다. */
 export const MENU_BOARDS = BOARD_REGISTRY.filter((b) => (PIVOT_IA ? b.showInMenu : b.legacy.showInMenu)).sort(
   (a, b) => MENU_ORDER[a.type] - MENU_ORDER[b.type],
 )
+
+/**
+ * 전체글(/community/all)을 여는가 — 메뉴에 전체글 칸이 있을 때만(켬). 꺼짐이면 404.
+ * 🔴 메뉴에 없는 모아보기를 주소로만 열어 두면 색인될 수 있다 — 여는 조건을 메뉴와 한 값에 묶는다.
+ */
+export const ALL_POSTS_OPEN: boolean = MENU_BOARDS.some((b) => b.type === 'ALL')
 
 /** 보드 타입 → 메타. 홈처럼 여러 보드 글을 섞어 보여줄 때 쓴다. */
 export function getBoardByType(type: BoardType): BoardMeta | undefined {

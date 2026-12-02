@@ -6,6 +6,8 @@ import { toPreview } from '@/lib/post-html'
 import { displayName } from '@/lib/display-name'
 import { TITLE_CARD } from '@/lib/typography'
 import { postHref } from '@/lib/post-href'
+import BoardBadge from '@/components/ui/board-badge'
+import { SHOW_TAGS } from '@/lib/board-registry'
 import type { BoardType } from '@prisma/client'
 
 export type PostCardData = {
@@ -17,9 +19,20 @@ export type PostCardData = {
   viewCount: number
   author: { name: string | null; nickname: string | null }
   _count: { comments: number }
+  /** 붙은 태그(최대 3 · 켜 둔 것만 — queries/posts POST_TAGS_SELECT) */
+  tags?: ReadonlyArray<{ tag: { slug: string; label: string } }>
 }
 
-export default function PostCard({ post }: { post: PostCardData }) {
+/**
+ * @param showBoard 게시판 이름 배지를 붙인다 — 여러 게시판 글이 섞이는 목록(전체글 · 태그)에서만.
+ *   게시판 목록은 상단 메뉴가 이미 어느 방인지 말해 붙이지 않는다.
+ *   옛 글도 옛 게시판 이름("자유게시판" · "갱년기톡")을 그대로 단다 — 주소와 같은 말이라 숨기지 않는다.
+ *
+ * 🔴 태그는 카드 안에서 글자로만 보인다(`#육아 #남편`). 카드 전체가 글로 가는 링크라
+ *    태그를 링크로 두면 링크 안에 링크가 생기고, 52px 누름 자리를 태그마다 주면 카드가 한 줄씩 늘어난다.
+ *    태그 페이지로 가는 길은 글 상세의 태그 칩이 맡는다.
+ */
+export default function PostCard({ post, showBoard = false }: { post: PostCardData; showBoard?: boolean }) {
   const preview = toPreview(post.content)
   const commentCount = post._count.comments
   // 보이는 조회 — 실제 + 글의 나이 · 댓글 수에 맞춘 값(display-counts · 전환 스위치가 꺼져 있으면 실제 그대로)
@@ -59,6 +72,8 @@ export default function PostCard({ post }: { post: PostCardData }) {
           작성자·시간을 한 span 으로 묶어, 줄이 바뀌어도 "누가"와 "언제"가 갈라지지 않게 한다.
           작성자에만 굵기를 줘 "누가 썼는지"가 통계 숫자보다 먼저 잡히게 한다. */}
       <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-content-muted">
+        {/* 배지는 메타 줄 맨 앞 — 홈 · 베스트 줄(PostListItem)과 같은 quiet 굵기라 제목보다 앞서지 않는다 */}
+        {showBoard ? <BoardBadge boardType={post.boardType} quiet /> : null}
         <span className="flex items-center gap-1.5 font-medium">
           {displayName(post.author)}
           <span aria-hidden>·</span>
@@ -75,6 +90,9 @@ export default function PostCard({ post }: { post: PostCardData }) {
           <span className="flex items-center gap-1">
             <StatIcon name="eye" /> {views}
           </span>
+        ) : null}
+        {SHOW_TAGS && post.tags && post.tags.length > 0 ? (
+          <span className="break-keep">{post.tags.map(({ tag }) => `#${tag.label}`).join(' ')}</span>
         ) : null}
       </div>
     </Link>
