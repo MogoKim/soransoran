@@ -7,6 +7,7 @@
  *
  * 🔴 순수 함수다. DB 를 읽지 않고 받은 것만 본다.
  */
+import { COMMUNITY_BOARD_TYPES } from './board-registry'
 
 /**
  * 🔴 **3축 플래그를 직접 다루지 않는다.**
@@ -71,7 +72,8 @@ export function verifyPublishedRow(r: PublishedRowFacts): string[] {
   const p = r.post
   if (p.status !== 'PUBLISHED') problems.push(`Post status=${p.status}`)
   if (p.source !== 'SYSTEM') problems.push(`Post source=${p.source}`)
-  if (p.boardType !== 'FREE') problems.push(`Post boardType=${p.boardType}`)
+  // 게시판은 판정이 정한다(갱년기톡 · 새 게시판 포함) — 커뮤니티 글이 사는 게시판이면 된다(board-registry · 손 목록 0)
+  if (!(COMMUNITY_BOARD_TYPES as readonly string[]).includes(p.boardType)) problems.push(`Post boardType=${p.boardType}`)
   if (p.personaId !== r.queuePersonaId) problems.push('persona 불일치')
 
   // ③ 🔴 색인 대상인가 — 이 레인의 존재 이유다.

@@ -8,7 +8,7 @@ import PostEditor from '@/components/features/PostEditor'
 import WriteFooter, { WriteFooterSpacer } from '@/components/features/WriteFooter'
 import WriteTopBar from '@/components/features/WriteTopBar'
 import { createPost, type ActionState } from '@/lib/actions/posts'
-import { COMMUNITY_BOARDS, type CommunityBoardSlug } from '@/lib/board-registry'
+import { WRITABLE_BOARDS, type WritableBoardSlug } from '@/lib/board-registry'
 import { trackEvent } from '@/lib/analytics/track'
 import { clearWriteAuthMarker, takeWriteAuthMarker } from '@/lib/analytics/write-auth-marker'
 import { firstImageUrl } from '@/lib/post-media'
@@ -45,15 +45,15 @@ const DRAFT_SAVE_FAILED =
 /**
  * 아무 문자열이나 받아 레지스트리에 실재하는 slug 로 만든다.
  *
- * 🔴 돌려주는 타입이 CommunityBoardSlug 다. 이 화면에 들어오는 slug 는 주소(`?board=`)와
+ * 🔴 돌려주는 타입이 WritableBoardSlug 다. 이 화면에 들어오는 slug 는 주소(`?board=`)와
  *    임시저장(localStorage)에서 오는데 둘 다 사람이 고칠 수 있는 값이다.
  *    그대로 두면 계측 파라미터에 임의 문자열이 실릴 수 있다 — 여기서 한 번 좁히고,
  *    그 뒤로는 타입이 그 자리를 지킨다.
- *    `?board=magazine` 처럼 글을 쓸 수 없는 보드로 와도 커뮤니티 게시판으로 떨어진다.
+ *    `?board=magazine` · 옛 게시판처럼 지금 글을 쓸 수 없는 보드로 와도 쓸 수 있는 첫 게시판으로 떨어진다.
  */
-function resolveBoardSlug(slug: string | undefined): CommunityBoardSlug {
-  const found = COMMUNITY_BOARDS.find((b) => b.slug === slug)
-  return found ? found.slug : COMMUNITY_BOARDS[0].slug
+function resolveBoardSlug(slug: string | undefined): WritableBoardSlug {
+  const found = WRITABLE_BOARDS.find((b) => b.slug === slug)
+  return found ? found.slug : WRITABLE_BOARDS[0].slug
 }
 
 /**
@@ -186,7 +186,7 @@ export default function PostForm({
       applyDraft(draft, 'mount')
     } else {
       // 이 게시판에 쓰던 것이 없을 때만 다른 게시판을 본다 — 있으면 그것이 답이다.
-      setOtherDraft(findLatestDraft(COMMUNITY_BOARDS.map((b) => b.slug).filter((s) => s !== slug)))
+      setOtherDraft(findLatestDraft(WRITABLE_BOARDS.map((b) => b.slug).filter((s) => s !== slug)))
     }
     // 마운트 시 한 번만 복원한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -314,7 +314,7 @@ export default function PostForm({
    * 🔴 넘긴 뒤에는 다시 누를 수 없다. 서버가 막아 세우면 위 effect 가 다시 열어 준다.
    */
   const canSubmit = block === null && !submitting && !guard.blocked
-  const board = COMMUNITY_BOARDS.find((b) => b.slug === boardSlug)
+  const board = WRITABLE_BOARDS.find((b) => b.slug === boardSlug)
 
   return (
     <form
@@ -482,7 +482,7 @@ export default function PostForm({
         onChange={(e) => handleBoardChange(e.target.value)}
         className="min-h-[52px] border-b border-subtle bg-transparent text-content-primary"
       >
-        {COMMUNITY_BOARDS.map((b) => (
+        {WRITABLE_BOARDS.map((b) => (
           <option key={b.slug} value={b.slug}>
             {b.label}
           </option>
