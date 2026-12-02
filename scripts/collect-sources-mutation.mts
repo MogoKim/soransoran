@@ -41,6 +41,8 @@ const MUTATIONS: { name: string; check: string; edits: Edit[] }[] = [
       replace: 'export const SOURCE_TRACE_NAMES: readonly string[] = ([] as string[])' }] },
   { name: '출처 이름 — 마지막 확인이 표의 이름을 보지 않는다(손 목록만)', check: CHECK.sources,
     edits: [{ file: F.profile, find: '  ...sourceNameHitsIn(text),\n', replace: '' }] },
+  { name: '출처 이름 — 바꾸는 말을 「다른 카페」로(「카페에 올렸」 패턴에 걸려 살리려던 글이 건너뛰어진다)', check: CHECK.sources,
+    edits: [{ file: F.table, find: "out = out.replace(re, '다른 곳')", replace: "out = out.replace(re, '다른 카페')" }] },
   { name: '출처 이름 — 경계 없이 낱말 속도 가린다(레테르 · 스파룸)', check: CHECK.sources,
     edits: [{ file: F.table, find: "  const before = [...name].length <= 2 ? '(?<![가-힣A-Za-z0-9])' : ''", replace: "  const before = ''" }] },
   // 회원 확인 하루 1번

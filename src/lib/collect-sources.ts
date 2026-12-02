@@ -30,7 +30,7 @@ export type CollectSourceRow = {
   readonly addressTerms: readonly string[]
   /**
    * 🔴 **출처 카페 이름 · 줄임말 — 우리 글에 절대 나오지 않는다**(창업자 12-02).
-   *    모델 입력에서 「다른 카페」로 바꾸고(`maskSensitive`) 마지막 적재에서 다시 본다(`originTraceHitsIn`).
+   *    모델 입력에서 「다른 곳」으로 바꾸고(`maskSensitive`) 마지막 적재에서 다시 본다(`originTraceHitsIn`).
    */
   readonly traceNames: readonly string[]
   /**
@@ -113,11 +113,14 @@ export function sourceNameHitsIn(text: string): string[] {
   return SOURCE_NAME_RES.filter(({ re }) => { re.lastIndex = 0; return re.test(text) }).map(({ name }) => name)
 }
 
-/** 출처 카페 이름 → 「다른 카페」 · 호칭 → 「다들」. 🔴 대괄호 표식을 쓰지 않는다 — 모델이 표식을 따라 쓴다 */
+/**
+ * 출처 카페 이름 → 「다른 곳」 · 호칭 → 「다들」. 🔴 대괄호 표식을 쓰지 않는다 — 모델이 표식을 따라 쓴다.
+ * 🔴 「다른 카페」가 아니다 — 「다른 카페에 올렸는데」는 출처 흔적 행동 패턴(「카페에 … 올렸」)에 걸려 살리려던 글이 건너뛰어진다.
+ */
 export function replaceSourceNames(text: string): string {
   let out = text
   for (const t of SOURCE_ADDRESS_TERMS) out = out.split(t).join('다들')
-  for (const { re } of SOURCE_NAME_RES) out = out.replace(re, '다른 카페')
+  for (const { re } of SOURCE_NAME_RES) out = out.replace(re, '다른 곳')
   return out
 }
 

@@ -7,7 +7,7 @@
  *   ④ 보호장치가 계정 전체 상한을 본다 · 403 · 429 · 로그인 화면이 각자의 코드로 남는다
  *   ⑤ 상세 원장의 사유 칸 — 옛 줄은 사유 없음으로 읽힌다
  *   ⑥ 회원 확인 하루 1번(`daily`) — 둘째 회차 0 · 가입 화면이면 회차 멈춤 + 다음 회차 다시 확인
- *   ⑦ 출처 카페 이름 불변식 — 표에서 파생 · 입력에서 「다른 카페」 · 마지막 적재에서 확인
+ *   ⑦ 출처 카페 이름 불변식 — 표에서 파생 · 입력에서 「다른 곳」 · 마지막 적재에서 확인
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -289,16 +289,16 @@ for (const s of COLLECT_SOURCES) {
   const { recheck } = await import('./micro-seed-supply-autofill.mjs')
   const { RETIRED_SOURCES, SOURCE_TRACE_NAMES, sourceNameHitsIn, replaceSourceNames } = await import('../src/lib/collect-sources')
   const names = [...COLLECT_SOURCES, ...RETIRED_SOURCES].flatMap((c) => c.traceNames)
-  // ① 지어낸 시험 원문(창업자 예시 꼴) — 가린 뒤 출처 이름 0 · 「다른 카페」로 읽힌다
+  // ① 지어낸 시험 원문(창업자 예시 꼴) — 가린 뒤 출처 이름 0 · 「다른 곳」으로 읽힌다
   const samples = ['레테에 극우 성향 글이 자꾸 올라와요', '우갱 보다가 생각나서 써요', '레테님들 혹시 이거 아세요']
   for (const t of samples) {
     const m = maskSensitive(t)
     check(`🔴 ① 「${t}」 → 「${m}」 출처 이름 0`, sourceNameHitsIn(m).length === 0 && originTraceHitsIn(m).length === 0, m)
   }
-  check('🔴 ① 「레테에」는 「다른 카페에」로 읽힌다', maskSensitive(samples[0]!).startsWith('다른 카페에 '))
+  check('🔴 ① 「레테에」는 「다른 곳에」로 읽힌다', maskSensitive(samples[0]!).startsWith('다른 곳에 '))
   check('🔴 ① 호칭은 「다들」로 바뀐다', maskSensitive(samples[2]!).startsWith('다들 혹시'))
   check('① 대괄호 표식을 쓰지 않는다', !/\[[^\]]*카페[^\]]*\]/.test(samples.map(maskSensitive).join(' ')))
-  check('① 긴 이름이 먼저 — 「레몬테라스」가 「다른 카페」 하나로 바뀐다', replaceSourceNames('레몬테라스에서') === '다른 카페에서')
+  check('① 긴 이름이 먼저 — 「레몬테라스」가 「다른 곳」 하나로 바뀐다', replaceSourceNames('레몬테라스에서') === '다른 곳에서')
   check('① 「우아한 갱년기」 · 「미즈넷」 · 「파우더룸」 · 「파룸」 · 「82쿡」도 바뀐다',
     ['우아한 갱년기에', '미즈넷에', '파우더룸에', '파룸 언니들', '82쿡 보면'].every((t) => sourceNameHitsIn(maskSensitive(t)).length === 0))
   check('① 주소 속 출처 이름은 링크로 통째로 가린다', maskSensitive('https://www.82cook.com/a 여기') === '[링크] 여기')
@@ -306,6 +306,13 @@ for (const s of COLLECT_SOURCES) {
   const orig = { measure: 'x' }
   const r1 = recheck('레테에 올라온 얘기', '본문입니다 우리 동네 이야기', orig)
   check('🔴 ② 이름이 든 초안은 recheck 가 건너뛴다(ORIGIN_TRACE)', r1.some((b) => b.startsWith('ORIGIN_TRACE')), r1.join(' · '))
+  const posted = maskSensitive('레테에 올렸는데 답이 없네요')
+  check('🔴 ② 「레테에 올렸는데」 → 「다른 곳에 올렸는데」', posted === '다른 곳에 올렸는데 답이 없네요', posted)
+  const r3 = recheck('고민이 있어요', posted, orig)
+  check('🔴 ② 바꾼 말은 출처 흔적(행동 패턴 · 「다른 데」 포함)에 걸리지 않아 recheck 가 건너뛰지 않는다',
+    originTraceHitsIn(posted).length === 0 && !r3.some((b) => b.startsWith('ORIGIN_TRACE')), `${originTraceHitsIn(posted).join(',')} · ${r3.join(' · ')}`)
+  check('② 바꾸는 말 「다른 곳」 자체가 출처 흔적이 아니다',
+    ['다른 곳', '다른 곳에', '다른 곳에서', '다른 곳에 올렸', '다른 곳에도 물어봤'].every((t) => originTraceHitsIn(t).length === 0))
   const r2 = recheck('동네 카페라떼 맛집', '본문입니다 우리 동네 이야기', orig)
   check('② 이름이 없으면 ORIGIN_TRACE 로 건너뛰지 않는다', !r2.some((b) => b.startsWith('ORIGIN_TRACE')), r2.join(' · '))
   // ③ 표에서 파생 — 표의 이름이 전부 가려지고 확인된다(가짜 줄을 더한 표는 아래 파생 함수로 잰다)
