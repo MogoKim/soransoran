@@ -30,6 +30,7 @@ import {
   judgeOperatorTitle,
   judgeOperatorWriter,
   OPERATOR_BOARDS,
+  OPERATOR_POST_BOARDS,
   OPERATOR_COMMENT_CONTEXT_POLICY,
   type OperatorWriterFacts,
 } from '../src/lib/operator-writer'
@@ -43,6 +44,7 @@ import { classifyComment, windowFromRows, judgeRatio } from '../src/lib/persona-
 import { planCommentDistribution, type PlannerPersona, type PlannerPost } from '../src/lib/persona-comment-planner'
 import { COMMENT_REACTION_ROLES } from '../src/lib/persona-reaction-roles'
 import { isRealMember } from '../src/lib/admin-format'
+import { COMMUNITY_BOARD_TYPES, WRITABLE_BOARD_TYPES } from '../src/lib/board-registry'
 import { displayName } from '../src/lib/display-name'
 import { targetCommentCounts } from '../src/lib/persona-target-tx'
 import { existsSync, readFileSync } from 'node:fs'
@@ -142,7 +144,9 @@ console.log('\n══════ ② 저장 직전 값 — 레인이 섞이지 
 console.log('\n══════ ③ 게시판 — 매거진·베스트는 게시판이 아니다')
 // ─────────────────────────────────────────────────────────
 {
-  expect('갱년기톡·자유게시판만', [...OPERATOR_BOARDS], ['MENOPAUSE', 'FREE'])
+  expect('댓글 대상 = 커뮤니티 글이 사는 게시판(표에서 파생 · 새 다섯 + 옛 둘)', [...OPERATOR_BOARDS], [...COMMUNITY_BOARD_TYPES])
+  expect('새 글 = 지금 쓰는 게시판(표에서 파생 · 스위치 꺼짐 = 옛 둘)', OPERATOR_POST_BOARDS.map((b) => b.type), [...WRITABLE_BOARD_TYPES])
+  expect('🔴 전체글은 아니다', isOperatorBoard('ALL'), false)
   expect('🔴 매거진은 아니다', isOperatorBoard('MAGAZINE'), false)
   expect('🔴 베스트는 아니다', isOperatorBoard('BEST'), false)
   expect('🔴 빈 값도 아니다', isOperatorBoard(''), false)
@@ -436,6 +440,9 @@ console.log('\n══════ ⑧ 공개 표시 — 닉네임만 보이고 �
     'src/lib/queries/my.ts',
     'src/components/features/CommentItem.tsx',
     'src/app/community/[boardSlug]/[postId]/page.tsx',
+    'src/app/post/[postId]/page.tsx',
+    'src/components/features/PostDetailScreen.tsx',
+    'src/lib/post-detail-route.ts',
     'src/app/community/[boardSlug]/page.tsx',
     'src/app/page.tsx',
     'src/app/best/page.tsx',

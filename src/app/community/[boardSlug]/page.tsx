@@ -169,7 +169,7 @@ export default async function BoardPage({
           <PostExposureList as="ul" surface="BOARD" className="flex flex-col [&>li+li]:border-t [&>li+li]:border-subtle">
             {posts.map((post) => (
               <li key={post.id}>
-                <PostCard post={post} boardHref={board.href} />
+                <PostCard post={post} />
               </li>
             ))}
           </PostExposureList>

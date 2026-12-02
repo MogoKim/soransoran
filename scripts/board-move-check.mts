@@ -4,7 +4,7 @@
  *
  *   ① 판정표 — 허용 · 막힘 사유 · 우선순위 (board-move.ts)
  *   ② 소스 계약 — 권한이 먼저 · 바꾸는 값은 boardType 하나 · 자동 운영 기록 · OperatorWriteLog write 0 ·
- *      best-v1 이름 0 · 브라우저 확인창 0 · 옛 주소 redirect 는 공개 조회 뒤에만(307)
+ *      best-v1 이름 0 · 브라우저 확인창 0 · 옛 주소 redirect 는 공개 조회 뒤에만(옛 게시판 사이 307 · 308 은 /post 목적지만)
  *   ③ 공용 Post 잠금 — 게시판 변경 · 자동 후보 적재 · 수동 대상 지정이 전부 잠금을 먼저 잡는다(live writer 연결)
  *
  *   DB 쪽(실제 트랜잭션 · 동시성 · 불변)은 board-move-db-check.mts, 화면 주소는 board-move-http-check.mts.
@@ -15,6 +15,7 @@ import {
   BOARD_MOVE_BLOCK_MESSAGE, MOVABLE_BOARDS, OPEN_PERSONA_CANDIDATE_STATUSES, judgeBoardMove, judgeBoardMoveSource,
   type BoardMoveFacts,
 } from '../src/lib/board-move'
+import { PIVOT_IA, WRITABLE_BOARD_TYPES } from '../src/lib/board-registry'
 
 let pass = 0
 let fail = 0
@@ -36,7 +37,7 @@ const verdict = (patch: Partial<BoardMoveFacts>, to: unknown) => {
 }
 
 console.log('\n■ 1. 판정표')
-check('옮길 수 있는 게시판은 FREE · MENOPAUSE 둘뿐', MOVABLE_BOARDS.join() === 'FREE,MENOPAUSE')
+check('옮길 수 있는 게시판 = 지금 쓰는 게시판(표에서 파생 · 스위치 꺼짐 = 갱년기톡 · 자유게시판)', MOVABLE_BOARDS.join() === WRITABLE_BOARD_TYPES.join() && MOVABLE_BOARDS.join() === (PIVOT_IA ? 'THIRTIES,FORTIES,FIFTIES_PLUS,BEAUTY,ENT' : 'MENOPAUSE,FREE'))
 check('열린 후보 = PENDING · APPROVED · EDITED (PUBLISHED · DECLINED · EXPIRED 는 끝난 후보)',
   OPEN_PERSONA_CANDIDATE_STATUSES.join() === 'PENDING,APPROVED,EDITED')
 const cases: [string, Partial<BoardMoveFacts>, unknown, string][] = [
@@ -118,7 +119,7 @@ console.log('\n■ 5. 화면 — 이름 · 확인 단계 · 숨기지 않고 이
   const raw = readFileSync('src/components/admin/AdminBoardMovePanel.tsx', 'utf8')
   check('명칭 "게시판 변경" · "카테고리 변경" 0', raw.includes('게시판 변경') && !raw.includes('카테고리 변경'))
   check('브라우저 확인창 0 — 화면 안 확인 단계가 있다', !/\bconfirm\s*\(/.test(panel) && /step === 'confirm'/.test(panel) && panel.includes('변경 확정'))
-  check('확인 문구 — "…에서 …으로 변경합니다." + 유지 항목', /에서 \{boardLabels\[target\]\}으로 변경합니다\./.test(panel) && /제목·본문·작성자·댓글/.test(raw))
+  check('확인 문구 — "…에서 …으로 변경합니다." + 유지 항목', /에서 \{boardLabels\(target\)\}으로 변경합니다\./.test(panel) && /제목·본문·작성자·댓글/.test(raw))
   check('막힌 글 — 패널을 숨기지 않고 이유 문구를 보인다', /blockedReason/.test(panel) && /\{blockedReason\}/.test(panel) && !/if \(locked\) return null/.test(panel))
   check('같은 게시판은 고를 수 없고 버튼이 닫힌다', /disabled=\{b === current\}/.test(panel) && /target !== current/.test(panel))
   check('임의 hex 색 0', !/#[0-9a-fA-F]{3,8}\b/.test(raw))
@@ -126,17 +127,26 @@ console.log('\n■ 5. 화면 — 이름 · 확인 단계 · 숨기지 않고 이
   check('관리자 글 상세가 서버와 같은 사실 읽기 · 판정을 쓴다', /readBoardMoveFacts\(prisma, post\.id\)/.test(page) && /judgeBoardMoveSource\(moveFacts\)/.test(page) && /<AdminBoardMovePanel/.test(page))
 }
 
-console.log('\n■ 6. 옛 고객 주소 — 공개 글만 새 정식 주소로 307(임시) · 308(영구) 0')
+console.log('\n■ 6. 옛 고객 주소 — 공개 조회 뒤에만 이동 · 옛 게시판 사이는 307(임시) · 308 은 /post 목적지만')
 {
-  const detail = code('src/app/community/[boardSlug]/[postId]/page.tsx')
-  const at = detail.indexOf('export default async function PostDetailPage(')
-  const body = detail.slice(at)
-  const nf = body.indexOf('if (!detail) notFound()')
+  // 주소 규칙은 post-href.ts resolvePostRoute 하나 · 라우트 입구는 post-detail-route.ts openPostRoute 하나다(설계 4판 2절 B).
+  //   표 단위 사례(옛 글 문자열 동일 · 307 · 308 · 404) 와 변이는 check:post-href 가 돈다. 여기서는 게시판 변경과 닿는 계약만 본다.
+  const entry = code('src/lib/post-detail-route.ts')
+  const body = entry.slice(entry.indexOf('export async function openPostRoute('))
+  const read = body.indexOf('await getPostDetail(postId)')
+  const nf = body.indexOf('notFound()')
   const rd = body.indexOf('redirect(')
-  check('공개 조회(getPostDetail)가 null 이면 404 가 먼저 — 숨김 · 삭제 · 차단 글은 redirect 로 새지 않는다', nf >= 0 && rd > nf)
-  check('redirect 는 게시판이 다를 때만 · 커뮤니티 게시판이 아니면 404', /if \(detail\.post\.boardType !== board\.type\) \{/.test(body) && /!current\.isCommunity\) notFound\(\)/.test(body))
-  check('정식 주소는 board-registry 에서 만든다 · 임시 redirect()', /\bredirect\(`\$\{current\.href\}\/\$\{detail\.post\.id\}`\)/.test(body))
-  check('🔴 permanentRedirect(308) 0 — 게시판은 다시 옮겨질 수 있다', !/permanentRedirect/.test(detail))
+  check('공개 조회(getPostDetail)가 null 이면 404 가 먼저 — 숨김 · 삭제 · 차단 글은 redirect 로 새지 않는다',
+    read >= 0 && nf > read && rd > nf && /if \(decision\.kind === 'notFound' \|\| !detail\) notFound\(\)/.test(body))
+  const rule = code('src/lib/post-href.ts')
+  const resolve = rule.slice(rule.indexOf('export function resolvePostRoute('))
+  check('커뮤니티 게시판이 아닌 주소 · 글은 404', /!getBoardBySlug\(request\.boardSlug\)\?\.isCommunity\) return \{ kind: 'notFound' \}/.test(resolve)
+    && /if \(!home \|\| !home\.isCommunity\) return \{ kind: 'notFound' \}/.test(resolve))
+  check('옛 게시판 글은 들어온 게시판이 그 글의 게시판일 때만 그린다 · 아니면 그 글의 주소로',
+    /keepsBoard \? request\.boardSlug === home\.slug : request\.boardSlug === null/.test(resolve)
+    && /to: `\$\{postHref\(post\)\}\$\{suffix\}`/.test(resolve))
+  check('🔴 영구 이동(308)은 목적지가 /post 일 때만 — 옛 게시판 주소는 다시 옮겨질 수 있어 307',
+    /permanent: !keepsBoard \}/.test(resolve) && /if \(decision\.permanent\) permanentRedirect\(decision\.to\)\n\s*redirect\(decision\.to\)/.test(body))
 }
 
 console.log('\n■ 7. 게시글 단위 공용 mutex — 같은 글의 게시판 · 열린 후보를 바꾸는 writer 는 전부 Post 잠금을 먼저 잡는다')

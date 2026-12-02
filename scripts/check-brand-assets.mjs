@@ -963,7 +963,7 @@ const logoProblems = []
     }
 
     // 🔴 그 파일이 서버 번들에 올라가도록 적어 두었는가 (없으면 배포에서만 깨진다)
-    const OG_ROUTES = ['/opengraph-image', '/community/[boardSlug]/[postId]/opengraph-image']
+    const OG_ROUTES = ['/opengraph-image', '/community/[boardSlug]/[postId]/opengraph-image', '/post/[postId]/opengraph-image']
     const missingTrace = tracingIncludesLogo(
       readFileSync(join(ROOT, 'next.config.js'), 'utf8'),
       './' + rel,

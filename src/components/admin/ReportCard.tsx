@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import type { BoardType } from '@prisma/client'
 import { boardLabel, formatKst, isRealMember } from '@/lib/admin-format'
 import { REPORT_REASONS } from '@/lib/report-reasons'
 import AdminActionButton from '@/components/admin/AdminActionButton'
@@ -64,7 +65,7 @@ export type ReportCardData = {
     title: string
     content: string
     status: string
-    boardType: 'MENOPAUSE' | 'FREE' | 'MAGAZINE'
+    boardType: BoardType
     author: Author
   } | null
   comment: {

@@ -24,6 +24,7 @@ import {
   POST_CONTENT_TOO_SHORT,
 } from '@/lib/post-policy'
 import { isOperatorBoard, judgeOperatorTitle } from '@/lib/operator-writer'
+import { isWritableBoardType } from '@/lib/board-registry'
 import {
   createOperatorCommentTx,
   createOperatorPostTx,
@@ -217,7 +218,8 @@ export async function createOperatorPost(
   const fail = (error: string): ComposeActionState => ({ error, kept, kind: 'post' })
 
   if (writerId === '') return fail('작성자를 골라 주세요.')
-  if (!isOperatorBoard(boardType)) return fail('게시판을 골라 주세요.')
+  // 🔴 새 글은 지금 쓰는 게시판에만(옛 게시판 쓰기 닫힘) — 댓글 대상(isOperatorBoard)과 다른 축이다
+  if (!isWritableBoardType(boardType)) return fail('게시판을 골라 주세요.')
   if (requestKey === '') return fail('다시 시도해 주세요.')
 
   const titleError = judgeOperatorTitle(title)

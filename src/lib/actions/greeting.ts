@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
-import { getBoardByType } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { checkActionRateLimit, retryMessage } from '@/lib/rate-limit'
 import { checkContent } from '@/lib/content-guard'
 import { requireOnboarded, MEMBER_NOT_FOUND } from '@/lib/onboarding-guard'
@@ -95,15 +95,6 @@ export async function submitGreeting(
   }
   if (member.firstGreetingAt) return { error: ALREADY_GREETED }
 
-  /**
-   * 🔴 slug 를 손으로 적지 않는다.
-   *    저장은 FIRST_GREETING_BOARD_TYPE 을 쓰는데 링크만 'free' 를 박아 두면,
-   *    나중에 첫 인사가 다른 게시판으로 옮겨질 때 글은 옮겨가고 링크는
-   *    남은 자리를 가리킨다. 같은 상수에서 둘 다 나오게 둔다.
-   */
-  const board = getBoardByType(FIRST_GREETING_BOARD_TYPE)
-  if (!board) return { error: SAVE_FAILED }
-
   try {
     /**
      * 🔴 자리를 먼저 잡고 글을 쓴다.
@@ -146,7 +137,11 @@ export async function submitGreeting(
     })
 
     revalidatePath('/')
-    return { postId: post.id, href: `${board.href}/${post.id}` }
+    /**
+     * 🔴 주소를 손으로 적지 않는다. 저장과 같은 상수(FIRST_GREETING_BOARD_TYPE)로 postHref 가 만든다 —
+     *    첫 인사가 다른 게시판으로 옮겨질 때 링크만 남은 자리를 가리키지 않게.
+     */
+    return { postId: post.id, href: postHref({ id: post.id, boardType: FIRST_GREETING_BOARD_TYPE }) }
   } catch (error) {
     if (error instanceof Error && error.message === 'ALREADY_GREETED') {
       return { error: ALREADY_GREETED }

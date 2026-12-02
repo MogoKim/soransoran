@@ -57,7 +57,7 @@ const P = {
   tracking: 'src/lib/signup-funnel-tracking.ts',
   header: 'src/components/layouts/HeaderAuth.tsx',
   admin: 'src/lib/admin.ts',
-  community: 'src/app/community/[boardSlug]/[postId]/page.tsx',
+  community: 'src/components/features/PostDetailScreen.tsx', // 옛 글 · 새 글 상세가 같이 그리는 화면
   magazine: 'src/app/magazine/[slug]/page.tsx',
   boundary: 'src/components/features/signup-funnel/SignupFunnelBoundary.tsx',
   tracker: 'src/components/features/signup-funnel/SignupFunnelTracker.tsx',

@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import { requireAdmin } from '@/lib/admin'
 import { DISCOVERY_ELIGIBLE_WHERE } from '@/lib/post-visibility'
+import { COMMUNITY_BOARD_TYPES } from '@/lib/board-registry'
 import { resolveExpiresAt, type ExpiryChoice } from '@/lib/home-exposure-rules'
 
 /**
@@ -27,8 +28,8 @@ import { resolveExpiresAt, type ExpiryChoice } from '@/lib/home-exposure-rules'
 
 const SURFACE = 'HOME_POPULAR' as const
 
-/** 홈 인기글이 다루는 게시판. 매거진은 대상이 아니다. */
-const TARGET_BOARDS = ['MENOPAUSE', 'FREE'] as const
+/** 홈 인기글이 다루는 게시판 = 커뮤니티 글이 사는 곳(board-registry). 매거진은 대상이 아니다. */
+const TARGET_BOARDS = COMMUNITY_BOARD_TYPES
 
 export type HomeExposureState = { error?: string; ok?: true }
 

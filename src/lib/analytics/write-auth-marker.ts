@@ -26,7 +26,7 @@
 
 const MARKER_KEY = 'soran-write-auth-return'
 
-import type { CommunityBoardSlug } from '@/lib/board-registry'
+import type { WritableBoardSlug } from '@/lib/board-registry'
 
 /** 왕복에 허용하는 시간 */
 export const WRITE_AUTH_MARKER_TTL_MS = 30 * 60 * 1000
@@ -68,7 +68,7 @@ export function clearWriteAuthMarker(): void {
 }
 
 /** 인증하러 나가기 직전에 심는다 */
-export function markWriteAuthStart(boardSlug: CommunityBoardSlug, now: number): void {
+export function markWriteAuthStart(boardSlug: WritableBoardSlug, now: number): void {
   try {
     const marker: WriteAuthMarker = { boardSlug, expiresAt: now + WRITE_AUTH_MARKER_TTL_MS }
     localStorage.setItem(MARKER_KEY, JSON.stringify(marker))
@@ -86,7 +86,7 @@ export function markWriteAuthStart(boardSlug: CommunityBoardSlug, now: number): 
  * 🔴 게시판이 다르면 지우지 않는다. `?board=` 를 잃고 돌아온 사람은 다른 게시판 화면에서
  *    "이어서 쓰기" 로 자기 글을 복원한다 — 그때 이 표식이 살아 있어야 그 왕복을 셀 수 있다.
  */
-export function takeWriteAuthMarker(boardSlug: CommunityBoardSlug, now: number): boolean {
+export function takeWriteAuthMarker(boardSlug: WritableBoardSlug, now: number): boolean {
   const marker = readMarker()
   if (!marker) return false
 

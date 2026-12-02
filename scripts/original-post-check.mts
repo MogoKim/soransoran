@@ -96,7 +96,7 @@ console.log('\n══════ ① 게시판 힌트')
   expect('  BEST 도 아니다', isPostBoardHint('BEST'), false)
   expect('  빈 문자열 아님', isPostBoardHint(''), false)
   expect('  숫자 아님', isPostBoardHint(1), false)
-  expect(`힌트 ${POST_BOARD_HINTS.length}종`, POST_BOARD_HINTS.length, 2)
+  expect(`힌트 ${POST_BOARD_HINTS.length}종 = 커뮤니티 게시판(새 다섯 + 옛 둘)`, POST_BOARD_HINTS.length, 7)
 }
 
 console.log('\n══════ ② 프롬프트 차단 조건')

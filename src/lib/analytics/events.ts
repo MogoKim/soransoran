@@ -14,7 +14,7 @@
  *
  * 🔴 여기 없는 이벤트는 보낼 수 없다. trackEvent 가 이 map 의 키만 받는다.
  */
-import type { CommunityBoardSlug } from '@/lib/board-registry'
+import type { WritableBoardSlug } from '@/lib/board-registry'
 import type { MagazineRecommendationSlot } from '@/content/magazine/graph/types'
 import type { MagazineRelationSurface, MagazineRelationType } from '@/lib/magazine-graph'
 
@@ -60,15 +60,15 @@ export type MagazineReadDepth = '1' | '2' | '3' | '4+'
 
 export type SoranEventMap = {
   /** 유효한 글을 쓴 비회원에게 로그인 안내가 실제로 열렸다 */
-  write_login_prompt: { board_slug: CommunityBoardSlug; draft_saved: boolean }
+  write_login_prompt: { board_slug: WritableBoardSlug; draft_saved: boolean }
   /** 그 안내에서 카카오로 계속하기를 실제로 눌렀다 */
-  write_auth_start: { board_slug: CommunityBoardSlug; method: 'kakao' }
+  write_auth_start: { board_slug: WritableBoardSlug; method: 'kakao' }
   /** 온보딩이 끝나 회원이 됐다. 계정 생애 1회 */
   sign_up: { method: 'kakao' }
   /** 인증 왕복을 마치고 돌아와 쓰던 글이 실제로 복원됐다 */
-  write_draft_restored: { board_slug: CommunityBoardSlug; logged_in: boolean }
+  write_draft_restored: { board_slug: WritableBoardSlug; logged_in: boolean }
   /** 글이 DB 에 저장됐다 */
-  post_publish: { board_slug: CommunityBoardSlug }
+  post_publish: { board_slug: WritableBoardSlug }
   /** 댓글이 DB 에 저장됐다 */
   comment_publish: { member_type: 'member' | 'guest'; is_reply: boolean }
   /**

@@ -1,4 +1,5 @@
 import type { BoardType, PersonaCandidateStatus, PostStatus } from '@prisma/client'
+import { WRITABLE_BOARD_TYPES, type WritableBoardType } from './board-registry'
 
 /**
  * 어드민 게시판 변경 — 🔴 순수 판정. DB · 세션 · 네트워크 없음.
@@ -19,8 +20,12 @@ import type { BoardType, PersonaCandidateStatus, PostStatus } from '@prisma/clie
  * 화면(관리자 글 상세)과 서버 트랜잭션이 이 함수 하나로 판정한다 — 둘이 갈라지지 않는다.
  */
 
-export const MOVABLE_BOARDS = ['FREE', 'MENOPAUSE'] as const satisfies readonly BoardType[]
-export type MovableBoard = (typeof MOVABLE_BOARDS)[number]
+/**
+ * 🔴 옮길 수 있는 게시판 = 지금 글을 쓰는 게시판(board-registry WRITABLE_BOARDS — 스위치 꺼짐 = 옛 둘 · 켬 = 새 다섯).
+ *    전환 뒤 옛 게시판 글은 옮기지 않는다(옛 글은 주소 · 게시판 그대로) — 새 게시판 사이에서만 옮긴다.
+ */
+export const MOVABLE_BOARDS: readonly WritableBoardType[] = WRITABLE_BOARD_TYPES
+export type MovableBoard = WritableBoardType
 
 /** 이동을 막는 열린 Persona 후보 상태 — 아직 발행 · 폐기 · 만료로 끝나지 않은 것 */
 export const OPEN_PERSONA_CANDIDATE_STATUSES = [

@@ -269,7 +269,8 @@ const bad = (name: string, detail: string) => {
 {
   const offenders: string[] = []
   const actionBar = readFileSync(join(SRC, 'components', 'features', 'PostActionBar.tsx'), 'utf8')
-  const page = readFileSync(join(SRC, 'app', 'community', '[boardSlug]', '[postId]', 'page.tsx'), 'utf8')
+  // 글 상세 화면 — 옛 글 · 새 글 두 라우트가 같이 그린다
+  const page = readFileSync(join(SRC, 'components', 'features', 'PostDetailScreen.tsx'), 'utf8')
   const anchor = readFileSync(join(SRC, 'components', 'features', 'CommentComposeAnchor.tsx'), 'utf8')
   // 🔴 문자열을 각자 적지 않는다 — 한쪽만 고치면 판정이 조용히 멈춘다
   if (!actionBar.includes('ACTION_BAR_MARK')) offenders.push('🔴 공감·공유 줄에 표시가 없다')
