@@ -758,7 +758,7 @@ export type ProcessRun = {
   startedAt: string
   status: RunStatus
   completedAt: string | null
-  /** 🔴 JIT 수요 — 다가오는 슬롯 · eligible READY 가 덮은 슬롯 · 생성 수요(`upTo`) */
+  /** 🔴 JIT 수요 — 다가오는 슬롯 · eligible READY 가 덮은 슬롯 · 적재 수요(`upTo` — 이월 몫 포함 · 새로 사는 수는 `buy`) */
   jit: {
     slots: number | null; readyFilled: number | null; upTo: number; reason: string
     /** 빈 자리 중 그날 쓸 수 있는 사람이 있는 수 — 수요(`upTo`)가 빈 자리보다 작으면 이 값 때문이다. 옛 기록에는 없다 */
