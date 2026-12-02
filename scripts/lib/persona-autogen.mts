@@ -332,7 +332,7 @@ export function voicePoolFor(input: {
     ok: false, code: canon.code, eligibleSpeakers: 0, assignedSpeakers: 0,
     productionWithoutVoice: [], byCode: new Map(), drift: [], productionBundles: [],
     supplementalSpeakers: 0, supplementalEligible: 0, supplementalExcluded: 0,
-    voiceBandCap: { replaced: [], skipped: { tooClose: 0, seedShared: 0 }, baseline: null, problems: [] },
+    voiceBandCap: { replaced: [], skipped: { tooClose: 0, seedShared: 0 }, reseated: [], baseline: null, problems: [] },
   }
   if (!canon.ok || canon.rows.length === 0) return empty
   const base = stableAssignment({ repoRoot: input.repoRoot })
