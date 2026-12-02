@@ -4,7 +4,7 @@
  * 정본: docs/operations/2026-09-02-original-post-lane-strategy.md §4
  *
  * 🔴 **세 write 가 한 트랜잭션이다.**
- *      ① Post          글이 생긴다 — 게시판(`routeBoard`)과 태그(`PostTag`, source AUTO)도 여기서 함께 쓴다
+ *      ① Post          글이 생긴다
  *      ② Queue         status=PUBLISHED · createdPostId  — 🔴 ①과 반드시 같은 트랜잭션
  *      ③ ActivityLog   kind=post — 🔴 cap 의 정본. 빠지면 다음 발행에서 상한이 조용히 열린다
  *
@@ -50,7 +50,7 @@ import {
 import { releaseExpireCasOf } from './release-expire'
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION } from './micro-seed-auto-judge'
-import { personaAgeAt, readAutoJudgeFromGateResults, readPostDisplay, routeBoard } from './original-post-publish'
+import { routeBoardType, readAutoJudgeFromGateResults } from './original-post-publish'
 import {
   buildOriginalPostData, assertOriginalPostData, judgePublish, kstDayStart,
   type PublishBlockCode,
@@ -83,10 +83,6 @@ export type PublishResult =
       kind: 'published'; postId: string; personaCode: string; boardType: string
       /** 🔴 트랜잭션 안에서 다시 센 오늘 발행 수 — 밖의 값과 다르면 경쟁이 있었다 */
       publishedTodayInTx?: number
-      /** 같은 트랜잭션에서 쓴 태그 slug */
-      tags?: string[]
-      /** 진열 정보를 기본값으로 정한 사유(나이 미상 · DB 태그 표에 없는 slug) — 러너가 로그에 남긴다 · 막지 않는다 */
-      displayNote?: string | null
     }
   | { kind: 'blocked'; code: PublishBlockCode; detail: string; publishedTodayInTx?: number }
   /**
@@ -230,11 +226,6 @@ export type PublishTxInput = {
    */
   autoReadyEnv?: Readonly<Record<string, string | undefined>>
   /**
-   * Persona 코드 → 정본 카드 생일(`YYYY-MM-DD`). 게시판을 쓴 사람의 그날 나이로 정할 때 읽는다(`routeBoard`).
-   * 🔴 생일은 DB 에 없다 — 부르는 쪽이 Pool 문서에서 읽어 넘긴다. 없거나 그 사람이 빠졌으면 나이 미상 → FORTIES(막지 않는다).
-   */
-  personaBirthDates?: ReadonlyMap<string, string>
-  /**
    * 🔴 **자동 행의 Persona 배정 — 발행 트랜잭션 안에서 쓴다** (2026-09-25 마스터 지적).
    *    앞판은 러너가 트랜잭션 **밖에서 먼저** 배정을 쓰고, 그 뒤 재검증이 실패하면
    *    Post 는 0 인데 `matchedPersonaId`·`matchedAt` 만 바뀐 채 남았다.
@@ -327,16 +318,16 @@ async function publishAttempt(
        */
       const isAuto = (row.decidedBy ?? '').trim() === AUTO_DECIDER
       /**
-       * 🔴 **판정 신뢰 경계는 모든 write보다 먼저다.** 배정을 쓴 뒤 경계 손상을 알아차리면 Post는 0인데 배정만 남는다.
-       *    저장된 gateResults만 읽는다(`readPostDisplay` — 경계 넷). null(모르는 판 · 지금 판인데 판정 출처가 깨짐)이면
-       *    배정·Post·Queue·PostTag·ActivityLog 모두 0. 진열 정보(주제 · 태그)는 모르면 기본값이라 여기서 막지 않는다.
+       * 🔴 **게시판 신뢰 경계도 모든 write보다 먼저다** (2026-10-19 Codex 독립 재검토).
+       *    앞 구현은 Persona 자동 배정을 쓴 뒤 boardTopic 손상을 알아차려, Post는 0인데 배정만 남길 수 있었다.
+       *    저장된 gateResults만 읽고 여기서 FREE/MENOPAUSE를 확정한다. null이면 배정·Post·Queue·ActivityLog 모두 0.
        */
       const aj = readAutoJudgeFromGateResults(row.gateResults, { currentRuleVersion: CURRENT_AUTO_JUDGE_RULE_VERSION })
-      const display = readPostDisplay(aj)
-      if (display === null) {
+      const boardType = routeBoardType(aj)
+      if (boardType === null) {
         return {
           kind: 'blocked', code: 'AUTO_READY_RECHECK',
-          detail: `판정 신뢰 경계 fail-closed (state=${aj.state}·ruleVersion=${aj.ruleVersion ?? 'null'}·provenance=${JSON.stringify(aj.provenance)})`,
+          detail: `boardTopic 라우팅 fail-closed (state=${aj.state}·ruleVersion=${aj.ruleVersion ?? 'null'}·boardTopic=${JSON.stringify(aj.boardTopic)})`,
         }
       }
       if (isAuto) {
@@ -503,15 +494,6 @@ async function publishAttempt(
       const persona = personaRow!
 
       /**
-       * ── ⓪-a 게시판 확정 — 쓴 사람이 정해진 뒤 · 모든 write 앞 ──
-       *    정본 `routeBoard(주제, 쓴 사람의 그날 나이)`. 나이는 이 트랜잭션의 시계로 센다.
-       *    🔴 나이를 못 읽어도 막지 않는다(진열 정보 — FORTIES) · 사유는 결과에 실어 러너가 로그에 남긴다.
-       */
-      const age = personaAgeAt({ code: persona.code, birthDate: input.personaBirthDates?.get(persona.code), now: txNow })
-      const boardType = routeBoard(display.topic, age.age)
-      const notes: string[] = display.topic === 'LIFE' && age.age === null ? [`나이 미상 → ${boardType} (${age.reason})`] : []
-
-      /**
        * ── ⓪-c 🔴 **공개 가치 재판정 — 정본 `judgeSlotRelease` · 트랜잭션 시계** (2026-09-30 · source-slot-v1) ──
        *    hard gate(자동 행 재검증 · gate · 안전 · 중복 · 상한)와 배정은 위에서 이미 통과했다 — 그 결과를 넘긴다.
        *    남은 질문은 하나다: **이 원천이 지금 이 공개 시각에도 대화할 가치가 있는가.**
@@ -568,19 +550,6 @@ async function publishAttempt(
         data: data as unknown as Prisma.PostUncheckedCreateInput,
         select: { id: true, boardType: true },
       })
-      /**
-       * ── ①-b 태그 — 글과 같은 트랜잭션(source AUTO) ──
-       *    DB 태그 표(`Tag`, active)에 있는 slug 만 쓴다. 없는 slug 는 버리고 사유만 남긴다(막지 않는다).
-       */
-      const tagRows = display.tags.length === 0 ? [] : await tx.tag.findMany({
-        where: { slug: { in: display.tags }, active: true }, select: { id: true, slug: true },
-      })
-      if (tagRows.length > 0) {
-        await tx.postTag.createMany({ data: tagRows.map((t) => ({ postId: post.id, tagId: t.id, source: 'AUTO' as const })) })
-      }
-      const tagsWritten = display.tags.filter((slug) => tagRows.some((t) => t.slug === slug))
-      const tagsMissing = display.tags.filter((slug) => !tagsWritten.includes(slug))
-      if (tagsMissing.length > 0) notes.push(`DB 태그 표에 없는 slug ${tagsMissing.join(',')} — 버림`)
 
       // ── ② Queue ──
       // 🔴 조건부 UPDATE. 읽은 뒤 쓰는 사이에 누가 먼저 발행했으면 0건이 되어 롤백한다
@@ -618,7 +587,6 @@ async function publishAttempt(
       return {
         kind: 'published', postId: post.id, personaCode: persona.code,
         boardType: post.boardType, publishedTodayInTx,
-        tags: tagsWritten, displayNote: notes.length === 0 ? null : notes.join(' · '),
       }
     }, {
       /**

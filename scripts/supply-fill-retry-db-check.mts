@@ -90,7 +90,7 @@ export async function runFillRetryDbScenarios(check: Check, prisma: PrismaClient
       },
       sourceTitleCopied: copiesSourceTitle(fx.source.title, r.art.draft!.title),
       sourceTitleCheckVersion: SOURCE_TITLE_CHECK_VERSION,
-      autoJudge: { ruleVersion: AUTO_JUDGE_RULE_VERSION, promptVersion: 'fixture', model: 'fixture', inputHash: `h-${fx.source.id}`, provenance: 'machine-shadow', topic: 'LIFE', tags: [] },
+      autoJudge: { ruleVersion: AUTO_JUDGE_RULE_VERSION, promptVersion: 'fixture', model: 'fixture', inputHash: `h-${fx.source.id}`, provenance: 'machine-shadow', boardTopic: 'FREE' },
       ruleVersion: DRAFT_RULE_VERSION, provenance: DRAFT_PROVENANCE, reviewedAt: nowIso,
       lifeReview: r.pick!.lifeReview ?? null,
     })),

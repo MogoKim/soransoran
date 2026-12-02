@@ -37,8 +37,7 @@ import { fakeEvidenceGate } from './lib/fake-source-evidence.mjs'
 import { PROFILES, releaseCapsOf } from '../src/lib/scale-profile'
 import { ruleAuditJudge } from './lib/auto-ready-rule-judge.mjs'
 import { currentQualityContract, QUALITY_CONTRACT_KEY } from '../src/lib/quality-contract'
-import { RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION, AUTO_PROVENANCE } from '../src/lib/micro-seed-auto-judge'
-import { TAGS } from '../src/lib/tags'
+import { RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION } from '../src/lib/micro-seed-auto-judge'
 
 import { EVIDENCE_REVIEW_KEY, EVIDENCE_REVIEW_CONTRACT, bindingOf, digestOf as evDigest } from '../src/lib/auto-ready-evidence'
 import { markedStageEnv } from './lib/stage-decision-fixture'
@@ -563,76 +562,10 @@ async function main(): Promise<void> {
       queueId: idRoute, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 },
       autoReadyEnv: ON, autoAssign: planFor(pRoute),
     })
-    check('🔴 🔴 **지금 판인데 판정 출처 표식이 없다 → 배정·Post·ActivityLog write 0**',
-      pr.kind === 'blocked' && pr.code === 'AUTO_READY_RECHECK' && pr.detail.includes('판정 신뢰 경계')
+    check('🔴 🔴 **current boardTopic 결여 → 배정·Post·ActivityLog write 0**',
+      pr.kind === 'blocked' && pr.code === 'AUTO_READY_RECHECK' && pr.detail.includes('boardTopic 라우팅')
       && await untouched(idRoute) && (await postCount()) === routePosts
       && (await prisma.personaActivityLog.count()) === routeLogs, JSON.stringify(pr))
-    /**
-     * ── 🔴 🔴 (피벗 05) 판정 v5 · 게시판 확정 · 태그 — 실제 발행 트랜잭션으로 ──
-     *    autoJudge 를 바꾼 뒤 도장을 찍는다(위 반례와 같은 순서).
-     */
-    const withJudge = async (aj: Record<string, unknown>) => {
-      const p = await freshPersona()
-      const id = (await machineRow({ persona: null, voice: p.code })).id
-      const g = await prisma.originalPostApprovalQueue.findUniqueOrThrow({ where: { id }, select: { gateResults: true } })
-      const base = g.gateResults !== null && typeof g.gateResults === 'object' && !Array.isArray(g.gateResults) ? g.gateResults as Record<string, unknown> : {}
-      await prisma.originalPostApprovalQueue.update({ where: { id }, data: { gateResults: { ...base, autoJudge: aj } as never } })
-      await stampAutoReady(prisma, { queueId: id, env: ON, now: NOW })
-      return { id, p }
-    }
-    // DB 태그 표 — 표 정본으로 맞춘다(다른 씨앗이 먼저 넣었어도 같은 상태가 되게 upsert).
-    //    일부러 `hair` 는 꺼 둔다 — 쓸 수 있는 태그(active)가 아닌 slug 를 버리고 사유만 남기는지 본다
-    for (const t of TAGS) {
-      const active = t.slug !== 'hair'
-      await prisma.tag.upsert({ where: { slug: t.slug }, create: { slug: t.slug, label: t.label, sortOrder: t.sortOrder, active }, update: { active } })
-    }
-    const tagsOf = async (postId: string) => (await prisma.postTag.findMany({ where: { postId }, select: { source: true, tag: { select: { slug: true } } } }))
-      .map((r) => `${r.tag.slug}:${r.source}`).sort().join(',')
-    {
-      const { id, p } = await withJudge({ ruleVersion: 'auto-judge-v9', provenance: AUTO_PROVENANCE, topic: 'BEAUTY', tags: ['skin'] })
-      const before = { posts: await postCount(), logs: await prisma.personaActivityLog.count(), postTags: await prisma.postTag.count() }
-      const q0 = await prisma.originalPostApprovalQueue.findUniqueOrThrow({ where: { id }, select: { status: true, updatedAt: true } })
-      const r = await publishOriginalPostTx(prisma, { queueId: id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON, autoAssign: planFor(p) })
-      const q1 = await prisma.originalPostApprovalQueue.findUniqueOrThrow({ where: { id }, select: { status: true, updatedAt: true } })
-      check('🔴 🔴 **모르는 판(v9) → 배정 · Post · Queue · PostTag · ActivityLog 전부 0**',
-        r.kind === 'blocked' && r.code === 'AUTO_READY_RECHECK' && r.detail.includes('판정 신뢰 경계') && await untouched(id)
-        && q1.status === q0.status && q1.updatedAt.getTime() === q0.updatedAt.getTime()
-        && (await postCount()) === before.posts && (await prisma.personaActivityLog.count()) === before.logs
-        && (await prisma.postTag.count()) === before.postTags, JSON.stringify(r))
-    }
-    {
-      const { id, p } = await withJudge({ ruleVersion: CURRENT_AUTO_JUDGE_RULE_VERSION, provenance: AUTO_PROVENANCE, topic: 'BEAUTY', tags: ['skin', 'hair', 'lifting'] })
-      const r = await publishOriginalPostTx(prisma, { queueId: id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON, autoAssign: planFor(p) })
-      const post = r.kind === 'published' ? await prisma.post.findUnique({ where: { id: r.postId }, select: { boardType: true } }) : null
-      const tags = r.kind === 'published' ? await tagsOf(r.postId) : ''
-      check('🔴 🔴 **지금 판 BEAUTY → 뷰티 게시판 + PostTag(AUTO) 가 글과 같은 트랜잭션에 · DB 에 없는 태그는 버리고 사유만**',
-        r.kind === 'published' && post?.boardType === 'BEAUTY' && tags === 'lifting:AUTO,skin:AUTO'
-        && (r.displayNote ?? '').includes('hair'), `${JSON.stringify(r)} · ${post?.boardType} · ${tags}`)
-    }
-    {
-      // LIFE — 쓴 사람의 그날 나이. 생일을 받으면 그 나이대 · 못 받으면 FORTIES(막지 않는다 · 사유)
-      // 트랜잭션 시계는 실제 시각이다 — 올해 1월 2일 생일이면 그날 나이는 n(1월 1일만 n-1 · 경계에서 먼 값을 쓴다)
-      const born = (n: number) => `${new Date().getUTCFullYear() - n}-01-02`
-      const a = await withJudge({ ruleVersion: CURRENT_AUTO_JUDGE_RULE_VERSION, provenance: AUTO_PROVENANCE, topic: 'LIFE', tags: ['husband'] })
-      const ra = await publishOriginalPostTx(prisma, {
-        queueId: a.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON, autoAssign: planFor(a.p),
-        personaBirthDates: new Map([[a.p.code, born(52)]]),
-      })
-      const b = await withJudge({ ruleVersion: CURRENT_AUTO_JUDGE_RULE_VERSION, provenance: AUTO_PROVENANCE, topic: 'LIFE', tags: [] })
-      const rb = await publishOriginalPostTx(prisma, {
-        queueId: b.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON, autoAssign: planFor(b.p),
-        personaBirthDates: new Map([[b.p.code, born(36)]]),
-      })
-      const c = await withJudge({ ruleVersion: 'auto-judge-v4', boardTopic: 'MENOPAUSE' })
-      const rc = await publishOriginalPostTx(prisma, { queueId: c.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON, autoAssign: planFor(c.p) })
-      const boardOf = async (r: typeof ra) => r.kind === 'published' ? (await prisma.post.findUnique({ where: { id: r.postId }, select: { boardType: true } }))?.boardType : r.kind
-      check('🔴 🔴 **LIFE + 그날 52세 → 50대+ · 태그 husband**', (await boardOf(ra)) === 'FIFTIES_PLUS'
-        && ra.kind === 'published' && (await tagsOf(ra.postId)) === 'husband:AUTO', JSON.stringify(ra))
-      check('🔴 🔴 **LIFE + 그날 36세 → 30대 · 태그 없음**', (await boardOf(rb)) === 'THIRTIES'
-        && rb.kind === 'published' && (await tagsOf(rb.postId)) === '', JSON.stringify(rb))
-      check('🔴 🔴 **옛 판 v4 MENOPAUSE · 생일 없음 → 40대(막지 않음 · 사유) + #갱년기**', (await boardOf(rc)) === 'FORTIES'
-        && rc.kind === 'published' && (await tagsOf(rc.postId)) === 'menopause:AUTO' && (rc.displayNote ?? '').includes('나이 미상'), JSON.stringify(rc))
-    }
     const beforeE = Date.now()
     // 🔴 미래 matchedAt 을 억지로 넘긴다 — 받는 자리가 없다. 배정 시각은 트랜잭션 시계다
     const future = new Date(NOW.getTime() + 30 * 864e5)
