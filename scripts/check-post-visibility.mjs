@@ -66,6 +66,43 @@ const REQUIRED = [
     needs: ['robots', 'getPostsByBoard'],
     why: '전체글도 게시판 목록과 같은 noindex 목록이고 같은 쿼리(차단 필터 · 3축 노출)를 쓴다',
   },
+  {
+    file: 'src/app/tag/[slug]/page.tsx',
+    needs: ['robots', 'getPostsByBoard', 'countIndexableTagPosts'],
+    why: '태그 페이지 글 목록은 게시판 목록과 같은 쿼리(차단 필터 · 3축 노출)다 · 색인 판정은 색인 대상 글 수로 한다',
+  },
+  {
+    file: 'src/lib/queries/tags.ts',
+    needs: ['SEARCH_INDEXABLE_WHERE', 'COMMUNITY_VISIBLE_WHERE'],
+    why: '태그 페이지 색인 셈은 색인 대상 글만(§7-B) · 칩 집계는 목록에 보이는 글만 센다',
+  },
+  {
+    file: 'src/app/neighbors/page.tsx',
+    needs: ['robots', 'getBlockedUserIds'],
+    why: '새로 온 이웃은 noindex 목록이고 보는 회원의 차단 목록을 건다',
+  },
+  {
+    file: 'src/app/page.tsx',
+    needs: ['getBlockedUserIds'],
+    why: '홈 「최근 새로 온 이웃」도 보는 회원의 차단 목록을 건다',
+  },
+]
+
+/**
+ * 🔴 목록 쿼리마다 차단 필터 — 함수 본문에 차단 목록이 실제로 where 에 들어가는가.
+ *    import 만 남기고 where 에서 빼면 위 REQUIRED(파일 단위)는 통과한다. 그래서 본문을 본다.
+ */
+const BLOCK_FILTERED = [
+  { file: 'src/lib/queries/posts.ts', fn: 'getPostsByBoard', needs: /authorId:\s*\{\s*notIn:\s*blockedIds\s*\}/ },
+  { file: 'src/lib/queries/greeting.ts', fn: 'greetingWhere', needs: /authorId:\s*\{\s*notIn:\s*\[\.\.\.blockedIds\]\s*\}/ },
+  { file: 'src/lib/queries/greeting.ts', fn: 'getRecentGreetings', needs: /greetingWhere\(blockedIds\)/ },
+  { file: 'src/lib/queries/greeting.ts', fn: 'getGreetingsPage', needs: /greetingWhere\(blockedIds\)/ },
+]
+
+/** 차단 목록을 인자로 받는 쿼리 — 부르는 자리가 보는 회원의 차단 목록을 실제로 넘기는가(빈 배열로 부르면 필터가 죽는다) */
+const BLOCK_PASSED = [
+  { file: 'src/app/page.tsx', needs: /getRecentGreetings\([^)]*,\s*await getBlockedUserIds\(\)\s*\)/ },
+  { file: 'src/app/neighbors/page.tsx', needs: /getGreetingsPage\([^)]*,\s*await getBlockedUserIds\(\)\s*\)/ },
 ]
 
 /**
@@ -389,6 +426,33 @@ for (const { file, needs, why } of REQUIRED) {
     if (!src.includes(symbol)) {
       errors.push(`${file} 가 ${symbol} 를 쓰지 않는다. ${why}`)
     }
+  }
+}
+
+for (const { file, fn, needs } of BLOCK_FILTERED) {
+  const abs = join(ROOT, file)
+  if (!existsSync(abs)) {
+    errors.push(`${file} 가 없다 — 차단 필터를 볼 목록 쿼리가 사라졌다`)
+    continue
+  }
+  const code = stripComments(readFileSync(abs, 'utf-8'))
+  const decl = new RegExp(`^(?:export )?(?:async )?function ${fn}\\(`, 'm').exec(code)
+  if (!decl) {
+    errors.push(`${file} 에 ${fn} 이 없다 — 차단 필터를 볼 목록 쿼리가 사라졌다`)
+    continue
+  }
+  const tail = /\n\}[ \t]*(?:\n|$)/.exec(code.slice(decl.index))
+  const body = code.slice(decl.index, tail ? decl.index + tail.index : code.length)
+  if (!needs.test(body)) {
+    errors.push(`${file} ${fn} 의 where 에 차단 필터(UserBlock)가 없다 — 차단을 저장만 하고 거르지 않으면 미구현보다 나쁘다`)
+  }
+}
+
+for (const { file, needs } of BLOCK_PASSED) {
+  const abs = join(ROOT, file)
+  const code = existsSync(abs) ? stripComments(readFileSync(abs, 'utf-8')) : ''
+  if (!needs.test(code)) {
+    errors.push(`${file} 가 인사 목록 쿼리에 보는 회원의 차단 목록(getBlockedUserIds)을 넘기지 않는다`)
   }
 }
 
