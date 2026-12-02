@@ -126,10 +126,14 @@ console.log('\n══ 발행 규칙 fixture ══\n')
     ['absent + 다른 칸에 boardTopic MENOPAUSE — 읽지 않는다', { boardTopic: 'MENOPAUSE' }, 'LIFE[]'],
     // ② 알려진 옛 판
     ['v3', { autoJudge: { ruleVersion: 'auto-judge-v3' } }, 'LIFE[]'],
-    ['v3 + MENOPAUSE', { autoJudge: { ruleVersion: 'auto-judge-v3', boardTopic: 'MENOPAUSE' } }, 'LIFE[menopause]'],
+    ['v3 + MENOPAUSE — v3 은 이 칸이 없던 판이라 읽지 않는다', { autoJudge: { ruleVersion: 'auto-judge-v3', boardTopic: 'MENOPAUSE' } }, 'LIFE[]'],
     ['v4 + FREE', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: 'FREE' } }, 'LIFE[]'],
     ['v4 + MENOPAUSE → LIFE + menopause 태그', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: 'MENOPAUSE' } }, 'LIFE[menopause]'],
-    ['v4 + 깨진 boardTopic', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: ' MENOPAUSE ' } }, 'LIFE[]'],
+    // 🔴 v4 코드가 발행 0 으로 막던 행은 판이 바뀌어도 막는다
+    ['v4 + 깨진 boardTopic(공백)', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: ' MENOPAUSE ' } }, 'null'],
+    ['v4 + boardTopic 이상값(MAGAZINE)', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: 'MAGAZINE' } }, 'null'],
+    ['v4 + boardTopic 없음', { autoJudge: { ruleVersion: 'auto-judge-v4' } }, 'null'],
+    ['v4 + boardTopic null', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: null } }, 'null'],
     // ③ 지금 판 — 읽은 값 · 진열 정보는 모르면 기본값
     ['current BEAUTY + 태그', cur({ topic: 'BEAUTY', tags: ['skin', 'lifting'] }), 'BEAUTY[skin,lifting]'],
     ['current ENT', cur({ topic: 'ENT', tags: [] }), 'ENT[]'],

@@ -162,13 +162,19 @@ export type PostDisplay = { topic: JudgeTopic; tags: TagSlug[] }
  * 🔴 **신뢰 경계 넷 — 이 함수 하나로 정한다.** `null` = 발행 0(배정 · Post · Queue · PostTag 전부 0).
  *    - `absent`(칸 없음)              → LIFE · 태그 없음
  *    - `known-legacy`(v3 · v4)        → LIFE · v4 의 중심 주제 MENOPAUSE 는 `menopause` 태그
+ *                                       🔴 v4 는 저장 칸이 정확히 MENOPAUSE · FREE 일 때만 — 깨짐 · 이상값 · 없음은 `null`
+ *                                          (v4 코드가 그 행을 발행 0 으로 막았다 — 판이 바뀌었다고 풀지 않는다)
  *    - `current`                      → 읽은 값. 진열 정보는 모르면 LIFE · 태그 없음 —
  *                                       🔴 **판정 출처 표식이 깨졌으면 `null`**(위험 판정을 거쳤다는 증거가 없다)
  *    - `unknown`(모르는 판 · 깨진 칸)  → `null`
  */
 export function readPostDisplay(aj: AutoJudgeExtract): PostDisplay | null {
   if (aj.state === 'absent') return { topic: DEFAULT_TOPIC, tags: [] }
-  if (aj.state === 'known-legacy') return { topic: DEFAULT_TOPIC, tags: aj.v4Topic === 'MENOPAUSE' ? ['menopause'] : [] }
+  if (aj.state === 'known-legacy') {
+    if (aj.ruleVersion !== 'auto-judge-v4') return { topic: DEFAULT_TOPIC, tags: [] }
+    if (aj.v4Topic !== 'MENOPAUSE' && aj.v4Topic !== 'FREE') return null
+    return { topic: DEFAULT_TOPIC, tags: aj.v4Topic === 'MENOPAUSE' ? ['menopause'] : [] }
+  }
   if (aj.state === 'unknown') return null
   // state === 'current' — 판정 출처는 정확한 값이어야 한다. 공백을 정규화해 손상된 값을 살리지 않는다
   if (aj.provenance !== AUTO_PROVENANCE) return null
