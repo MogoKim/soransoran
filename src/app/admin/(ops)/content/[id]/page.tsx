@@ -23,6 +23,7 @@ import {
 } from '@/components/admin/AdminUi'
 import { setPostHidden, setCommentHidden } from '@/lib/actions/admin'
 import PostBody from '@/components/features/PostBody'
+import { displayPostCounts } from '@/lib/display-counts'
 
 /**
  * 게시글 상세 · 수정.
@@ -66,6 +67,8 @@ export default async function AdminContentDetailPage({
       status: true,
       createdAt: true,
       updatedAt: true,
+      viewCount: true,
+      likeCount: true,
       author: { select: { id: true, nickname: true, name: true } },
       comments: {
         select: {
@@ -92,6 +95,17 @@ export default async function AdminContentDetailPage({
   const publicHref = communityPostHref(post.id, post.boardType)
   const pendingReports = post.reports.filter((r) => r.status === 'PENDING').length
   const hiddenComments = post.comments.filter((c) => c.isDeleted).length
+  // 고객 화면의 보이는 숫자(display-counts) — 운영은 실제 값과 나란히 본다. 광고 · 제휴에 내는 숫자는 실제 값만이다.
+  const shown = displayPostCounts(
+    {
+      id: post.id,
+      createdAt: post.createdAt,
+      commentCount: post.comments.length - hiddenComments,
+      realViews: post.viewCount,
+      realLikes: post.likeCount,
+    },
+    new Date(),
+  )
   // 게시판 변경 — 서버 트랜잭션과 같은 사실 읽기 · 같은 판정 함수를 쓴다(표시용)
   const moveFacts = await readBoardMoveFacts(prisma, post.id)
   const moveBlock = moveFacts === null ? null : judgeBoardMoveSource(moveFacts)
@@ -127,6 +141,9 @@ export default async function AdminContentDetailPage({
             </Link>
           </>
         ) : null}
+      </p>
+      <p className="mb-0 mt-1 text-sm tabular-nums text-content-muted">
+        조회 실제 {post.viewCount} · 보이는 {shown.views} / 공감 실제 {post.likeCount} · 보이는 {shown.likes}
       </p>
 
       {/* 🔴 읽기와 조치를 가른다(Admin Golden Master).

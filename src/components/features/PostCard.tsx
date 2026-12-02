@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import StatIcon from '@/components/icons/StatIcon'
+import { displayPostViews } from '@/lib/display-counts'
 import { formatRelativeTime } from '@/lib/date'
 import { toPreview } from '@/lib/post-html'
 import { displayName } from '@/lib/display-name'
@@ -34,6 +35,11 @@ export type PostCardData = {
 export default function PostCard({ post, showBoard = false }: { post: PostCardData; showBoard?: boolean }) {
   const preview = toPreview(post.content)
   const commentCount = post._count.comments
+  // 보이는 조회 — 실제 + 글의 나이 · 댓글 수에 맞춘 값(display-counts · 전환 스위치가 꺼져 있으면 실제 그대로)
+  const views = displayPostViews(
+    { id: post.id, createdAt: post.createdAt, commentCount, realViews: post.viewCount },
+    new Date(),
+  )
 
   return (
     /* 구분선은 목록이 `[&>li+li]` 로 긋는다. 이 <a> 는 <li> 의 유일한 자식이라
@@ -73,16 +79,16 @@ export default function PostCard({ post, showBoard = false }: { post: PostCardDa
           <span aria-hidden>·</span>
           {formatRelativeTime(post.createdAt)}
         </span>
-        {/* 🔴 0 은 감춘다(창업자 11-24 · 빈 숫자가 죽은 게시판처럼 읽히지 않게) — 숫자를 만들지 않는다.
-              0 이 아닌 값은 언제나 그대로 나간다. 홈 · /best 의 hideEmptyStats 와 같은 규칙이다. */}
+        {/* 🔴 0 은 감춘다(창업자 11-24 · 빈 숫자가 죽은 게시판처럼 읽히지 않게). 홈 · /best 의 hideEmptyStats 와 같은 규칙이다.
+              조회는 보이는 값(display-counts)이다 — 0 을 감추는 판정도 그 값으로 한다. */}
         {commentCount > 0 ? (
           <span className="flex items-center gap-1">
             <StatIcon name="comment" /> {commentCount}
           </span>
         ) : null}
-        {post.viewCount > 0 ? (
+        {views > 0 ? (
           <span className="flex items-center gap-1">
-            <StatIcon name="eye" /> {post.viewCount}
+            <StatIcon name="eye" /> {views}
           </span>
         ) : null}
         {SHOW_TAGS && post.tags && post.tags.length > 0 ? (
