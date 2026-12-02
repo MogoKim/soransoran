@@ -88,7 +88,7 @@ import { RUN_AT_ENV, runClockFrom } from './lib/run-clock.mjs'
  *    2026-09-27 14:15 회차의 `fill` 이 `Can't reach database server` 로 죽고 채택 2건이 버려졌다.
  */
 import {
-  CARRY_REJECT_LABEL, buildFillRecord, describeSkips, resolveFillArgs, runFillWithRetry,
+  CARRY_REJECT_LABEL, buildFillRecord, carriedForSlots, describeSkips, resolveFillArgs, runFillWithRetry,
   type CarryRejectCode,
 } from '../src/lib/supply-fill-retry'
 import { planCarryOver, planPostRunCarryOver } from './lib/fill-carry-over.mjs'
@@ -812,8 +812,12 @@ async function main(proof: LeaseProof | null): Promise<number> {
    *    (dry-run 전용 · 슬롯 수는 지금 결정의 단계에서 센다).
    */
   const simSlots = SIM === null ? 0 : upcomingSlots({ now, publishedToday: 0, release: scale.releaseProfile }).length
-  /** 🔴 이번 회차에 얹을 이월 후보 중 적재될 수 있는 수 — 수요가 이만큼 덜 산다(이월은 위 ② 에서 이미 정했다) */
-  const carried = carry.picked.reduce((n, x) => n + x.loadable, 0)
+  /**
+   * 🔴 이번 회차에 얹을 이월 후보 중 **채울 빈 자리의 마지막 시각까지** 나갈 수 있는 수 — 수요가 이만큼 덜 산다
+   *    (이월 파일은 위 ② 에서 이미 정했다 · 모의는 빈 자리 시각이 없어 지금 기준). `carriedForSlots` 주석이 사고 기록이다.
+   */
+  const carryAt = carriedForSlots(carry.picked, SIM === null ? (before?.jit?.fillable ?? []) : [], now.getTime())
+  const carried = carryAt.carried
   const jitIn = SIM !== null
     // 🔴 모의는 DB 를 읽지 않는다 — 쓸 사람은 빈 자리만큼 있다고 본다(dry-run 전용)
     ? { slots: simSlots, readyFilled: SIM, writable: Math.max(0, simSlots - SIM), carried }
@@ -851,7 +855,9 @@ async function main(proof: LeaseProof | null): Promise<number> {
     console.log(`   ▸ ${d.date} 빈 자리 ${d.unfilled}개 · 그날부터 쓸 수 있는 사람 ${d.writers}명 → 이 회차가 채울 자리 ${d.fill}개`)
   }
   console.log(`   수요 ${policy.reason}`)
-  console.log(`   이월 얹힘 ${policy.upTo - policy.buy}건 · 새로 산 수 ${policy.buy}건 (적재 상한 ${policy.upTo})`)
+  console.log(`   이월 얹힘 ${policy.upTo - policy.buy}건 · 새로 산 수 ${policy.buy}건 (적재 상한 ${policy.upTo})`
+    + ` — 이월은 마지막 빈 자리 ${new Date(carryAt.atMs).toISOString()} 에 수집 뒤 6h 안인 것만 센다`
+    + ` (지금 기준 ${carry.picked.reduce((n, x) => n + x.loadable, 0)}건 → 그 자리 기준 ${carried}건)`)
   if (policy.llm) {
     console.log(`   유료 원천 ${paid.sources}건 / 묶음 상한 ${WORKSET_LIMIT} — 근거 ${paid.basis}`
       + ` (결말 수율 상한 ${before?.sourceYield?.high?.toFixed(3) ?? '모름'})`)

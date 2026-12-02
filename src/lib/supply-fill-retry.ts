@@ -315,12 +315,43 @@ export function completedCandidateFiles(runs: readonly CarryRunRecord[]): Set<st
 
 export type CarryPick = {
   name: string; runId: string; candidateCount: number; sources: readonly CarrySource[]
+  /** 그 파일을 마지막으로 다룬 적재 보고의 `cut`(관문을 지나고 상한에 잘린 수) — 보고가 없으면 null */
+  cut: number | null
   /**
-   * 🔴 **이번 회차에 적재될 수 있는 이월 후보 수** — 수요식이 이만큼 덜 산다(`judgeJitDemand` 의 `carried`).
-   *    = 그 파일을 마지막으로 다룬 적재 보고의 `cut`(관문을 지나고 상한에 잘린 수) 중 아직 만료 전(수집 뒤
-   *    `CAPTURE_AGE_LIMIT_HOURS` 안)인 수. 보고가 없으면(적재 실패 · 옛 기록) 0 — 모르면 덜 사지 않는다.
+   * **지금(회차 시각) 기준** 적재될 수 있는 이월 후보 수 = `carryLoadableAt(pick, now, now)` — 관측 줄 전용.
+   *    🔴 수요식에 넘기는 수는 이것이 아니다 — 빈 자리 시각에서 센 `carriedForSlots` 다(2026-12-03).
    */
   loadable: number
+}
+
+/**
+ * 🔴 **이월 후보 중 `atMs` 에 아직 나갈 수 있는 수** — `cut` 이하이고, `atMs` 에 수집 뒤
+ *    `CAPTURE_AGE_LIMIT_HOURS` 안인 원천만 센다. 발행 러너의 `CAPTURED_TOO_OLD_AT_SLOT`(`slotAt − capturedAt < 6h`)과
+ *    같은 식이다. 수집 시각이 지금보다 뒤거나 모르면 세지 않는다. 보고가 없으면(`cut` null) 0 — 모르면 덜 사지 않는다.
+ */
+export function carryLoadableAt(pick: Pick<CarryPick, 'cut' | 'sources'>, nowMs: number, atMs: number): number {
+  if (pick.cut === null) return 0
+  const fresh = pick.sources.filter((x) => {
+    const t = isoMs(x.capturedAt)
+    return t !== null && t <= nowMs && atMs - t < CAPTURE_AGE_LIMIT_HOURS * 3_600_000
+  }).length
+  return Math.max(0, Math.min(pick.cut, fresh))
+}
+
+/**
+ * 🔴 **수요식에 넘길 이월 수** (`judgeJitDemand` 의 `carried`) — 이 회차가 채울 빈 자리(`fillable`) 중
+ *    **마지막 자리 시각**에서 센다(자리가 없으면 지금).
+ *
+ *    왜 마지막 자리인가: 발행기는 수집이 최신인 글부터 낸다(`compareReleaseRank`). 새로 산 글이 앞자리를 먹고
+ *    이월은 뒷자리로 밀린다 — 이월이 그 자리까지 살아 있어야 덮은 것이다.
+ *    2026-12-03 04:15 회차: 22:35 수집 이월 3건을 회차 시각(5.7h)으로 세어 「덮는다 · 새로 사지 않는다」 →
+ *    04:30 틱에 넷 다 `CAPTURED_TOO_OLD_AT_SLOT` 만료 → 05:00~06:40 재고 0 틱 11.
+ */
+export function carriedForSlots(picks: readonly Pick<CarryPick, 'cut' | 'sources'>[], fillable: readonly Date[], nowMs: number): {
+  carried: number; atMs: number
+} {
+  const atMs = fillable.reduce((m, d) => Math.max(m, d.getTime()), nowMs)
+  return { carried: picks.reduce((n, x) => n + carryLoadableAt(x, nowMs, atMs), 0), atMs }
 }
 
 /** 정규 ISO 만 시각으로 읽는다(적재기와 같은 엄격함) — 아니면 null */
@@ -399,12 +430,8 @@ export function selectCarryOver(input: {
     if (f.candidateCount < 1) { rejected.push({ name, code: 'EMPTY' }); continue }
     if (qualityContractMismatch(f.envelope).length > 0) { rejected.push({ name, code: 'CONTRACT' }); continue }
     const sources = f.sources ?? []
-    const fresh = sources.filter((x) => {
-      const t = isoMs(x.capturedAt)
-      return t !== null && t <= input.nowMs && input.nowMs - t < CAPTURE_AGE_LIMIT_HOURS * 3_600_000
-    }).length
     const cut = lastCutOf(name, input.runs)
-    ok.push({ name, runId, candidateCount: f.candidateCount, sources, loadable: cut === null ? 0 : Math.max(0, Math.min(cut, fresh)) })
+    ok.push({ name, runId, candidateCount: f.candidateCount, sources, cut, loadable: carryLoadableAt({ cut, sources }, input.nowMs, input.nowMs) })
   }
   const ranked = sortBySourceRank(ok, (x) => ({ latestAtMs: latestCapturedMsOf(x.sources), tieBreak: x.name }))
   const picked = ranked.slice(0, Math.max(0, maxFiles))
