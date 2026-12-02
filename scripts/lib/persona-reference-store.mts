@@ -521,6 +521,11 @@ export type VoiceBandCap = {
   /** 판정과 같은 식에 걸려 건너뛴 여분 화자 수 — 문체 거리(VOICE_TOO_CLOSE) · seed 공유(VOICE_SPEAKER_DUPLICATE) */
   skipped: { tooClose: number; seedShared: number }
   /**
+   * ②′ 처음 자리부터 판정(VOICE_TOO_CLOSE)에 걸려 다시 앉힌 보충 자리 — 코드순 · 가까웠던 상대.
+   *    다시 앉힐 여분이 없으면 원래 묶음을 두고 `to` 가 null 이다(판정이 그 자리를 막는다 — 조용히 넘어가지 않는다)
+   */
+  reseated: { code: string; nearest: string; to: LengthBand | null }[]
+  /**
    * 문체 거리 기준(운영 묶음 최소 분리). 바꿀 자리가 없으면 재지 않는다(null).
    * 운영 묶음이 2개 미만이어도 null — 그때는 통과를 보일 수 없어 바꾸지 않는다(판정도 VOICE_SEPARATION_UNMEASURED)
    */
@@ -544,6 +549,11 @@ export type VoiceBandCap = {
  *    ② 그 자리만 **다음 순위 여분 중 상한 안 밴드이고 판정과 같은 식을 통과하는 첫 화자**로 바꾼다(순위순 · 결정적).
  *    ③ 바꿀 화자가 없으면 원래 묶음을 둔다(빈 자리를 만들지 않는다) — 남은 넘침은 판정과 같은 코드로 돌려주고,
  *       기록(`planSupplementSnapshot`)이 그 코드로 막는다. 조용히 넘어가지 않는다.
+ *    ②′ (2026-12-02 · wave9-pivot) **처음 자리도 판정과 같은 식으로 본다.** 판정(`judgeAutogenBatch` ③)은 새 자리를 코드순으로
+ *       운영 묶음 + 앞 코드의 새 자리와 견줘 VOICE_TOO_CLOSE 를 낸다. 처음 자리를 순위대로 앉히기만 하면, 막힌 사람을
+ *       fixture 에서 뺄 때마다 뒤 코드가 한 칸씩 다른 화자를 받아 새로 막힌다(12-02 실측: 66→61 에서 막힌 넷이 바뀌었다).
+ *       그래서 같은 상대로 재서 가까운 보충 자리만 ② 와 같은 방식(다음 순위 여분 · 상한 안 밴드 · 판정과 같은 식)으로 다시 앉힌다.
+ *       판정을 통과하던 입력에서는 아무것도 바꾸지 않는다 — 기존 세대(v1~v3)의 배정 바이트는 그대로다.
  *    🔴 운영 코드 · 동결 묶음 · 정본에서 받은 새 코드는 건드리지 않는다 — 바꾸는 것은 이번 세대 보충 자리뿐이다.
  */
 function capNewVoiceBands(input: {
@@ -583,8 +593,10 @@ function capNewVoiceBands(input: {
   const replaced: VoiceBandCap['replaced'] = []
   const skipped = { tooClose: 0, seedShared: 0 }
   let baseline: number | null = null
+  let operatingCache: VoiceReferenceBundle[] | null = null
   if (over.length > 0) {
     const operating = input.operating()
+    operatingCache = operating
     baseline = voiceSeparationBaseline(operating)
     const overSet = new Set(over)
     // 🔴 남는 자리 전부를 상대로 본다(앞 자리만이 아니다) — 판정은 뒤 코드를 앞 코드와 견주므로,
@@ -619,12 +631,58 @@ function capNewVoiceBands(input: {
     }
   }
 
+  // ②′ 처음 자리 문체 거리 — 판정과 같은 상대(운영 묶음 + 앞 코드의 새 자리) · 같은 식으로 재고, 가까운 보충 자리만 다시 앉힌다
+  const reseated: VoiceBandCap['reseated'] = []
+  const operatingAll = operatingCache ?? input.operating()
+  const separation = baseline ?? voiceSeparationBaseline(operatingAll)
+  if (separation !== null) {
+    const extraSet = new Set(input.fromExtra)
+    const ordered = sortPersonaCodes(seats).filter((code) => input.byCode.has(code))
+    const before: VoiceReferenceBundle[] = []
+    for (const code of ordered) {
+      const mine = { ...input.byCode.get(code)!, personaCode: code }
+      const near = voiceTooClose(mine, [...operatingAll, ...before], separation)
+      // 🔴 정본에서 받은 자리는 바꾸지 않는다(① 과 같은 원칙) — 가까우면 판정이 그 자리를 막는다
+      if (near === null || !extraSet.has(code)) { before.push(mine); continue }
+      const from = voiceBandOfBundle(mine)
+      if (from !== null) count.set(from, (count.get(from) ?? 0) - 1)
+      // 🔴 상대는 판정이 보는 앞 자리만이 아니다 — 뒤 자리와 가까운 여분을 앉히면 그 뒤 자리가 새로 막힌다(② 와 같은 판단)
+      const rest = ordered.filter((c) => c !== code).map((c) => ({ ...input.byCode.get(c)!, personaCode: c }))
+      const seatedNow = new Set([...input.byCode.values()].map(input.digest))
+      let placed: VoiceReferenceBundle | null = null
+      for (const spare of input.ranked) {
+        if (seatedNow.has(input.digest(spare))) continue
+        const to = voiceBandOfBundle(spare)
+        if (to === null || !roomFor(to)) continue
+        const cand = { ...spare, personaCode: code }
+        if (voiceTooClose(cand, [...operatingAll, ...rest], separation) !== null) { skipped.tooClose += 1; continue }
+        const shared = referenceSeedShareCount(new Map([...[...operatingAll, ...rest].map((b) => [b.personaCode, b] as const), [code, cand] as const]), code)
+        if (shared === null || shared > 1) { skipped.seedShared += 1; continue }
+        placed = cand
+        break
+      }
+      if (placed === null) {
+        // 🔴 다시 앉힐 여분이 없다 — 원래 묶음을 둔다(빈 자리 0). 판정이 그 자리를 VOICE_TOO_CLOSE 로 막는다
+        if (from !== null) take(from)
+        reseated.push({ code, nearest: near.nearest, to: null })
+        before.push(mine)
+        continue
+      }
+      input.byCode.set(code, placed)
+      const to = voiceBandOfBundle(placed)!
+      take(to)
+      reseated.push({ code, nearest: near.nearest, to })
+      before.push(placed)
+    }
+  }
+
   // ③ 남은 넘침 — 판정과 같은 식 · 같은 코드
   const problems = [...count.entries()].flatMap(([value, n]) => {
     const p = batchMonocultureProblem({ axis: 'voiceBand', value, count: n, total })
     return p === null ? [] : [p]
   })
-  return { replaced, skipped, baseline, problems }
+  // 🔴 기준은 무엇을 바꿨을 때만 보고한다(바꾼 것이 없으면 null — 옛 보고 그대로)
+  return { replaced, skipped, reseated, baseline: replaced.length + reseated.length > 0 ? separation : baseline, problems }
 }
 
 /**

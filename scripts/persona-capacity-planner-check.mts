@@ -21,7 +21,8 @@ import {
   planBatch, POST_CAP_PER_WEEK, type BatchDraft, type PersonaForMatch,
 } from '../src/lib/original-post-persona-match'
 import { duplicateKeys, explicitEndingsOf, isPoolCode, verifySeedCard } from '../src/lib/persona-card-verify'
-import { PERSONA_CODE_MAX } from '../src/lib/persona-code'
+import { PERSONA_CODE_MAX, personaCodeNumber } from '../src/lib/persona-code'
+import { COHORT_EXPANSION_FIXTURES, EXCLUDED_CODES, PRODUCTION_PERSONA_CODES, RUNNABLE_COHORTS } from '../src/lib/persona-cohort'
 import type { QueueCandidate } from '../src/lib/supply-candidates'
 
 let pass = 0
@@ -97,14 +98,17 @@ console.log('\n② 정본 Pool 문서 (docs/operations/2026-08-30-persona-pool-d
 {
   const doc = readFileSync('docs/operations/2026-08-30-persona-pool-design.md', 'utf-8')
   const { cards, problems } = parsePoolDoc(doc)
-  check('🔴 현재 정본 카드 104장을 전부 읽는다', cards.length === 104)
+  // 🔴 카드 수(Pool 문서 파서)를 cohort 정본 universe + P09 와 대조한다 — 원천이 다르다
+  check(`🔴 현재 정본 카드 ${cards.length}장 = production + P09 를 전부 읽는다`, cards.length === PRODUCTION_PERSONA_CODES.length + Object.keys(EXCLUDED_CODES).length)
   check('🔴 파싱 문제 0건', problems.length === 0)
-  // 🔴 P31 · P33 은 VOICE_TOO_CLOSE 로 카드가 없다(2026-10-08 wave5)
-  check('코드가 P01~P30 · P32 · P34~P106 이다',
+  // 🔴 P31 · P33 은 VOICE_TOO_CLOSE 로 카드가 없다(2026-10-08 wave5). 끝 코드는 cohort 정본(숫자순 universe 의 마지막)에서 온다
+  const lastCode = PRODUCTION_PERSONA_CODES.at(-1)!
+  const lastNumber = personaCodeNumber(lastCode)!
+  check(`코드가 P01~P30 · P32 · P34~${lastCode} 이다`,
     cards.map((c) => c.code).join(',') === [
       ...Array.from({ length: 30 }, (_, i) => `P${String(i + 1).padStart(2, '0')}`),
       'P32',
-      ...Array.from({ length: 73 }, (_, i) => `P${String(i + 34).padStart(2, '0')}`),
+      ...Array.from({ length: lastNumber - 33 }, (_, i) => `P${String(i + 34).padStart(2, '0')}`),
     ].join(','))
   check('🔴 카드마다 제목이 있다', cards.every((c) => c.title.trim() !== ''))
   check('🔴 카드마다 성격이 있다', cards.every((c) => c.personality.length >= 3))
@@ -113,8 +117,12 @@ console.log('\n② 정본 Pool 문서 (docs/operations/2026-08-30-persona-pool-d
     cards.every((c) => (c.childrenCount > 0) === (c.childrenAgeBands.length > 0)))
   check('variation 이 전부 5~8개다', cards.every((c) => c.variationCount >= 5 && c.variationCount <= 8))
   // 🔴 마지막 카드가 뒤 절을 먹지 않는다 — 코드펜스로 자르지 않으면 여기서 걸린다
-  check('🔴 마지막 카드(P106)가 뒤 절을 먹지 않는다',
-    cards.at(-1)?.code === 'P106' && cards.at(-1)?.variationCount === 5)
+  // 🔴 variation 수는 승인 fixture 에서 읽는다(카드 파서와 원천이 다르다) — 마지막 카드가 뒤 절을 먹으면 수가 달라진다
+  const runnableFixture = COHORT_EXPANSION_FIXTURES[RUNNABLE_COHORTS[0]!]
+  const fixtureLast = runnableFixture === undefined ? null
+    : (JSON.parse(readFileSync(runnableFixture.path, 'utf-8')) as { candidates: { code: string; creative: { variations: string[] } }[] }).candidates.at(-1) ?? null
+  check(`🔴 마지막 카드(${lastCode})가 뒤 절을 먹지 않는다 — variation 수 = 승인 fixture`,
+    cards.at(-1)?.code === lastCode && fixtureLast?.code === lastCode && cards.at(-1)?.variationCount === fixtureLast.creative.variations.length)
   check('혼인 상태를 전부 읽었다', cards.every((c) => c.maritalStatus !== ''))
   // 🔴 얇은 축이 실재함을 문서로 확인한다 — 중고등 자녀는 소수다
   // 🔴 측정 기록 — wave4 시점(P01~P25) 에 얇은 축이 실재했다. wave5(2026-10-08) 가 더해져 두터워진 것은 기록을 바꾸지 않는다

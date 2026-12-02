@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
-  AUTOGEN_BLOCK_CODES, autogenCodeOf, AUTOGEN_CODE_FIRST, proposeLifeSkeletons, voiceCoreFromBundle,
+  AUTOGEN_BLOCK_CODES, autogenCodeOf, AUTOGEN_CODE_FIRST, voiceCoreFromBundle,
   type AutogenCandidate, type Cadence, type LifeSkeleton, type PersonaCreative,
 } from '../src/lib/persona-autogen'
 import {
@@ -362,14 +362,23 @@ const GOOD6 = JSON.parse(readFileSync('scripts/__fixtures__/persona-creative-bat
 const ACTUAL = JSON.parse(readFileSync('scripts/__fixtures__/persona-creative-actual-20261006.json', 'utf-8')) as Record<string, PersonaCreative>
 /**
  * 🔴 **생성 당시 Pool(P01~P25)** — 이 검사의 canary · 실측 fixture 는 wave5 카드가 들어가기 전 Pool 로 만든 생활사 골격 위에 서 있다.
- *    wave5(P26~P32, 2026-10-08) 카드가 정본에 들어간 뒤에도 같은 골격으로 다시 잰다(재현성).
+ * 🔴 골격은 **정본 카드에서 읽는다**(2026-12-01). 생성기는 나이대 · 자녀 구성 규칙이 바뀌어(35+ 피벗) 그날의 골격을
+ *    다시 만들지 못한다 — wave5 카드(P26~P32)가 그날 골격의 기록이다. P31 · P33 은 카드가 없고 여기서 쓰지 않는다.
  */
 const POOL = (() => {
   const full = parsePoolDoc(readFileSync(PERSONA_POOL_DOC, 'utf-8'))
   return { ...full, cards: full.cards.filter((c) => Number(c.code.slice(1)) <= 25) }
 })()
-const LIVES = new Map(proposeLifeSkeletons({ existing: POOL.cards, codes: Array.from({ length: 8 }, (_, i) => autogenCodeOf(26 + i)) })
-  .map((x) => [x.code, x.life]))
+const LIVES = new Map<string, LifeSkeleton>(parsePoolDoc(readFileSync(PERSONA_POOL_DOC, 'utf-8')).cards
+  .filter((c) => SIX.includes(c.code))
+  .map((c) => [c.code, {
+    ageBand: c.ageBand, birthDate: c.birthDate, region: c.region, maritalStatus: c.maritalStatus,
+    spouseRelationship: c.spouseRelationship ?? '해당없음', childrenCount: c.childrenCount,
+    childrenAgeBands: [...c.childrenAgeBands] as LifeSkeleton['childrenAgeBands'],
+    childrenLiving: c.household.childrenLiving === '일부' ? '동거' : c.household.childrenLiving,
+    workStatus: c.workStatus, economicStatus: c.economicStatus, housing: c.housing,
+    menopauseStatus: c.menopauseStatus, parentCare: c.parentCare,
+  }]))
 {
   const briefs = SIX.map((c) => creativeBriefOf({ code: c, life: LIVES.get(c)!, voiceCore: voiceCoreFromBundle(bundle), style: bundle.style }))
   const avoid = POOL.cards.map(compactPeerOf)

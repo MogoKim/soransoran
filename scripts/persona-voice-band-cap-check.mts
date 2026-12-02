@@ -11,6 +11,8 @@
  *   ② 교체 후보가 판정에 걸리면 건너뛴다 — 운영 묶음과 가까움 · 뒤 자리와 가까움 · seed 공유 → 통과하는 다음 순위
  *   ③ 기존 묶음 불변 — 운영 · 정본에서 받은 새 자리 · 동결 세대 · 기록 뒤 운영 60명 배정(`stableAssignment`)
  *   ④ 바꿀 화자가 모자라면 — 빈 자리 없이 원래 묶음을 두고, 판정과 같은 코드(BATCH_MONOCULTURE)로 기록을 막는다
+ *   ⑤ 처음 자리도 판정과 같은 식(②′) — 운영 · 앞 자리와 가까운 보충 자리만 다시 앉힌다 · 한 자리를 빼도 밀리지 않는다
+ *   🔴 판정을 통과하던 입력의 배정 바이트는 ②′ 전과 같다(PINNED_BEFORE — 기존 세대 v1~v3 모양 포함)
  */
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -48,6 +50,21 @@ const check = (name: string, ok: boolean, detail = ''): void => {
   if (ok) { pass += 1; console.log(`  ✅ ${name}`) } else { fail += 1; console.log(`  🔴 FAIL ${name}${detail === '' ? '' : ` — ${detail}`}`) }
 }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+/**
+ * 🔴 처음 자리 문체 거리 확인(②′ · 2026-12-02)을 더하기 **전** 코드로 잰 배정 바이트 — 판정을 통과하던 입력에서는 한 바이트도 바뀌지 않는다.
+ *    (기존 세대 v1~v3 를 세운 입력은 전부 VOICE_TOO_CLOSE 0 으로 통과했다 — 같은 입력이면 같은 묶음이 나와야 한다)
+ */
+const planBytes = (m: ReadonlyMap<string, VoiceReferenceBundle>): string =>
+  createHash('sha256').update(JSON.stringify([...m].sort((a, b) => a[0].localeCompare(b[0])))).digest('hex').slice(0, 16)
+const PINNED_BEFORE: Record<string, string> = {
+  '②': '41832350f14791c9', '①': '2f6e4d5d63e757eb', '③-정본': 'd01b493750692fac', '③-prev': 'e23ae9ee28ad05bf',
+  '③-next': 'cd8d275c918a8c6c', '④-none': 'e38cfe0de97d7390', '④-close': 'e38cfe0de97d7390', '④-partial': '46c3222715584e26',
+  'v1': '0669c5e24c1981ba', 'v2': 'a9e3798382b43723', 'v3': 'c26eb7bfa7fded99',
+}
+const pinned = (key: string, actual: string): void => {
+  console.log(`     배정 바이트 ${key} ${actual}`)
+  check(`🔴 처음 자리 확인 전과 같은 배정 바이트 — ${key}`, PINNED_BEFORE[key] === actual, `${actual} ≠ ${PINNED_BEFORE[key]}`)
+}
 
 // ─────────────────────────────────────────────────────────
 // 합성 문체 — 🔴 말버릇 좌표를 정확히 정해 문장을 만든다(내용은 뜻 없는 맞장구뿐)
@@ -115,7 +132,8 @@ const D50_CODES = FX.candidates.map((c) => c.code)
 const fxOf = (code: string) => FX.candidates.find((c) => c.code === code)!
 const CAD: Cadence = { dailyCap: 3, weeklyCap: 12, silenceRate: 0.3, activityRhythm: { activeHours: [[10, 13], [21, 23]], burstiness: 0.3, weekdayBias: 0.5 } }
 const pool = parsePoolDoc(readFileSync(PERSONA_POOL_DOC, 'utf-8'))
-const PRIOR_CODES = PRODUCTION_PERSONA_CODES.filter((c) => !D50_CODES.includes(c))
+// 🔴 wave8 때의 운영 = wave8 의 선행 회차 코드 합(60). universe − wave8 로 세면 뒤 회차가 들어올 때마다 늘어난다
+const PRIOR_CODES = COHORTS['wave8-d50'].requires.flatMap((id) => [...COHORTS[id].codes])
 
 /** 🔴 판정 그대로(`judgeAutogenBatch` ③) — 운영 묶음 + 새 자리에서 VOICE_TOO_CLOSE · VOICE_SPEAKER_DUPLICATE 가 나는 코드 */
 const voiceVerdict = (byCode: ReadonlyMap<string, VoiceReferenceBundle>, codes: readonly string[], production: readonly VoiceReferenceBundle[]) => {
@@ -241,6 +259,7 @@ try {
     const again = planAppendOnlyBundles({ canonRows: w.canonRows, extraRows, productionCodes: w.PROD, newCodes: NEW })
     check('결정적 — 같은 입력이면 같은 배정 · 같은 보고', same([...again.byCode], [...plan.byCode]) && same(again.voiceBandCap, cap))
     const legacy = legacyOf(extraRows, NEW)
+    pinned('②', planBytes(plan.byCode))
     check('🔴 넘지 않은 8자리는 옛 배정과 바이트까지 같다', NEW.filter((c) => c !== 'P71' && c !== 'P73').every((c) => same(plan.byCode.get(c), legacy.get(c))))
   }
 
@@ -257,6 +276,7 @@ try {
     check('🔴 상한 안 → 교체 0 · 43자리 모두 옛 배정과 바이트까지 같다 · 문체 거리를 재지도 않는다',
       plan.voiceBandCap.replaced.length === 0 && plan.voiceBandCap.baseline === null && plan.voiceBandCap.problems.length === 0
       && D50_CODES.every((c) => same(plan.byCode.get(c), legacy.get(c))), JSON.stringify(countBands(plan.byCode, D50_CODES)))
+    pinned('①', planBytes(plan.byCode))
     // 경계 — 10명 묶음은 7 까지(7/10 = 70% 는 넘지 않는다) · 8 부터 넘는다
     const edge = (n: number): Plan => {
       const ww = pureWorld()
@@ -296,6 +316,7 @@ try {
     check('🔴 정본 자리 보통 2 를 세서 보충 쪽 넘는 자리만 바꾼다 — P72 하나 · 묶음 보통 7/10',
       same(plan.voiceBandCap.replaced.map((r) => r.code), ['P72']) && countBands(plan.byCode, NEW)['보통'] === 7 && bandProblems(plan.byCode, NEW).length === 0,
       `${JSON.stringify(plan.voiceBandCap.replaced)} ${JSON.stringify(countBands(plan.byCode, NEW))}`)
+    pinned('③-정본', planBytes(plan.byCode))
 
     // 동결 세대 — 앞 세대 묶음은 다음 세대 자산에 바이트 그대로 · 기존 배정 digest 그대로
     const w2 = pureWorld()
@@ -310,6 +331,8 @@ try {
       baseCodes: BASE, newCodes: NEW, frozenBundles: prev.asset.bundles,
       baseSourceDigest: 'a'.repeat(16), saltId: 'b'.repeat(12), generatedAt: '2026-11-23T00:00:00.000Z', reason: 'synthetic next',
     })
+    pinned('③-prev', prev.planDigest.slice(0, 16))
+    pinned('③-next', next.planDigest.slice(0, 16))
     check('다음 세대 계획이 선다 — 넘는 두 자리를 바꿨다', prev.ok && next.ok && next.voiceBandCap.replaced.length === 2, next.problems.join(' / '))
     check('🔴 동결 세대 묶음은 다음 세대 자산에 바이트 그대로', same(next.asset.bundles.filter((b) => prevCodes.includes(b.personaCode)), prev.asset.bundles))
     check('🔴 기존 배정 digest 그대로 — manifest baseAssignmentDigest = 정본만으로 나눈 운영 배정',
@@ -338,6 +361,7 @@ try {
       }
     }
     const none = shortWorld(() => [])
+    pinned('④-none', none.snapshot.planDigest.slice(0, 16))
     const judged = bandProblems(none.plan.byCode, NEW)
     check('🔴 여분 0 → 교체 0 · 10자리 모두 원래 묶음 그대로(빈 자리 0)', none.plan.voiceBandCap.replaced.length === 0
       && NEW.every((c) => same(none.plan.byCode.get(c), legacyOf(none.extraRows, NEW).get(c))))
@@ -350,10 +374,12 @@ try {
     const close = shortWorld((w) => [
       { id: 'y010', style: near(w.canon[2]!.style, 4) }, { id: 'y011', style: near(w.canon[2]!.style, -4) }, { id: 'y012', style: near(w.canon[2]!.style, 8) },
     ])
+    pinned('④-close', close.snapshot.planDigest.slice(0, 16))
     check('🔴 여분이 전부 판정에 걸리면 — 건너뛴 3 · 교체 0 · 같은 코드로 막는다', close.plan.voiceBandCap.replaced.length === 0
       && close.plan.voiceBandCap.skipped.tooClose === 3 && !close.snapshot.ok && close.snapshot.problems.some((p) => p.startsWith('BATCH_MONOCULTURE:')),
     JSON.stringify(close.plan.voiceBandCap))
     const partial = shortWorld((w) => [{ id: 'y010', style: w.next('짧게') }])
+    pinned('④-partial', partial.snapshot.planDigest.slice(0, 16))
     check('여분이 1명이면 1자리만 바꾸고 남은 넘침(보통 9/10)을 같은 코드로 돌려준다',
       same(partial.plan.voiceBandCap.replaced.map((r) => r.code), ['P71'])
       && same(partial.plan.voiceBandCap.problems, bandProblems(partial.plan.byCode, NEW))
@@ -363,6 +389,63 @@ try {
     check('🔴 운영 묶음 1개(문체 거리 기준을 못 잰다) → 통과를 보일 수 없어 바꾸지 않는다 · 같은 코드로 막는다',
       unmeasured.plan.voiceBandCap.baseline === null && unmeasured.plan.voiceBandCap.replaced.length === 0
       && unmeasured.plan.voiceBandCap.problems.length === 1 && !unmeasured.snapshot.ok, JSON.stringify(unmeasured.plan.voiceBandCap))
+  }
+
+  // ─────────────────────────────────────────────────────────
+  console.log('⑤ 처음 자리도 판정과 같은 식 — 운영 · 앞 자리와 가까운 보충 자리는 다시 앉힌다(②′ · 12-02 wave9-pivot)')
+  // ─────────────────────────────────────────────────────────
+  {
+    const w = pureWorld()
+    const NEW = D50_CODES.slice(0, 5)
+    const s0: Style = w.next('보통')
+    // 처음 순위 5명 — 두 번째는 운영 묶음(P03)과 · 네 번째는 앞 자리(P64)와 거의 같은 말투
+    const top: Speaker[] = [
+      { id: 'r000', style: s0 }, { id: 'r001', style: near(w.canon[2]!.style, 4) }, { id: 'r002', style: w.next('짧게') },
+      { id: 'r003', style: near(s0, 2) }, { id: 'r004', style: w.next('길게') },
+    ]
+    const spares: Speaker[] = [
+      { id: 'r005', style: near(w.canon[2]!.style, -4) },                         // 운영 묶음과 가깝다 — 건너뛴다
+      { id: 'r006', style: w.next('짧게'), shared: rowsOf(top[0]!)[1]!.text },    // P64 의 댓글 하나를 같이 가진다 — 건너뛴다
+      { id: 'r007', style: w.next('짧게') },                                       // 통과
+      { id: 'r008', style: w.next('보통') },                                       // 통과
+    ]
+    const extraRows = rowsAll([...top, ...spares])
+    const legacy = legacyOf(extraRows, NEW)
+    const plan = planAppendOnlyBundles({ canonRows: w.canonRows, extraRows, productionCodes: w.PROD, newCodes: NEW })
+    const prod = operatingOf(plan, w.PROD)
+    const old = voiceVerdict(legacy, NEW, prod)
+    check('🔴 반례 — 순위대로만 앉히면 판정이 P65(운영 P03 과 가까움) · P67(앞 자리 P64 와 가까움)을 VOICE_TOO_CLOSE 로 막는다',
+      same(old.tooClose, ['P65', 'P67']), JSON.stringify(old))
+    const cap = plan.voiceBandCap
+    check('🔴 다시 앉힌 자리 — P65 ← 짧게(상대 P03) · P67 ← 보통(상대 P64) · 밴드 상한 교체 0',
+      same(cap.reseated, [{ code: 'P65', nearest: 'P03', to: '짧게' }, { code: 'P67', nearest: 'P64', to: '보통' }]) && cap.replaced.length === 0,
+      JSON.stringify(cap.reseated))
+    const bundleOf = (id: string): string[] => rowsOf([...top, ...spares].find((x) => x.id === id)!).map((r) => r.text).sort()
+    check('🔴 다시 앉힌 묶음은 판정을 통과하는 첫 여분이다 — 운영과 가까운 r005 · 댓글을 나눠 가진 r006 은 건너뛴다 · P65 ← r007 · P67 ← r008',
+      same([...texts(plan.byCode.get('P65'))].sort(), bundleOf('r007')) && same([...texts(plan.byCode.get('P67'))].sort(), bundleOf('r008'))
+      && cap.skipped.tooClose >= 1 && cap.skipped.seedShared >= 1, JSON.stringify(cap.skipped))
+    const v = voiceVerdict(plan.byCode, NEW, prod)
+    check('🔴 판정 그대로 — 다시 앉힌 뒤 VOICE_TOO_CLOSE 0 · VOICE_SPEAKER_DUPLICATE 0', v.tooClose.length === 0 && v.dup.length === 0, JSON.stringify(v))
+    check('기준 = 판정의 기준(운영 묶음 최소 분리)', cap.baseline !== null && cap.baseline === v.baseline)
+    check('🔴 가깝지 않은 자리(P64 · P66 · P68)는 옛 배정과 바이트까지 같다', ['P64', 'P66', 'P68'].every((c) => same(plan.byCode.get(c), legacy.get(c))))
+    const again = planAppendOnlyBundles({ canonRows: w.canonRows, extraRows, productionCodes: w.PROD, newCodes: NEW })
+    check('결정적 — 같은 입력이면 같은 배정 · 같은 보고', same([...again.byCode], [...plan.byCode]) && same(again.voiceBandCap, cap))
+    // 🔴 뺄 때마다 밀리지 않는다 — 어느 한 자리를 빼고 다시 세워도 판정이 막는 자리가 0 이다(12-02 66→61 의 반대)
+    const drops = NEW.map((gone) => {
+      const rest = NEW.filter((c) => c !== gone)
+      const p2 = planAppendOnlyBundles({ canonRows: w.canonRows, extraRows, productionCodes: w.PROD, newCodes: rest })
+      const v2 = voiceVerdict(p2.byCode, rest, operatingOf(p2, w.PROD))
+      return v2.tooClose.length + v2.dup.length
+    })
+    check('🔴 한 자리를 빼고 다시 세워도 VOICE_TOO_CLOSE · VOICE_SPEAKER_DUPLICATE 0(다섯 경우 전부)', drops.every((n) => n === 0), JSON.stringify(drops))
+    // 다시 앉힐 여분이 없으면 — 원래 묶음을 두고 보고한다(빈 자리 0) · 판정이 그 자리를 막는다(조용히 넘어가지 않는다)
+    const thin = planAppendOnlyBundles({
+      canonRows: w.canonRows, extraRows: rowsAll([...top, spares[0]!]), productionCodes: w.PROD, newCodes: NEW,
+    })
+    const vt = voiceVerdict(thin.byCode, NEW, operatingOf(thin, w.PROD))
+    check('🔴 여분이 전부 판정에 걸리면 — 원래 묶음 그대로(to null) · 빈 자리 0 · 판정이 P65 · P67 을 막는다',
+      same(thin.voiceBandCap.reseated.map((r) => [r.code, r.to]), [['P65', null], ['P67', null]]) && NEW.every((c) => thin.byCode.has(c))
+      && same(vt.tooClose, ['P65', 'P67']), JSON.stringify(thin.voiceBandCap.reseated))
   }
 
   // ─────────────────────────────────────────────────────────
@@ -396,6 +479,8 @@ try {
       canonRows: canonRead.rows, extraRows: rowsAll(v2Speakers), baseCodes: BASE_CODES, newCodes: V2, frozenBundles: v1.asset.bundles,
       baseSourceDigest: sourceDigest, saltId: 'd'.repeat(12), generatedAt: '2026-11-14T00:00:00.000Z', reason: 'synthetic v2',
     })
+    pinned('v1', v1.planDigest.slice(0, 16))
+    pinned('v2', v2.planDigest.slice(0, 16))
     check('준비 — 동결 v1 · v2 가 선다(섞인 밴드 · 교체 0)', v1.ok && v2.ok && v1.voiceBandCap.replaced.length + v2.voiceBandCap.replaced.length === 0,
       [...v1.problems, ...v2.problems].join(' / '))
     writeSupplementSnapshot({ assetText: v1.assetText, manifestText: v1.manifestText, generation: 1 })
@@ -418,6 +503,7 @@ try {
       baseSourceDigest: sourceDigest, saltId: 'e'.repeat(12), generatedAt: '2026-11-23T00:00:00.000Z', reason: 'synthetic v3',
     })
     const planned = new Map(plan3.asset.bundles.map((b) => [b.personaCode, b]))
+    pinned('v3', plan3.planDigest.slice(0, 16))
     const expected = [{ code: 'P104', from: '보통', to: '짧게' }, { code: 'P105', from: '보통', to: '길게' }, { code: 'P106', from: '보통', to: '짧게' }]
     check('🔴 상위 43 보통 33 → 넘는 자리 P104 · P105 · P106 만 바꾼다(코드순 마지막 보통 3자리)', same(plan3.voiceBandCap.replaced, expected),
       JSON.stringify(plan3.voiceBandCap.replaced))

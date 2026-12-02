@@ -23,6 +23,14 @@ const F = {
   voiceRef: 'src/lib/persona-voice-reference.ts',
 }
 const MUTATIONS: { name: string; edits: Edit[] }[] = [
+  { name: '처음 자리 확인 줄을 뺀다(②′) — 운영 · 앞 자리와 가까운 처음 자리를 그대로 두어 판정이 VOICE_TOO_CLOSE 를 낸다',
+    edits: [{ file: F.store, find: 'if (near === null || !extraSet.has(code)) { before.push(mine); continue }', replace: 'if (true) { before.push(mine); continue }' }] },
+  { name: '다시 앉힐 때 문체 거리를 보지 않는다(②′) — 운영과 가까운 여분을 앉힌다',
+    edits: [{ file: F.store, find: 'if (voiceTooClose(cand, [...operatingAll, ...rest], separation) !== null) {', replace: 'if (false) {' }] },
+  { name: '처음 자리를 판정과 다른 상대로 잰다(②′) — 앞 자리를 빼고 운영만 본다',
+    edits: [{ file: F.store, find: 'const near = voiceTooClose(mine, [...operatingAll, ...before], separation)', replace: 'const near = voiceTooClose(mine, [...operatingAll], separation)' }] },
+  { name: '다시 앉힐 때 seed 공유를 보지 않는다(②′)',
+    edits: [{ file: F.store, find: 'if (shared === null || shared > 1) {', replace: 'if (false) {' }] },
   { name: '상한 끔 — 넘는 자리를 고르지 않는다(옛 ③ — 보통 33/43 그대로)',
     edits: [{ file: F.store, find: '    if (roomFor(band)) take(band)\n    else over.push(code)\n', replace: '    take(band)\n' }] },
   { name: '여분의 밴드 상한을 보지 않는다 — 같은 밴드 여분으로 바꾼다',
@@ -39,7 +47,7 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '정본에서 받은 자리를 세지 않는다 — 묶음 전체가 상한을 넘는다',
     edits: [{ file: F.store, find: '  for (const code of input.fromCanon) { const band = bandAt(code); if (band !== null) take(band) }\n', replace: '' }] },
   { name: '남은 넘침을 버린다 — 바꿀 화자가 모자라도 조용히 통과',
-    edits: [{ file: F.store, find: '  return { replaced, skipped, baseline, problems }', replace: '  return { replaced, skipped, baseline, problems: [] }' }] },
+    edits: [{ file: F.store, find: 'reseated.length > 0 ? separation : baseline, problems }', replace: 'reseated.length > 0 ? separation : baseline, problems: [] }' }] },
   { name: '못 바꾼 자리를 세지 않는다 — 남은 넘침을 적게 센다',
     edits: [{ file: F.store, find: 'if (placed === null) { take(from); continue }', replace: 'if (placed === null) continue' }] },
   { name: '못 바꾼 자리를 비운다 — 빈 자리(BUNDLE_MISSING)를 만든다',
