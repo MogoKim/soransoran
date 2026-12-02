@@ -185,7 +185,39 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
   check('[FR] 못 읽은 파일 · 0건 파일 · 다른 이름은 얹지 않는다',
     codeOf(rid(0.5)) === 'UNREADABLE' && codeOf(rid(0.25)) === 'EMPTY'
     && sel.rejected.some((r) => r.name === 'publish-candidates-x.json' && r.code === 'NAME'))
-  check('[FR] 오래된 것부터 고른다', sel.picked.map((p) => p.runId).join(',') === [A, L, K, F].join(','), sel.picked.map((p) => p.runId).join(','))
+  check('[FR] 수집 시각을 모르는 파일끼리는 파일 이름 순(결정적 열쇠)', sel.picked.map((p) => p.runId).join(',') === [A, L, K, F].join(','), sel.picked.map((p) => p.runId).join(','))
+  {
+    // 🔴 이월 파일 넷 — 늦은 회차일수록 후보 수집도 늦다(t1 < t2 < t3 < t4). 옛 「오래된 파일부터」면 t1 · t2 · t3 이 뽑혔다
+    const iso = (h: number): string => new Date(NOW_MS - h * 3_600_000).toISOString()
+    const R4 = [rid(4), rid(3), rid(2), rid(1)]
+    const capOf = [iso(4.5), iso(3.5), iso(2.5), iso(1.5)] // R4[0] 의 후보가 가장 오래전 수집(t1)
+    const withCap = (runId: string, cap: string | null, n = 3): CarryCandidateFile => ({
+      ...cf(runId, good, n), sources: Array.from({ length: n }, (_, i) => ({ sourceSite: 'navercafe:wgang', sourceArticleId: `${runId}-${i}`, capturedAt: cap })),
+    })
+    const unknownRun = rid(0.75)
+    const r = selectCarryOver({
+      files: [...R4.map((id, i) => withCap(id, capOf[i]!)), withCap(unknownRun, null)],
+      runs: [...R4, unknownRun].map((id) => ({ runId: id, stages: st('ok'), fill: { ok: true, inputs: [], report: rep([{ name: cf(id).name, cut: 3 }]) } })),
+      currentRunId: cur, nowMs: NOW_MS,
+    })
+    check('[FR] 🔴 🔴 **이월 파일 넷 중 최신 수집 셋이 뽑힌다**(정본 compareReleaseRank — 최신 수집 먼저)',
+      r.picked.map((x) => x.runId).join(',') === [R4[3], R4[2], R4[1]].join(','), r.picked.map((x) => x.runId).join(','))
+    check('[FR] 🔴 가장 오래전 수집(t1) · 수집 시각 모름은 OVER_MAX — 모름은 맨 뒤',
+      r.rejected.filter((x) => x.code === 'OVER_MAX').map((x) => x.name).join(',') === [cf(R4[0]!).name, cf(unknownRun).name].join(','),
+      JSON.stringify(r.rejected))
+    // 🔴 적재될 수 있는 이월 수(`loadable`) = 마지막 보고의 cut 중 만료 전
+    const one = (file: CarryCandidateFile, run: CarryRunRecord): number =>
+      selectCarryOver({ files: [file], runs: [run], currentRunId: cur, nowMs: NOW_MS }).picked[0]?.loadable ?? -1
+    const id = rid(1)
+    const fresh = withCap(id, iso(1))
+    const runCut = (cut: number): CarryRunRecord => ({ runId: id, stages: st('ok'), fill: { ok: true, inputs: [], report: rep([{ name: cf(id).name, cut }]) } })
+    check('[FR] 🔴 보고의 cut 3 · 셋 다 만료 전 → 이월 3', one(fresh, runCut(3)) === 3, String(one(fresh, runCut(3))))
+    check('[FR] 🔴 cut 1 → 이월 1(이미 적재된 후보는 세지 않는다)', one(fresh, runCut(1)) === 1)
+    const mixed: CarryCandidateFile = { ...fresh, sources: [...fresh.sources!.slice(0, 2), { ...fresh.sources![2]!, capturedAt: iso(6.5) }] }
+    check('[FR] 🔴 이월 셋 중 하나가 수집 뒤 6시간을 넘겼다 → 이월 2', one(mixed, runCut(3)) === 2, String(one(mixed, runCut(3))))
+    check('[FR] 🔴 적재 보고가 없으면(적재 실패) 이월 0 — 모르면 덜 사지 않는다',
+      one(fresh, { runId: id, stages: st('failed'), fill: { ok: false, inputs: [], report: null } }) === 0)
+  }
   const capped = selectCarryOver({ files, runs, currentRunId: cur, nowMs: NOW_MS })
   check(`[FR] 🔴 한 회차 이월은 ${CARRY_OVER_MAX_FILES}개까지 — 넘친 것은 OVER_MAX(다음 회차)`,
     capped.picked.length === CARRY_OVER_MAX_FILES && capped.rejected.filter((r) => r.code === 'OVER_MAX').length === 1)
@@ -209,7 +241,7 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
 
   console.log('\n[FR] ④ 계획 — 이월이 있어도 상한은 그대로')
   const pending: Pending = { rawCafe: {}, thin: {}, detail: ['a.detail.jsonl'], shadow: [], candidates: ['auto-draft-x.candidates.json'] }
-  const policy = { llm: true, fill: true, upTo: 688, reason: '' }
+  const policy = { llm: true, fill: true, upTo: 688, buy: 688, reason: '' }
   const gate = { kind: 'ready' as const, snapshotPath: '/d/s.json', runId: 'R' }
   const ws = { manifestPath: '/d/w.json', shadowPath: '/d/s.shadow.jsonl', candidatesPath: '/d/cur.candidates.json', limit: 5, perStage: { judge: 5, draft: 15 } }
   const fillOf = (carry: string[]): readonly string[] =>
@@ -223,9 +255,16 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
   check('[FR] 🔴 이월만 있는 회차 — fill 하나 · 상한 min(버퍼, 묶음)',
     planCarryOverFill(policy, ['/d/a.candidates.json'], 5).map((p) => `${p.stage} ${p.args.join(' ')}`).join('|')
       === 'fill --apply --input=/d/a.candidates.json --up-to=5')
-  check('[FR] 🔴 버퍼가 적재를 막으면 이월도 없다', planCarryOverFill({ llm: false, fill: false, upTo: 0, reason: '' }, ['/d/a.json'], 5).length === 0)
+  check('[FR] 🔴 버퍼가 적재를 막으면 이월도 없다', planCarryOverFill({ llm: false, fill: false, upTo: 0, buy: 0, reason: '' }, ['/d/a.json'], 5).length === 0)
   check('[FR] 버퍼 여력이 묶음보다 작으면 여력까지', planCarryOverFill({ ...policy, upTo: 2 }, ['/d/a.json'], 5)[0]!.args.includes('--up-to=2'))
   check('[FR] 이월이 0개면 이월 fill 도 없다', planCarryOverFill(policy, [], 5).length === 0)
+  {
+    // 🔴 수요가 센 이월 몫(upTo − buy)만큼은 적재 자리를 더 둔다 — 묶음(새로 산 몫 2)만큼만 넣으면 이월 3 이 잘린다
+    const carryPolicy = { llm: true, fill: true, upTo: 5, buy: 2, reason: '' }
+    const a = planBoundedCommonPhase(pending, carryPolicy, gate, { ...ws, limit: 2, carryOverPaths: ['/d/a.candidates.json'] })
+      .find((p) => p.stage === 'fill')!.args
+    check('[FR] 🔴 이월 3 · 새로 산 2 · 묶음 2 → 적재 상한 5', a.includes('--up-to=5'), a.join(' '))
+  }
   {
     const r = resolveFillArgs(withCarry, (p) => p !== '/d/cur.candidates.json')
     check('[FR] 🔴 이번 회차 파일이 없으면(초안 보류) 빼고 이월만 먹인다',
@@ -302,7 +341,12 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
   const runner = readFileSync('scripts/supply-process.mts', 'utf-8')
   check('[FR] 🔴 러너의 fill 이 runFillWithRetry 로 돈다', /plan\.stage === 'fill'[\s\S]{0,400}runFillWithRetry\(/.test(runner))
   check('[FR] 🔴 러너가 이월 파일을 묶음 계획에 넘긴다', /carryOverPaths: carryPaths/.test(runner))
-  check('[FR] 🔴 러너가 묶음 없는 회차에 이월 fill 을 세운다', /worksetEmpty \? planCarryOverFill\(policy, carryPaths, WORKSET_LIMIT\)/.test(runner))
+  check('[FR] 🔴 러너가 묶음 없는 회차 · 이월이 수요를 덮은 회차(모델 단계 없음)에 이월 fill 을 세운다',
+    /worksetEmpty \|\| !policy\.llm \? planCarryOverFill\(policy, carryPaths, WORKSET_LIMIT\)/.test(runner))
+  check('[FR] 🔴 러너가 이월 후보 수를 수요식에 넘긴다(이월은 수요 앞에서 정해진다)',
+    /const carried = carry\.picked\.reduce\(\(n, x\) => n \+ x\.loadable, 0\)/.test(runner)
+    && (runner.match(/, carried \}/g) ?? []).length === 2
+    && runner.indexOf('const carry = planCarryOver(') < runner.indexOf('const basePolicy = judgeJitDemand(jitIn)'))
   check('[FR] 🔴 러너가 기록을 공용 함수로 만든다', /record\.fill = buildFillRecord\(/.test(runner))
   const loader = readFileSync('scripts/micro-seed-supply-autofill.mts', 'utf-8')
   check('[FR] 🔴 적재기가 FILL_REPORT 를 찍는다 (두 출구 모두)', (loader.match(/\$\{FILL_REPORT_PREFIX\}\$\{JSON\.stringify\(fillReport\(/g) ?? []).length === 2)

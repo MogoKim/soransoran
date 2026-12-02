@@ -74,10 +74,12 @@ function fakeExec(failures: readonly Fail[]) {
   return { calls, exec }
 }
 
-/** 세 source 가 전부 밀려 있는 상태의 `.microseed-data` 목록 */
+/** 카페 넷이 전부 밀려 있는 상태의 `.microseed-data` 목록 */
 const FILES_ALL = [
-  // 82cook 수집 job 이 낸 얇은 파일 (아직 adapt 안 됨)
-  '82cook-thin-20260911-010000.thin-detail.jsonl',
+  // miznett: 얇은 파일만 (아직 adapt 안 됨)
+  'navercafe-thin-miznett-20260911-010000.thin-detail.jsonl',
+  // cosmania: raw 수집물
+  'navercafe-cosmania-20260911-030000.jsonl',
   // remonterrace: raw 수집물 + 얇은 파일
   'navercafe-remonterrace-20260911-042000.jsonl',
   'navercafe-remonterrace-20260911-042000.list.jsonl',
@@ -100,8 +102,8 @@ const pendingAll = planPending(FILES_ALL)
  */
 const FILES_AFTER_ADAPT = [
   ...FILES_ALL,
-  '82cook-adapt-20260911-010000.detail.jsonl',
-  '82cook-adapt-20260911-010000.raw-detail.jsonl',
+  '82cook-adapt-miznett-20260911-010000.detail.jsonl',
+  '82cook-adapt-miznett-20260911-010000.raw-detail.jsonl',
   '82cook-adapt-remonterrace-20260910-222000.detail.jsonl',
   '82cook-adapt-remonterrace-20260910-222000.raw-detail.jsonl',
 ]
@@ -111,7 +113,9 @@ const FULL_BUFFER = judgeJitDemand({ slots: 12, readyFilled: 0, writable: 12 })
 // ─────────────────────────────────────────────────────────
 console.log('① 미처리 입력을 source 별로 가른다')
 // ─────────────────────────────────────────────────────────
-check('🔴 82cook 얇은 파일이 82cook 몫이다', (pendingAll.thin['82cook'] ?? []).length === 1)
+check('🔴 miznett 얇은 파일이 miznett 몫이다', (pendingAll.thin['navercafe:miznett'] ?? []).length === 1)
+check('🔴 cosmania raw 수집물이 cosmania 몫이다', (pendingAll.rawCafe['navercafe:cosmania'] ?? []).length === 1)
+check('🔴 수집을 끈 82cook 얇은 파일은 어느 source 에도 붙지 않는다', sourceOfDataFile('82cook-thin-A.thin-detail.jsonl') === null)
 check('🔴 remonterrace 얇은 파일이 remonterrace 몫이다',
   (pendingAll.thin['navercafe:remonterrace'] ?? []).length === 1)
 check('🔴 remonterrace raw 수집물이 cafeThin 대상이다',
@@ -143,13 +147,13 @@ check('🔴 같은 runId 의 다른 카페가 서로를 막지 않는다', (() =
  *    옛 판은 `^82cook-adapt-(.+?)\.` 하나로 셌고, detail 만 있어도 완료였다.
  */
 {
-  const THIN = '82cook-thin-20260911-010000.thin-detail.jsonl'
-  const D = '82cook-adapt-20260911-010000.detail.jsonl'
-  const R = '82cook-adapt-20260911-010000.raw-detail.jsonl'
-  const thinOf = (files: readonly string[]): string[] => planPending(files).thin['82cook'] ?? []
+  const THIN = 'navercafe-thin-miznett-20260911-010000.thin-detail.jsonl'
+  const D = '82cook-adapt-miznett-20260911-010000.detail.jsonl'
+  const R = '82cook-adapt-miznett-20260911-010000.raw-detail.jsonl'
+  const thinOf = (files: readonly string[]): string[] => planPending(files).thin['navercafe:miznett'] ?? []
   const adaptPlanned = (files: readonly string[]): boolean =>
     planSourcePhase(planPending(files))
-      .some((sp) => sp.source === '82cook' && sp.stages.some((st) => st.stage === 'adapt'))
+      .some((sp) => sp.source === 'navercafe:miznett' && sp.stages.some((st) => st.stage === 'adapt'))
 
   check('🔴 detail 만 있으면 아직 끝난 것이 아니다 — pending 1건',
     thinOf([THIN, D]).length === 1)
@@ -193,14 +197,10 @@ check('🔴 공통 단계는 판정·초안·보충 셋뿐이다',
 console.log('\n③ 한 source 가 실패해도 다른 source 는 처리된다')
 // ─────────────────────────────────────────────────────────
 const plans = planSourcePhase(pendingAll)
-check('🔴 계획에 세 source 가 모두 있다', plans.length === 3
+check('🔴 계획에 카페 넷이 모두 있다', plans.length === SUPPLY_SOURCES.length
   && plans.map((p) => p.source).join(',') === SUPPLY_SOURCES.join(','))
 
-for (const [label, down, alive] of [
-  ['82cook', '82cook', ['navercafe:remonterrace', 'navercafe:wgang']],
-  ['remonterrace', 'navercafe:remonterrace', ['82cook', 'navercafe:wgang']],
-  ['wgang', 'navercafe:wgang', ['82cook', 'navercafe:remonterrace']],
-] as const) {
+for (const [label, down, alive] of SUPPLY_SOURCES.map((s) => [s, s, SUPPLY_SOURCES.filter((x) => x !== s)] as const)) {
   // 🔴 그 source 의 **첫 단계**를 실패시킨다
   const first = plans.find((p) => p.source === down)!.stages[0]!
   const { calls, exec } = fakeExec([{ stage: first.stage, source: down }])
@@ -231,18 +231,16 @@ for (const [label, down, alive] of [
   check('🟢 밀린 입력이 여러 source 에 있으면 전부 drain 된다',
     r.sources.every((s) => s.status === 'ok')
     && calls.filter((c) => c.stage === 'adapt').length === 2
-    && calls.filter((c) => c.stage === 'cafeThin').length === 2)
+    && calls.filter((c) => c.stage === 'cafeThin').length === 3)
   check('🔴 cafeThin 은 자기 카페만 연다 — 인자에 남의 카페가 없다',
     calls.filter((c) => c.stage === 'cafeThin')
-      .every((c) => c.args.some((a) => a === `--cafe=${c.source === 'navercafe:wgang' ? 'wgang' : 'remonterrace'}`)))
+      .every((c) => c.args.some((a) => a === `--cafe=${(c.source ?? '').replace('navercafe:', '')}`)))
   check('🔴 adapt 는 자기 source 의 파일만 받는다', calls
     .filter((c) => c.stage === 'adapt')
     .every((c) => {
       const inp = c.args.find((a) => a.startsWith('--input='))!.slice('--input='.length)
       return inp.split(',').every((f) => sourceOfDataFile(f) === c.source)
     }))
-  check('🔴 82cook 에는 cafeThin 이 없다 — 수집 job 이 이미 얇은 파일을 낸다',
-    !calls.some((c) => c.source === '82cook' && c.stage === 'cafeThin'))
 }
 
 // ─────────────────────────────────────────────────────────
@@ -256,10 +254,10 @@ check('🔴 회차 기록 파일을 재개 근거로 읽지 않는다', (() => {
 })())
 check('🟢 adapt 는 끝났고 judge 가 끊긴 회차 — 다시 돌리면 adapt 는 건너뛰고 judge 부터다', (() => {
   const after = planPending([
-    '82cook-thin-A.thin-detail.jsonl',
+    'navercafe-thin-wgang-A.thin-detail.jsonl',
     // 🔴 adapt 성공은 **두 산출물이 다 난 것**이다 — 한쪽만으로는 성공이 아니다
-    '82cook-adapt-A.detail.jsonl',
-    '82cook-adapt-A.raw-detail.jsonl',
+    '82cook-adapt-wgang-A.detail.jsonl',
+    '82cook-adapt-wgang-A.raw-detail.jsonl',
   ])
   const src = planSourcePhase(after)
   const common = planCommonPhase(after, FULL_BUFFER, GATE_READY)
@@ -314,12 +312,12 @@ for (const [slots, filled] of [[4, 4], [0, 0], [3, 9]] as const) {
   const p = judgeJitDemand({ slots, readyFilled: filled, writable: slots })
   check(`🟡 슬롯 ${slots} 을 READY ${filled} 가 덮는다 — 모델 0 · DB write 0`, !p.llm && !p.fill && p.upTo === 0)
   check(`🟢 그래도 파일 단계는 계획에 남는다 (수집물을 방치하지 않는다)`,
-    planSourcePhase(pendingAll).length === 3 && planCommonPhase(pendingAfter, p, GATE_READY).length === 0)
+    planSourcePhase(pendingAll).length === SUPPLY_SOURCES.length && planCommonPhase(pendingAfter, p, GATE_READY).length === 0)
 }
 check('🔴 수요를 못 읽으면 파일 단계까지만 한다 — 모르는 수로 DB 에 쓰지 않는다', (() => {
   const p = judgeJitDemand(null)
   return !p.llm && !p.fill
-    && planSourcePhase(pendingAll).length === 3
+    && planSourcePhase(pendingAll).length === SUPPLY_SOURCES.length
     && planCommonPhase(pendingAfter, p, GATE_READY).length === 0
 })())
 check('🔴 🔴 **700 버퍼 · STOCK_BANDS 를 실행 경로(공급 러너 · 적재기 · lib)가 읽지 않는다**', (() => {

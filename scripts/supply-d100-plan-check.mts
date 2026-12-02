@@ -78,12 +78,15 @@ console.log('\n③ 관측과 미확인을 섞지 않는다')
 check('🔴 baseline 에 관측 날짜가 붙어 있다',
   SOURCE_BASELINE.every((m) => m.observedAt === BASELINE_OBSERVED_AT && m.window.length > 0))
 /**
- * 🔴 82cook 의 5 는 **잔여 목록**이지 하루 신규가 아니다.
- *    그것을 `thinNewPerDay` 로 부르면 없는 유량이 능력표에 들어간다.
+ * 🔴 관측이 없는 원천(새 카페)은 baseline 줄이 없다 — 그런 줄이 들어오면 유량 null 로 읽혀야 한다.
+ *    `eligibleBacklog`(잔여 목록)는 유량이 아니다 — 그것을 `thinNewPerDay` 로 부르면 없는 유량이 능력표에 들어간다.
  */
-const cook = SOURCE_BASELINE.find((m) => m.id === '82cook')!
-check('🔴 82cook 하루 신규 thin 은 미관측(null)이다', cook.thinNewPerDay === null)
-check('🔴 82cook 의 5 는 잔여 목록 자리에 있다', cook.eligibleBacklog === 5)
+const cook = {
+  ...SOURCE_BASELINE[0]!, id: 'fixture:unmeasured', listRowsPerPage: null, pages: null,
+  thinNewPerDay: null, eligibleBacklog: 5, scheduled: false, evidence: '관측 없음(검사용 줄)',
+}
+check('🔴 관측이 없는 원천은 baseline 에 줄이 없다(0 으로 적지 않는다)',
+  SOURCE_BASELINE.every((m) => m.thinNewPerDay !== null))
 check('🔴 미관측 source 는 능력으로 세지 않는다', capacityOf(cook).thinPerDay === null)
 check('🔴 미관측이면 병목 여부도 단정하지 않는다', capacityOf(cook).throttled === null)
 check('🔴 미관측 source 로는 역산하지 않는다', planSourceRequests(cook).detailPerRun === null)
@@ -128,8 +131,8 @@ check('🔴 미관측 source 로는 역산하지 않는다', planSourceRequests(
 }
 
 {
-  const gap = judgeSupplyGap(SOURCE_BASELINE, APPROVED_PER_DAY_TARGET)
-  check('🔴 합계에 미확인이 들어가지 않는다', gap.unconfirmed.includes('82cook'))
+  const gap = judgeSupplyGap([...SOURCE_BASELINE, cook], APPROVED_PER_DAY_TARGET)
+  check('🔴 합계에 미확인이 들어가지 않는다', gap.unconfirmed.includes('fixture:unmeasured'))
   check('🔴 관측 합은 thin 이라고 이름 붙는다',
     gap.thinAllPerDay === 8 + 11 && gap.thinScheduledPerDay === 8 + 11)
   check('🔴 APPROVED/day 는 미측정이다', gap.approvedPerDay === null)

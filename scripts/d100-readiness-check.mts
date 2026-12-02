@@ -979,8 +979,7 @@ console.log('\n⑬ 🔴 🔴 PR #555 3차 보정 — 이 아홉 가지를 되돌
     return /const COLLECT_JOBS = COLLECT_SOURCES\.map\(/.test(code)
       && /read\.collectFailing\[j\.source\]/.test(code)
       && /collectCapabilityFailing\(collectJobs\.map\(/.test(code)
-      && SOURCE_IDS.includes('navercafe:wgang') && SOURCE_IDS.includes('navercafe:remonterrace')
-      && DETAIL_SOURCES.length === 3
+      && DETAIL_SOURCES.join() === SOURCE_IDS.join()
   })())
 }
 

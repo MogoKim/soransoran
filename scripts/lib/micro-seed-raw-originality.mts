@@ -13,6 +13,7 @@
  *    653건은 전자다. 그중 몇 건이 후자가 될지는 **읽어봐야 안다.**
  */
 import { safetyFilter, type SafetyResult, type SafetyInput } from './micro-seed-safety-filter.mjs'
+import { replaceSourceNames } from '../../src/lib/collect-sources'
 
 /** 목록 단계 레인 — 이 레인의 재고를 연다 */
 export const RAW_LANE = 'originalRaw'
@@ -59,14 +60,19 @@ export const RAW_MIN_BODY = 400
  *
  * 사연 판단에 전화번호가 필요한 적은 없다. 반면 남겨두면 그것이 우리 디스크에 있는
  * 남의 개인정보가 된다. 자르기 전에 지운다 — 잘린 뒤에 지우면 경계에 걸친 것을 놓친다.
+ *
+ * 🔴 **출처 카페 이름 · 호칭도 여기서 바꾼다**(12-02 · 우리 글에 절대 나오지 않는다) — 이름 → 「다른 카페」 ·
+ *    호칭 → 「다들」(`replaceSourceNames` · 카페 표에서 파생). 모델이 못 본 것은 못 베낀다. 글을 버리지 않고 바꾼다 —
+ *    「레테에 …」가 「다른 카페에 …」면 우리 사이트에서도 말이 되는 글이다. 수집 본문 · 초안 입력 제목이 이 함수를 지난다.
  */
 export function maskSensitive(text: string): string {
-  return text
+  // 🔴 링크 · 메일 · 계정을 먼저 가린다 — 이름을 먼저 바꾸면 주소 속 「82cook」이 띄어쓰기를 만들어 링크가 반만 가려진다
+  return replaceSourceNames(text
     .replace(/https?:\/\/\S+/g, '[링크]')
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[메일]')
     .replace(/\b01[016-9][-.\s]?\d{3,4}[-.\s]?\d{4}\b/g, '[연락처]')
     .replace(/\b\d{2,4}[-.\s]\d{3,4}[-.\s]\d{4}\b/g, '[연락처]')
-    .replace(/@[A-Za-z0-9_]{2,}/g, '[계정]')
+    .replace(/@[A-Za-z0-9_]{2,}/g, '[계정]'))
 }
 
 export type BodyDigest = {

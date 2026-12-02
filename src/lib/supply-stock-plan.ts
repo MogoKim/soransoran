@@ -26,10 +26,8 @@ export const APPROVED_PER_DAY_TARGET = 120
 /**
  * 🔴 **영구 상수가 아니라 `observedAt` 이 붙은 baseline 이다.**
  *
- *    앞선 판은 `freshPerDay: 8 · 11 · 5` 를 리터럴로 박아 두었다. 그 셋은
- *    **24시간 한 창의 관측**이었고, 82cook 의 5 는 심지어 "하루에 새로 생기는 글" 이
- *    아니라 **이미 쌓인 목록에서 지금 열 수 있는 잔여 대상 수**였다.
- *    그것을 `freshPerDay` 라고 부르는 순간 계획 전체가 거짓 위에 선다.
+ *    앞선 판은 `freshPerDay` 를 리터럴로 박아 두었다. 그 값은 **24시간 한 창의 관측**이었다.
+ *    관측이 없는 원천(새 카페)은 줄을 만들지 않는다 — 0 으로 적지 않는다.
  *
  * 🔴 지금 값이 궁금하면 `npm run supply:d100-plan` 이 **회차 원장과 DB 에서 다시 센다.**
  *    이 baseline 은 원장이 없을 때의 마지막 관측치일 뿐이다.
@@ -104,23 +102,6 @@ export const SOURCE_BASELINE: readonly SourceBaseline[] = Object.freeze([
     evidence: '24h · 🔴 목록 1p 만 읽던 회차의 관측이다 — 신규 thin 11. '
       + '🔴 이 11 은 1p 조건의 관측이지 source 유량의 상한이 아니다. '
       + 'BOARD_TARGETS(all 1~5p)를 실제로 연 회차가 나오면 다시 잰다',
-  },
-  {
-    id: '82cook',
-    observedAt: BASELINE_OBSERVED_AT, window: '1회차(21:10)',
-    listRowsPerPage: null, pages: null, runsPerDay: 1, detailPerRun: 50,
-    /**
-     * 🔴 **하루 신규를 관측하지 못했다.** 회차가 하루 1번뿐이고 그 회차가
-     *    `ECONNREFUSED` 로 실패했다 — 유량을 잴 표본이 없다.
-     */
-    thinNewPerDay: null,
-    /** 🔴 목록 1,367행 중 열 수 있는 잔여 대상. **유량이 아니라 재고다** */
-    eligibleBacklog: 5,
-    scheduled: false,
-    evidence: '🔴 전용 job 미등록 — 얇은 상세 job(com.soransoran.supply-collect-82cook-thin)이 '
-      + '템플릿까지만 있고 launchctl 에 올라와 있지 않다. 등록 전까지 82cook 상세는 0 이다. '
-      + '목록 1,367행 중 열 대상 5건(979 네이버 · 241 댓글<5 · 110 이미 읽음). '
-      + '🔴 이 5 는 **잔여 목록**이지 하루 신규가 아니다 — 하루 신규는 미관측',
   },
 ])
 

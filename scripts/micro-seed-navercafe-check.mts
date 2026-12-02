@@ -802,12 +802,12 @@ console.log('\n㉑ 원천 목록 — 🔴 카페마다 한 줄 · 게시판 하�
 // ─────────────────────────────────────────────────────────
 {
   const ids = COLLECT_SOURCES.map((c) => c.id)
-  check('활성 카페는 레몬테라스 · 우아한 갱년기 둘뿐', ids.length === 2 && ids.includes('remonterrace') && ids.includes('wgang'), ids.join(' · '))
+  check('활성 카페는 레몬테라스 · 미즈넷 · 파우더룸 · 우아한 갱년기 넷', ids.join(',') === 'remonterrace,miznett,cosmania,wgang', ids.join(' · '))
   const j = findSource('remonterrace')!
   const w = findSource('wgang')!
   check('🔴 쫑알쫑알 menuId=23 · 1쪽부터 읽는다(새벽 글을 새벽에)', j.menuId === '23' && j.maxListPages === 1)
   check('🔴 유머 게시판(menuId=56)은 수집하지 않는다', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56'))
-  check('우갱 전체글보기 menuId=0 · 최대 3쪽', w.menuId === '0' && w.maxListPages === 3)
+  check('우갱 전체글보기 menuId=0 · 1쪽(하루 40)', w.menuId === '0' && w.maxListPages === 1 && w.dailyRequests === 40)
   check('URL 이 신형 menuId 경로다',
     boardListUrl(j, 3) === 'https://cafe.naver.com/f-e/cafes/10298136/menus/23?viewType=L&page=3', boardListUrl(j, 3))
   check('우갱 cafeNo 가 다르다', boardListUrl(w, 1).includes('29349320'))
@@ -1949,8 +1949,8 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
     const at = [...COLLECTOR_CODE.matchAll(/page\.goto\(/g)].map((m) => m.index!)
     return at.length >= 1 && at.every((i) => COLLECTOR_CODE.slice(Math.max(0, i - 40), i).includes('goto: async (u) => (await '))
   })())
-  check('🔴 ⑨ 회원 확인 요청도 바퀴마다 남겨 두는 몫에 들어간다',
-    COLLECT_SOURCES.every((c) => overheadPerCycle(c) === 1 + c.maxListPages))
+  check('🔴 ⑨ 매 회차 회원 확인 카페는 그 요청이 바퀴마다 남겨 두는 몫에 들어가고 · 하루 1번 카페는 들어가지 않는다',
+    COLLECT_SOURCES.every((c) => overheadPerCycle(c) === (c.memberCheck === 'everyCycle' ? 1 : 0) + c.maxListPages))
   check('🔴 회원 확인 실패는 브라우저를 닫은 직후 끝낸다',
     /if \(membershipStop !== null\) \{\s*await endWithSessionFailure\(membershipStop\.code/.test(COLLECTOR_CODE))
   check('🔴 MembershipStop 외 예외는 다시 던진다(삼키지 않는다)',

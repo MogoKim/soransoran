@@ -60,6 +60,7 @@ import { runClockFrom } from './lib/run-clock.mjs'
 import { RULE_VERSION as AUTO_JUDGE_RULE_VERSION, PROMPT_VERSION as AUTO_JUDGE_PROMPT_VERSION }
   from '../src/lib/micro-seed-auto-judge'
 import { safetyFilter } from './lib/micro-seed-safety-filter.mjs'
+import { originTraceHitsIn } from './lib/source-profile'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 import { installFromEnv, describeScale } from '../src/lib/scale-runtime'
 import { loadStockClassification, describeStockClassification } from './lib/publishable-stock.mjs'
@@ -273,8 +274,14 @@ export function recheck(title: string, body: string, originality: unknown): stri
   if (m === null) bad.push('🔴 독창성을 재지 않았다')
   else if (judgeCopy(m).copied) bad.push(`🔴 원문을 옮겼다 (${describeOriginality(m)})`)
   if (echoesTitleAtEnd(title, body)) bad.push('🔴 제목을 본문 끝에 되풀이한다')
+  // 🔴 출처 흔적(출처 카페 이름 · 서비스 이름 · 「카페에 올렸」) — 불변식. 입력에서 이미 바꾸므로 걸리는 수가 0 근처여야 한다
+  const trace = originTraceHitsIn(`${title}\n${body}`)
+  if (trace.length > 0) bad.push(`${ORIGIN_TRACE}: 출처 흔적(${trace.join(' · ')})`)
   return bad
 }
+
+/** 출처 흔적으로 건너뛴 사유의 머리 — 공급 로그에서 이 낱말로 센다 */
+export const ORIGIN_TRACE = 'ORIGIN_TRACE'
 
 function syntheticArticleId(articleId: string, title: string): string {
   const h = createHash('sha256').update(provenanceKeyOf(articleId, title), 'utf8').digest('hex')
@@ -515,6 +522,8 @@ async function main(): Promise<void> {
   }
   console.log(`\n⑤ 🔴 보충 ${gate.take.length}건 (${UP_TO !== null ? `--up-to ${UP_TO} · 상한까지` : `--limit ${LIMIT} · 정확히`})`)
   let done = 0
+  /** 🔴 출처 흔적으로 건너뛴 수 — 겨냥 0. 07:47 확인이 이 줄을 센다 */
+  let originTraceSkipped = 0
   const loadedC: Candidate[] = []
   /**
    * 🔴 **원문 증거 재료를 목록 관측에서 한 번 모은다** (2026-09-30 · source-evidence-v1).
@@ -556,6 +565,7 @@ async function main(): Promise<void> {
     // 🔴 적재 직전 마지막 관문 — 하나라도 어긋나면 이 건만 건너뛴다
     const bad = recheck(title, body, c.originality)
     if (bad.length > 0) {
+      if (bad.some((b) => b.startsWith(ORIGIN_TRACE))) originTraceSkipped += 1
       console.log(`   ⏭ 건너뜀 ${title.slice(0, 20)} — ${bad.join(' · ')}`)
       skippedC.push({ c, code: 'RECHECK' })
       continue
@@ -608,6 +618,8 @@ async function main(): Promise<void> {
     loadedC.push(c)
     console.log(`   ✅ queue=${res.queueId} · ${res.status}  ${title.slice(0, 24)}`)
   }
+
+  console.log(`   ${ORIGIN_TRACE} 건너뜀 ${originTraceSkipped}건 (출처 흔적 · 겨냥 0)`)
 
   // ── ⑥ 정합 ──
   const after = {

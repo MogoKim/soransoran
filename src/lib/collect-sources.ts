@@ -5,9 +5,8 @@
  *   카페 번호 · 게시판 · 하루 요청 수 · 호칭 낱말이 열 곳 넘게 흩어져 있어서 카페 하나를 더하려면
  *   코드 18곳을 고쳐야 했다. 카페를 더하는 일은 **이 배열에 한 줄 + 수집 계정 가입**이다.
  *   언제 도는가는 `cycle-schedule.ts` 의 `CYCLES` 가 정한다 — 여기에 시각을 적지 않는다.
- *
- * 🔴 지난 라운드에 뺀 후보(dlxogns01 · masanmam · goondae · yeowooya — 2026-09 "선택과 집중")는
- *    다시 쓰기로 정하면 한 줄을 넣는다. 실행 경로는 두지 않는다.
+ *   공급 원천 목록(`supply-process` 의 `SUPPLY_SOURCES` · `CAFE_OF`)과 출처 이름 가리기(`source-profile` ·
+ *   `maskSensitive`)도 이 표에서 파생한다 — 카페를 더하면 그 이름이 저절로 가려지고 확인된다.
  */
 import { CYCLES } from './cycle-schedule'
 
@@ -29,20 +28,98 @@ export type CollectSourceRow = {
   readonly dailyRequests: number
   /** 원출처 커뮤니티 호칭 — 소란소란 글에 그대로 남으면 옮겨 온 티가 난다(치환 대상) */
   readonly addressTerms: readonly string[]
+  /**
+   * 🔴 **출처 카페 이름 · 줄임말 — 우리 글에 절대 나오지 않는다**(창업자 12-02).
+   *    모델 입력에서 「다른 카페」로 바꾸고(`maskSensitive`) 마지막 적재에서 다시 본다(`originTraceHitsIn`).
+   */
+  readonly traceNames: readonly string[]
+  /**
+   * 카페 홈 회원 확인을 언제 하나 — `daily` 는 그날 첫 회차(와 세션 · 가입 화면 실패 뒤)에만,
+   * `everyCycle` 은 매 회차. 🔴 `daily` 는 본문 감지기(`isMemberGateText`)가 그 카페의 가입 화면 문구를
+   *    알 때만 쓴다 — 모르는 화면이면 건너뛴 회차가 가입 안내를 본문으로 저장한다(10-04 사고).
+   */
+  readonly memberCheck: MemberCheckMode
 }
 
+export type MemberCheckMode = 'daily' | 'everyCycle'
+
+/**
+ * 🔴 하루 요청 합 = 계정 상한(300). 숫자는 표의 값이다 — 주 1회 카페별 수율을 보고 사람이 고친다.
+ * 🔴 미즈넷 · 파우더룸은 가입 화면 문구를 아직 못 받아 `everyCycle` 이다 — 받는 날 문구를
+ *    `MEMBER_GATE_MARKERS` 에 넣고 이 칸만 `daily` 로 바꾼다.
+ */
 export const COLLECT_SOURCES = [
   {
     id: 'remonterrace', label: '레몬테라스', cafeNo: '10298136',
     menuId: '23', boardLabel: '쫑알쫑알 게시판', maxListPages: 1,
-    dailyRequests: 150, addressTerms: ['레테님들', '레테님'],
+    dailyRequests: 110, addressTerms: ['레테님들', '레테님'],
+    traceNames: ['레몬테라스', '레테'], memberCheck: 'daily',
+  },
+  {
+    id: 'miznett', label: '미즈넷', cafeNo: '15724392',
+    menuId: '0', boardLabel: '전체글보기', maxListPages: 1,
+    dailyRequests: 80, addressTerms: [],
+    traceNames: ['미즈넷'], memberCheck: 'everyCycle',
+  },
+  {
+    id: 'cosmania', label: '파우더룸', cafeNo: '10050813',
+    menuId: '3', boardLabel: '자유 톡', maxListPages: 1,
+    dailyRequests: 70, addressTerms: [],
+    traceNames: ['파우더룸', '파룸'], memberCheck: 'everyCycle',
   },
   {
     id: 'wgang', label: '우아한 갱년기', cafeNo: '29349320',
-    menuId: '0', boardLabel: '전체글보기', maxListPages: 3,
-    dailyRequests: 150, addressTerms: ['우갱님들', '우갱님'],
+    menuId: '0', boardLabel: '전체글보기', maxListPages: 1,
+    dailyRequests: 40, addressTerms: ['우갱님들', '우갱님'],
+    traceNames: ['우아한 갱년기', '우아한갱년기', '우갱'], memberCheck: 'daily',
   },
 ] as const satisfies readonly CollectSourceRow[]
+
+/**
+ * 🔴 **수집을 끈 출처** — 더는 읽지 않지만 옛 원문 · 옛 재고에 이름이 남아 있다. 이름은 계속 가린다.
+ *    수집 표(`COLLECT_SOURCES`)에 두면 모든 소비자가 수집 대상으로 읽으므로 따로 둔다.
+ */
+export const RETIRED_SOURCES: readonly Pick<CollectSourceRow, 'label' | 'addressTerms' | 'traceNames'>[] = [
+  { label: '82쿡', addressTerms: ['82쿡님들', '82쿡님', '82님들', '82님'], traceNames: ['82쿡', '82cook'] },
+]
+
+const ALL_SOURCE_ROWS: readonly Pick<CollectSourceRow, 'addressTerms' | 'traceNames'>[] = [...COLLECT_SOURCES, ...RETIRED_SOURCES]
+
+/** 🔴 출처 카페 이름 전부 — 긴 것부터(「레몬테라스」가 「레테」보다 먼저 바뀐다) */
+export const SOURCE_TRACE_NAMES: readonly string[] = [...new Set(ALL_SOURCE_ROWS.flatMap((s) => s.traceNames))]
+  .sort((a, b) => [...b].length - [...a].length)
+
+/** 🔴 출처 카페 호칭 전부 — 긴 것부터(「레테님들」이 「레테님」보다 먼저) */
+export const SOURCE_ADDRESS_TERMS: readonly string[] = [...new Set(ALL_SOURCE_ROWS.flatMap((s) => s.addressTerms))]
+  .sort((a, b) => [...b].length - [...a].length)
+
+/**
+ * 🔴 **이름 경계** — 두 글자 이름(레테 · 우갱 · 파룸)은 다른 낱말 속에 들어 있을 수 있다(스파룸 · 레테르).
+ *    앞에 글자가 붙어 있으면 이름이 아니다. 이름으로 시작하는 다른 낱말은 `NOT_SOURCE_WORDS` 에 적는다.
+ *    세 글자 이상 이름은 붙여 써도 이름이다(어제레몬테라스에).
+ */
+const NOT_SOURCE_WORDS: readonly string[] = ['레테르']
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+function sourceNameRe(name: string): RegExp {
+  const before = [...name].length <= 2 ? '(?<![가-힣A-Za-z0-9])' : ''
+  const notWords = NOT_SOURCE_WORDS.filter((w) => w.startsWith(name) && w !== name)
+    .map((w) => `(?!${escapeRe(w.slice(name.length))})`).join('')
+  return new RegExp(`${before}${escapeRe(name)}${notWords}`, 'g')
+}
+const SOURCE_NAME_RES: readonly { name: string; re: RegExp }[] = SOURCE_TRACE_NAMES.map((name) => ({ name, re: sourceNameRe(name) }))
+
+/** 글에 든 출처 카페 이름 */
+export function sourceNameHitsIn(text: string): string[] {
+  return SOURCE_NAME_RES.filter(({ re }) => { re.lastIndex = 0; return re.test(text) }).map(({ name }) => name)
+}
+
+/** 출처 카페 이름 → 「다른 카페」 · 호칭 → 「다들」. 🔴 대괄호 표식을 쓰지 않는다 — 모델이 표식을 따라 쓴다 */
+export function replaceSourceNames(text: string): string {
+  let out = text
+  for (const t of SOURCE_ADDRESS_TERMS) out = out.split(t).join('다들')
+  for (const { re } of SOURCE_NAME_RES) out = out.replace(re, '다른 카페')
+  return out
+}
 
 export type CafeId = (typeof COLLECT_SOURCES)[number]['id']
 export type SourceId = `navercafe:${CafeId}`
@@ -57,7 +134,7 @@ export const ACCOUNT_DAILY_REQUESTS = 300
 /** 수집 job 하나 — 바퀴마다 원천 목록을 차례로 돈다 */
 export const COLLECT_JOB_LABEL = 'com.soransoran.navercafe-collect'
 
-/** 회차 시작 때 카페 홈 회원 확인 — 요청 1 */
+/** 카페 홈 회원 확인 — 요청 1 */
 export const MEMBER_CHECK_REQUESTS = 1
 
 export const SOURCE_IDS: readonly SourceId[] = COLLECT_SOURCES.map((s) => sourceIdOf(s.id))
@@ -83,14 +160,23 @@ export function dailyRequestsOf(source: string): number {
   return sourceOfId(source)?.dailyRequests ?? 0
 }
 
-/** 한 바퀴에서 본문 말고 쓰는 요청의 최대 — 회원 확인 + 목록 쪽 전부 */
-export function overheadPerCycle(s: Pick<CollectSourceRow, 'maxListPages'>): number {
-  return MEMBER_CHECK_REQUESTS + s.maxListPages
+/**
+ * 한 바퀴에서 본문 말고 늘 쓰는 요청의 최대 — 목록 쪽 전부(+ `everyCycle` 이면 회원 확인).
+ * 🔴 `daily` 의 회원 확인은 하루 1번이라 바퀴 몫이 아니다(`memberChecksPerDay`). 실패 뒤 다시 하는 확인은
+ *    예외라 식에 넣지 않는다 — 회차 시작의 최소 예산 검사가 그 1건을 더해 보고, 보호장치가 요청마다 하루 합을 본다.
+ */
+export function overheadPerCycle(s: Pick<CollectSourceRow, 'maxListPages' | 'memberCheck'>): number {
+  return s.maxListPages + (s.memberCheck === 'everyCycle' ? MEMBER_CHECK_REQUESTS : 0)
+}
+
+/** 하루에 바퀴 몫 밖에서 쓰는 회원 확인 수 — `daily` 는 그날 첫 회차 1번 */
+export function memberChecksPerDay(s: Pick<CollectSourceRow, 'memberCheck'>): number {
+  return s.memberCheck === 'daily' ? MEMBER_CHECK_REQUESTS : 0
 }
 
 /** 하루 본문 상한(설정) — 13바퀴가 전부 목록을 끝까지 읽어도 남는 몫. 관측 산출이 아니다 */
-export function detailCeilingPerDay(s: Pick<CollectSourceRow, 'maxListPages' | 'dailyRequests'>): number {
-  return Math.max(0, s.dailyRequests - CYCLES.length * overheadPerCycle(s))
+export function detailCeilingPerDay(s: Pick<CollectSourceRow, 'maxListPages' | 'dailyRequests' | 'memberCheck'>): number {
+  return Math.max(0, s.dailyRequests - CYCLES.length * overheadPerCycle(s) - memberChecksPerDay(s))
 }
 
 /** 수집 job 의 예약 시각 — 바퀴 표 그대로(`{hour, minute}` 모양을 읽는 관제 · 준비도용) */
@@ -189,7 +275,7 @@ export type CycleQuotaInput = {
   accountUsedToday: number
   /** 오늘 이 바퀴 뒤에 남은 바퀴 수 */
   cyclesAfter: number
-  /** 남은 바퀴마다 쓰는 회원 확인 · 목록 요청의 최대(`overheadPerCycle`) */
+  /** 남은 바퀴마다 쓰는 목록(· 매 회차 회원 확인) 요청의 최대(`overheadPerCycle`) */
   overheadPerCycle: number
   /** 앞 바퀴 뒤 새 글 — 목록에서 앞 바퀴가 이미 본 글을 뺀 수 */
   newCount: number
@@ -203,7 +289,7 @@ export type CycleQuota = { quota: number; detailLeft: number; reserve: number; r
  * 🔴 **이 바퀴에서 열 본문 수.** 남은 본문 예산(하루 상한 − 오늘 사용 − 남은 바퀴 몫)을
  *    "지금 새 글 : 남은 바퀴들이 볼 새 글" 비율로 나눈다. 새 글 수를 넘지 않는다.
  *    한 바퀴가 덜 쓰면 남은 몫은 다음 바퀴의 계산에 그대로 돌아간다.
- *    🔴 남은 바퀴마다 회원 확인 · 목록(최대) · 본문 1건을 먼저 떼어 둔다 — 앞 바퀴가 몫을 다 써도
+ *    🔴 남은 바퀴마다 목록(최대 · `everyCycle` 이면 회원 확인까지) · 본문 1건을 먼저 떼어 둔다 — 앞 바퀴가 몫을 다 써도
  *       마지막 바퀴까지 새 글을 보고 하나는 열 수 있고, 13바퀴가 어떻게 돌아도 하루 상한을 넘지 않는다.
  */
 export function cycleDetailQuota(i: CycleQuotaInput): CycleQuota {

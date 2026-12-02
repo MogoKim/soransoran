@@ -324,7 +324,7 @@ console.log('\n⑥ 🔴 세 단계가 같은 묶음을 본다 — 과거 파일�
     shadow: ['old-1.shadow.jsonl', 'old-2.shadow.jsonl'],
     candidates: ['auto-draft-old.candidates.json'],
   }
-  const policy = { llm: true, fill: true, upTo: 698, reason: '' }
+  const policy = { llm: true, fill: true, upTo: 698, buy: 698, reason: '' }
   const gate = { kind: 'ready' as const, snapshotPath: '/d/snap.json', runId: RUN }
   const ws = {
     manifestPath: '/d/ws.json', shadowPath: '/d/new.shadow.jsonl',
@@ -944,7 +944,7 @@ console.log('\n⑨ 🔴 버퍼가 차 있거나 고를 것이 0건이면 정상 
     candidatesPath: '/d/c.json', limit: 5, perStage: { judge: 5, draft: 15 },
   }
   check('🔴 🔴 **모델 단계가 꺼져 있으면 계획이 비어 있다**',
-    planBoundedCommonPhase(pending, { llm: false, fill: false, upTo: 0, reason: '재고 충분' }, gate, ws)
+    planBoundedCommonPhase(pending, { llm: false, fill: false, upTo: 0, buy: 0, reason: '재고 충분' }, gate, ws)
       .length === 0)
 
   const runner = readFileSync('scripts/supply-process.mts', 'utf-8')
@@ -962,8 +962,8 @@ console.log('\n⑨ 🔴 버퍼가 차 있거나 고를 것이 0건이면 정상 
    *    **이월 적재(fill 하나)** 뿐이다 — 판정·초안은 여전히 0회다(`planCarryOverFill` 은 fill 만 낸다).
    */
   check('🔴 묶음이 없으면 공통 단계는 이월 fill 뿐이다 — judge·draft 0회',
-    /const common = workset === undefined\s*\n\s*\? \(worksetEmpty \? planCarryOverFill\(policy, carryPaths, WORKSET_LIMIT\) : \[\]\)/.test(runner)
-    && planCarryOverFill({ llm: true, fill: true, upTo: 9, reason: '' }, ['/d/a.candidates.json'], 5)
+    /const common = workset === undefined\s*\n\s*\? \(worksetEmpty \|\| !policy\.llm \? planCarryOverFill\(policy, carryPaths, WORKSET_LIMIT\) : \[\]\)/.test(runner)
+    && planCarryOverFill({ llm: true, fill: true, upTo: 9, buy: 9, reason: '' }, ['/d/a.candidates.json'], 5)
       .every((p) => p.stage === 'fill' && !p.llm))
 }
 

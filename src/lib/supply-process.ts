@@ -2,7 +2,7 @@
  * 공급 처리(drain) — 순수 판정 (§4-AU)
  *
  * 🔴 **이것은 수집기가 아니다.** 수집은 source 마다 **독립 job** 이 한다 —
- *    82cook 얇은 상세 job · remonterrace `-multi` job · wgang `-multi` job.
+ *    수집 job 하나가 카페 표(`collect-sources.ts`)를 차례로 돈다 — 카페 하나가 실패해도 다음 카페는 계속한다.
  *    이 파일이 정하는 것은 **이미 디스크에 있는 미처리 입력을 어떻게 비우는가** 하나다.
  *
  * 🔴 **왜 중앙 러너를 없앴나** (2026-09-11).
@@ -30,6 +30,7 @@ import type { RunTokenShadowTag } from './supply-run-token'
 import { completedAdaptKeys } from './micro-seed-82cook-thin-adapt'
 import type { FillRecord } from './supply-fill-retry'
 import { SUPPLY_RUN_WINDOW_MS, SUPPLY_WORKSET_PER_RUN } from './supply-schedule-contract'
+import { COLLECT_SOURCES, SOURCE_IDS, sourceIdOf, type SourceId } from './collect-sources'
 
 export { SUPPLY_RUN_WINDOW_MS }
 
@@ -54,20 +55,17 @@ export const RUN_FILE_RE = /^supply-process-.*\.run\.json$/
 export const runFileName = (runId: string): string => `supply-process-${runId}.run.json`
 
 // ─────────────────────────────────────────────────────────
-// source — 🔴 확정 수집원 셋. 늘리려면 여기부터 고친다
+// source — 🔴 원천 목록은 `collect-sources.ts` 표 하나다. 여기서 다시 적지 않는다
 // ─────────────────────────────────────────────────────────
 
-export type SupplySourceId = '82cook' | 'navercafe:remonterrace' | 'navercafe:wgang'
+export type SupplySourceId = SourceId
 
-export const SUPPLY_SOURCES: readonly SupplySourceId[] = [
-  '82cook', 'navercafe:remonterrace', 'navercafe:wgang',
-]
+export const SUPPLY_SOURCES: readonly SupplySourceId[] = SOURCE_IDS
 
-/** 네이버 카페 source → 수집기가 쓰는 카페 id. 🔴 82cook 은 카페가 아니다 */
-export const CAFE_OF: Readonly<Partial<Record<SupplySourceId, string>>> = {
-  'navercafe:remonterrace': 'remonterrace',
-  'navercafe:wgang': 'wgang',
-}
+/** 네이버 카페 source → 수집기가 쓰는 카페 id */
+export const CAFE_OF: Readonly<Record<SupplySourceId, string>> = Object.fromEntries(
+  COLLECT_SOURCES.map((s) => [sourceIdOf(s.id), s.id]),
+) as Record<SupplySourceId, string>
 
 // ─────────────────────────────────────────────────────────
 // 단계
@@ -126,7 +124,6 @@ export function adaptKeyOf(path: string): string {
  */
 export function sourceOfDataFile(name: string): SupplySourceId | null {
   const base = name.split('/').pop() ?? name
-  if (base.startsWith('82cook-')) return '82cook'
   const m = /^navercafe-(?:thin-)?([a-z0-9]+)[-.]/i.exec(base)
   if (m === null) return null
   const cafe = m[1]!.toLowerCase()
@@ -235,38 +232,60 @@ export type SupplyPolicy = {
   llm: boolean
   /** 적재 단계(fill)를 돌리는가 */
   fill: boolean
-  /** `--up-to` 로 넘길 상한 = 쓸 사람이 있는 빈 슬롯 수 */
+  /** `--up-to` 로 넘길 상한 = 쓸 사람이 있는 빈 슬롯 수 — 이월 후보와 새 초안을 합쳐 이만큼 적재한다 */
   upTo: number
+  /**
+   * 🔴 **새로 사는 수** = `upTo` − 이번 회차에 얹을 이월 후보(`carried`). 유료 원천 수는 이것에서 나온다
+   *    (`paidSourcesFor`). 이월이 빈 자리를 다 덮으면 0 이고 모델 단계 없이 이월만 적재한다.
+   */
+  buy: number
   reason: string
 }
 
 const count = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0
 
-export function judgeJitDemand(input: { slots: number; readyFilled: number; writable: number } | null): SupplyPolicy {
+export function judgeJitDemand(input: {
+  slots: number; readyFilled: number; writable: number
+  /**
+   * 🔴 이번 회차에 얹을 이월 후보 중 적재될 수 있는 수(`CarryPick.loadable` 합). 이월은 수요 계산 **앞에서**
+   *    정해진다 — 세지 않으면 파일에 후보가 남아 있어도 새로 사서 만들고, 산 초안이 상한에 잘려 버려진다.
+   *    모르면 0(관측 전용 계획) — 덜 사지 않는다.
+   */
+  carried?: number
+} | null): SupplyPolicy {
   if (input === null || !count(input.slots) || !count(input.readyFilled) || !count(input.writable)) {
     return {
-      llm: false, fill: false, upTo: 0,
+      llm: false, fill: false, upTo: 0, buy: 0,
       reason: '🔴 다가오는 슬롯 수요를 읽지 못했다 — 파일 단계만 돈다 (모델 0 · DB write 0)',
     }
   }
   const unfilled = Math.max(0, input.slots - input.readyFilled)
   if (unfilled === 0) {
     return {
-      llm: false, fill: false, upTo: 0,
+      llm: false, fill: false, upTo: 0, buy: 0,
       reason: `다가오는 슬롯 ${input.slots}개를 eligible READY ${input.readyFilled}건이 덮는다 — 생성 0 (파일 단계만)`,
     }
   }
   const demand = Math.min(unfilled, input.writable)
   if (demand === 0) {
     return {
-      llm: false, fill: false, upTo: 0,
+      llm: false, fill: false, upTo: 0, buy: 0,
       reason: `다가오는 슬롯 ${input.slots}개 중 ${unfilled}개가 비었지만 그날 쓸 수 있는 사람이 없다 — 생성 0 (못 낼 글을 사지 않는다)`,
     }
   }
+  const carried = Math.min(demand, count(input.carried) ? input.carried : 0)
+  const buy = demand - carried
+  const head = `다가오는 슬롯 ${input.slots}개 중 ${input.readyFilled}개만 eligible READY 로 덮인다 — 적재 수요 ${demand}건`
+    + (demand < unfilled ? ` (빈 자리 ${unfilled}개 중 그날 쓸 사람이 있는 자리만)` : '')
+  if (buy === 0) {
+    return {
+      llm: false, fill: true, upTo: demand, buy: 0,
+      reason: `${head} · 이월 후보 ${carried}건이 덮는다 — 새로 사지 않고 이월만 적재한다`,
+    }
+  }
   return {
-    llm: true, fill: true, upTo: demand,
-    reason: `다가오는 슬롯 ${input.slots}개 중 ${input.readyFilled}개만 eligible READY 로 덮인다 — 생성 수요 ${demand}건`
-      + (demand < unfilled ? ` (빈 자리 ${unfilled}개 중 그날 쓸 사람이 있는 자리만)` : ''),
+    llm: true, fill: true, upTo: demand, buy,
+    reason: `${head} · ${carried > 0 ? `이월 ${carried}건을 먼저 쓰고 ` : ''}새로 사는 수 ${buy}건`,
   }
 }
 
@@ -317,8 +336,7 @@ export function planSourcePhase(pending: Pending): SourcePlan[] {
     const cafe = CAFE_OF[source]
     const raw = pending.rawCafe[source] ?? []
     const thin = pending.thin[source] ?? []
-    // 🔴 82cook 에는 cafeThin 이 없다 — 수집 job 이 이미 얇은 파일을 낸다
-    if (cafe !== undefined && raw.length > 0) stages.push(mk('cafeThin', ['--apply', `--cafe=${cafe}`], source))
+    if (raw.length > 0) stages.push(mk('cafeThin', ['--apply', `--cafe=${cafe}`], source))
     if (thin.length > 0) stages.push(mk('adapt', ['--apply', `--input=${thin.join(',')}`], source))
     if (stages.length > 0) out.push({ source, stages })
   }
@@ -462,7 +480,8 @@ export function planBoundedCommonPhase(
      * 🔴 상한은 이월이 있어도 그대로다 — 이월이 이번 회차 몫을 늘리지 않는다.
      */
     const inputs = [workset.candidatesPath, ...(workset.carryOverPaths ?? [])]
-    const upTo = fillUpToOf(policy.upTo, workset.limit)
+    // 🔴 묶음 크기는 새로 사는 몫(`buy`)에서 나왔다 — 수요가 센 이월 몫(`upTo − buy`)만큼은 적재 자리를 더 둔다
+    const upTo = fillUpToOf(policy.upTo, workset.limit + Math.max(0, policy.upTo - policy.buy))
     if (upTo > 0) {
       out.push(mk('fill', [
         '--apply', `--input=${inputs.join(',')}`,
@@ -610,8 +629,7 @@ export type SourcePhaseResult = PhaseResult & { sources: SourceOutcome[] }
 /**
  * ① source 국면 — 🔴 **한 source 가 실패해도 다음 source 로 넘어간다.**
  *
- *    82cook 이 막힌 날에도 네이버 입력은 처리돼야 하고, remonterrace 가 막힌 날에도
- *    wgang 은 처리돼야 한다. 실패를 감추지는 않는다 — 그 source 만 `failed` 로 남는다.
+ *    한 카페가 막힌 날에도 다른 카페 입력은 처리돼야 한다. 실패를 감추지는 않는다 — 그 source 만 `failed` 로 남는다.
  *
  * 🔴 한 source 안에서는 순서대로다. `cafeThin` 이 실패하면 그 source 의 `adapt` 는
  *    돌리지 않는다 — 변환되지 않은 것을 변환된 것처럼 다루게 된다.

@@ -51,12 +51,15 @@ export function readCarryOverState(dataDir: string, nowMs: number, lookbackMs: n
         qualityContractDigest: typeof j.qualityContractDigest === 'string' ? j.qualityContractDigest : undefined,
       }
       const rows = Array.isArray(j.candidates) ? (j.candidates as unknown[]) : []
-      /** 🔴 원천 두 칸만 꺼낸다 — 제목·본문은 여기서 읽지 않는다 */
+      /** 🔴 원천 칸과 수집 시각만 꺼낸다 — 제목·본문은 여기서 읽지 않는다 */
       const sources = rows.flatMap((c) => {
         if (c === null || typeof c !== 'object') return []
         const o = c as Record<string, unknown>
         const id = typeof o.sourceArticleId === 'string' ? o.sourceArticleId.trim() : ''
-        return id === '' ? [] : [{ sourceSite: typeof o.sourceSite === 'string' ? o.sourceSite.trim() : '', sourceArticleId: id }]
+        return id === '' ? [] : [{
+          sourceSite: typeof o.sourceSite === 'string' ? o.sourceSite.trim() : '', sourceArticleId: id,
+          capturedAt: typeof o.sourceCapturedAt === 'string' ? o.sourceCapturedAt : null,
+        }]
       })
       files.push({ name, envelope, candidateCount: rows.length, sources })
     } catch {

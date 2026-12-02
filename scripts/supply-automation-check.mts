@@ -425,7 +425,7 @@ console.log('\n③-b 🔴 🔴 회차 상한 정합 — 묶음 20 · judge 20 ·
 
   /** 🔴 러너가 실제로 만드는 계획 — 단계 env 와 적재 상한을 값으로 본다 */
   const pending: Pending = { rawCafe: {}, thin: {}, detail: ['a.detail.jsonl'], shadow: [], candidates: ['x.candidates.json'] }
-  const policy = { llm: true, fill: true, upTo: 700, reason: '' }
+  const policy = { llm: true, fill: true, upTo: 700, buy: 700, reason: '' }
   const carry = ['/d/auto-draft-a.candidates.json', '/d/auto-draft-b.candidates.json', '/d/auto-draft-c.candidates.json']
   const plans = b.ok ? planBoundedCommonPhase(pending, policy, { kind: 'ready', snapshotPath: '/d/s.json', runId: 'R' }, {
     manifestPath: '/d/w.json', shadowPath: '/d/s.shadow.jsonl', candidatesPath: '/d/c.candidates.json',
@@ -455,7 +455,7 @@ console.log('\n③-b 🔴 🔴 회차 상한 정합 — 묶음 20 · judge 20 ·
     // 🔴 (2026-10-04 P0-2) 묶음 천장은 정본 해석(WORKSET_LIMIT) 그대로 · 이번 회차 유료 상한은 부족분에서(paidSourcesFor)
     check('🔴 러너가 정본 해석(resolveWorksetLimit)을 천장으로 · 부족분 유료 상한(PAID_LIMIT)에 예산 거부를 쓴다',
       /const WORKSET_LIMIT = resolveWorksetLimit\(process\.argv\.slice\(2\)\)/.test(runner)
-      && /paidSourcesFor\(\{ deficit: policy\.upTo, [^)]*cap: WORKSET_LIMIT \}\)/.test(runner)
+      && /paidSourcesFor\(\{ deficit: policy\.buy, [^)]*cap: WORKSET_LIMIT \}\)/.test(runner)
       && /const budget = judgeStageBudget\(PAID_LIMIT\)[\s\S]{0,120}if \(!budget\.ok\)/.test(runner))
     check('🔴 🔴 **launchd 템플릿은 --workset-limit 를 덮어쓰지 않는다 — 계약 기본값(20)이 돈다**',
       !tplP.includes('--workset-limit') && /<string>--live<\/string>/.test(tplP))
