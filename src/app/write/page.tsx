@@ -4,6 +4,8 @@ import PostForm from '@/components/features/PostForm'
 import { auth } from '@/lib/auth'
 import { toInternalPath } from '@/lib/callback-url'
 import { prisma } from '@/lib/prisma'
+import { getWritableTags } from '@/lib/queries/tags'
+import { SHOW_TAGS } from '@/lib/board-registry'
 
 export const metadata: Metadata = {
   title: '글쓰기',
@@ -74,9 +76,12 @@ export default async function WritePage({
    *    비회원만 머리·꼬리를 달면, 같은 글쓰기 화면이 사람에 따라 다르게 생기고
    *    로그인하고 돌아온 순간 화면이 바뀌어 쓰던 자리를 잃는다.
    */
+  // 고를 수 있는 태그 — 표(Tag · 켜 둔 것) 전부. 서버 액션도 같은 표로 거른다. 스위치 꺼짐이면 칸이 없다
+  const tags = SHOW_TAGS ? await getWritableTags() : []
+
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-4 pb-12 pt-[72px]">
-      <PostForm defaultBoardSlug={searchParams.board} isLoggedIn={isLoggedIn} />
+      <PostForm defaultBoardSlug={searchParams.board} isLoggedIn={isLoggedIn} tags={tags} />
     </main>
   )
 }
