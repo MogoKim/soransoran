@@ -30,10 +30,21 @@ export type AgreementType = (typeof AGREEMENT_TYPE)[keyof typeof AGREEMENT_TYPE]
  *    그 뒤 가입자의 동의 행이 옛 판본으로 기록됐다. 이미 쌓인 행은 사실 기록이라 고치지 않는다.
  */
 export const AGREEMENT_VERSION = {
-  [AGREEMENT_TYPE.terms]: '2026-08-22',
-  [AGREEMENT_TYPE.privacy]: '2026-10-12',
+  [AGREEMENT_TYPE.terms]: '2026-12-03',
+  [AGREEMENT_TYPE.privacy]: '2026-12-03',
   [AGREEMENT_TYPE.marketing]: '2026-08-28',
 } as const
+
+/**
+ * 광고성 정보 수신 **철회** 기록의 Agreement.type.
+ *
+ * 🔴 AGREEMENT_TYPE 에 넣지 않는다. 그 표의 키가 곧 온보딩 체크박스 목록이라, 넣으면 "철회 동의" 칸이 생긴다.
+ * 🔴 version 은 철회한 동의의 판본(AGREEMENT_VERSION.MARKETING)이다. (userId, type, version) 이 unique 라
+ *    같은 판본을 다시 끄면 행이 늘지 않고 agreedAt(= 처리 시각)만 새로 쓴다. 다시 켤 때의 MARKETING 행도 같다.
+ *    그래서 이 표가 답하는 것은 "마지막 동의 시각 · 마지막 철회 시각" 까지다. 지금 상태의 정본은
+ *    User.marketingConsentAt 하나다(null = 받지 않음).
+ */
+export const MARKETING_WITHDRAWAL_TYPE = 'MARKETING_WITHDRAWAL'
 
 /** 동의하지 않으면 가입이 끝나지 않는 항목 */
 export const REQUIRED_AGREEMENTS = [AGREEMENT_TYPE.terms, AGREEMENT_TYPE.privacy] as const

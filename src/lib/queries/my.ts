@@ -9,6 +9,8 @@ export type MyProfile = {
   nickname: string | null
   name: string | null
   createdAt: Date
+  /** 광고성 정보 수신 동의 시각. null = 받지 않음(허브의 켜기/끄기 줄이 읽는다) */
+  marketingConsentAt: Date | null
 }
 
 export type MyPostRow = {
@@ -47,7 +49,7 @@ export type MyCommentRow = {
 export function getMyProfile(userId: string): Promise<MyProfile | null> {
   return prisma.user.findUnique({
     where: { id: userId },
-    select: { nickname: true, name: true, createdAt: true },
+    select: { nickname: true, name: true, createdAt: true, marketingConsentAt: true },
   })
 }
 

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
 import { SITE } from '@/lib/brand'
+import { WRITABLE_BOARDS } from '@/lib/board-registry'
 
 export const metadata: Metadata = {
   title: '자주 묻는 질문',
@@ -10,6 +11,9 @@ export const metadata: Metadata = {
 }
 
 const LINK = 'text-link underline underline-offset-2'
+
+/** 글을 올릴 수 있는 게시판 이름 — 게시판 표에서 읽는다(게시판이 바뀌어도 옛 이름을 안내하지 않는다) */
+const BOARD_NAMES = WRITABLE_BOARDS.map((b) => b.label).join(', ')
 
 const FAQS: { q: string; a: React.ReactNode }[] = [
   {
@@ -32,8 +36,8 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
     a: (
       <>
         <p>
-          몸과 마음, 가족, 일과 돈, 오늘 있었던 사소한 일까지 편하게 쓰셔도 됩니다. 갱년기 이야기는
-          갱년기톡에, 그 밖의 이야기는 자유게시판에 올려주세요.
+          몸과 마음, 가족, 일과 돈, 오늘 있었던 사소한 일까지 편하게 쓰셔도 됩니다. 글을 쓸 때
+          게시판({BOARD_NAMES}) 가운데 이야기에 맞는 곳을 골라 올려주세요.
         </p>
         <p>
           하지 않았으면 하는 것은{' '}

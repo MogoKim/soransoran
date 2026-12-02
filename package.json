@@ -12,6 +12,7 @@
     "check:tokens": "node scripts/check-color-literals.mjs",
     "check:delivery-evidence": "tsx scripts/delivery-evidence-check.mts",
     "check:brand": "node scripts/check-brand-literals.mjs",
+    "check:marketing-consent": "tsx --tsconfig tsconfig.ops.json scripts/marketing-consent-check.mts",
     "check:brand-colors": "node scripts/check-brand-colors.mjs",
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:contrast:rebrand": "node scripts/check-contrast.mjs --rebrand",
