@@ -30,7 +30,7 @@
  * 🔴 스위치(`SORAN_AUTO_READY_ENABLED`)가 꺼져 있으면 감사 표를 읽지 않는다 — 표가 없어도 깨지지 않는다.
  * 🔴 Raw SQL 없음 · 새 migration 없음 — 0029 표를 그대로 쓴다.
  */
-import { Prisma, type PrismaClient } from '@prisma/client'
+import { Prisma, type BoardType, type PrismaClient } from '@prisma/client'
 
 import {
   AUDIT_CONTRACT_VERSION, AUTO_DECIDER, HUMAN_DECIDER, auditTarget, autoReadyEnabled, digestOf, readStamp,
@@ -440,13 +440,15 @@ export async function recordAdminDefectReport(prisma: PrismaClient, i: {
 /** 🔴 신고 화면의 목록 — auto-ready:v1 발행 글과 지금 감사 상태(읽기만) */
 export type ReportableRow = {
   postId: string; queueId: string; title: string; publishedAt: Date | null
+  /** 고객 글 주소를 만드는 데 쓴다(admin-format communityPostHref) */
+  boardType: BoardType
   /** 🔴 retryable — 재시도 가능 감사 실패의 원인 코드(판정 전일 때만) */
   audit: { defect: string | null; auditor: string | null; retryable: string | null } | null
 }
 export async function listReportablePosts(prisma: PrismaClient, limit = 50): Promise<ReportableRow[]> {
   const rows = await prisma.originalPostApprovalQueue.findMany({
     where: { decidedBy: AUTO_DECIDER, createdPostId: { not: null } },
-    select: { id: true, createdPostId: true, createdPost: { select: { title: true, createdAt: true } } },
+    select: { id: true, createdPostId: true, createdPost: { select: { title: true, createdAt: true, boardType: true } } },
     orderBy: { updatedAt: 'desc' }, take: limit,
   })
   const audits = await prisma.autoReadyAudit.findMany({
@@ -454,7 +456,7 @@ export async function listReportablePosts(prisma: PrismaClient, limit = 50): Pro
   })
   const auditOf = new Map(audits.map((a) => [a.queueId, a]))
   return rows.filter((r) => r.createdPost !== null).map((r) => ({
-    postId: r.createdPostId!, queueId: r.id, title: r.createdPost!.title, publishedAt: r.createdPost!.createdAt,
+    postId: r.createdPostId!, queueId: r.id, title: r.createdPost!.title, publishedAt: r.createdPost!.createdAt, boardType: r.createdPost!.boardType,
     audit: (() => {
       const a = auditOf.get(r.id)
       if (a === undefined) return null

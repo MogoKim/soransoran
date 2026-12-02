@@ -184,6 +184,17 @@ check('runtime fixture는 additive 원장만 허용하고 기존 Prisma 계약 �
   assert.equal(schemaCompatibleForBorrowedClient(parent, changedField), false)
   assert.equal(schemaCompatibleForBorrowedClient(parent, schema.replace('model User {', 'model User {\n  unsafeRequired String')), false)
   assert.equal(schemaCompatibleForBorrowedClient(parent, schema.replace('enum PostStatus {', 'enum PostStatus {\n  UNSAFE')), false)
+  // 더하기만 허용 — 0033(게시판 값 · nullable 칸 · 색인)과 같은 꼴은 빌릴 수 있다
+  const appendEnum = schema.replace(/(enum PostStatus \{[\s\S]*?)\n\}/, '$1\n  APPENDED\n}')
+  assert.notEqual(appendEnum, schema)
+  assert.equal(schemaCompatibleForBorrowedClient(schema, appendEnum), true)
+  assert.equal(schemaCompatibleForBorrowedClient(schema, schema.replace('model User {', 'model User {\n  addedAt DateTime?')), true)
+  assert.equal(schemaCompatibleForBorrowedClient(schema, schema.replace(/(model Comment \{[\s\S]*?)\n\}/, '$1\n  @@index([content])\n}')), true)
+  // 반례 — 필수 · 관계 · unique 는 계속 막는다
+  assert.equal(schemaCompatibleForBorrowedClient(schema, schema.replace('model User {', 'model User {\n  addedRequired DateTime')), false)
+  assert.equal(schemaCompatibleForBorrowedClient(schema, schema.replace('model User {', 'model User {\n  addedRel Post? @relation(fields: [addedRelId], references: [id])')), false)
+  assert.equal(schemaCompatibleForBorrowedClient(schema, schema.replace(/(model Comment \{[\s\S]*?)\n\}/, '$1\n  @@unique([content])\n}')), false)
+  assert.equal(schemaCompatibleForBorrowedClient(appendEnum, schema), false)
 })
 
 console.log(`\nPASS ${pass} · FAIL 0`)

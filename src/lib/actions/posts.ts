@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
-import { getBoardBySlug, type CommunityBoardSlug } from '@/lib/board-registry'
+import { getBoardBySlug, isWritableBoardSlug, type WritableBoardSlug } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { checkActionRateLimit, retryMessage } from '@/lib/rate-limit'
 import { checkPostContent, type PostGuardBlock } from '@/lib/post-guard-check'
 import { requireOnboarded } from '@/lib/onboarding-guard'
@@ -73,7 +74,7 @@ export type ActionState = {
   /** 저장된 글로 갈 곳. 화면 이동에만 쓴다 — 글 id 가 들어 있어 계측에 싣지 않는다 */
   destination?: string
   /** 계측 정본. 화면이 들고 있던 값이 아니라 서버가 실제로 저장한 게시판이다 */
-  boardSlug?: CommunityBoardSlug
+  boardSlug?: WritableBoardSlug
   /** 콘텐츠 가드에 걸렸을 때만 온다 */
   fieldError?: PostFieldError
 }
@@ -121,8 +122,10 @@ export async function createPost(
   const title = String(formData.get('title') ?? '').trim()
   const { content, text } = preparePostContent(String(formData.get('content') ?? '').trim())
 
-  const board = getBoardBySlug(boardSlug)
-  if (!board || !board.isCommunity) {
+  // 🔴 새 글은 **지금 쓸 수 있는** 게시판에만(board-registry WRITABLE_BOARDS · 전환 스위치가 정한다).
+  //    옛 게시판(갱년기톡 · 자유게시판)은 글이 남아 있어도 전환 뒤에는 새 글을 받지 않는다.
+  const board = isWritableBoardSlug(boardSlug) ? getBoardBySlug(boardSlug) : undefined
+  if (!board) {
     return { error: '글을 쓸 수 없는 게시판입니다.' }
   }
   if (title.length < MIN_POST_TITLE_LENGTH) {
@@ -160,14 +163,14 @@ export async function createPost(
 
   revalidatePath(board.href)
   /**
-   * 🔴 board 는 레지스트리에서 찾은 값이고, 위에서 `!board.isCommunity` 를 이미 걸렀다.
-   *    그러니 slug 는 커뮤니티 게시판 상수다 — getBoardBySlug 의 반환 타입이
+   * 🔴 board 는 위에서 `isWritableBoardSlug` 로 좁힌 slug 로 찾은 값이다.
+   *    그러니 slug 는 쓸 수 있는 게시판 상수다 — getBoardBySlug 의 반환 타입이
    *    BoardMeta(slug: string)라 넓어져 있을 뿐, formData 의 문자열이 이 자리에 올 수 없다.
    */
   return {
     ok: true,
-    destination: `${board.href}/${post.id}`,
-    boardSlug: board.slug as CommunityBoardSlug,
+    destination: postHref({ id: post.id, boardType: board.type }),
+    boardSlug: board.slug as WritableBoardSlug,
   }
 }
 
@@ -206,6 +209,7 @@ export async function updatePost(
   const title = String(formData.get('title') ?? '').trim()
   const { content, text } = preparePostContent(String(formData.get('content') ?? '').trim())
 
+  // 🔴 수정은 글이 **사는** 게시판(isCommunity)이면 된다 — 옛 게시판 글도 자기 글은 고칠 수 있다(쓰기 닫힘 ≠ 수정 닫힘)
   const board = getBoardBySlug(boardSlug)
   if (!board || !board.isCommunity) {
     return { error: '글을 쓸 수 없는 게시판입니다.' }
@@ -252,7 +256,8 @@ export async function updatePost(
     data: { title, content, thumbnailUrl: firstImageUrl(content) },
   })
 
+  const href = postHref({ id: postId, boardType: post.boardType })
   revalidatePath(board.href)
-  revalidatePath(`${board.href}/${postId}`)
-  redirect(`${board.href}/${postId}`)
+  revalidatePath(href)
+  redirect(href)
 }

@@ -1,0 +1,83 @@
+import type { Metadata } from 'next'
+import { notFound, permanentRedirect, redirect } from 'next/navigation'
+import type { BoardMeta } from '@/lib/board-registry'
+import { getPostDetail } from '@/lib/queries/posts'
+import { isSearchIndexable, robotsMetaFor } from '@/lib/post-visibility'
+import { postContentToSummary } from '@/lib/post-html'
+import { postHref, resolvePostRoute, type PostRouteRequest } from '@/lib/post-href'
+import type { PostDetail } from '@/components/features/PostDetailScreen'
+
+/**
+ * 글 상세 라우트 두 벌(`/community/[boardSlug]/[postId]` · `/post/[postId]`)이 같이 쓰는 입구.
+ * 주소 규칙은 post-href.ts 의 resolvePostRoute 하나가 정하고, 여기서는 그 답을 Next 동작으로 옮길 뿐이다.
+ */
+
+/**
+ * 그릴 글과 그 글의 게시판을 돌려준다. 그리지 않을 요청이면 돌아오지 않는다(404 · 307 · 308).
+ *
+ * 🔴 getPostDetail 이 공개 글만 돌려준다 — 숨김 · 삭제 · 보는 회원이 차단한 작성자의 글은
+ *    여기서 null 이라 이동보다 404 가 먼저다. 이동으로 존재가 새지 않는다.
+ */
+export async function openPostRoute(
+  request: PostRouteRequest,
+  postId: string,
+  suffix: '' | '/edit' = '',
+): Promise<{ detail: PostDetail; board: BoardMeta }> {
+  const detail = await getPostDetail(postId)
+  const decision = resolvePostRoute(request, detail?.post ?? null, suffix)
+  if (decision.kind === 'notFound' || !detail) notFound()
+  if (decision.kind === 'redirect') {
+    if (decision.permanent) permanentRedirect(decision.to)
+    redirect(decision.to)
+  }
+  return { detail, board: decision.board }
+}
+
+/**
+ * 글 상세 metadata — 정식 주소로 들어온 요청에만 만든다.
+ * 이동할 요청(옛 꼴 · 다른 게시판 주소)에 canonical 을 만들면 같은 글이 두 주소로 색인된다.
+ */
+export async function postDetailMetadata(request: PostRouteRequest, postId: string): Promise<Metadata> {
+  const detail = await getPostDetail(postId)
+  if (!detail || resolvePostRoute(request, detail.post).kind !== 'render') return {}
+
+  const { post } = detail
+  // 🔴 판정은 post-visibility 3축 함수가 유일한 지점이다 (C-2).
+  //    여기서 status/isMicroSeed 를 직접 비교하지 마라.
+  const indexable = isSearchIndexable(post)
+
+  // 🔴 Micro Seed 는 본문을 description·OG 로 흘리지 않는다.
+  //    원문 본문이 메타데이터로 구조화 노출되면 noindex 로도 막지 못한다.
+  // 🔴 태그를 뺀 글자만 넣는다. 본문이 HTML 이 된 뒤로 그대로 자르면
+  //    description 첫머리가 "<p><img src=..." 로 나간다 — 검색 결과에 그대로 보인다.
+  const description = indexable
+    ? postContentToSummary(post.content).slice(0, 120)
+    : undefined
+
+  // 공유 카드에 쓰는 절대 경로. canonical 과 같은 주소여야 한다 —
+  // 카톡이 보여준 주소와 검색이 대표로 삼는 주소가 갈리면 같은 글이 둘로 읽힌다.
+  const path = postHref(post)
+
+  return {
+    title: post.title,
+    ...(description ? { description } : {}),
+    // noindex 페이지의 canonical 값은 크롤러가 무시한다. 만들지 않는다.
+    ...(indexable ? { alternates: { canonical: path } } : {}),
+    /* 🔴 openGraph 를 여기서 만들면 layout 것을 통째로 덮는다.
+          images 를 적지 않으면 그 글만 그림 없는 카드가 된다 — 실측으로 잡은 문제다.
+          (검색 비노출 글은 이 블록을 만들지 않아 layout 의 브랜드 카드를 그대로 받는다) */
+    ...(indexable
+      ? {
+          openGraph: {
+            title: post.title,
+            description,
+            type: 'article' as const,
+            url: path,
+            images: [{ url: `${path}/opengraph-image`, width: 1200, height: 630, alt: post.title }],
+          },
+        }
+      : {}),
+    // 🔴 접근은 허용하되 색인은 막는다. "접근 가능" 과 "색인 가능" 은 다른 축이다.
+    robots: robotsMetaFor(post),
+  }
+}

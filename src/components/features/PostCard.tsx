@@ -4,10 +4,13 @@ import { formatRelativeTime } from '@/lib/date'
 import { toPreview } from '@/lib/post-html'
 import { displayName } from '@/lib/display-name'
 import { TITLE_CARD } from '@/lib/typography'
+import { postHref } from '@/lib/post-href'
+import type { BoardType } from '@prisma/client'
 
 export type PostCardData = {
   id: string
   title: string
+  boardType: BoardType
   content: string
   createdAt: Date
   viewCount: number
@@ -15,12 +18,7 @@ export type PostCardData = {
   _count: { comments: number }
 }
 
-type PostCardProps = {
-  post: PostCardData
-  boardHref: string
-}
-
-export default function PostCard({ post, boardHref }: PostCardProps) {
+export default function PostCard({ post }: { post: PostCardData }) {
   const preview = toPreview(post.content)
   const commentCount = post._count.comments
 
@@ -32,7 +30,7 @@ export default function PostCard({ post, boardHref }: PostCardProps) {
 
        가로 여백은 <main> 의 px-4 가 준다 — 여기서 또 주면 글자가 안쪽으로 밀린다. */
     <Link
-      href={`${boardHref}/${post.id}`}
+      href={postHref(post)}
       data-post-exposure-id={post.id}
       className="group block py-3.5 no-underline"
     >

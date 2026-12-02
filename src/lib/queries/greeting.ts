@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import { getBoardByType } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import {
   FIRST_GREETING_BOARD_TYPE,
   FIRST_GREETING_WINDOW_MS,
@@ -75,9 +75,6 @@ export type NewcomerGreeting = {
 export async function getRecentGreetings(
   take = RECENT_GREETING_TAKE,
 ): Promise<NewcomerGreeting[]> {
-  const board = getBoardByType(FIRST_GREETING_BOARD_TYPE)
-  if (!board) return []
-
   const rows = await prisma.post.findMany({
     where: {
       category: GREETING_CATEGORY,
@@ -96,6 +93,6 @@ export async function getRecentGreetings(
     id: row.id,
     name: displayName(row.author),
     content: row.content,
-    href: `${board.href}/${row.id}`,
+    href: postHref({ id: row.id, boardType: FIRST_GREETING_BOARD_TYPE }),
   }))
 }

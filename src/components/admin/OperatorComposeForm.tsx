@@ -14,8 +14,7 @@ import {
   MIN_POST_CONTENT_LENGTH,
   MIN_POST_TITLE_LENGTH,
 } from '@/lib/post-policy'
-import { getBoardByType } from '@/lib/board-registry'
-import { OPERATOR_BOARDS } from '@/lib/operator-writer'
+import { OPERATOR_POST_BOARDS } from '@/lib/operator-writer'
 import type { ComposeTargetPost, ReplyTargetPost, WriterOption } from '@/lib/queries/operator-compose'
 import CommentBadges from '@/components/features/CommentBadges'
 import OperatorWriterPicker from '@/components/admin/OperatorWriterPicker'
@@ -90,7 +89,7 @@ export default function OperatorComposeForm({
 }) {
   const [mode, setMode] = useState<Mode>(initialMode ?? 'post')
   const [writerId, setWriterId] = useState(writers[0]?.id ?? '')
-  const [boardType, setBoardType] = useState('MENOPAUSE')
+  const [boardType, setBoardType] = useState<string>(OPERATOR_POST_BOARDS[0]?.type ?? '')
   const [title, setTitle] = useState('')
   /**
    * 🔴 **초안을 모드마다 따로 둔다** (2026-09-17).
@@ -298,9 +297,9 @@ export default function OperatorComposeForm({
               onChange={(e) => setBoardType(e.target.value)}
               className="min-h-[52px] rounded-md border border-interactive bg-surface-card px-3 text-content-primary lg:min-h-[44px]"
             >
-              {OPERATOR_BOARDS.map((b) => (
-                <option key={b} value={b}>
-                  {getBoardByType(b)?.label ?? b}
+              {OPERATOR_POST_BOARDS.map((b) => (
+                <option key={b.type} value={b.type}>
+                  {b.label}
                 </option>
               ))}
             </select>
@@ -417,7 +416,7 @@ export default function OperatorComposeForm({
           {mode === 'post' ? (
             <>
               {/* 🔴 게시판 이름은 registry 가 정한다 — 화면에 문자열로 적지 않는다 */}
-              <strong>{getBoardByType(boardType as 'MENOPAUSE' | 'FREE')?.label ?? boardType}</strong>에 글을 올립니다.
+              <strong>{OPERATOR_POST_BOARDS.find((b) => b.type === boardType)?.label ?? boardType}</strong>에 글을 올립니다.
             </>
           ) : (
             <>

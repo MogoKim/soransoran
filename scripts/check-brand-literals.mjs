@@ -257,6 +257,8 @@ const SIGNBOARD = {
     'src/app/manifest.ts',
     'src/app/opengraph-image.tsx',
     'src/app/community/[boardSlug]/[postId]/opengraph-image.tsx',
+    'src/app/post/[postId]/opengraph-image.tsx',
+    'src/lib/post-og-image.tsx',
     'src/lib/share-link.ts',
     'src/components/features/HomeHero.tsx',
   ],

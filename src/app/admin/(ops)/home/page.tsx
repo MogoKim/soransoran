@@ -3,10 +3,11 @@ import Link from 'next/link'
 import { requireAdmin } from '@/lib/admin'
 import { prisma } from '@/lib/prisma'
 import { getGuestHomePopularViews } from '@/lib/queries/posts'
-import { popularityScore, type MenopauseShortReason } from '@/lib/popularity'
+import { popularityScore, type BoardQuota, type BoardShortReason } from '@/lib/popularity'
 import { getAllMagazineArticles } from '@/lib/magazine'
 import { boardLabel, formatKst } from '@/lib/admin-format'
-import { HOME_MAGAZINE_COUNT, HOME_POPULAR_PER_BOARD } from '@/lib/home-exposure'
+import { COMMUNITY_BOARD_TYPES } from '@/lib/board-registry'
+import { HOME_MAGAZINE_COUNT } from '@/lib/home-exposure'
 import { orderPinOverrides, isOverrideActive } from '@/lib/home-exposure-rules'
 import { DISCOVERY_ELIGIBLE_WHERE } from '@/lib/post-visibility'
 import AdminHomeOverrideForm from '@/components/admin/AdminHomeOverrideForm'
@@ -31,8 +32,8 @@ import {
  *    운영자가 차단한 회원의 글이 여기서만 빠진다 — 그래서 차단 없이 본다.
  * 🔴 고정 번호는 홈과 같은 비교 함수(orderPinOverrides)로 매긴다 — 같은 결정을 두 곳에서 내리지 않는다.
  *
- * 🔴 데스크톱 게시판별 편성(desktop)은 읽기 전용 미리보기다. 고정·숨김 조작은 모바일 결과 표 한 벌에만 둔다 —
- *    같은 글에 폼이 두 벌이면 어느 쪽에서 건 예외인지 운영자가 헷갈린다. 예외는 어차피 세 결과 모두에 걸린다.
+ * 🔴 홈은 모바일 · 데스크톱이 같은 한 줄이다(brand spec §14-3) — 게시판별 열 미리보기를 두지 않는다.
+ *    게시판은 진단 줄(게시판마다 최소)로만 나눠 보인다. 게시판이 늘어도 이 화면에 조건문이 붙지 않는다.
  *
  * 🔴 고정·숨김은 홈 첫 화면에만 걸린다. /best 는 입성 기록(queries/best.ts loadBestPage)을
  *    써서 이 예외를 타지 않는다. 운영자가 이것을 "글 내리기" 로 오해하면
@@ -41,7 +42,6 @@ import {
  * 화면은 네 구역이고 무게가 다르다.
  *   1) 지금 걸린 예외 — 운영자가 손댄 것. 가장 먼저 본다.
  *   2) 지금 홈에 뜬 글 — 실제 결과. 표로 훑고 그 자리에서 건다.
- *   2-1) 데스크톱 게시판별 미리보기 — 읽기만 한다.
  *   3) 홈에 없는 글 찾기 — 필요할 때만 쓰는 보조 도구.
  *   4) 매거진 — 조정 기능이 없다. 읽기만 한다.
  */
@@ -58,23 +58,20 @@ const SOON_MINUTES = 30
 const PIN_COLS = 'lg:grid-cols-[5.5rem_minmax(0,1fr)_11rem_auto]'
 const HOME_COLS = 'lg:grid-cols-[2rem_minmax(0,1fr)_minmax(0,15rem)_auto]'
 
-/** 갱년기톡 최소 부족 원인 — 배지 문구와 설명. 색만으로 말하지 않는다 */
-const MENOPAUSE_SHORT_LABEL: Record<
-  MenopauseShortReason,
-  { label: string; detail: (q: { freshEligible: number; freshHours: number; eligible: number; slots: number }) => string }
-> = {
+/** 게시판 최소 부족 원인 — 배지 문구와 설명. 색만으로 말하지 않는다 */
+const BOARD_SHORT_LABEL: Record<BoardShortReason, { label: string; detail: (q: BoardQuota) => string }> = {
   'fresh-short': {
-    label: '신선한 갱년기톡 부족',
+    label: '신선한 글 부족',
     detail: (q) =>
-      `최근 ${q.freshHours / 24}일 안 갱년기톡이 ${q.freshEligible}편뿐입니다. 그보다 오래된 글은 보장에 쓰지 않습니다(점수로 올라온 글은 그대로 둡니다).`,
+      `최근 ${q.freshHours / 24}일 안 글이 ${q.freshEligible}편뿐입니다. 그보다 오래된 글은 보장에 쓰지 않습니다(점수로 올라온 글은 그대로 둡니다).`,
   },
   'eligible-short': {
-    label: '노출 가능한 갱년기톡 부족',
-    detail: (q) => `숨김을 뺀 홈 자격 갱년기톡이 ${q.eligible}편입니다.`,
+    label: '노출 가능한 글 부족',
+    detail: (q) => `숨김을 뺀 홈 자격 글이 ${q.eligible}편입니다.`,
   },
   'slots-short': {
-    label: '고정 글이 자리 차지',
-    detail: (q) => `고정 뒤 남은 자동 자리가 ${q.slots}칸입니다.`,
+    label: '자리 부족',
+    detail: (q) => `고정 뒤 남은 자동 자리가 ${q.slots}칸이고, 다른 게시판도 최소에 묶여 내줄 자리가 없습니다.`,
   },
 }
 
@@ -131,17 +128,13 @@ export default async function AdminHomeExposurePage({
   }).length
 
   const posts = views.mobile
-  const quota = views.mobileQuota
-  const desktopColumns = (['MENOPAUSE', 'FREE'] as const).map((boardType) => ({
-    boardType,
-    posts: views.desktop[boardType],
-  }))
+  const quotas = views.boardQuotas
   const pinnedIds = new Set(pinned.map((o) => o.post.id))
 
   const results = query
     ? await prisma.post.findMany({
         where: {
-          boardType: { in: ['MENOPAUSE', 'FREE'] },
+          boardType: { in: [...COMMUNITY_BOARD_TYPES] },
           ...DISCOVERY_ELIGIBLE_WHERE,
           title: { contains: query, mode: 'insensitive' },
         },
@@ -246,27 +239,32 @@ export default async function AdminHomeExposurePage({
         description="고정·숨김이 반영된 실제 결과입니다(비로그인 손님 기준 — 회원이 차단한 글은 그 회원에게만 빠집니다). 점수 = (실반응 + 1) / (경과시간h + 4)^0.8"
         className="mt-10"
       >
-        {/* 🔴 갱년기톡 최소가 모자라면 숨기지 않는다 — 원인을 보고 운영자가 판단한다. 채우는 버튼은 두지 않는다. */}
-        <div className="mt-2 flex flex-col gap-2">
-          <p className="m-0 text-sm text-content-secondary">
-            갱년기톡 {quota.shown}/{quota.minimum} · 고정 {quota.pinned} · 최근 {quota.freshHours / 24}일 후보 {quota.freshEligible}편 ·
-            노출 가능 {quota.eligible}편
-          </p>
-          {quota.deficit > 0
-            ? quota.reasons.map((r) => (
-                <p key={r} className="m-0 flex flex-wrap items-center gap-2 text-sm text-content-secondary">
-                  <AdminBadge tone="warning">{MENOPAUSE_SHORT_LABEL[r].label}</AdminBadge>
-                  <span>{MENOPAUSE_SHORT_LABEL[r].detail(quota)}</span>
+        {/* 🔴 게시판 최소가 모자라면 숨기지 않는다 — 원인을 보고 운영자가 판단한다. 채우는 버튼은 두지 않는다.
+            게시판마다 한 줄 — 줄 목록은 편성이 돌려준 진단(글 쓰는 게시판 순서)이다. */}
+        <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
+          {quotas.map((quota) => (
+            <li key={quota.boardType} className="flex flex-col gap-1">
+              <p className="m-0 text-sm text-content-secondary">
+                {boardLabel(quota.boardType)} {quota.shown}/{quota.minimum} · 고정 {quota.pinned} · 최근 {quota.freshHours / 24}일 후보{' '}
+                {quota.freshEligible}편 · 노출 가능 {quota.eligible}편
+              </p>
+              {quota.deficit > 0
+                ? quota.reasons.map((r) => (
+                    <p key={r} className="m-0 flex flex-wrap items-center gap-2 text-sm text-content-secondary">
+                      <AdminBadge tone="warning">{BOARD_SHORT_LABEL[r].label}</AdminBadge>
+                      <span>{BOARD_SHORT_LABEL[r].detail(quota)}</span>
+                    </p>
+                  ))
+                : null}
+              {quota.allocationDefect ? (
+                <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-content-secondary">
+                  <AdminBadge tone="danger">배분 결함</AdminBadge>
+                  <span>{boardLabel(quota.boardType)} 최소 규칙이 지켜지지 않았습니다. 개발 확인이 필요합니다.</span>
                 </p>
-              ))
-            : null}
-          {quota.allocationDefect ? (
-            <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-content-secondary">
-              <AdminBadge tone="danger">배분 결함</AdminBadge>
-              <span>갱년기톡 최소 규칙이 지켜지지 않았습니다. 개발 확인이 필요합니다.</span>
-            </p>
-          ) : null}
-        </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
         {posts.length === 0 ? (
           <div className="mt-2">
             <AdminEmptyState>홈에 뜬 글이 없습니다.</AdminEmptyState>
@@ -324,59 +322,10 @@ export default async function AdminHomeExposurePage({
         )}
       </AdminSection>
 
-      {/* ── 2-1) 데스크톱 게시판별 미리보기 (읽기 전용) ───── */}
-      <AdminSection
-        title="데스크톱 게시판별 미리보기"
-        description={`넓은 화면(1024px 이상)용으로 같은 점수를 게시판마다 따로 매긴 결과입니다. 각 ${HOME_POPULAR_PER_BOARD}건까지 · 갱년기톡 최소 보장 없음. 고객 화면에는 아직 나가지 않습니다. 고정·숨김은 위 표에서 걸면 여기에도 반영됩니다.`}
-        className="mt-10"
-      >
-        <div className="mt-3 grid gap-6 lg:grid-cols-2">
-          {desktopColumns.map((column) => (
-            <div key={column.boardType} className="min-w-0">
-              <h3 className="m-0 text-sm font-bold text-content-primary">
-                {boardLabel(column.boardType)}{' '}
-                <span className="font-normal tabular-nums text-content-muted">{column.posts.length}건</span>
-              </h3>
-              {column.posts.length === 0 ? (
-                <div className="mt-2">
-                  <AdminEmptyState>이 게시판에 홈 자격 글이 없습니다. 다른 글로 채우지 않습니다.</AdminEmptyState>
-                </div>
-              ) : (
-                <ol className="m-0 mt-2 flex list-none flex-col border-y border-[color:var(--admin-border)] p-0">
-                  {column.posts.map((post, index) => (
-                    <li
-                      key={post.id}
-                      className="flex min-h-[52px] items-start gap-3 border-b border-[color:var(--admin-divider)] px-4 py-2 last:border-b-0"
-                    >
-                      <span className="w-5 shrink-0 pt-0.5 text-right text-xs font-bold tabular-nums text-content-muted">{index + 1}</span>
-                      <div className="min-w-0 flex-1">
-                        <Link
-                          href={`/admin/content/${post.id}`}
-                          className="block truncate text-sm font-semibold text-content-primary no-underline hover:underline"
-                        >
-                          {post.title}
-                        </Link>
-                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-content-muted">
-                          {pinnedIds.has(post.id) ? <AdminStatusBadge kind="override" value="PIN" /> : null}
-                          <span>
-                            실반응 {post.realReactions} · {formatKst(post.createdAt)} ·{' '}
-                            {popularityScore(post, now).toFixed(3)}
-                          </span>
-                        </span>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          ))}
-        </div>
-      </AdminSection>
-
       {/* ── 3) 홈에 없는 글 찾기 ────────────────────────── */}
       <AdminSection
         title="홈에 없는 글 찾기"
-        description="갱년기톡·자유게시판의 공개된 글만 나옵니다."
+        description="커뮤니티 게시판(옛 게시판 포함)의 공개된 글만 나옵니다."
         className="mt-10"
       >
         <form action="/admin/home" method="get" className="mt-3 flex flex-wrap gap-2">

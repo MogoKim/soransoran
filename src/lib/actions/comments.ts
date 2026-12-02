@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { auth } from '@/lib/auth'
 import { getBoardBySlug } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
 import { writeComment } from '@/lib/comment-write'
 import { toPublishState, type CommentPublishState } from '@/lib/comment-publish'
 import { checkActionRateLimit, retryMessage } from '@/lib/rate-limit'
@@ -74,7 +75,7 @@ export async function createComment(
   if (!saved.ok) return toPublishState(saved)
 
   const board = getBoardBySlug(boardSlug)
-  if (board) revalidatePath(`${board.href}/${postId}`)
+  if (board) revalidatePath(postHref({ id: postId, boardType: board.type }))
 
   // 중복이면 duplicate 가 함께 간다 — 화면은 그 댓글로 이동하되 새 등록으로 세지 않는다
   return toPublishState(saved)
@@ -155,7 +156,7 @@ export async function updateComment(
     data: { content },
   })
 
-  revalidatePath(`${board.href}/${postId}`)
+  revalidatePath(postHref({ id: postId, boardType: board.type }))
 
   return { ok: true }
 }

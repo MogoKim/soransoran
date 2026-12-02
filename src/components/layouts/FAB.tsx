@@ -3,14 +3,15 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { COMMUNITY_BOARDS } from '@/lib/board-registry'
+import { WRITABLE_BOARDS } from '@/lib/board-registry'
 import { cn } from '@/lib/utils'
 
 /** 이 아래로는 접지 않는다 — 화면 맨 위에서 버튼이 깜빡이며 줄어드는 것을 막는다 */
 const COLLAPSE_AFTER_PX = 100
 
+/** 🔴 지금 글을 쓸 수 있는 게시판만 — 옛 게시판 목록에서는 FAB 가 뜨지 않는다(쓰기 닫힘) */
 const BOARD_HREF_TO_SLUG: Record<string, string> = Object.fromEntries(
-  COMMUNITY_BOARDS.map((b) => [b.href, b.slug]),
+  WRITABLE_BOARDS.map((b) => [b.href, b.slug]),
 )
 
 /**
