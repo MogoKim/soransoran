@@ -15,6 +15,8 @@ const LABEL_ID = 'marketing-consent-label'
  * 🔴 허브는 메뉴판이라 폼을 펼치지 않는다. 그래서 하위 화면을 따로 두지 않고 한 줄 스위치로 둔다.
  * 🔴 처리 결과(날짜 · 서비스명 · 켬/끔)를 그 자리에서 글자로 알린다. 색과 손잡이 위치만으로
  *    상태를 알리지 않는다 — 스위치 옆에 「받음 / 안 받음」 을 같이 적는다.
+ * 🔴 켜진 스위치 면은 `--cta` 가 아니라 `--brand-strong` 이다. 누르는 primary CTA 가 아니라 글자 없는 작은 상태 표시라
+ *    CTA 면(흰 글씨 + 큰 굵은 글씨 계약)을 쓰지 않는다 — 흰 바탕 위 5.50:1 로 비텍스트 대비(3:1)를 넉넉히 넘는다.
  */
 export default function MarketingConsentRow({ initialOn }: { initialOn: boolean }) {
   const [on, setOn] = useState(initialOn)
@@ -63,7 +65,7 @@ export default function MarketingConsentRow({ initialOn }: { initialOn: boolean 
           <span
             aria-hidden
             className={`relative inline-block h-8 w-[52px] shrink-0 rounded-full border transition-colors duration-150 ${
-              on ? 'border-transparent bg-cta' : 'border-interactive bg-surface-page'
+              on ? 'border-transparent bg-brand-strong' : 'border-interactive bg-surface-page'
             }`}
           >
             <span
