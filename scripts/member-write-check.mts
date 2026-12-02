@@ -11,34 +11,14 @@
  *   ⑥ 꺼짐이면 /community/all · /tag/[slug] · /neighbors 가 404(라우트 첫 줄의 판정)
  *   ⑤ 화면 제출 판정 — 게시판을 안 고르면 BOARD 로 멈춘다(다른 사유보다 먼저)
  *
- * 스위치는 모듈을 읽을 때 정해지는 값이라 상태마다 자식 프로세스로 표를 읽는다(check:board-registry 와 같은 꼴).
+ * 스위치 양쪽의 표는 check:board-registry 의 `--dump-as on|off` 로 읽는다 — 스위치를 켜고 끄는 일은 그 검사 한 곳이 한다(⑥).
  * DB · 네트워크 0.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 const ROOT = process.cwd()
-
-if (process.argv.includes('--dump')) {
-  const m = await import(pathToFileURL(join(ROOT, 'src/lib/board-registry.ts')).href)
-  console.log(
-    JSON.stringify({
-      free: m.isWritableBoardSlug('free'),
-      menopause: m.isWritableBoardSlug('menopause'),
-      magazine: m.isWritableBoardSlug('magazine'),
-      all: m.isWritableBoardSlug('all'),
-      fresh: ['30s', '40s', '50plus', 'beauty', 'ent'].map((s: string) => m.isWritableBoardSlug(s)),
-      preselected: m.WRITE_PRESELECTED_BOARD_SLUG,
-      browse: m.BROWSE_HREF,
-      showTags: m.SHOW_TAGS,
-      newcomers: m.HOME_NEWCOMERS,
-      allOpen: m.ALL_POSTS_OPEN,
-    }),
-  )
-  process.exit(0)
-}
 
 const { normalizeMemberTagSlugs, resolveMemberTagIds, MAX_MEMBER_POST_TAGS, MEMBER_TAG_TOO_MANY, MEMBER_TAG_UNKNOWN } =
   await import('../src/lib/member-post-tags')
@@ -117,30 +97,30 @@ check(
 
 console.log('④ 스위치 양쪽 — 옛 게시판 slug 로 글쓰기')
 type Dump = {
-  free: boolean
-  menopause: boolean
-  magazine: boolean
-  all: boolean
-  fresh: boolean[]
+  writable: string[]
+  isWritable: Record<string, boolean>
   preselected: string | null
-  browse: string
-  showTags: boolean
-  newcomers: { take: number; moreHref: string | null }
-  allOpen: boolean
+  browse: string | null
+  showTags: boolean | null
+  newcomers: { take: number; moreHref: string | null } | null
+  allOpen: boolean | null
 }
+/** 스위치 한쪽의 표 — 스위치를 켜고 끄는 일은 check:board-registry 가 한다(⑥ · 그 파일 밖에서 env 이름을 쓰지 않는다) */
 function dump(pivot: 'on' | 'off'): Dump {
-  const env = { ...process.env, NEXT_PUBLIC_PIVOT_IA: pivot === 'on' ? 'on' : '' }
-  const out = execFileSync(process.execPath, [...process.execArgv, process.argv[1]!, '--dump'], { env, encoding: 'utf8' })
+  const out = execFileSync(process.execPath, [...process.execArgv, join(ROOT, 'scripts/board-registry-check.mts'), '--dump-as', pivot], {
+    encoding: 'utf8',
+  })
   return JSON.parse(out.trim().split('\n').at(-1)!) as Dump
 }
+const FRESH = ['30s', '40s', '50plus', 'beauty', 'ent']
 const on = dump('on')
 const offD = dump('off')
-check('켬: free · menopause 로는 못 쓴다', !on.free && !on.menopause, JSON.stringify(on))
-check('켬: 새 다섯은 쓴다', on.fresh.every(Boolean))
-check('켬: 매거진 · 전체글로는 못 쓴다', !on.magazine && !on.all)
+check('켬: free · menopause 로는 못 쓴다', !on.isWritable.free && !on.isWritable.menopause, JSON.stringify(on.isWritable))
+check('켬: 새 다섯은 쓴다', FRESH.every((s) => on.isWritable[s]))
+check('켬: 매거진 · 전체글로는 못 쓴다', !on.isWritable.magazine && !on.isWritable.all)
 check('켬: 미리 고른 게시판 없음(고르게 한다)', on.preselected === null)
 check('켬: 둘러보기 = 전체글', on.browse === '/community/all')
-check('꺼짐: 옛 둘을 쓴다 · 새 다섯은 못 쓴다', offD.free && offD.menopause && offD.fresh.every((v) => !v), JSON.stringify(offD))
+check('꺼짐: 옛 둘을 쓴다 · 새 다섯은 못 쓴다', offD.isWritable.free && offD.isWritable.menopause && FRESH.every((s) => !offD.isWritable[s]), JSON.stringify(offD.isWritable))
 check('꺼짐: 미리 고른 게시판 = 갱년기톡(지금 운영)', offD.preselected === 'menopause')
 check('꺼짐: 둘러보기 = 자유게시판(지금 운영)', offD.browse === '/community/free')
 check('태그 화면: 켬만(꺼짐은 DB 에 태그가 있어도 지금 운영 화면)', on.showTags === true && offD.showTags === false)
