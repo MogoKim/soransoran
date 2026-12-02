@@ -274,7 +274,7 @@ console.log('\n⑤-b 🔴 통합 — 만들어질 행이 발행 러너에게 mac
 
   })
   const aj = { ruleVersion: CURRENT_AUTO_JUDGE_RULE_VERSION, promptVersion: CURRENT_AUTO_JUDGE_PROMPT_VERSION,
-    model: 'claude-haiku-4.5', inputHash: 'abc123', provenance: 'machine-shadow', boardTopic: 'FREE' as const }
+    model: 'claude-haiku-4.5', inputHash: 'abc123', provenance: 'machine-shadow', topic: 'BEAUTY', tags: ['skin'] }
   const p1 = buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: aj, now: NOW })
   check('🟢 기계 payload 가 만들어진다', p1 !== null && p1.profile === 'machine')
   /**
@@ -336,7 +336,8 @@ console.log('\n⑤-b 🔴 통합 — 만들어질 행이 발행 러너에게 mac
   check('🔴 decidedBy 가 founder 가 아니다', p1 !== null && p1.decidedBy === MACHINE_DECIDED_BY)
   check('🔴 autoJudge 를 상수가 아니라 후보 값으로 남긴다', (() => {
     const g = p1?.gateResults.autoJudge as Record<string, unknown> | undefined
-    return g?.ruleVersion === CURRENT_AUTO_JUDGE_RULE_VERSION && g?.inputHash === 'abc123' && g?.boardTopic === 'FREE'
+    return g?.ruleVersion === CURRENT_AUTO_JUDGE_RULE_VERSION && g?.inputHash === 'abc123'
+      && g?.topic === 'BEAUTY' && JSON.stringify(g?.tags) === '["skin"]' && !('boardTopic' in (g ?? {}))
   })())
   check('🔴 🔴 **적재가 품질 계약을 코드 상수로 남긴다**', (() => {
     const q = p1?.gateResults.qualityContract as Record<string, unknown> | undefined
@@ -344,11 +345,29 @@ console.log('\n⑤-b 🔴 통합 — 만들어질 행이 발행 러너에게 mac
   })())
   check('🔴 판정 출처가 없으면 payload 를 만들지 않는다',
     buildQueuePayload({ envelope: mEnv, candidate: mc, now: NOW }) === null)
-  check('🔴 현재 판인데 boardTopic이 없거나 enum 밖이면 payload를 만들지 않는다',
-    buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, boardTopic: undefined }, now: NOW }) === null
-    && buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, boardTopic: 'MAGAZINE' as never }, now: NOW }) === null)
+  check('🔴 판정 출처 표식(provenance)이 없으면 payload 를 만들지 않는다',
+    buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, provenance: '' }, now: NOW }) === null)
+  {
+    // 🔴 진열 정보는 막지 않는다 — 깨진 주제 · 태그는 기본값(LIFE · 표 밖 버림 · 최대 3)으로 실린다
+    const shown = (o: Record<string, unknown>) => {
+      const p = buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, ...o } as never, now: NOW })
+      const g = p?.gateResults.autoJudge as Record<string, unknown> | undefined
+      return p === null ? 'null' : `${String(g?.topic)}[${(g?.tags as string[]).join(',')}]`
+    }
+    const cases: [string, Record<string, unknown>, string][] = [
+      ['주제 · 태그 없음', { topic: undefined, tags: undefined }, 'LIFE[]'],
+      ['주제 이상값 · 옛 값', { topic: 'MENOPAUSE' }, 'LIFE[skin]'],
+      ['태그 5개', { tags: ['husband', 'in-laws', 'money', 'work', 'travel'] }, 'BEAUTY[husband,in-laws,money]'],
+      ['표에 없는 태그', { tags: ['없는태그', 'hair'] }, 'BEAUTY[hair]'],
+      ['태그가 배열이 아님', { tags: 'skin' }, 'BEAUTY[]'],
+    ]
+    for (const [label, o, want] of cases) {
+      check(`🔴 진열 정보 ${label} → payload 를 만든다 · ${want}`, shown(o) === want)
+    }
+  }
   check('🔴 과거·모르는 판정판을 오늘 새 legacy Queue 행으로 만들지 않는다',
-    buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, ruleVersion: 'auto-judge-v3', boardTopic: undefined }, now: NOW }) === null
+    buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, ruleVersion: 'auto-judge-v4' }, now: NOW }) === null
+    && buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, ruleVersion: 'auto-judge-v3' }, now: NOW }) === null
     && buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, ruleVersion: 'auto-judge-v99' }, now: NOW }) === null)
   check('🔴 provenance 에 원문·제목·본문이 없다', (() => {
     const j = JSON.stringify(p1?.gateResults ?? {})
@@ -670,7 +689,7 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
     lifeReview: [],
   })
   const eAj = { ruleVersion: CURRENT_AUTO_JUDGE_RULE_VERSION, promptVersion: CURRENT_AUTO_JUDGE_PROMPT_VERSION,
-    model: 'claude-haiku-4.5', inputHash: 'abc123', provenance: 'machine-shadow', boardTopic: 'FREE' as const }
+    model: 'claude-haiku-4.5', inputHash: 'abc123', provenance: 'machine-shadow', topic: 'LIFE', tags: [] }
 
   const dirs = [join(homedir(), 'Documents/soransoran-runtime/.microseed-data'), '.microseed-data']
   let real: { file: string; review: unknown; n: number } | null = null

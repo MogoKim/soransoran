@@ -47,6 +47,7 @@ import { judgeDayGuard } from '../src/lib/release-canary'
 import { describePrepared } from '../src/lib/supply-candidates'
 import { describeRelease } from '../src/lib/source-slot-release'
 import { publishOriginalPostTx } from '../src/lib/original-post-publish-tx'
+import { loadPersonaBirthDates } from './lib/persona-birth-dates.mjs'
 import { describeHeldExpire, expireHeldRows } from '../src/lib/release-expire'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 /** 🔴 commit 뒤 댓글 러너 깨움 — failure-open · kill switch `SORAN_EVENT_WAKE` (2026-10-12 Batch C2) */
@@ -262,6 +263,9 @@ if (catchUp.due.length > 0) {
 const replaced: { id: string; reasons: string[] }[] = []
 const excluded = new Set<string>()
 let res: Awaited<ReturnType<typeof publishOriginalPostTx>> | null = null
+/** 쓴 사람의 생일 — 게시판(`routeBoard`)의 나이 입력. 못 읽으면 빈 표 → 나이 미상 → FORTIES(막지 않는다) */
+const BIRTH_DATES = loadPersonaBirthDates()
+if (BIRTH_DATES.note !== null) console.log(`   🟡 ${BIRTH_DATES.note} — 나이로 정하는 게시판은 FORTIES 로 간다`)
 let target: AutoRow | null = null
 let assignOf: ReturnType<typeof planPublishBatch>['assignOf'] = new Map()
 for (let attempt = 0; attempt <= stock.targets.length; attempt += 1) {
@@ -427,6 +431,8 @@ for (let attempt = 0; attempt <= stock.targets.length; attempt += 1) {
   }
   res = await publishOriginalPostTx(prisma, {
     queueId: target.id, publishedToday,
+    // 게시판 = 주제 · 쓴 사람의 그날 나이 — 생일은 Pool 문서 카드에서(못 읽으면 FORTIES · 막지 않는다)
+    personaBirthDates: BIRTH_DATES.map,
     // 🔴 launchd(`local`)·GitHub 예약(`schedule`)만 무인 회차다 — `manual` 은 표식을 남기지 않는다
     mode: { kind: 'scheduled', releaseStage: scale.releaseStage, planned, unattended: TRIGGER === 'local' || TRIGGER === 'schedule' },
     // 🔴 자동 도장 행은 트랜잭션 안에서 스위치·도장·경고·DB 증거·결함을 다시 본다 · 단계 천장도 이 env 다
@@ -469,7 +475,8 @@ if (announced !== null && res.personaCode !== announced) {
   fail(`🔴 예고한 persona(${announced}) 와 발행된 persona(${res.personaCode}) 가 다릅니다`)
 }
 if (replaced.length > 0) console.log(`   🔁 같은 회차 교체 ${replaced.length}건 — ${replaced.map((r) => `${r.id}[${r.reasons.join(',')}]`).join(' · ')}`)
-console.log(`   ✅ Post ${res.postId} · ${res.personaCode} · ${res.boardType}`)
+console.log(`   ✅ Post ${res.postId} · ${res.personaCode} · ${res.boardType} · 태그 ${res.tags?.length ? res.tags.join(',') : '없음'}`)
+if (res.displayNote) console.log(`   🟡 진열 정보 기본값 — ${res.displayNote}`)
 {
   const lag = captureLagOf(target, targets, RUN_AT)
   console.log(`   수집 뒤 ${lag.hoursSinceCapture === null ? '모름' : `${lag.hoursSinceCapture}시간`} · 더 최근에 수집된 채택 글 대기 ${lag.newerWaiting}건`)

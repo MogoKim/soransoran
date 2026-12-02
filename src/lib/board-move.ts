@@ -9,7 +9,7 @@ import { WRITABLE_BOARD_TYPES, type WritableBoardType } from './board-registry'
  * 공개 상태 · 작성 시각은 그대로다.
  *
  * 🔴 자동 운영 자산은 옮기지 않는다 — Persona 글 · Micro Seed 글 · 오리지널 큐(D100)가 낸 글.
- *    옮기면 자동 운영 기록(boardTopic · 단계 증거 · 자동 READY 감사)의 뜻이 글과 어긋난다.
+ *    옮기면 자동 운영 기록(판정 주제 · 단계 증거 · 자동 READY 감사)의 뜻이 글과 어긋난다.
  *    기록을 고쳐 맞추지 않는다 — 옮기지 않는다.
  * 🔴 가입인사 글은 옮기지 않는다 — 첫 인사 게시판 계약(greeting-policy.ts)이 있다.
  * 🔴 열린 Persona 댓글 후보(PENDING · APPROVED · EDITED)가 가리키는 글은 옮기지 않는다 —

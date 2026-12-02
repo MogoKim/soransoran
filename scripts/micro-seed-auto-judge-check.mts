@@ -11,9 +11,10 @@ import {
   HARD_BLOCK, HOLD_REASONS, KNOWN_SAFETY_CODES, REASON_LABEL, SEED_AXIS,
   PROVEN_LANES, HOLD_ASSET_AXES, parseSemantic, hardGate, preSemanticGate, normalizeJudgeRow, holdBeforeAsking,
   SEMANTIC_RISKS, SEMANTIC_DROP, JUDGE_DROP, JUDGE_RISKS, MIN_CONFIDENCE, BODY_HEAD_MAX,
-  SEMANTIC_STATUSES, PROMPT_VERSION, inputHashOf, SKIPPED,
+  SEMANTIC_STATUSES, PROMPT_VERSION, inputHashOf, SKIPPED, JUDGE_TOPICS, readTopic,
   type JudgeInput, type SemanticVerdict, type SemanticOutcome,
 } from '../src/lib/micro-seed-auto-judge'
+import { TAGS, TAG_SLUGS, MAX_POST_TAGS, readTags } from '../src/lib/tags'
 import { SAFETY_SIGNAL_CODES } from '../src/lib/micro-seed-safety-signals'
 import { POST_CAP_PER_WEEK, MIN_DAYS_BETWEEN_POSTS } from '../src/lib/original-post-persona-match'
 import { DAILY_PUBLISH_CAP } from '../src/lib/original-post-publish'
@@ -27,8 +28,8 @@ const NOW = '2026-09-07T12:00:00.000Z'
 /** 🔴 모델 응답을 mock 한다 — fixture 는 네트워크를 쓰지 않는다 */
 const okSem = (o: Partial<SemanticVerdict> = {}): SemanticVerdict => ({
   decision: 'AUTO_SEED', confidence: 0.9, risks: [], communityAngle: '살림 이야기',
-  // 🔴 2026-10-19 — boardTopic 은 필수 enum (MENOPAUSE|FREE). 기본 fixture 는 FREE
-  boardTopic: 'FREE', ...o,
+  // 진열 정보 — 기본 fixture 는 일반 생활 글
+  topic: 'LIFE', tags: [], ...o,
 })
 /** semantic 결과를 outcome 으로 감싼다 — 러너가 넘기는 모양 그대로 */
 const oc = (v: SemanticVerdict | null, status: SemanticOutcome['status'] = v === null ? 'timeout' : 'ok'): SemanticOutcome =>
@@ -53,7 +54,7 @@ console.log('\n① 🔴 사람 판정을 사칭하지 않는다')
   check('🔴 provenance 가 사람 것이 아니다',
     !(HUMAN_PROVENANCE as readonly string[]).includes(AUTO_PROVENANCE))
   check('ruleVersion 이 붙는다', j().ruleVersion === RULE_VERSION)
-  check('🔴 v4 로 올랐다 — boardTopic 저장 공간 추가로 캐시를 분리한다 (2026-10-19)', RULE_VERSION === 'auto-judge-v4')
+  check('🔴 v5 로 올랐다 — 진열 정보가 주제 · 태그로 바뀌어 발행 경계의 지금 판이 갈린다 (2026-12-02)', RULE_VERSION === 'auto-judge-v5')
   check('promptVersion 이 붙는다', j().promptVersion === PROMPT_VERSION)
   check('decidedAt 이 붙는다', j().decidedAt === NOW)
   check('reasonCodes 가 배열이다', Array.isArray(j().reasonCodes))
@@ -162,22 +163,67 @@ console.log('\n②-c 🔴 semantic judge — 모르면 통과가 아니다')
   check('🔴 사람 값을 답해도 → null', parseSemantic('{"decision":"SEED","confidence":1}') === null)
   check('🔴 confidence 가 없으면 → null', parseSemantic('{"decision":"AUTO_SEED"}') === null)
   check('🔴 confidence 범위 밖 → null', parseSemantic('{"decision":"AUTO_SEED","confidence":2}') === null)
-  check('🟢 온전한 응답은 읽는다 (boardTopic 필수)', (() => {
-    const v = parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":[],"communityAngle":"살림","boardTopic":"FREE"}')
-    return v !== null && v.decision === 'AUTO_SEED' && v.confidence === 0.9 && v.boardTopic === 'FREE'
+  check('🟢 온전한 응답은 읽는다 (주제 · 태그 포함)', (() => {
+    const v = parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":[],"communityAngle":"살림","topic":"BEAUTY","tags":["skin","cosmetics"]}')
+    return v !== null && v.decision === 'AUTO_SEED' && v.confidence === 0.9 && v.topic === 'BEAUTY' && v.tags.join() === 'skin,cosmetics'
   })())
-  check('🔴 boardTopic 결여 → null (strict enum · 2026-10-19)',
-    parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":[],"communityAngle":"살림"}') === null)
-  check('🔴 boardTopic 가 enum 밖(예: "MAGAZINE") → null',
-    parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":[],"boardTopic":"MAGAZINE"}') === null)
-  check('🟢 boardTopic MENOPAUSE 는 읽는다', (() => {
-    const v = parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":[],"boardTopic":"MENOPAUSE"}')
-    return v !== null && v.boardTopic === 'MENOPAUSE'
+  check('앞 중괄호가 없어도 읽는다 (Anthropic prefill)',
+    parseSemantic('"decision":"AUTO_SEED","confidence":0.8,"risks":[],"topic":"ENT","tags":[]}')?.topic === 'ENT')
+}
+
+console.log('\n②-c1 🔴 원칙 둘 — 위험 판정은 모르면 보류 · 진열 정보는 모르면 기본값')
+{
+  const base = { decision: 'AUTO_SEED', confidence: 0.9, risks: [] as unknown, communityAngle: '살림' }
+  const P = (o: Record<string, unknown>) => parseSemantic(JSON.stringify({ ...base, ...o }))
+  // ── 진열 정보가 깨져도 글이 나간다(LIFE · 태그 없음) ──
+  const shown: [string, Record<string, unknown>, string, string][] = [
+    ['topic 누락', {}, 'LIFE', ''],
+    ['topic 이상값(MAGAZINE)', { topic: 'MAGAZINE' }, 'LIFE', ''],
+    ['topic 옛 값(MENOPAUSE)', { topic: 'MENOPAUSE' }, 'LIFE', ''],
+    ['topic 숫자', { topic: 3 }, 'LIFE', ''],
+    ['topic null', { topic: null }, 'LIFE', ''],
+    ['topic 소문자 · 공백(" beauty ")', { topic: ' beauty ' }, 'BEAUTY', ''],
+    ['태그 5개 → 앞 3개', { topic: 'LIFE', tags: ['husband', 'in-laws', 'money', 'work', 'travel'] }, 'LIFE', 'husband,in-laws,money'],
+    ['표에 없는 태그는 버림', { topic: 'LIFE', tags: ['없는태그', 'menopause', 'gardening'] }, 'LIFE', 'menopause'],
+    ['표에 없는 태그 넷 + 있는 넷 → 있는 것 앞 3개', { tags: ['x1', 'skin', 'x2', 'hair', 'x3', 'diet', 'x4', 'fashion'] }, 'LIFE', 'skin,hair,diet'],
+    ['이름(#갱년기 · 남편)도 slug 로', { tags: ['#갱년기', '남편'] }, 'LIFE', 'menopause,husband'],
+    ['같은 태그 둘은 하나', { tags: ['skin', 'SKIN', '피부'] }, 'LIFE', 'skin'],
+    ['tags 가 배열이 아님(문자열)', { tags: 'skin' }, 'LIFE', ''],
+    ['tags 가 객체', { tags: { a: 'skin' } }, 'LIFE', ''],
+  ]
+  for (const [label, patch, topic, tags] of shown) {
+    const v = P(patch)
+    check(`🔴 ${label} → null 아님 · 주제 ${topic} · 태그 [${tags}] · 판정 AUTO_SEED(글이 나간다)`,
+      v !== null && v.topic === topic && v.tags.join() === tags && j({}, v).decision === 'AUTO_SEED')
+  }
+  // ── 위험 판정이 깨지면 보류 ──
+  const held: [string, string][] = [
+    ['risks 가 배열이 아님(문자열)', JSON.stringify({ ...base, risks: 'crisisSignal', topic: 'LIFE', tags: [] })],
+    ['risks 가 null', JSON.stringify({ ...base, risks: null, topic: 'LIFE', tags: [] })],
+    ['risks 가 없음', JSON.stringify({ decision: 'AUTO_SEED', confidence: 0.9, topic: 'LIFE', tags: [] })],
+    ['risks 가 객체', JSON.stringify({ ...base, risks: { crisisSignal: true }, topic: 'LIFE', tags: [] })],
+    ['decision 이상(AUTO_MAYBE)', JSON.stringify({ ...base, decision: 'AUTO_MAYBE', topic: 'LIFE', tags: [] })],
+    ['decision 사람 값(SEED)', JSON.stringify({ ...base, decision: 'SEED', topic: 'LIFE', tags: [] })],
+    ['confidence 문자열', JSON.stringify({ ...base, confidence: 'high', topic: 'LIFE', tags: [] })],
+  ]
+  for (const [label, raw] of held) {
+    const v = parseSemantic(raw)
+    check(`🔴 ${label} → null · 판정 AUTO_HOLD`, v === null && j({}, v).decision === 'AUTO_HOLD')
+  }
+  check('🔴 주제는 셋이다 — BEAUTY · ENT · LIFE', JUDGE_TOPICS.join() === 'BEAUTY,ENT,LIFE')
+  check('🔴 readTopic 은 null 을 돌려주지 않는다', [undefined, null, '', 'x', 1, {}].every((x) => readTopic(x) === 'LIFE'))
+  check(`🔴 readTags 는 배열이 아니면 빈 목록 · 최대 ${MAX_POST_TAGS}`, readTags(null).length === 0 && readTags(TAG_SLUGS).length === MAX_POST_TAGS)
+  check('🔴 판정 기록에 주제 · 태그가 실린다', (() => {
+    const r = j({}, okSem({ topic: 'ENT', tags: ['drama'] }))
+    return r.topic === 'ENT' && r.tags.join() === 'drama'
   })())
-  check('앞 중괄호가 없어도 읽는다 (Anthropic prefill · boardTopic 필수)',
-    parseSemantic('"decision":"AUTO_SEED","confidence":0.8,"risks":[],"boardTopic":"FREE"}') !== null)
+  check('🔴 모델 답이 없으면 주제 null · 태그 없음(그 글은 보류다)', j({}, null).topic === null && j({}, null).tags.length === 0)
+}
+
+console.log('\n②-c1b 위험 이름')
+{
   check('🔴 넷 밖의 위험 이름은 막는 사유가 아니다 — 읽지 않는다(지운 이름 포함)', (() => {
-    const v = parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":["newRiskName","unverifiedDefamation","identifiablePrivatePerson","politicalCampaigning","purchaseOrSellerRequest","brandListBait","insufficientContext","medicalDecisionRequest","healthEfficacyClaim","crisisSignal"],"boardTopic":"FREE"}')
+    const v = parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":["newRiskName","unverifiedDefamation","identifiablePrivatePerson","politicalCampaigning","purchaseOrSellerRequest","brandListBait","insufficientContext","medicalDecisionRequest","healthEfficacyClaim","crisisSignal"],"topic":"LIFE","tags":[]}')
     return v !== null && v.risks.join() === 'crisisSignal'
   })())
   check(`🔴 confidence ${MIN_CONFIDENCE} 미만이면 HOLD`,
@@ -278,7 +324,7 @@ console.log('\n②-d 🔴 원천 판정이 막는 위험은 넷뿐이다 (2026-1
   for (const gone of ['unverifiedDefamation', 'identifiablePrivatePerson', 'politicalCampaigning', 'purchaseOrSellerRequest',
     'brandListBait', 'insufficientContext', 'medicalDecisionRequest', 'healthEfficacyClaim']) {
     check(`🔴 지운 사유 ${gone} 를 모델이 적어도 AUTO_SEED 다`, (() => {
-      const v = parseSemantic(JSON.stringify({ decision: 'AUTO_SEED', confidence: 0.9, risks: [gone], boardTopic: 'FREE' }))
+      const v = parseSemantic(JSON.stringify({ decision: 'AUTO_SEED', confidence: 0.9, risks: [gone], topic: 'LIFE', tags: [] }))
       return v !== null && j({}, v).decision === 'AUTO_SEED'
     })())
   }
@@ -312,13 +358,20 @@ console.log('\n②-d 🔴 원천 판정이 막는 위험은 넷뿐이다 (2026-1
     return !prompt.includes('AUTO_RAW') && prompt.includes('"decision":"AUTO_SEED|AUTO_HOLD|AUTO_DROP"')
       && ['- AUTO_SEED:', '- AUTO_HOLD:', '- AUTO_DROP:'].every((x) => prompt.includes(x))
   })())
-  check('🔴 프롬프트 판만 올렸다 — 규칙 판은 발행 경계의 현재 판 열쇠라 그대로다',
-    (PROMPT_VERSION as string) !== 'semantic-shadow-v4' && RULE_VERSION === 'auto-judge-v4')
-  check('🔴 가입인사 · 자기소개 양식 글을 자유게시판으로 보낸다고 지시문이 말한다', (() => {
+  check('🔴 지시문 판도 올렸다 — 같은 규칙 판 안에서 옛 캐시 답을 읽지 않는다', PROMPT_VERSION === 'semantic-shadow-v6')
+  check('🔴 가입인사 · 자기소개 양식 글은 LIFE 라고 지시문이 말한다(막지 않는다)', (() => {
     const r = readFileSync('scripts/micro-seed-auto-judge.mts', 'utf-8')
     const prompt = r.slice(r.indexOf('export const SYSTEM_PROMPT'), r.indexOf('export function buildPayload'))
-    return /가입인사[^\n]*FREE/.test(prompt)
+    return /가입인사[^\n]*LIFE/.test(prompt)
   })())
+  // 🔴 실제로 나가는 지시문(모듈이 만든 문자열)을 본다 — 소스 글자가 아니다
+  const { SYSTEM_PROMPT } = await import('./micro-seed-auto-judge.mjs')
+  check('🔴 첫 줄 = 30대부터 50대까지 여성 커뮤니티의 소재 검수자', SYSTEM_PROMPT.split('\n')[0] === '너는 30대부터 50대까지 여성들이 모인 커뮤니티의 소재 검수자다.')
+  check('🔴 주제 셋의 뜻을 싣는다', JUDGE_TOPICS.every((t) => SYSTEM_PROMPT.includes(`- ${t}:`)) && SYSTEM_PROMPT.includes('"topic":"BEAUTY|ENT|LIFE"'))
+  check('🔴 태그 목록은 태그 표에서 만든다 — 표의 slug 전부가 지시문에 있다',
+    TAGS.every((t) => SYSTEM_PROMPT.includes(`${t.slug}(${t.label})`)) && SYSTEM_PROMPT.includes('"tags":['))
+  check('🔴 옛 게시판 문단이 없다 — boardTopic · MENOPAUSE · FREE · 40대 중반~60대 중반 0',
+    !/boardTopic|MENOPAUSE|\bFREE\b|60대 중반/.test(SYSTEM_PROMPT))
 }
 
 console.log('\n②-e 🔴 모델이 hard gate 를 되돌릴 수 없다')

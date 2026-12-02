@@ -9,14 +9,15 @@ import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  ORIGINAL_POST_FLAGS, ORIGINAL_POST_BOARD, FORBIDDEN_POST_KEYS, REQUIRED_POST_KEYS,
+  ORIGINAL_POST_FLAGS, FORBIDDEN_POST_KEYS, REQUIRED_POST_KEYS,
   PUBLISHABLE_STATUSES, FIRST_PUBLISH_VERDICT, DAILY_PUBLISH_CAP,
   PUBLISH_BLOCK_CODES, PUBLISH_BLOCK_LABEL,
-  ALLOWED_BOARD_TYPES, routeBoardType, readAutoJudgeFromGateResults,
+  AUTO_POST_BOARD_TYPES, AGE_UNKNOWN_BOARD, routeBoard, personaAgeAt, readAutoJudgeFromGateResults, readPostDisplay,
+  KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS,
   buildOriginalPostData, assertOriginalPostData, judgePublish, kstDayStart,
   type PublishCandidate, type PublishBlockCode,
 } from '../src/lib/original-post-publish'
-import { RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION } from '../src/lib/micro-seed-auto-judge'
+import { RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION, AUTO_PROVENANCE, JUDGE_TOPICS } from '../src/lib/micro-seed-auto-judge'
 import { judgeRealMember } from '../src/lib/real-member-gate'
 import {
   ORIGINAL_POST_VISIBILITY_FLAGS, MICRO_SEED_POST_VISIBILITY_FLAGS,
@@ -32,7 +33,7 @@ let failed = 0
 const ok = (n: string, d: string): void => { passed += 1; console.log(`  ✅ ${n} — ${d}`) }
 const bad = (n: string, d: string): void => { failed += 1; console.log(`  🔴 ${n} — ${d}`) }
 
-const IN = { title: '제목입니다', content: '본문입니다. 두 문장쯤 됩니다.', authorId: 'u_1', personaId: 'p_1' }
+const IN = { title: '제목입니다', content: '본문입니다. 두 문장쯤 됩니다.', authorId: 'u_1', personaId: 'p_1', boardType: 'FORTIES' as const }
 const C = (o: Partial<PublishCandidate> = {}): PublishCandidate => ({
   status: 'APPROVED', createdPostId: null, gateVerdict: 'PASS',
   matchedPersonaCode: 'P10', personaStatus: 'active', personaProviderId: null,
@@ -62,76 +63,141 @@ console.log('\n══ 발행 규칙 fixture ══\n')
   else ok('🔴 3축 (색인 레인)', '전부 false · micro-seed 와 정반대')
 }
 
-// ── 🔴 ①-b 게시판 라우팅 — 중심 주제 단일 신호 (2026-10-19 창업자) ──
+// ── 🔴 ①-b 게시판 확정 — 주제 · 쓴 사람의 그날 나이 (설계 4판 C) ──
 {
   const offenders: string[] = []
-  // allow list 는 둘뿐
-  if (JSON.stringify([...ALLOWED_BOARD_TYPES].sort()) !== JSON.stringify(['FREE', 'MENOPAUSE'])) {
-    offenders.push(`🔴 ALLOWED_BOARD_TYPES=${JSON.stringify(ALLOWED_BOARD_TYPES)}`)
+  // 자동 글이 갈 수 있는 게시판 = 게시판 표의 writable 줄(새 다섯) — 손 목록이 아니다
+  if (JSON.stringify([...AUTO_POST_BOARD_TYPES].sort()) !== JSON.stringify(['BEAUTY', 'ENT', 'FIFTIES_PLUS', 'FORTIES', 'THIRTIES'])) {
+    offenders.push(`🔴 AUTO_POST_BOARD_TYPES=${JSON.stringify(AUTO_POST_BOARD_TYPES)}`)
   }
+  // ─── routeBoard — 경계 39/40 · 49/50 · 나이 없음 ───
+  const R: [Parameters<typeof routeBoard>[0], number | null, string][] = [
+    ['BEAUTY', 35, 'BEAUTY'], ['BEAUTY', 55, 'BEAUTY'], ['BEAUTY', null, 'BEAUTY'],
+    ['ENT', 41, 'ENT'], ['ENT', null, 'ENT'],
+    ['LIFE', 30, 'THIRTIES'], ['LIFE', 39, 'THIRTIES'], ['LIFE', 40, 'FORTIES'], ['LIFE', 49, 'FORTIES'],
+    ['LIFE', 50, 'FIFTIES_PLUS'], ['LIFE', 66, 'FIFTIES_PLUS'],
+    ['LIFE', null, 'FORTIES'], ['LIFE', Number.NaN, 'FORTIES'],
+  ]
+  for (const [topic, age, want] of R) {
+    const got = routeBoard(topic, age)
+    if (got !== want) offenders.push(`🔴 routeBoard(${topic}, ${age}) = ${got} (기대 ${want})`)
+  }
+  if (AGE_UNKNOWN_BOARD !== 'FORTIES') offenders.push('🔴 나이 미상 게시판이 FORTIES 가 아니다')
+  for (const t of JUDGE_TOPICS) for (const a of [null, 20, 39, 40, 49, 50, 80]) {
+    if (!(AUTO_POST_BOARD_TYPES as readonly string[]).includes(routeBoard(t, a))) offenders.push(`🔴 routeBoard(${t}, ${a}) 가 표 밖이다`)
+  }
+  // ─── 그날 나이 — 정본 materializePersonaAt · KST 생일 경계 ───
+  const at = (iso: string, bd: string | null | undefined) => personaAgeAt({ code: 'PX', birthDate: bd, now: new Date(iso) }).age
+  if (at('2026-12-01T15:00:00Z', '1986-12-02') !== 40) offenders.push('🔴 KST 12-02 00:00 에 생일(1986-12-02) → 40 이 아니다')
+  if (at('2026-12-01T14:59:00Z', '1986-12-02') !== 39) offenders.push('🔴 KST 12-01 23:59 → 39 가 아니다')
+  if (routeBoard('LIFE', at('2026-12-01T14:59:00Z', '1986-12-02')) !== 'THIRTIES') offenders.push('🔴 생일 전날 39 → THIRTIES 아님')
+  if (routeBoard('LIFE', at('2026-12-01T15:00:00Z', '1986-12-02')) !== 'FORTIES') offenders.push('🔴 생일 당일 40 → FORTIES 아님')
+  if (routeBoard('LIFE', at('2026-12-01T15:00:00Z', '1976-12-02')) !== 'FIFTIES_PLUS') offenders.push('🔴 생일 당일 50 → FIFTIES_PLUS 아님')
+  if (routeBoard('LIFE', at('2026-12-01T14:59:00Z', '1976-12-02')) !== 'FORTIES') offenders.push('🔴 생일 전날 49 → FORTIES 아님')
+  for (const bd of [null, undefined, '', '1986/12/02', '생일']) {
+    const v = personaAgeAt({ code: 'PX', birthDate: bd, now: new Date('2026-12-02T03:00:00Z') })
+    if (v.age !== null || v.reason === null || !v.reason.includes('PX')) offenders.push(`🔴 생일 ${JSON.stringify(bd)} → 나이 미상 + 사유가 아니다`)
+    if (routeBoard('LIFE', v.age) !== 'FORTIES') offenders.push(`🔴 생일 ${JSON.stringify(bd)} → FORTIES 가 아니다`)
+  }
+  // ─── 신뢰 경계 — 추출 상태 ───
   const CUR = CURRENT_AUTO_JUDGE_RULE_VERSION
   const ex = (gateResults: unknown) => readAutoJudgeFromGateResults(gateResults, { currentRuleVersion: CUR })
-  // ─── extract state (presence/state 신뢰 경계) ───
+  if (CUR !== 'auto-judge-v5') offenders.push(`🔴 지금 판이 v5 가 아니다 (${CUR})`)
+  if (JSON.stringify(KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS) !== JSON.stringify(['auto-judge-v3', 'auto-judge-v4'])) offenders.push('🔴 옛 판은 v3 · v4 둘이다')
   if (ex(null).state !== 'absent') offenders.push('🔴 null gateResults 는 absent')
   if (ex({}).state !== 'absent') offenders.push('🔴 autoJudge 칸 없음 → absent')
   if (ex({ autoJudge: null }).state !== 'unknown') offenders.push('🔴 autoJudge=null 은 malformed unknown')
-  if (ex({ autoJudge: { ruleVersion: CUR, boardTopic: 'MENOPAUSE' } }).state !== 'current') offenders.push('🔴 current state 미인식')
-  if (ex({ autoJudge: { ruleVersion: 'auto-judge-v3', boardTopic: null } }).state !== 'known-legacy') offenders.push('🔴 v3 는 known-legacy')
-  if (ex({ autoJudge: { ruleVersion: 'auto-judge-v1' } }).state !== 'unknown') offenders.push('🔴 미확인 v1 은 unknown')
-  if (ex({ autoJudge: { ruleVersion: 'auto-judge-v2c' } }).state !== 'unknown') offenders.push('🔴 prompt 판이었던 v2c 는 unknown')
-  if (ex({ autoJudge: { ruleVersion: 'auto-judge-v5' } }).state !== 'unknown') offenders.push('🔴 미래 판 v5 는 unknown (fail-closed)')
-  if (ex({ autoJudge: { ruleVersion: 'random-string' } }).state !== 'unknown') offenders.push('🔴 모르는 글자는 unknown')
+  if (ex({ autoJudge: { ruleVersion: CUR } }).state !== 'current') offenders.push('🔴 current state 미인식')
+  if (ex({ autoJudge: { ruleVersion: 'auto-judge-v3' } }).state !== 'known-legacy') offenders.push('🔴 v3 는 known-legacy')
+  if (ex({ autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: 'MENOPAUSE' } }).state !== 'known-legacy') offenders.push('🔴 v4 는 known-legacy')
+  for (const rv of ['auto-judge-v1', 'auto-judge-v2c', 'auto-judge-v6', 'random-string', '']) {
+    if (ex({ autoJudge: { ruleVersion: rv } }).state !== 'unknown') offenders.push(`🔴 ${JSON.stringify(rv)} 는 unknown (fail-closed)`)
+  }
   if (ex({ autoJudge: {} }).state !== 'unknown') offenders.push('🔴 ruleVersion 결여는 unknown (fail-closed)')
-  if (ex({ autoJudge: { ruleVersion: '' } }).state !== 'unknown') offenders.push('🔴 빈 ruleVersion 은 unknown')
   if (ex({ autoJudge: [] }).state !== 'unknown') offenders.push('🔴 autoJudge 가 배열이면 malformed → unknown')
-  // ─── routeBoardType — state 하나로 결정 ───
-  if (routeBoardType(ex({ autoJudge: { ruleVersion: CUR, boardTopic: 'MENOPAUSE' } })) !== 'MENOPAUSE') offenders.push('🔴 current + MENOPAUSE → MENOPAUSE 아님')
-  if (routeBoardType(ex({ autoJudge: { ruleVersion: CUR, boardTopic: 'FREE' } })) !== 'FREE') offenders.push('🔴 current + FREE → FREE 아님')
-  if (routeBoardType(ex({ autoJudge: { ruleVersion: CUR } })) !== null) offenders.push('🔴 current + boardTopic 결여 → null 아님')
-  if (routeBoardType(ex({ autoJudge: { ruleVersion: CUR, boardTopic: 'MAGAZINE' } })) !== null) offenders.push('🔴 current + invalid enum → null 아님')
-  if (routeBoardType(ex({ autoJudge: { ruleVersion: CUR, boardTopic: ' MENOPAUSE ' } })) !== null) offenders.push('🔴 current + 공백 포함 enum → null 아님')
-  if (routeBoardType(ex({ autoJudge: { ruleVersion: 'auto-judge-v3' } })) !== 'FREE') offenders.push('🔴 known-legacy → FREE 아님')
-  if (routeBoardType(ex(null)) !== 'FREE') offenders.push('🔴 absent → FREE 아님 (레거시 적재 보존)')
-  if (routeBoardType(ex({ autoJudge: { ruleVersion: 'auto-judge-v5' } })) !== null) offenders.push('🔴 unknown(v5) → null 아님 (unknown 을 legacy 로 되돌리는 변이 탐지)')
-  if (routeBoardType(ex({ autoJudge: { ruleVersion: 'random' } })) !== null) offenders.push('🔴 unknown ruleVersion → null 아님')
-  if (routeBoardType(ex({ autoJudge: [] })) !== null) offenders.push('🔴 malformed autoJudge → null 아님')
-  if (routeBoardType(ex({ autoJudge: null })) !== null) offenders.push('🔴 null autoJudge → null 아님')
-  // buildOriginalPostData — boardType 입력으로 라우팅. 입력이 없으면 FREE(legacy)
-  const freeData = buildOriginalPostData({ ...IN }) as Record<string, unknown>
-  if (freeData.boardType !== 'FREE') offenders.push(`🔴 default → FREE 아님 (${String(freeData.boardType)})`)
-  const menoData = buildOriginalPostData({ ...IN, boardType: 'MENOPAUSE' }) as Record<string, unknown>
-  if (menoData.boardType !== 'MENOPAUSE') offenders.push(`🔴 boardType=MENOPAUSE 라우팅 안 됨 (${String(menoData.boardType)})`)
-  // assertOriginalPostData — FREE, MENOPAUSE 둘 다 허용, 그 밖은 거부
-  try { assertOriginalPostData(buildOriginalPostData({ ...IN, boardType: 'MENOPAUSE' }) as Record<string, unknown>) }
-  catch (e) { offenders.push(`🔴 MENOPAUSE assert 거부 — ${e instanceof Error ? e.message : String(e)}`) }
-  let magRejected = false
-  try { assertOriginalPostData({ ...buildOriginalPostData({ ...IN }), boardType: 'MAGAZINE' } as Record<string, unknown>) }
-  catch { magRejected = true }
-  if (!magRejected) offenders.push('🔴 MAGAZINE assert 가 통과했다 — FREE·MENOPAUSE 만 허용해야 한다')
-  // 🔴 변이: provenance 또는 boardTopic 중 하나라도 결여/변조되면 current row 는 fail-closed
-  if (routeBoardType({ present: true, ruleVersion: CUR, state: 'current', boardTopic: '' }) !== null) {
-    offenders.push('🔴 변이 — current + 빈 boardTopic 이 통과했다')
+  // ─── 신뢰 경계 넷 × 옛 판 MENOPAUSE — readPostDisplay 하나로 ───
+  const D = (gateResults: unknown) => readPostDisplay(ex(gateResults))
+  const show = (d: ReturnType<typeof readPostDisplay>) => (d === null ? 'null' : `${d.topic}[${d.tags.join(',')}]`)
+  const cur = (o: Record<string, unknown>) => ({ autoJudge: { ruleVersion: CUR, provenance: AUTO_PROVENANCE, ...o } })
+  const B: [string, unknown, string][] = [
+    // ① 칸 없음
+    ['absent(gateResults null)', null, 'LIFE[]'],
+    ['absent(autoJudge 칸 없음)', { other: 1 }, 'LIFE[]'],
+    ['absent + 다른 칸에 boardTopic MENOPAUSE — 읽지 않는다', { boardTopic: 'MENOPAUSE' }, 'LIFE[]'],
+    // ② 알려진 옛 판
+    ['v3', { autoJudge: { ruleVersion: 'auto-judge-v3' } }, 'LIFE[]'],
+    ['v3 + MENOPAUSE', { autoJudge: { ruleVersion: 'auto-judge-v3', boardTopic: 'MENOPAUSE' } }, 'LIFE[menopause]'],
+    ['v4 + FREE', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: 'FREE' } }, 'LIFE[]'],
+    ['v4 + MENOPAUSE → LIFE + menopause 태그', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: 'MENOPAUSE' } }, 'LIFE[menopause]'],
+    ['v4 + 깨진 boardTopic', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: ' MENOPAUSE ' } }, 'LIFE[]'],
+    // ③ 지금 판 — 읽은 값 · 진열 정보는 모르면 기본값
+    ['current BEAUTY + 태그', cur({ topic: 'BEAUTY', tags: ['skin', 'lifting'] }), 'BEAUTY[skin,lifting]'],
+    ['current ENT', cur({ topic: 'ENT', tags: [] }), 'ENT[]'],
+    ['current topic 누락', cur({}), 'LIFE[]'],
+    ['current topic 옛 값 MENOPAUSE', cur({ topic: 'MENOPAUSE', tags: ['menopause'] }), 'LIFE[menopause]'],
+    ['current + 옛 칸 boardTopic MENOPAUSE — 지금 판은 읽지 않는다', cur({ boardTopic: 'MENOPAUSE' }), 'LIFE[]'],
+    ['current 태그 5개 · 표 밖 섞임', cur({ topic: 'LIFE', tags: ['x', 'husband', 'money', 'work', 'travel'] }), 'LIFE[husband,money,work]'],
+    // ③-b 지금 판인데 위험 판정 기록이 깨짐 → 발행 0
+    ['current provenance 없음', { autoJudge: { ruleVersion: CUR, topic: 'LIFE' } }, 'null'],
+    ['current provenance 빈 값', cur({ provenance: '' }), 'null'],
+    ['current provenance 공백 섞임', cur({ provenance: ` ${AUTO_PROVENANCE} ` }), 'null'],
+    ['current provenance 사람 값(founder)', cur({ provenance: 'founder' }), 'null'],
+    // ④ 모르는 판
+    ['unknown v6', { autoJudge: { ruleVersion: 'auto-judge-v6', provenance: AUTO_PROVENANCE, topic: 'LIFE' } }, 'null'],
+    ['unknown + MENOPAUSE', { autoJudge: { ruleVersion: 'random', boardTopic: 'MENOPAUSE' } }, 'null'],
+    ['unknown malformed []', { autoJudge: [] }, 'null'],
+    ['unknown null', { autoJudge: null }, 'null'],
+  ]
+  for (const [label, g, want] of B) {
+    const got = show(D(g))
+    if (got !== want) offenders.push(`🔴 ${label} → ${got} (기대 ${want})`)
   }
-  // 🔴 publish tx 가 trusted gateResults 만 읽는지 간접 확인 — tx 코드에 routeBoardType 호출이 있다
+  // 옛 판 MENOPAUSE 글은 그날 나이로 간다(갱년기톡으로 가지 않는다)
+  const legacyMeno = D({ autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: 'MENOPAUSE' } })
+  if (legacyMeno === null || routeBoard(legacyMeno.topic, 52) !== 'FIFTIES_PLUS' || routeBoard(legacyMeno.topic, 44) !== 'FORTIES') {
+    offenders.push('🔴 옛 판 MENOPAUSE 가 나이 게시판으로 가지 않는다')
+  }
+  // buildOriginalPostData — 게시판은 트랜잭션이 정한 값만 · 기본값 없음 · 표 밖은 거부
+  for (const b of AUTO_POST_BOARD_TYPES) {
+    const d = buildOriginalPostData({ ...IN, boardType: b }) as Record<string, unknown>
+    if (d.boardType !== b) offenders.push(`🔴 boardType=${b} 가 그대로 실리지 않는다`)
+    try { assertOriginalPostData(d) } catch (e) { offenders.push(`🔴 ${b} assert 거부 — ${e instanceof Error ? e.message : String(e)}`) }
+  }
+  for (const b of ['MENOPAUSE', 'FREE', 'MAGAZINE', 'BEST', 'ALL', '']) {
+    let built = true
+    try { buildOriginalPostData({ ...IN, boardType: b as never }) } catch { built = false }
+    if (built) offenders.push(`🔴 buildOriginalPostData 가 ${JSON.stringify(b)} 를 받았다`)
+    let asserted = true
+    try { assertOriginalPostData({ ...buildOriginalPostData(IN), boardType: b } as Record<string, unknown>) } catch { asserted = false }
+    if (asserted) offenders.push(`🔴 assert 가 ${JSON.stringify(b)} 를 통과시켰다`)
+  }
+  // ─── 발행 트랜잭션 순서 — 신뢰 경계는 모든 write 앞 · 게시판은 Post 앞 · 태그는 같은 트랜잭션 ───
   const txCode = readFileSync(TX, 'utf-8')
-  if (!/routeBoardType\(/.test(txCode)) offenders.push('🔴 tx 가 routeBoardType 을 부르지 않는다 — 임의 주입 가능')
-  if (!/readAutoJudgeFromGateResults\(/.test(txCode)) offenders.push('🔴 tx 가 readAutoJudgeFromGateResults 로 trusted 경계만 읽지 않는다')
+  if (!/readAutoJudgeFromGateResults\(row\.gateResults/.test(txCode)) offenders.push('🔴 tx 가 저장된 gateResults 만 읽지 않는다')
   if (!/CURRENT_AUTO_JUDGE_RULE_VERSION/.test(txCode)) offenders.push('🔴 tx 가 current ruleVersion 상수를 참조하지 않는다')
-  const routeAt = txCode.indexOf('const boardType = routeBoardType(aj)')
+  const boundaryAt = txCode.indexOf('const display = readPostDisplay(aj)')
   const assignAt = txCode.indexOf('matchedPersonaId: persona.id, matchedAt: txNow')
+  const expireAt = txCode.indexOf('releaseExpireCasOf(row, release)')
+  const routeAt = txCode.indexOf('const boardType = routeBoard(display.topic, age.age)')
   const postAt = txCode.indexOf('const post = await tx.post.create')
-  if (!(routeAt >= 0 && assignAt > routeAt && postAt > routeAt)) {
-    offenders.push('🔴 boardTopic fail-closed 가 Persona 배정·Post write보다 앞이 아니다')
+  const tagAt = txCode.indexOf('await tx.postTag.createMany(')
+  const queueAt = txCode.indexOf("data: { status: 'PUBLISHED', createdPostId: post.id")
+  if (!(boundaryAt >= 0 && assignAt > boundaryAt && expireAt > boundaryAt && postAt > boundaryAt)) {
+    offenders.push('🔴 판정 신뢰 경계가 배정 · 만료 · Post write 보다 앞이 아니다')
   }
-  if (offenders.length) bad('🔴 ①-b 게시판 라우팅 (boardTopic 단일 신호)', offenders.join(' / '))
-  else ok('🔴 ①-b 게시판 라우팅', 'FREE·MENOPAUSE 둘만 · current fail-closed · legacy FREE · 임의 주입 금지')
+  if (!(routeAt > boundaryAt && routeAt < expireAt && routeAt < assignAt && routeAt < postAt)) offenders.push('🔴 게시판 확정이 모든 write 앞이 아니다')
+  if (!(tagAt > postAt && tagAt < queueAt)) offenders.push('🔴 PostTag 가 Post 와 같은 트랜잭션(Post 뒤 · Queue 앞)에 없다')
+  if (!/source: 'AUTO'/.test(txCode)) offenders.push('🔴 자동 태그의 source 가 AUTO 가 아니다')
+  if (/routeBoardType|ORIGINAL_POST_BOARD|ALLOWED_BOARD_TYPES/.test(txCode)) offenders.push('🔴 옛 라우팅 이름이 남았다')
+  if (offenders.length) bad('🔴 ①-b 게시판 확정 (주제 · 그날 나이 · 신뢰 경계 넷)', offenders.join(' / '))
+  else ok('🔴 ①-b 게시판 확정', '새 다섯만 · 39/40 · 49/50 · 나이 미상 FORTIES · 경계 넷 × 옛 MENOPAUSE · 기본값 없음 · 경계→게시판→Post→태그 순서')
 }
 
 // ── ② 발행 데이터 조립 ──
 {
   const d = buildOriginalPostData(IN) as Record<string, unknown>
   const offenders: string[] = []
-  if (d.boardType !== ORIGINAL_POST_BOARD || d.boardType !== 'FREE') offenders.push(`boardType=${String(d.boardType)}`)
+  if (d.boardType !== 'FORTIES') offenders.push(`boardType=${String(d.boardType)}`)
   if (d.source !== 'SYSTEM') offenders.push(`source=${String(d.source)}`)
   if (d.status !== 'PUBLISHED') offenders.push(`status=${String(d.status)}`)
   if (d.publishAt !== null) offenders.push('publishAt 이 null 이 아니다')
@@ -146,7 +212,7 @@ console.log('\n══ 발행 규칙 fixture ══\n')
   const hijack = buildOriginalPostData(hijackInput) as Record<string, unknown>
   if (hijack.permanentNoindex !== false || hijack.source !== 'SYSTEM') offenders.push('🔴 입력이 플래그를 덮어썼다')
   if (offenders.length) bad('발행 데이터 조립', offenders.join(' / '))
-  else ok('발행 데이터 조립', `FREE · SYSTEM · PUBLISHED · publishAt null · 출처 ${FORBIDDEN_POST_KEYS.length}종 0 · 입력이 덮어쓰지 못함`)
+  else ok('발행 데이터 조립', `받은 게시판 그대로 · SYSTEM · PUBLISHED · publishAt null · 출처 ${FORBIDDEN_POST_KEYS.length}종 0 · 입력이 덮어쓰지 못함`)
 }
 
 // ── ③ 🔴 assertOriginalPostData ──

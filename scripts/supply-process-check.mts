@@ -798,7 +798,7 @@ console.log('\n⑧ 🔴 데이터 디렉터리 이름은 정본 하나다')
     const seed = (id: string): string => JSON.stringify({
       sourceSite: SITE_A, sourceArticleId: id, decision: 'AUTO_SEED', semanticRisks: [],
       ruleVersion: AUTO_JUDGE_RULE_VERSION, promptVersion: AUTO_JUDGE_PROMPT_VERSION,
-      model: 'm', inputHash: 'h', provenance: 'machine-shadow', boardTopic: 'FREE',
+      model: 'm', inputHash: 'h', provenance: 'machine-shadow', topic: 'LIFE', tags: [],
     })
     writeFileSync(join(dd, 'x.shadow.jsonl'), `${seed('A1')}\n${seed('A9')}\n`, 'utf-8')
     writeFileSync(join(dd, 'x.detail.jsonl'), `${JSON.stringify({
@@ -969,7 +969,7 @@ console.log('\n⑧ 🔴 데이터 디렉터리 이름은 정본 하나다')
   const seed = (id: string): string => JSON.stringify({
     sourceSite: 'navercafe:remonterrace', sourceArticleId: id, decision: 'AUTO_SEED', semanticRisks: [],
     ruleVersion: AUTO_JUDGE_RULE_VERSION, promptVersion: AUTO_JUDGE_PROMPT_VERSION,
-    model: 'm', inputHash: 'h', provenance: 'machine-shadow', boardTopic: 'FREE',
+    model: 'm', inputHash: 'h', provenance: 'machine-shadow', topic: 'LIFE', tags: [],
   })
   const meta = (id: string, t: string): string => JSON.stringify({
     sourceArticleId: id, sourceSite: 'navercafe:remonterrace', title: t,

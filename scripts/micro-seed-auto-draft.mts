@@ -136,7 +136,8 @@ import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 import { runClockFrom, RUN_AT_ENV } from './lib/run-clock.mjs'
 import { candidateEnvelope } from './lib/candidate-envelope.mjs'
 import { maskSensitive } from './lib/micro-seed-raw-originality.mjs'
-import { inputHashOf, SEMANTIC_DROP } from '../src/lib/micro-seed-auto-judge'
+import { inputHashOf, readTopic, SEMANTIC_DROP, type JudgeTopic } from '../src/lib/micro-seed-auto-judge'
+import { readTags, type TagSlug } from '../src/lib/tags'
 /**
  * 🔴 **같은 사람으로 같은 실패를 되풀이하지 않는다** (2026-09-23).
  *    지난 회차가 화자 탓으로 멈춘 원천은 **그 화자를 빼고** 다시 계획한다.
@@ -234,8 +235,9 @@ function jsonl(path: string): Record<string, unknown>[] {
 type JudgeProv = {
   ruleVersion: string; promptVersion: string; model: string
   inputHash: string; provenance: string
-  /** 🔴 2026-10-19 창업자 — 중심 주제. publish tx 가 이 값으로 boardType 을 라우팅한다 (null 은 fail-closed) */
-  boardTopic: 'MENOPAUSE' | 'FREE' | null
+  /** 진열 정보 — 발행 트랜잭션이 게시판 · 태그를 정할 때 읽는다(모르면 LIFE · 태그 없음) */
+  topic: JudgeTopic
+  tags: TagSlug[]
 }
 /** 🔴 원천 열쇠(사이트, id) → 판정 출처 */
 const seedProv = new Map<string, JudgeProv>()
@@ -289,13 +291,11 @@ function loadAutoSeeds(metas: ReadonlyMap<string, Meta>): Judgement[] {
       sourceSite: site, sourceArticleId: id, decision: S(r.decision),
       semanticRisks: Array.isArray(r.semanticRisks) ? r.semanticRisks.map(String) : [],
     })
-    // 🔴 2026-10-19 창업자 — boardTopic 을 shadow 기록 → provenance 로 이관한다. enum 밖은 null (publish tx fail-closed)
-    const btRaw = S(r.boardTopic)
-    const bt: 'MENOPAUSE' | 'FREE' | null = btRaw === 'MENOPAUSE' || btRaw === 'FREE' ? btRaw : null
+    // 진열 정보(주제 · 태그)를 판정 기록 → 출처로 옮긴다. 모르는 값은 기본값(LIFE · 태그 없음) — 글을 막지 않는다
     seedProv.set(key, {
       ruleVersion: S(r.ruleVersion), promptVersion: S(r.promptVersion),
       model: S(r.model), inputHash: S(r.inputHash), provenance: S(r.provenance),
-      boardTopic: bt,
+      topic: readTopic(r.topic), tags: readTags(r.tags),
     })
   }
   return [...byKey.values()].filter((j) => j.decision === 'AUTO_SEED')
