@@ -25,11 +25,14 @@ const NEEDS_LOGIN = '로그인하시면 공감을 남기실 수 있어요.'
 export default function CommentLikeButton({
   commentId,
   likeCount,
+  addedLikes,
   isLiked,
   isLoggedIn,
 }: {
   commentId: string
   likeCount: number
+  /** 보이는 공감에 더할 몫(display-counts · 서버가 계산). 실제 count 위에 얹어 그린다 — 누른 뒤에도 몫은 그대로다 */
+  addedLikes: number
   isLiked: boolean
   isLoggedIn: boolean
 }) {
@@ -105,10 +108,10 @@ export default function CommentLikeButton({
         >
           <path d="M12 20s-7.2-4.6-7.2-9.4A4 4 0 0 1 12 7.6a4 4 0 0 1 7.2 3C19.2 15.4 12 20 12 20Z" />
         </svg>
-        {/* 🔴 0 은 감춘다(창업자 11-24 · 숫자를 만들지 않는다). 자리는 남긴다 — 숫자 칸이 사라졌다 생겼다 하면
+        {/* 🔴 0 은 감춘다(창업자 11-24) — 보이는 값(실제 + addedLikes)으로 판정한다. 자리는 남긴다 — 숫자 칸이 사라졌다 생겼다 하면
               처음 누를 때 줄 폭이 흔들린다. 0 일 때는 보이지 않는 한 칸(invisible · 읽기 도구에도 없음)으로 폭만 잡는다. */}
         <span>공감</span>
-        <span className={`tabular-nums ${count > 0 ? '' : 'invisible'}`}>{count}</span>
+        <span className={`tabular-nums ${count + addedLikes > 0 ? '' : 'invisible'}`}>{count + addedLikes}</span>
       </button>
 
       {/* 🔴 색은 `PostActionBar` 의 notice 와 맞춘다 — 둘은 같은 자리의 쌍둥이다

@@ -10,6 +10,7 @@ import CommentIcon from '@/components/icons/CommentIcon'
 import { CommentStateBadge } from '@/components/features/ThreadNavProvider'
 import { BLOCKED_COMMENT, DELETED_COMMENT } from '@/lib/comment-policy'
 import { commentAnchorId, type CommentView } from '@/lib/comment-view'
+import { displayCommentLikes } from '@/lib/display-counts'
 
 /**
  * 댓글 한 개 — 원댓글이든 답글이든 같은 컴포넌트다.
@@ -80,6 +81,7 @@ export default function CommentItem({
         <CommentLikeButton
           commentId={comment.id}
           likeCount={comment.likeCount}
+          addedLikes={displayCommentLikes(comment.id, comment.createdAt, comment.likeCount, new Date()) - comment.likeCount}
           isLiked={isLiked}
           isLoggedIn={isLoggedIn}
         />
