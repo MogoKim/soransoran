@@ -226,21 +226,34 @@ function runCases(m: Mod, log: boolean): string[] {
 }
 
 /** 화면용 함수(displayPostCounts · displayCommentLikes)가 전환 스위치를 따르는지 — 자식 프로세스에서 env 를 바꿔 본다 */
+/**
+ * 자식 프로세스 쪽 — 이 파일을 `--probe <모듈 경로>` 로 다시 띄운다.
+ * 🔴 `tsx --eval` 로 띄우지 않는다. eval 은 CJS 로 돌아 .ts 를 CJS 로 읽고, Node 20(CI)에서는 이름 있는 export 가
+ *    `default` 밑으로 숨어 `m.displayPostCounts is not a function` 이 된다(Node 24 에서는 통과해 로컬에서 안 보였다).
+ *    이 파일(.mts · ESM)에서 import 하면 1 절 · 4 절과 같은 길이라 두 버전에서 같다.
+ */
+async function probeChild(modulePath: string): Promise<void> {
+  type Live = {
+    displayPostCounts: (i: PostInput, now: Date) => { views: number; likes: number }
+    displayPostViews: (i: Omit<PostInput, 'realLikes'>, now: Date) => number
+    displayCommentLikes: (id: string, createdAt: Date, real: number, now: Date) => number
+    OFF_AT: Date | null
+  }
+  const m = (await import(pathToFileURL(modulePath).href)) as Live
+  const now = new Date('2026-12-02T12:00:00+09:00')
+  const old = new Date(now.getTime() - 70 * D)
+  const p = m.displayPostCounts({ id: 'cmswitchprobe0001', createdAt: old, commentCount: 15, realViews: 3, realLikes: 1 }, now)
+  const v = m.displayPostViews({ id: 'cmswitchprobe0001', createdAt: old, commentCount: 15, realViews: 3 }, now)
+  const c = m.displayCommentLikes('cmswitchprobe0002', old, 1, now)
+  console.log(JSON.stringify({ views: p.views, likes: p.likes, listViews: v, comment: c, offAt: m.OFF_AT }))
+}
+
 function runSwitchProbe(modulePath: string, log: boolean): string[] {
   const problems: string[] = []
-  const code = `(async () => {
-    const m = await import(${JSON.stringify(pathToFileURL(modulePath).href)})
-    const now = new Date('2026-12-02T12:00:00+09:00')
-    const old = new Date(now.getTime() - 70 * 86400000)
-    const p = m.displayPostCounts({ id: 'cmswitchprobe0001', createdAt: old, commentCount: 15, realViews: 3, realLikes: 1 }, now)
-    const v = m.displayPostViews({ id: 'cmswitchprobe0001', createdAt: old, commentCount: 15, realViews: 3 }, now)
-    const c = m.displayCommentLikes('cmswitchprobe0002', old, 1, now)
-    console.log(JSON.stringify({ views: p.views, likes: p.likes, listViews: v, comment: c, offAt: m.OFF_AT }))
-  })()`
   for (const env of ['off', 'on'] as const) {
     let out: { views: number; likes: number; listViews: number; comment: number; offAt: unknown }
     try {
-      const raw = execFileSync(join(ROOT, 'node_modules/.bin/tsx'), ['--eval', code], {
+      const raw = execFileSync(join(ROOT, 'node_modules/.bin/tsx'), [fileURLToPath(import.meta.url), '--probe', modulePath], {
         cwd: ROOT,
         env: { ...process.env, NEXT_PUBLIC_PIVOT_IA: env },
         encoding: 'utf8',
@@ -420,4 +433,5 @@ async function main(): Promise<void> {
   if (fail > 0) process.exit(1)
 }
 
-await main()
+if (process.argv[2] === '--probe') await probeChild(process.argv[3])
+else await main()
