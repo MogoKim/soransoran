@@ -132,8 +132,10 @@ console.log('⑤ 표에 가짜 게시판 한 줄을 더하면 파생 목록이 �
 
 console.log('⑥ 스위치를 읽는 곳은 한 곳')
 {
+  // 검사 둘은 읽는 곳이 아니라 자식 프로세스에 스위치를 **넣는** 곳이다(꺼짐 · 켬 상태를 만들어 본다). 그 밖의 파일은 0 이어야 한다.
+  const setters = new Set([REG, 'scripts/board-registry-check.mts', 'scripts/display-counts-check.mts'])
   const hits = execFileSync('git', ['grep', '-l', 'NEXT_PUBLIC_PIVOT_IA', '--', 'src', 'scripts'], { encoding: 'utf8' })
-    .trim().split('\n').filter(Boolean).filter((f) => f !== REG && f !== 'scripts/board-registry-check.mts')
+    .trim().split('\n').filter(Boolean).filter((f) => !setters.has(f))
   check('board-registry.ts 밖에서 NEXT_PUBLIC_PIVOT_IA 를 읽지 않는다', hits.length === 0, hits.join(','))
 }
 

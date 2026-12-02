@@ -72,9 +72,9 @@ function runCases(m: Mod, log: boolean): string[] {
     if (!ok) problems.push(`${label}${detail ? ` — ${detail}` : ''}`)
     if (log) check(label, ok, detail)
   }
-  const post = (id: string, createdAt: Date, commentCount: number, realViews = 0, realLikes = 0): PostInput => ({
-    id, createdAt, commentCount, realViews, realLikes,
-  })
+  function post(id: string, createdAt: Date, commentCount: number, realViews = 0, realLikes = 0): PostInput {
+    return { id, createdAt, commentCount, realViews, realLikes }
+  }
 
   // 1-a 시간 0 → 30일 단조(1시간 간격) · 댓글 0 · 3 · 15
   {
