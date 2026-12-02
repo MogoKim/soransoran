@@ -335,13 +335,18 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     && d100Goal.includes('주제형 숫자 보너스 없음')
     && d100Goal.includes('수집은 job 하나가 바퀴마다 원천 목록을 차례로 돈다')
     && !d100Goal.includes('`jjong 20 + humor 1` 이다')])
-  out.push(['canon §7 이 게시판을 중심 주제로만 라우팅하고 호환 경계를 닫는다',
-    d100Goal.includes('게시판 라우팅 — 중심 주제 하나')
-    && d100Goal.includes('중심 주제**를 `MENOPAUSE`')
-    && d100Goal.includes('그 밖에는 자유게시판')
-    && d100Goal.includes('갱년기톡 편수 quota·예약석·숫자 보너스를 만들지 않는다')
-    && d100Goal.includes('실제로 운영됐던 호환 판은 `auto-judge-v3` 하나다')
-    && d100Goal.includes('손상됐거나 모르는/미래 판이면')])
+  // 🔴 2026-12-01 35+ 피벗 — 게시판 = 주제(뷰티 · 연예) 아니면 쓴 사람 나이대. 위험 판정은 모르면 보류 · 진열 정보는 모르면 기본값.
+  //    옛 두 게시판 라우팅(중심 주제 MENOPAUSE → 갱년기톡)이 현재 문장으로 돌아오면 실패한다
+  out.push(['canon §7 이 게시판을 주제 아니면 쓴 사람 나이대로 라우팅하고 옛 글 · 호환 경계를 닫는다',
+    d100Goal.includes('게시판 라우팅 — 주제 아니면 쓴 사람 나이대')
+    && d100Goal.includes('아니면 쓴 사람 나이대(30대 · 40대 · 50대+) 게시판이다')
+    && d100Goal.includes('위험 판정은 모르면 보류, 진열 정보는 모르면 기본값')
+    && d100Goal.includes('게시판 편수 quota·예약석·숫자 보너스를 만들지 않는다')
+    && d100Goal.includes('옛 글은 주소 · 게시판을 그대로 둔다')
+    && d100Goal.includes('실제로 운영됐던 옛 판(`auto-judge-v3` · `auto-judge-v4`)')
+    && d100Goal.includes('손상됐거나 모르는/미래 판이면')
+    && !d100Goal.includes('게시판 라우팅 — 중심 주제 하나')
+    && !d100Goal.includes('갱년기톡 편수 quota')])
   out.push(['canon §2.1 이 날짜만 아는 게시 시각을 00:00 으로 지어내지 않는다',
     d100Goal.includes('날짜만 아는 게시 시각을 그날 00:00 으로 지어내지 않는다')])
   out.push(['canon §4.1 이 유료 생성 전 코드의 Persona 확정을 적는다',
@@ -392,9 +397,19 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     && !d100Goal.includes('발행과 댓글은 언제나 그날 결정만 따른다') && !d100Goal.includes('시험 대상 단계가 아니라 그 기반 단계다')])
   out.push(['canon §13 이 82cook 을 수집원에서 뺐다고 적고 필수 수집원이라고 하지 않는다',
     d100Goal.includes('## 13. 82cook — 수집원에서 뺐다') && !d100Goal.includes('필수 수집원이다') && !d100Goal.includes('향후 82cook')])
-  out.push(['NORTH-STAR 가 지금 단계의 목적(검색 유입 · 비회원 가입 · 초기 실회원)을 적고 canon 이 그 절을 가리킨다',
-    ['## 지금 단계의 목적', '네이버 검색 노출과 유입', '사람이 사는 곳으로 느끼고 가입', '실회원이 적은 것이 당연하다'].every((t) => northStar.includes(t))
-    && d100Goal.includes('「지금 단계의 목적」')])
+  // 🔴 2026-12-01 창업자 정정 — 목적은 진짜 사람 커뮤니티이고 검색은 수단이다. 절 이름이 수단을 목적처럼 읽히게 하면 실패한다
+  out.push(['NORTH-STAR 가 지금 단계의 수단(검색 유입 · 비회원 가입 · 초기 실회원)을 적고 canon 이 그 절을 가리킨다',
+    ['## 지금 단계의 수단(성장 동력)', '네이버 검색 노출과 유입', '사람이 사는 곳으로 느끼고 가입', '실회원이 적은 것이 당연하다'].every((t) => northStar.includes(t))
+    && d100Goal.includes('「지금 단계의 수단(성장 동력)」')
+    && !northStar.includes('## 지금 단계의 목적') && !d100Goal.includes('「지금 단계의 목적」')])
+  out.push(['NORTH-STAR 고객이 35+ 여성(중심 35~44)이고 본질에 관계(친구처럼 · 자매처럼)가 있다',
+    northStar.includes('35세 이상 여성. **중심은 35~44세 여성이다.**')
+    && northStar.includes('**친구처럼, 때로는 자매처럼**')
+    && !northStar.includes('40대 중반~60대 중반') && !northStar.includes('핵심은 50대')])
+  out.push(['canon 이 글 쓰는 Persona 의 나이 구성을 명단으로 지키고 옛 30대 10% · cohort canary 문장을 두지 않는다',
+    d100Goal.includes('30~34 8% · 35~39 35% · 40~44 35% · 45~50 15% · 51~55 6% · 56+ 1%')
+    && d100Goal.includes('글 쓰는 Persona 의 나이 구성은 명단으로 지킨다')
+    && !d100Goal.includes('전체의 10% 로 넣고') && !d100Goal.includes('별도 cohort canary')])
   out.push(['canon §5 가 제한 canary의 실회원 댓글 자동 답글을 금지한다',
     d100Goal.includes('실회원 댓글에는 자동으로 답하지 않는다')])
   out.push(['North Star와 canon이 실제 값(실제 상세 열람·목록 노출)을 내부에 분리해 남긴다',
