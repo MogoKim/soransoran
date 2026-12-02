@@ -72,6 +72,9 @@ export type AllowedBoardType = (typeof ALLOWED_BOARD_TYPES)[number]
  */
 export const KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS: readonly string[] = [
   'auto-judge-v3',
+  // 🔴 피벗 05 되돌림(2026-12) — v5(주제 · 태그) 판으로 적재된 큐 행을 v4 코드가 자유게시판 옛 행으로 읽는다.
+  //    빼면 되돌린 뒤 v5 READY 가 모르는 판이 되어 발행이 멈춘다
+  'auto-judge-v5',
 ]
 
 /** 🔴 autoJudge provenance 의 상태 — 호출부가 조건을 재구현하지 않도록 명시한다 */
