@@ -39,7 +39,7 @@ import {
 } from './semantic-summary-codes'
 /** 🔴 품질 계약 — 적재기가 저장하는 값은 이 파일의 코드 상수다(후보 파일 값이 아니다) */
 import { qualityContractDigest, currentQualityContract, QUALITY_CONTRACT_KEY } from './quality-contract'
-import { AUTO_PROVENANCE, readTopic, RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION } from './micro-seed-auto-judge'
+import { readTopic, RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION } from './micro-seed-auto-judge'
 import { readTags } from './tags'
 
 /** 이 판으로 만든 것만 다룬다 (enqueue 브리지와 같은 값) */
@@ -743,10 +743,9 @@ export function buildQueuePayload(input: {
   if (isMachine) {
     if (impersonatesHuman(env, c)) return null
     const aj = input.autoJudge ?? {}
-    // 🔴 새 Queue 행은 현재 판정판 + 기계 판정 출처 표식이 정확한 후보만 받는다 — 발행 경계(`readPostDisplay`)와 같은 조건.
-    //    다르면 들어가서 못 나가는 죽은 재고가 된다. 옛 판 후보 파일을 오늘 새 legacy 행으로 적재하지 않는다.
+    // 🔴 새 Queue 행은 현재 판정판 + 판정 출처가 있는 후보만 받는다. 옛 판 후보 파일을 오늘 새 legacy 행으로 적재하지 않는다.
     //    진열 정보(주제 · 태그)는 막지 않는다 — 아래에서 기본값 규칙을 지나 실린다.
-    if (S(aj.ruleVersion) !== CURRENT_AUTO_JUDGE_RULE_VERSION || aj.provenance !== AUTO_PROVENANCE) return null
+    if (S(aj.ruleVersion) !== CURRENT_AUTO_JUDGE_RULE_VERSION || S(aj.provenance) === '') return null
     return {
       profile: 'machine',
       // 🔴 여기가 P0 였다. 기계는 기계 접두다

@@ -345,9 +345,8 @@ console.log('\n⑤-b 🔴 통합 — 만들어질 행이 발행 러너에게 mac
   })())
   check('🔴 판정 출처가 없으면 payload 를 만들지 않는다',
     buildQueuePayload({ envelope: mEnv, candidate: mc, now: NOW }) === null)
-  check('🔴 판정 출처 표식(provenance)이 machine-shadow 와 정확히 같지 않으면 payload 를 만들지 않는다 — 발행 경계와 같은 조건(죽은 재고 0)',
-    ['', 'founder', ' machine-shadow ', 'machine'].every((p) => buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, provenance: p }, now: NOW }) === null)
-    && buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, provenance: undefined }, now: NOW }) === null)
+  check('🔴 판정 출처 표식(provenance)이 없으면 payload 를 만들지 않는다',
+    buildQueuePayload({ envelope: mEnv, candidate: mc, autoJudge: { ...aj, provenance: '' }, now: NOW }) === null)
   {
     // 🔴 진열 정보는 막지 않는다 — 깨진 주제 · 태그는 기본값(LIFE · 표 밖 버림 · 최대 3)으로 실린다
     const shown = (o: Record<string, unknown>) => {

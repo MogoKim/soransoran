@@ -45,9 +45,8 @@ export const RULE_VERSION = 'auto-judge-v5'
  *    v3 는 뜻을 설명하지 않은 `AUTO_RAW` 를 선택지로 줬고, 모델이 그것을 고르면 위험이 없는 원천도 영구 HOLD 였다.
  *    판을 올려 v3 캐시와 v3 판정 결론(HOLD · DROP 포함)을 지금 결과로 읽지 않는다 — 살아 있는 원천은 다시 묻는다.
  *
- * 🔴 `RULE_VERSION` 을 올릴 때는 앞 판을 발행 경계의 `KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS` 에 넣는다.
- *    경계가 그 값으로 큐 행을 지금/옛 판으로 가르므로, 넣지 않으면 이미 적재된 READY 가 모르는 판이 되어 발행이 멈춘다.
- *    (지시문만 바꿀 때는 `PROMPT_VERSION` 만 올린다)
+ * 🔴 `RULE_VERSION` 은 올리지 않는다. 발행 경계(`readAutoJudgeFromGateResults`)가 그 값으로 큐 행을 현재/옛 판으로
+ *    가르므로, 올리면 이미 적재된 READY 가 모르는 판이 되어 발행이 멈춘다.
  *
  * 🔴 **v5** — 통과는 `AUTO_SEED` 하나다(길이로 가르던 `AUTO_RAW` 삭제).
  * 🔴 **v6** (2026-12-02 피벗) — 게시판 문단을 주제 셋 + 태그 목록으로 바꿨다. 첫 줄 고객도 30대~50대 여성으로.
