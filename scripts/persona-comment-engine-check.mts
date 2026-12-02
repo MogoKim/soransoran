@@ -120,6 +120,7 @@ import {
 import {
   EXCLUDED_CODES, isProductionPersonaCode, PRODUCTION_PERSONA_CODES,
 } from '../src/lib/persona-cohort'
+import { parsePoolDoc } from '../src/lib/persona-pool-card'
 import {
   EVALUATOR_VERSION, summarize, verifyJudgement,
   type JudgedRow, type JudgementArtifact,
@@ -1549,9 +1550,10 @@ console.log('⑤-d 🔴 Persona reference 안정 배정 (배치가 바뀌어도 
     ? '   🟢 말투 근거 자산 있음 — 실물로 검증한다'
     : '   🟡 자산 없음(CI) — 계약만 본다')
 
-  /** 🔴 정본 universe 는 cohort 에서 파생한다 — 목록을 다시 적지 않는다 */
-  check(`🟢 코드상 준비 universe 가 103명이다 (${PRODUCTION_PERSONA_CODES.length})`,
-    PRODUCTION_PERSONA_CODES.length === 103)
+  /** 🔴 정본 universe 는 cohort 에서 파생한다 — 목록을 다시 적지 않는다. 수는 정본 Pool 카드(− P09)와 대조한다(원천이 다르다) */
+  const poolCards = parsePoolDoc(readFileSync('docs/operations/2026-08-30-persona-pool-design.md', 'utf-8')).cards.length
+  check(`🟢 코드상 준비 universe ${PRODUCTION_PERSONA_CODES.length}명 = 정본 Pool 카드 ${poolCards} − P09`,
+    PRODUCTION_PERSONA_CODES.length === poolCards - Object.keys(EXCLUDED_CODES).length)
   check('🔴 P09 는 정본에 없다', !isProductionPersonaCode('P09'))
   check('  제외 이유가 코드에 적혀 있다', (EXCLUDED_CODES.P09 ?? '') !== '')
 
