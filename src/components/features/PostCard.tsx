@@ -6,6 +6,7 @@ import { displayName } from '@/lib/display-name'
 import { TITLE_CARD } from '@/lib/typography'
 import { postHref } from '@/lib/post-href'
 import BoardBadge from '@/components/ui/board-badge'
+import { SHOW_TAGS } from '@/lib/board-registry'
 import type { BoardType } from '@prisma/client'
 
 export type PostCardData = {
@@ -17,11 +18,18 @@ export type PostCardData = {
   viewCount: number
   author: { name: string | null; nickname: string | null }
   _count: { comments: number }
+  /** 붙은 태그(최대 3 · 켜 둔 것만 — queries/posts POST_TAGS_SELECT) */
+  tags?: ReadonlyArray<{ tag: { slug: string; label: string } }>
 }
 
 /**
- * @param showBoard 게시판 이름 배지를 붙인다 — 여러 게시판 글이 섞이는 목록(전체글)에서만.
+ * @param showBoard 게시판 이름 배지를 붙인다 — 여러 게시판 글이 섞이는 목록(전체글 · 태그)에서만.
  *   게시판 목록은 상단 메뉴가 이미 어느 방인지 말해 붙이지 않는다.
+ *   옛 글도 옛 게시판 이름("자유게시판" · "갱년기톡")을 그대로 단다 — 주소와 같은 말이라 숨기지 않는다.
+ *
+ * 🔴 태그는 카드 안에서 글자로만 보인다(`#육아 #남편`). 카드 전체가 글로 가는 링크라
+ *    태그를 링크로 두면 링크 안에 링크가 생기고, 52px 누름 자리를 태그마다 주면 카드가 한 줄씩 늘어난다.
+ *    태그 페이지로 가는 길은 글 상세의 태그 칩이 맡는다.
  */
 export default function PostCard({ post, showBoard = false }: { post: PostCardData; showBoard?: boolean }) {
   const preview = toPreview(post.content)
@@ -76,6 +84,9 @@ export default function PostCard({ post, showBoard = false }: { post: PostCardDa
           <span className="flex items-center gap-1">
             <StatIcon name="eye" /> {post.viewCount}
           </span>
+        ) : null}
+        {SHOW_TAGS && post.tags && post.tags.length > 0 ? (
+          <span className="break-keep">{post.tags.map(({ tag }) => `#${tag.label}`).join(' ')}</span>
         ) : null}
       </div>
     </Link>

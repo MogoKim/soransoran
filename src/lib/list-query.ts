@@ -175,21 +175,35 @@ export function buildListHref(
 }
 
 /**
- * 게시판에서 쪽을 옮겨도 따라가는 축 — 정렬 하나다.
+ * 게시판에서 쪽을 옮겨도 따라가는 축 — 태그(`?tag=`)와 정렬 둘이다. 태그를 앞에 둔다(무엇을 보는가 → 어떤 순서로).
  *
  * 🔴 "최신순은 주소에 남기지 않는다" 는 판단이 여기 한 곳에 있다.
  *    쪽 링크(Pagination)와 정렬 탭과 canonical 이 전부 이것을 부른다.
  *    호출부마다 `sort === 'latest' ? undefined : sort` 를 적으면 언젠가 한 곳이 어긋난다.
  */
-export function boardListKeep(sort: BoardSort): ListKeepParams {
-  return { sort: sort === 'latest' ? undefined : sort }
+export function boardListKeep(sort: BoardSort, tag?: string): ListKeepParams {
+  return { tag: tag || undefined, sort: sort === 'latest' ? undefined : sort }
 }
 
 export function buildBoardListHref(
   basePath: string,
-  { page = 1, sort = 'latest' }: { page?: number; sort?: BoardSort } = {},
+  { page = 1, sort = 'latest', tag }: { page?: number; sort?: BoardSort; tag?: string } = {},
 ): string {
-  return buildListHref(basePath, { page, keep: boardListKeep(sort) })
+  return buildListHref(basePath, { page, keep: boardListKeep(sort, tag) })
+}
+
+/** 태그 페이지 주소 — 태그로 가는 링크는 이것 하나를 부른다 */
+export function tagHref(slug: string): string {
+  return `/tag/${slug}`
+}
+
+/**
+ * `?tag=` 값 — 태그 slug 꼴(영문 소문자 · 숫자 · 하이픈)만 받는다. 아니면 거르지 않은 목록이다.
+ * 있는 태그인지는 여기서 보지 않는다(DB 를 모른다) — 화면이 표에서 찾고 없으면 404 를 낸다.
+ */
+export function parseTagParam(raw: string | string[] | undefined): string | undefined {
+  const first = firstParam(raw)
+  return first && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(first) && first.length <= 40 ? first : undefined
 }
 
 /**

@@ -47,6 +47,22 @@ export async function getBlockedUserIds(): Promise<string[]> {
   return blocks.map((b) => b.blockedUserId)
 }
 
+/**
+ * 글에 붙은 태그 — 카드 · 상세가 그린다(최대 3).
+ *
+ * 🔴 꺼 둔 태그(active: false)는 그리지 않는다. 태그는 지우지 않고 끄는 것이 규칙이라(schema PostTag),
+ *    끈 태그가 글에 남아 있어도 화면에서는 사라져야 한다 — 누르면 404 인 칩을 남기지 않는다.
+ * 🔴 붙인 순서대로. 회원이 고른 순서 · 판정이 고른 순서가 곧 그 글에서 중요한 순서다.
+ */
+export const POST_TAGS_SELECT = {
+  tags: {
+    where: { tag: { active: true } },
+    select: { tag: { select: { slug: true, label: true } } },
+    orderBy: { createdAt: 'asc' as const },
+    take: 3,
+  },
+} as const
+
 /** 게시판 목록(PostCard)용. 미리보기와 작성자를 그리므로 content·author 가 필요하다. */
 const POST_LIST_SELECT = {
   id: true,
@@ -61,6 +77,7 @@ const POST_LIST_SELECT = {
   author: { select: { name: true, nickname: true } },
   // 삭제된 댓글은 세지 않는다 — 목록의 숫자와 상세에 보이는 개수가 어긋나면 안 된다.
   _count: { select: { comments: { where: { isDeleted: false } } } },
+  ...POST_TAGS_SELECT,
 } as const
 
 
@@ -98,8 +115,9 @@ const POST_LIST_SELECT = {
  *    캐시하면 A 가 차단한 사람의 글이 B 에게 그대로 나간다. 우나어 목록에는
  *    차단 필터가 없어 캐시가 성립하지만, 그 구조를 여기로 가져올 수 없다.
  *
- * 🔴 게시판 목록은 게시판 하나, 전체글은 커뮤니티 게시판 전부(옛 글 포함)를 넘긴다 — 쿼리는 하나다.
- *    전체글만 따로 쿼리를 두면 차단 필터 · 가입 인사 제외 · 쪽 나눔 규칙이 한쪽에서만 바뀐다.
+ * 🔴 게시판 목록은 게시판 하나, 전체글 · 태그 페이지는 커뮤니티 게시판 전부(옛 글 포함)를 넘긴다 — 쿼리는 하나다.
+ *    화면마다 쿼리를 두면 차단 필터 · 가입 인사 제외 · 쪽 나눔 규칙이 한쪽에서만 바뀐다.
+ *    `tagSlug` 를 주면 그 태그가 붙은 글만(게시판 목록의 `?tag=` · `/tag/[slug]`). 꺼 둔 태그는 0건이다.
  *
  * 🔴 정렬 마지막은 언제나 `{ id: 'desc' }` 다.
  *    `createdAt` 이 같은 글이 여럿이면 순서가 정해지지 않아 `skip/take` 경계에서
@@ -111,6 +129,7 @@ export async function getPostsByBoard(
   boardTypes: readonly BoardType[],
   sort: BoardSort = 'latest',
   page = 1,
+  tagSlug?: string,
 ) {
   const blockedIds = await getBlockedUserIds()
 
@@ -118,6 +137,7 @@ export async function getPostsByBoard(
     boardType: { in: [...boardTypes] },
     ...COMMUNITY_VISIBLE_WHERE,
     ...(blockedIds.length ? { authorId: { notIn: blockedIds } } : {}),
+    ...(tagSlug ? { tags: { some: { tag: { slug: tagSlug, active: true } } } } : {}),
     AND: [EXCLUDE_GREETING],
   }
 
@@ -224,6 +244,7 @@ export async function getPostDetail(postId: string) {
       createdAt: true,
       viewCount: true,
       author: { select: { id: true, name: true, nickname: true, image: true } },
+      ...POST_TAGS_SELECT,
       // 상세 metadata 가 robotsMetaFor() 로 noindex 를 판정하는 데 쓴다.
       ...POST_VISIBILITY_SELECT,
     },

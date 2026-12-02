@@ -1,14 +1,22 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import BoardListScreen from '@/components/features/BoardListScreen'
-import { COMMUNITY_BOARDS, getBoardBySlug } from '@/lib/board-registry'
+import ListHeader from '@/components/ui/list-header'
+import { ALL_POSTS_OPEN, COMMUNITY_BOARDS, SHOW_TAGS, getBoardBySlug } from '@/lib/board-registry'
 import { getPostsByBoard } from '@/lib/queries/posts'
-import { buildBoardListHref, isPageOutOfRange, parseBoardSort, parsePageParam } from '@/lib/list-query'
+import { getActiveTag, getTopTags } from '@/lib/queries/tags'
+import {
+  buildBoardListHref,
+  isPageOutOfRange,
+  parseBoardSort,
+  parsePageParam,
+  parseTagParam,
+} from '@/lib/list-query'
 import type { BoardType } from '@prisma/client'
 
 export const dynamic = 'force-dynamic'
 
-type AllSearchParams = { sort?: string; page?: string | string[] }
+type AllSearchParams = { sort?: string; page?: string | string[]; tag?: string | string[] }
 
 /**
  * 전체글 — 커뮤니티 게시판 전부(옛 두 게시판 글 포함)를 한 목록으로. 모아보기 영역이라 게시판이 아니다.
@@ -19,7 +27,8 @@ type AllSearchParams = { sort?: string; page?: string | string[] }
  * 🔴 게시판 목록과 같이 noindex, follow 다(목록 색인은 11 이 정한다).
  */
 function allBoard() {
-  return getBoardBySlug('all')
+  // 스위치 꺼짐이면 없는 화면(404) — 메뉴에 없는 모아보기를 주소로만 열어 두지 않는다(ALL_POSTS_OPEN)
+  return ALL_POSTS_OPEN ? getBoardBySlug('all') : undefined
 }
 
 export function generateMetadata({ searchParams }: { searchParams: AllSearchParams }): Metadata {
@@ -31,6 +40,7 @@ export function generateMetadata({ searchParams }: { searchParams: AllSearchPara
       canonical: buildBoardListHref(board.href, {
         page: parsePageParam(searchParams.page),
         sort: parseBoardSort(searchParams.sort),
+        tag: parseTagParam(searchParams.tag),
       }),
     },
     robots: { index: false, follow: true },
@@ -43,10 +53,33 @@ export default async function AllPostsPage({ searchParams }: { searchParams: All
 
   const sort = parseBoardSort(searchParams.sort)
   const page = parsePageParam(searchParams.page)
-  const { posts, total } = await getPostsByBoard(COMMUNITY_BOARDS.map((b) => b.type as BoardType), sort, page)
+  const boardTypes = COMMUNITY_BOARDS.map((b) => b.type as BoardType)
+
+  // 게시판 목록과 같은 규칙 — 표에 없거나 꺼 둔 태그면 404
+  const tagSlug = parseTagParam(searchParams.tag)
+  const activeTag = tagSlug ? await getActiveTag(tagSlug) : null
+  if (tagSlug && !activeTag) notFound()
+
+  const [{ posts, total }, tagChips] = await Promise.all([
+    getPostsByBoard(boardTypes, sort, page, activeTag?.slug),
+    // 스위치 꺼짐이면 칩 줄이 없다(SHOW_TAGS) — 지금 운영 목록 그대로
+    SHOW_TAGS ? getTopTags(boardTypes) : [],
+  ])
   if (isPageOutOfRange(page, total)) notFound()
 
   return (
-    <BoardListScreen board={board} posts={posts} total={total} sort={sort} page={page} writeHref="/write" showBoard />
+    <BoardListScreen
+      header={<ListHeader board={board} visuallyHidden />}
+      basePath={board.href}
+      empty={{ title: board.emptyTitle, body: board.emptyBody, ctaLabel: board.emptyCta }}
+      posts={posts}
+      total={total}
+      sort={sort}
+      page={page}
+      writeHref="/write"
+      showBoard
+      tagChips={tagChips}
+      activeTag={activeTag ?? undefined}
+    />
   )
 }

@@ -1,11 +1,12 @@
+import type { ReactNode } from 'react'
 import { TOUCH_MIN } from '@/lib/spacing'
 import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
 import EmptyState from '@/components/layouts/EmptyState'
-import ListHeader from '@/components/ui/list-header'
-import type { BoardMeta } from '@/lib/board-registry'
 import type { getPostsByBoard } from '@/lib/queries/posts'
+import type { TagChip } from '@/lib/queries/tags'
 import { boardListKeep, buildBoardListHref, lastPageOf, type BoardSort } from '@/lib/list-query'
+import { cn } from '@/lib/utils'
 import PostCard from '@/components/features/PostCard'
 import PostExposureList from '@/components/features/PostExposureList'
 import Pagination from '@/components/features/Pagination'
@@ -33,39 +34,86 @@ const SORT_TABS: ReadonlyArray<{ key: BoardSort; label: string }> = [
 ]
 
 /**
- * 글 목록 화면 — 게시판 목록(`/community/[boardSlug]`)과 전체글(`/community/all`)이 같이 그린다.
+ * 글 목록 화면 — 게시판 목록(`/community/[boardSlug]`) · 전체글(`/community/all`) · 태그(`/tag/[slug]`)가 같이 그린다.
  *
- * 🔴 라우트는 어떤 글을 읽을지(게시판 하나 · 커뮤니티 게시판 전부)와 metadata 만 정한다.
+ * 🔴 라우트는 어떤 글을 읽을지(게시판 하나 · 커뮤니티 게시판 전부 · 태그 하나)와 제목 · metadata 만 정한다.
  *    화면을 라우트마다 두면 정렬 탭 · 쪽 이동 · 빈 화면 규칙이 한쪽만 바뀐다.
  *
- * @param writeHref 빈 화면의 글쓰기 목적지 — 게시판이면 그 게시판, 전체글이면 게시판을 고르는 /write
- * @param showBoard 카드에 게시판 이름을 붙인다 — 여러 게시판 글이 섞이는 전체글에서만
+ * @param header   목록 머리 — 게시판은 눈에서 감춘 <h1>(메뉴가 방을 말한다), 태그는 보이는 제목 · 소개
+ * @param basePath 정렬 · 태그 · 쪽 링크가 붙는 주소
+ * @param writeHref 빈 화면의 글쓰기 목적지 — 게시판이면 그 게시판, 그 밖은 게시판을 고르는 /write.
+ *                  없으면(옛 게시판 · 쓰기 닫힘) 빈 화면에 버튼이 없다
+ * @param showBoard 카드에 게시판 이름을 붙인다 — 여러 게시판 글이 섞이는 목록(전체글 · 태그)에서만
+ * @param tagChips  목록 위 태그 칩(그 게시판에서 최근 많이 붙은 것) · activeTag = 지금 거른 태그
  */
 export default function BoardListScreen({
-  board,
+  header,
+  basePath,
+  empty,
   posts,
   total,
   sort,
   page,
   writeHref,
   showBoard = false,
+  tagChips = [],
+  activeTag,
 }: {
-  board: BoardMeta
+  header: ReactNode
+  basePath: string
+  empty: { title: string; body: string; ctaLabel: string }
   posts: BoardListPosts
   total: number
   sort: BoardSort
   page: number
-  writeHref: string
+  writeHref?: string
   showBoard?: boolean
+  tagChips?: readonly TagChip[]
+  activeTag?: TagChip
 }) {
+  /* 지금 거른 태그가 위 8개 밖이어도 칩 줄에 세운다 — 그래야 눌러서 풀 수 있다 */
+  const chips =
+    activeTag && !tagChips.some((c) => c.slug === activeTag.slug) ? [activeTag, ...tagChips] : tagChips
+
   return (
     <PageShell showWriteFab>
       {/* 제목을 감춘 자리라 메뉴와 목록이 맞붙는다. 위 여백은 이 pt 가 혼자 만든다.
           아래 여백은 pb-16 이면 충분하다 — FAB 자리는 PageShell 이 따로 확보한다. */}
       <main className="mx-auto max-w-3xl px-4 pb-16 pt-3">
-        {/* 상단 메뉴가 이미 어느 방인지 말한다. 눈에서만 감추고 <h1> 텍스트는 남긴다
-            (매거진도 필터 칩이 있어 같이 감춘다. 조작 줄이 없는 베스트만 제목을 보인다). */}
-        <ListHeader board={board} visuallyHidden />
+        {header}
+
+        {/* 태그 칩 한 줄 — 넘치면 옆으로 민다(줄을 바꾸면 칩이 목록을 밀어낸다).
+            누르면 `?tag=` 로 거르고, 켜진 칩을 다시 누르면 푼다. 정렬은 그대로 · 쪽은 1쪽으로.
+            🔴 칩은 52px 높이의 링크 안에 작은 알약을 그린다 — 눈에 보이는 크기와 누르는 크기를 가른다. */}
+        {chips.length > 0 ? (
+          <nav aria-label="태그" className="-mx-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <ul className="flex w-max list-none gap-1.5 p-0 px-4">
+              {chips.map((chip) => {
+                const active = chip.slug === activeTag?.slug
+                return (
+                  <li key={chip.slug}>
+                    <Link
+                      href={buildBoardListHref(basePath, { sort, tag: active ? undefined : chip.slug })}
+                      aria-current={active ? 'true' : undefined}
+                      className={`inline-flex ${TOUCH_MIN} items-center no-underline`}
+                    >
+                      <span
+                        className={cn(
+                          'whitespace-nowrap rounded-full border px-3 py-1 text-sm',
+                          active
+                            ? 'border-brand bg-surface-soft font-bold text-content-primary'
+                            : 'border-interactive text-content-secondary',
+                        )}
+                      >
+                        #{chip.label}
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+        ) : null}
 
         {/* 🔴 글이 없으면 탭도 없다. 정렬할 것이 없는데 고르게 하면 눌러도 아무 일이 없다.
                제목이 sr-only 라, 글이 있을 때는 이 줄이 화면의 첫 줄이 된다.
@@ -78,7 +126,7 @@ export default function BoardListScreen({
               return (
                 <Link
                   key={tab.key}
-                  href={buildBoardListHref(board.href, { sort: tab.key })}
+                  href={buildBoardListHref(basePath, { sort: tab.key, tag: activeTag?.slug })}
                   /* 🔴 'page' 가 아니라 'true' 다. 값은 **이 묶음이 무엇의 집합인가**로 고른다.
                      'page' 는 "여러 쪽 중 지금 쪽" 을 뜻하고, 그 집합은 아래 페이지 이동이다.
                      여기는 쪽의 집합이 아니라 **정렬 방식의 집합**이라 'true'(이 묶음에서 지금 것)가 맞다.
@@ -106,9 +154,9 @@ export default function BoardListScreen({
 
         {posts.length === 0 ? (
           <EmptyState
-            title={board.emptyTitle}
-            body={board.emptyBody}
-            ctaLabel={board.emptyCta}
+            title={empty.title}
+            body={empty.body}
+            ctaLabel={writeHref ? empty.ctaLabel : undefined}
             ctaHref={writeHref}
           />
         ) : (
@@ -131,8 +179,8 @@ export default function BoardListScreen({
         <Pagination
           currentPage={page}
           totalPages={lastPageOf(total)}
-          basePath={board.href}
-          keep={boardListKeep(sort)}
+          basePath={basePath}
+          keep={boardListKeep(sort, activeTag?.slug)}
         />
       </main>
     </PageShell>

@@ -1,15 +1,23 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import BoardListScreen from '@/components/features/BoardListScreen'
-import { getBoardBySlug } from '@/lib/board-registry'
+import ListHeader from '@/components/ui/list-header'
+import { SHOW_TAGS, getBoardBySlug, isWritableBoardSlug } from '@/lib/board-registry'
 import { getPostsByBoard } from '@/lib/queries/posts'
-import { buildBoardListHref, isPageOutOfRange, parseBoardSort, parsePageParam } from '@/lib/list-query'
+import { getActiveTag, getTopTags } from '@/lib/queries/tags'
+import {
+  buildBoardListHref,
+  isPageOutOfRange,
+  parseBoardSort,
+  parsePageParam,
+  parseTagParam,
+} from '@/lib/list-query'
 import type { BoardType } from '@prisma/client'
 
 export const dynamic = 'force-dynamic'
 
 /** 🔴 page 가 `string[]` 일 수 있다 — `?page=2&page=5` 처럼 같은 키가 둘이면 Next 가 배열을 준다. */
-type BoardSearchParams = { sort?: string; page?: string | string[] }
+type BoardSearchParams = { sort?: string; page?: string | string[]; tag?: string | string[] }
 
 /**
  * 🔴 M0 안정성 우선 — 커뮤니티 board list 는 noindex, follow 다.
@@ -43,6 +51,7 @@ export function generateMetadata({
       canonical: buildBoardListHref(board.href, {
         page: parsePageParam(searchParams.page),
         sort: parseBoardSort(searchParams.sort),
+        tag: parseTagParam(searchParams.tag),
       }),
     },
     robots: { index: false, follow: true },
@@ -61,7 +70,18 @@ export default async function BoardPage({
 
   const sort = parseBoardSort(searchParams.sort)
   const page = parsePageParam(searchParams.page)
-  const { posts, total } = await getPostsByBoard([board.type as BoardType], sort, page)
+  const boardTypes = [board.type as BoardType]
+
+  /* `?tag=` — 표에 없거나 꺼 둔 태그면 404. 빈 목록을 200 으로 주면 아무 글자나 붙인 주소가 전부 살아 있는 쪽이 된다 */
+  const tagSlug = parseTagParam(searchParams.tag)
+  const activeTag = tagSlug ? await getActiveTag(tagSlug) : null
+  if (tagSlug && !activeTag) notFound()
+
+  const [{ posts, total }, tagChips] = await Promise.all([
+    getPostsByBoard(boardTypes, sort, page, activeTag?.slug),
+    // 스위치 꺼짐이면 칩 줄이 없다(SHOW_TAGS) — 지금 운영 목록 그대로
+    SHOW_TAGS ? getTopTags(boardTypes) : [],
+  ])
 
   /**
    * 🔴 없는 쪽을 200 으로 주지 않는다.
@@ -75,12 +95,18 @@ export default async function BoardPage({
 
   return (
     <BoardListScreen
-      board={board}
+      /* 상단 메뉴가 이미 어느 방인지 말한다 — 제목은 눈에서만 감추고 <h1> 은 남긴다 */
+      header={<ListHeader board={board} visuallyHidden />}
+      basePath={board.href}
+      empty={{ title: board.emptyTitle, body: board.emptyBody, ctaLabel: board.emptyCta }}
       posts={posts}
       total={total}
       sort={sort}
       page={page}
-      writeHref={`/write?board=${board.slug}`}
+      /* 옛 게시판(쓰기 닫힘)은 빈 화면에 글쓰기 버튼을 두지 않는다 — 눌러도 그 게시판에 쓸 수 없다 */
+      writeHref={isWritableBoardSlug(board.slug) ? `/write?board=${board.slug}` : undefined}
+      tagChips={tagChips}
+      activeTag={activeTag ?? undefined}
     />
   )
 }
