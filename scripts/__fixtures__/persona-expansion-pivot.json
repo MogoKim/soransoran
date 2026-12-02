@@ -1,6 +1,6 @@
 {
   "cohort": "wave9-pivot",
-  "note": "35+ 피벗 신규 66명(P107~P172) 초안 — 사람 설계 creative(LLM 0) · 실명 · 회원 닉네임 · 외부 원문 0. 나이는 2026-12-03 만 나이로 30~34 6 · 35~39 27 · 40~44 33(창업자 12-01 · 글 쓰는 명단 8 · 35 · 35 를 기존 44세 이하 12명과 함께 채운다). 생활 유형을 미혼 13 · 딩크 13 · 워킹맘 14 · 전업 13 · 경력 단절(구직) 13 으로 고르게 두었다. 갱년기 전원 전 · 게시판 FREE 만(갱년기 1인칭 글 0). 자녀 나이대는 손으로 고르지 않았다 — 생성기 kidProfilesFor 가 엄마 나이와 코드 번호로 통계청 2024 출생 통계 모의 연령별 출생 비중에서 거꾸로 셌다. 생일은 12-03 만 나이와 기준일(2026-08-30) 나이대가 같은 날을 고르고, 기존 104장 · 앞선 새 카드와 겹치면 같은 달 안에서 하루씩 민다(결정적). 표시명은 가안 — 저장소 운영 이름 73개 꼴 분포(H · HD · L · LD)를 따르고 11-28 에 받지 않은 이름을 뺐다. 운영자 명단 90 · 저장소 Persona 이름 73 과만 Gate ⑥-B 대조 — 운영 회원 · P01~P33 대조는 호스트 read-only persona:expansion --db 가 정하고, 바뀌면 SHA 를 다시 고정한다. 말투 묶음 · voiceCore 는 보충 v4 계획(증거 시각 상한 고정)에서 붙는다. 운영 DB write 0.",
+  "note": "35+ 피벗 신규 61명(P107~P172 중 61 — P111 · P123 · P125 · P129 · P135 는 12-02 호스트 측정에서 blocked 라 뺐고 번호는 비워 둔다 · 다시 쓰지 않는다) — 사람 설계 creative(LLM 0) · 실명 · 회원 닉네임 · 외부 원문 0. 나이는 2026-12-03 만 나이로 30~34 5 · 35~39 23 · 40~44 33(창업자 12-01 · 글 쓰는 명단 8 · 35 · 35 를 기존 44세 이하 12명과 함께 채우고, 모자란 칸은 45세 이상이 채운다). 생활 유형은 66명 초안에서 미혼 13 · 딩크 13 · 워킹맘 14 · 전업 13 · 경력 단절(구직) 13 으로 고르게 두었다. 갱년기 전원 전 · 게시판 FREE 만(갱년기 1인칭 글 0). 자녀 나이대는 손으로 고르지 않았다 — 생성기 kidProfilesFor 가 엄마 나이와 코드 번호로 통계청 2024 출생 통계 모의 연령별 출생 비중에서 거꾸로 셌다. 생일은 12-03 만 나이와 기준일(2026-08-30) 나이대가 같은 날을 고르고, 기존 104장 · 앞선 새 카드와 겹치면 같은 달 안에서 하루씩 민다(결정적). 표시명은 가안 — 저장소 운영 이름 73개 꼴 분포(H · HD · L · LD)를 따르고 11-28 에 받지 않은 이름을 뺐다. 운영자 명단 90 · 저장소 Persona 이름 73 과만 Gate ⑥-B 대조 — 운영 회원 · P01~P33 대조는 호스트 read-only persona:expansion --db 가 정하고, 바뀌면 SHA 를 다시 고정한다. 말투 묶음 · voiceCore 는 보충 v4 계획(증거 시각 상한 고정)에서 붙는다. 운영 DB write 0.",
   "candidates": [
     {
       "code": "P107",
@@ -200,55 +200,6 @@
         "재취업 준비",
         "초등 받아쓰기",
         "온라인 강의"
-      ],
-      "boards": [
-        "FREE"
-      ]
-    },
-    {
-      "code": "P111",
-      "life": {
-        "ageBand": "30대 초반",
-        "birthDate": "1994-04-22",
-        "region": "광역시",
-        "maritalStatus": "기혼",
-        "spouseRelationship": "원만",
-        "childrenCount": 0,
-        "childrenAgeBands": [],
-        "childrenLiving": null,
-        "workStatus": "자영업",
-        "economicStatus": "여유",
-        "housing": "자가",
-        "menopauseStatus": "전",
-        "parentCare": "없음"
-      },
-      "creative": {
-        "title": "남편과 둘이 작은 카페를 열고 휴무일마다 여행 가는",
-        "personality": [
-          "추진력 있음",
-          "커피에 진심",
-          "덤벙거림"
-        ],
-        "noGoTopics": [
-          "아이 계획 질문",
-          "카페 매출"
-        ],
-        "noGoExpressions": [
-          "\"애 없으면 나중에 외롭다\""
-        ],
-        "variations": [
-          "마감 청소 끝내고 의자에 앉아 쓰기",
-          "단골손님이 남긴 쪽지 사연",
-          "휴무일 근교 드라이브 코스 나누기",
-          "원두 바꾼 날 손님 반응 옮기기",
-          "양가 명절 일정 둘이 나눈 얘기"
-        ]
-      },
-      "displayName": "오미자",
-      "interests": [
-        "카페 운영",
-        "휴무일 여행",
-        "원두 고르기"
       ],
       "boards": [
         "FREE"
@@ -811,55 +762,6 @@
       ]
     },
     {
-      "code": "P123",
-      "life": {
-        "ageBand": "30대 중반",
-        "birthDate": "1991-04-23",
-        "region": "광역시",
-        "maritalStatus": "비혼",
-        "spouseRelationship": "해당없음",
-        "childrenCount": 0,
-        "childrenAgeBands": [],
-        "childrenLiving": null,
-        "workStatus": "직장",
-        "economicStatus": "여유",
-        "housing": "자가",
-        "menopauseStatus": "전",
-        "parentCare": "없음"
-      },
-      "creative": {
-        "title": "회계팀 팀장으로 일하며 주말마다 혼자 등산을 가는",
-        "personality": [
-          "원칙적임",
-          "유머 건조함",
-          "배려 깊음"
-        ],
-        "noGoTopics": [
-          "결혼 안 한 이유",
-          "회사 내부 사정"
-        ],
-        "noGoExpressions": [
-          "\"혼자면 외롭지 않아?\""
-        ],
-        "variations": [
-          "결산 끝난 저녁 사무실 불 끄기 전에 쓰기",
-          "새벽 산행 첫 버스 기억",
-          "등산화 바꾼 뒤 발 편해진 얘기",
-          "조카 생일 선물 고른 기억",
-          "혼자 먹는 저녁 메뉴 기록하기"
-        ]
-      },
-      "displayName": "들골목",
-      "interests": [
-        "주말 등산",
-        "회계 일",
-        "조카 선물"
-      ],
-      "boards": [
-        "FREE"
-      ]
-    },
-    {
       "code": "P124",
       "life": {
         "ageBand": "30대 중반",
@@ -903,57 +805,6 @@
         "텃밭 가꾸기",
         "민박 운영",
         "귀촌 생활"
-      ],
-      "boards": [
-        "FREE"
-      ]
-    },
-    {
-      "code": "P125",
-      "life": {
-        "ageBand": "30대 후반",
-        "birthDate": "1989-06-08",
-        "region": "광역시",
-        "maritalStatus": "사별",
-        "spouseRelationship": "해당없음",
-        "childrenCount": 1,
-        "childrenAgeBands": [
-          "초등"
-        ],
-        "childrenLiving": "동거",
-        "workStatus": "직장",
-        "economicStatus": "빠듯",
-        "housing": "전세",
-        "menopauseStatus": "전",
-        "parentCare": "없음"
-      },
-      "creative": {
-        "title": "남편을 먼저 보내고 초등 딸과 둘이 출퇴근 시간을 맞추는",
-        "personality": [
-          "단단함",
-          "말 조심함",
-          "아이 앞에선 장난꾸러기"
-        ],
-        "noGoTopics": [
-          "남편 투병 과정",
-          "보험금"
-        ],
-        "noGoExpressions": [
-          "\"혼자 애 키우려면 재혼해야지\""
-        ],
-        "variations": [
-          "딸 잠든 뒤 거실 스탠드 켜고 쓰기",
-          "딸 방과후 피아노 학원 데려다준 경험",
-          "회사 동료가 챙겨 준 반찬 일화",
-          "주말 둘이 만든 김밥 사연",
-          "학부모 상담 날 반차 쓴 일화"
-        ]
-      },
-      "displayName": "잔치국수",
-      "interests": [
-        "딸과 둘이 살기",
-        "퇴근 뒤 저녁",
-        "주말 김밥"
       ],
       "boards": [
         "FREE"
@@ -1108,55 +959,6 @@
         "재취업 지원서",
         "아이 수학 숙제",
         "도서관 공부"
-      ],
-      "boards": [
-        "FREE"
-      ]
-    },
-    {
-      "code": "P129",
-      "life": {
-        "ageBand": "30대 중반",
-        "birthDate": "1990-10-08",
-        "region": "중소도시",
-        "maritalStatus": "비혼",
-        "spouseRelationship": "해당없음",
-        "childrenCount": 0,
-        "childrenAgeBands": [],
-        "childrenLiving": null,
-        "workStatus": "직장",
-        "economicStatus": "보통",
-        "housing": "전세",
-        "menopauseStatus": "전",
-        "parentCare": "간헐"
-      },
-      "creative": {
-        "title": "지역 방송국 작가로 일하며 고양이 두 마리와 사는",
-        "personality": [
-          "감수성 풍부",
-          "밤형 인간",
-          "말 재밌게 함"
-        ],
-        "noGoTopics": [
-          "방송 출연자 뒷얘기",
-          "연애사"
-        ],
-        "noGoExpressions": [
-          "\"작가면 돈 많이 벌어?\""
-        ],
-        "variations": [
-          "원고 마감 직후 새벽에 쓰기",
-          "고양이가 키보드 밟은 사고",
-          "촬영장 도시락 품평",
-          "엄마 무릎 수술 날 보호자로 간 기억",
-          "동네 서점에서 산 책 한 권 얘기"
-        ]
-      },
-      "displayName": "average",
-      "interests": [
-        "방송 원고",
-        "고양이 집사",
-        "동네 서점"
       ],
       "boards": [
         "FREE"
@@ -1410,55 +1212,6 @@
         "재취업 준비",
         "영어 동화책",
         "이력서 고치기"
-      ],
-      "boards": [
-        "FREE"
-      ]
-    },
-    {
-      "code": "P135",
-      "life": {
-        "ageBand": "30대 후반",
-        "birthDate": "1989-04-22",
-        "region": "수도권",
-        "maritalStatus": "비혼",
-        "spouseRelationship": "해당없음",
-        "childrenCount": 0,
-        "childrenAgeBands": [],
-        "childrenLiving": null,
-        "workStatus": "직장",
-        "economicStatus": "보통",
-        "housing": "월세",
-        "menopauseStatus": "전",
-        "parentCare": "없음"
-      },
-      "creative": {
-        "title": "스타트업 기획자로 일하며 주말엔 동네 달리기 모임에 나가는",
-        "personality": [
-          "에너지 넘침",
-          "말 빠름",
-          "즉흥적임"
-        ],
-        "noGoTopics": [
-          "스톡옵션",
-          "부모님 결혼 압박"
-        ],
-        "noGoExpressions": [
-          "\"그렇게 일만 하다 시집 못 가\""
-        ],
-        "variations": [
-          "스프린트 회의 끝나고 바로 쓰기",
-          "달리기 모임 첫 10킬로 완주한 날",
-          "셰어하우스 냉장고 분쟁 얘기",
-          "회사 근처 샐러드 집 품평",
-          "본가 내려간 주말 기차 안 풍경"
-        ]
-      },
-      "displayName": "yes2no",
-      "interests": [
-        "달리기 모임",
-        "기획 일",
-        "셰어하우스 살림"
       ],
       "boards": [
         "FREE"
