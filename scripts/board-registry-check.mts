@@ -11,6 +11,8 @@
  *   ⑦ 색 토큰 — 표가 가리키는 `--icon-*` 가 globals.css 에 전부 있다
  *
  * 스위치는 모듈을 읽을 때 정해지는 값이라, 상태마다 자식 프로세스로 표를 읽는다.
+ * 🔴 다른 검사가 스위치 한쪽의 표를 볼 때는 `--dump-as on|off` 로 이 파일에 묻는다 —
+ *    스위치를 켜고 끄는 일(env 이름을 아는 일)을 이 파일 밖에 두지 않는다(⑥).
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -30,6 +32,13 @@ if (process.argv.includes('--dump')) {
     writableTypes: m.WRITABLE_BOARD_TYPES,
     community: m.COMMUNITY_BOARDS.map((b: { type: string }) => b.type),
     rows: m.BOARD_REGISTRY,
+    // 화면이 쓰는 스위치 파생값(08) — 다른 검사가 --dump-as 로 읽는다
+    isWritable: Object.fromEntries(m.BOARD_REGISTRY.map((b: { slug: string }) => [b.slug, m.isWritableBoardSlug(b.slug)])),
+    preselected: m.WRITE_PRESELECTED_BOARD_SLUG ?? null,
+    browse: m.BROWSE_HREF ?? null,
+    showTags: m.SHOW_TAGS ?? null,
+    newcomers: m.HOME_NEWCOMERS ?? null,
+    allOpen: m.ALL_POSTS_OPEN ?? null,
   }))
   process.exit(0)
 }
@@ -51,6 +60,13 @@ function dump(pivot: 'on' | 'off', file?: string): Dump {
   const out = execFileSync(process.execPath, [...process.execArgv, process.argv[1]!, '--dump', ...(file ? [file] : [])],
     { env, encoding: 'utf8' })
   return JSON.parse(out.trim().split('\n').at(-1)!) as Dump
+}
+
+if (process.argv.includes('--dump-as')) {
+  const state = process.argv[process.argv.indexOf('--dump-as') + 1]
+  if (state !== 'on' && state !== 'off') { console.error('--dump-as on|off'); process.exit(2) }
+  console.log(JSON.stringify(dump(state)))
+  process.exit(0)
 }
 
 console.log('══ 게시판 정본 표 · 전환 스위치 ══')
@@ -132,8 +148,10 @@ console.log('⑤ 표에 가짜 게시판 한 줄을 더하면 파생 목록이 �
 
 console.log('⑥ 스위치를 읽는 곳은 한 곳')
 {
+  // 검사 둘은 읽는 곳이 아니라 자식 프로세스에 스위치를 **넣는** 곳이다(꺼짐 · 켬 상태를 만들어 본다). 그 밖의 파일은 0 이어야 한다.
+  const setters = new Set([REG, 'scripts/board-registry-check.mts', 'scripts/display-counts-check.mts'])
   const hits = execFileSync('git', ['grep', '-l', 'NEXT_PUBLIC_PIVOT_IA', '--', 'src', 'scripts'], { encoding: 'utf8' })
-    .trim().split('\n').filter(Boolean).filter((f) => f !== REG && f !== 'scripts/board-registry-check.mts')
+    .trim().split('\n').filter(Boolean).filter((f) => !setters.has(f))
   check('board-registry.ts 밖에서 NEXT_PUBLIC_PIVOT_IA 를 읽지 않는다', hits.length === 0, hits.join(','))
 }
 

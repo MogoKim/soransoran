@@ -15,10 +15,11 @@
  * 🔴 기록이 없으면 `unmeasured` 다 — 0 이 아니다.
  */
 import { isDetailSuccess, type CollectRunRecord } from '../../src/lib/collect-run-record'
+import { SOURCE_IDS, type SourceId } from '../../src/lib/collect-sources'
 
-/** 🔴 D100 이 쓰는 공급원. 82cook 은 **필수**지만 지금 회차 기록이 없다 */
-export const DETAIL_SOURCES = ['navercafe:wgang', 'navercafe:remonterrace', '82cook'] as const
-export type DetailSource = (typeof DETAIL_SOURCES)[number]
+/** 🔴 D100 이 쓰는 공급원 — 수집 원천 표(`collect-sources.ts`)에서 파생한다 */
+export const DETAIL_SOURCES: readonly SourceId[] = SOURCE_IDS
+export type DetailSource = SourceId
 
 export type SourceThroughput = {
   source: DetailSource

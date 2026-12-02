@@ -48,6 +48,48 @@ export function judgeCafeMembership(pageText: string): CafeMembership {
   return 'unknown'
 }
 
+/**
+ * 🔴 **이번 회차에 카페 홈 회원 확인을 하나** (12-02 · 카페 넷 · 하루 요청 300 안에서 본문 여유를 지킨다).
+ *    `everyCycle` 이면 늘 한다. `daily` 이면 아래 중 하나일 때만 한다:
+ *      · 오늘(KST) 이 카페에서 회원 확인에 성공한 회차 기록이 없다
+ *      · 마지막으로 끝난 회차가 세션 · 회원 실패로 끝났다(`MEMBER_RECHECK_CODES`) — 본문 감지기가 가입 화면을 잡은 회차 포함
+ *    건너뛴 회차는 본문 감지기(`isMemberGateText`)가 지킨다 — 가입 화면을 만나면 그 회차가 멈추고(MEMBER_GATE)
+ *    다음 회차가 회원 확인을 다시 한다. `runs` 는 이 카페의 회차 기록(`collapseByRunId` 뒤 · 이번 회차 제외).
+ */
+export const MEMBER_RECHECK_CODES: readonly string[] = [
+  'MEMBER_GATE', 'MEMBER_STATUS_UNKNOWN', 'BODY_EMPTY', 'LOGIN_WALL',
+  'AUTH_MISSING', 'AUTH_EXPIRED', 'SESSION_FILE_MISSING',
+]
+
+export type MemberCheckRun = {
+  startedAt: string
+  status: 'started' | 'ok' | 'failed'
+  code: string | null
+  /** 이 회차가 카페 홈 회원 확인을 했나 — `ok` 는 확인 성공. 옛 기록에는 없다(모름 = 확인 안 함) */
+  memberCheck?: 'ok' | 'skipped' | null
+}
+
+const kstDayOf = (ms: number): string => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10)
+
+export function needsMemberCheck(input: {
+  mode: 'daily' | 'everyCycle'
+  runs: readonly MemberCheckRun[]
+  now: Date
+}): { check: boolean; reason: string } {
+  if (input.mode === 'everyCycle') return { check: true, reason: '매 회차 회원 확인 카페' }
+  const ended = input.runs.filter((r) => r.status !== 'started' && Number.isFinite(Date.parse(r.startedAt)))
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
+  const last = ended[ended.length - 1]
+  if (last !== undefined && last.code !== null && MEMBER_RECHECK_CODES.includes(last.code)) {
+    return { check: true, reason: `앞 회차가 ${last.code} 로 끝났다 — 다시 확인한다` }
+  }
+  const today = kstDayOf(input.now.getTime())
+  const okToday = ended.some((r) => r.memberCheck === 'ok' && kstDayOf(Date.parse(r.startedAt)) === today)
+  return okToday
+    ? { check: false, reason: '오늘 이미 회원 확인 — 본문 감지기가 지킨다' }
+    : { check: true, reason: '오늘 첫 회원 확인' }
+}
+
 /** 만료 예고 기준 — 이 날수 안에 만료되는 인증 쿠키가 있으면 알린다 */
 export const SESSION_EXPIRY_WARN_DAYS = 7
 /** 🔴 `collect-run-record.AUTH_COOKIE_NAMES` 와 같은 이름 — 만료 판정과 예고가 같은 쿠키를 본다 */

@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 D20→D30→D50 말투 묶음 소비자 검사 (2026-11-14 · v3 2026-11-23) — 임시 HOME · 합성 자산 · DB 0 · provider 0
+ * 🔴 D20→D30→D50 말투 묶음 소비자 검사 (2026-11-14 · v3 2026-11-23 · v4 2026-12) — 임시 HOME · 합성 자산 · DB 0 · provider 0
  *
  *   npm run persona:voice-consumer-check
  *
@@ -9,8 +9,9 @@
  * ③ v1은 wave6 10명만 추가한다
  * ④ v2는 동결 v1 + wave7 20명을 추가해 production 60명을 덮는다
  * ⑤ 손상 v2는 v1로 조용히 후퇴하지 않고 base30만 유지한다
- * ⑥ v3는 동결 v2 + wave8 43명을 더해 production 103명을 덮고 기존 60명 배정을 바꾸지 않는다 · 투입 전 기준선은 데이터에서 고른다
- * ⑦ 글 생성 경로는 배정을 따로 계산하지 않는다
+ * ⑥ v3는 동결 v2 + wave8 43명을 더해 기존 103명을 덮고 기존 60명 배정을 바꾸지 않는다 · wave9 는 v4 전까지 막힌다
+ * ⑦ v4는 동결 v3 + wave9 47명을 더해 production 전원(목표 인원)을 덮고 기존 103명 배정을 바꾸지 않는다 · 투입 전 기준선은 데이터에서 고른다
+ * ⑧ 글 생성 경로는 배정을 따로 계산하지 않는다
  */
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,7 +23,7 @@ process.env.HOME = home
 const repoRoot = process.cwd()
 
 const { REFERENCE_DIR, REFERENCE_CORPUS_FILE, REFERENCE_MANIFEST_FILE, ASSET_VERSION } = await import('../src/lib/persona-reference-asset')
-const { COHORTS, PRODUCTION_PERSONA_CODES } = await import('../src/lib/persona-cohort')
+const { COHORTS, PRODUCTION_PERSONA_CODES, TARGET_PERSONA_COUNT } = await import('../src/lib/persona-cohort')
 const { supplementPaths } = await import('../src/lib/persona-reference-supplement')
 const { loadCanonAsset, planBundles, bundlesForPersonas, preInsertVoiceBaseline, stableAssignment } = await import('./lib/persona-reference-store.mjs')
 const { loadExpansionFixture } = await import('./lib/persona-expansion-gate.mjs')
@@ -34,8 +35,15 @@ const BASE_CODES = PRODUCTION_PERSONA_CODES.slice(0, 30)
 const V1_CODES = COHORTS['wave6-d20-canary'].codes
 const V2_CODES = COHORTS['wave7-d30'].codes
 const V3_CODES = COHORTS['wave8-d50'].codes
+const V4_CODES = COHORTS['wave9-pivot'].codes
 const D50_FIXTURE = loadExpansionFixture(repoRoot, 'scripts/__fixtures__/persona-expansion-d50.json')
+const PIVOT_FIXTURE = loadExpansionFixture(repoRoot, 'scripts/__fixtures__/persona-expansion-pivot.json')
 const PRIOR_CODES = [...BASE_CODES, ...V1_CODES, ...V2_CODES]
+const PRIOR_V3_CODES = [...PRIOR_CODES, ...V3_CODES]
+const SUPPLEMENT_CODES = [...V1_CODES, ...V2_CODES, ...V3_CODES, ...V4_CODES]
+/** 🔴 정본 universe 바로 뒤 코드 — 등록이 늘어도 "바깥 코드" 반례가 거꾸로 실패하지 않게 universe 끝에서 도출한다 */
+const LAST_NUMBER = Number(PRODUCTION_PERSONA_CODES.at(-1)!.slice(1))
+const OUTSIDE_CODES = [1, 2, 3].map((k) => `P${LAST_NUMBER + k}`)
 
 let pass = 0
 let fail = 0
@@ -93,9 +101,9 @@ check('🔴 후보마다 말투 지문·표본이 앞판 계산과 같다', voic
 console.log('\n② 글 생성과 댓글이 같은 Persona 배정을 쓴다')
 const comment0 = bundlesForPersonas({ repoRoot, personaCodes: PRODUCTION_PERSONA_CODES })
 check('🔴 글 생성 말투 지문 = 댓글 묶음 지문', voice0.candidates.every((c) => c.bundleDigest === bundleDigestOf(comment0.byCode.get(c.code))))
-check('스냅샷 없이는 base30만 서고 신규 73명은 막힌다',
+check(`스냅샷 없이는 base30만 서고 신규 ${SUPPLEMENT_CODES.length}명은 막힌다`,
   BASE_CODES.every((code) => comment0.byCode.has(code))
-  && [...V1_CODES, ...V2_CODES, ...V3_CODES].every((code) => !comment0.byCode.has(code)))
+  && SUPPLEMENT_CODES.every((code) => !comment0.byCode.has(code)))
 
 console.log('\n③ v1 스냅샷 — base30 그대로 · wave6 10명 활성')
 const planV1 = planSupplementSnapshot({
@@ -136,7 +144,7 @@ const voiceV2Snapshot = new Map(loadVoice().candidates.map((c) => [c.code, c]))
 const comment2 = bundlesForPersonas({ repoRoot, personaCodes: PRODUCTION_PERSONA_CODES })
 check('🔴 기존 60명 댓글 묶음이 모두 서고 wave8 은 v3 전까지 막힌다',
   PRIOR_CODES.every((code) => comment2.byCode.has(code)) && V3_CODES.every((code) => !comment2.byCode.has(code)))
-const outside = bundlesForPersonas({ repoRoot, personaCodes: ['P107', 'P108', 'P109'] })
+const outside = bundlesForPersonas({ repoRoot, personaCodes: OUTSIDE_CODES })
 check('🔴 정본 밖 코드는 댓글 묶음을 받지 않는다', outside.byCode.size === 0 && outside.blocks.some((b) => b.includes('production 정본 universe 밖')))
 
 console.log('\n⑤ 손상 v2 — base30만 유지 · v1로 조용히 후퇴 금지')
@@ -179,8 +187,8 @@ check('🔴 v3 후에도 기존 글쓴이·말투가 그대로다', authorDrift.
   authorDrift.slice(0, 1).map((code) => `${code} 글쓴이 입력이 v2 때와 다르다`).join(''))
 check('🔴 wave8 43명이 v3 뒤 글쓴이 후보에 들어온다', V3_CODES.every((code) => afterV3Authors.has(code)))
 const comment3 = bundlesForPersonas({ repoRoot, personaCodes: PRODUCTION_PERSONA_CODES })
-check('🔴 v3 뒤 production 103명 댓글 묶음이 모두 선다',
-  PRODUCTION_PERSONA_CODES.length === 103 && PRODUCTION_PERSONA_CODES.every((code) => comment3.byCode.has(code)))
+check(`🔴 v3 뒤 기존 ${PRIOR_V3_CODES.length}명 댓글 묶음이 모두 서고 wave9 는 v4 전까지 막힌다`,
+  PRIOR_V3_CODES.every((code) => comment3.byCode.has(code)) && V4_CODES.every((code) => !comment3.byCode.has(code)))
 const baselineD50 = preInsertVoiceBaseline({ repoRoot, cohortCodes: V3_CODES })
 const baselineWave7 = preInsertVoiceBaseline({ repoRoot, cohortCodes: V2_CODES })
 const baselineWave6 = preInsertVoiceBaseline({ repoRoot, cohortCodes: V1_CODES })
@@ -198,7 +206,50 @@ const baselineBroken = preInsertVoiceBaseline({ repoRoot, cohortCodes: V3_CODES 
 check('🔴 깨진 세대를 건너뛰어 기준선을 고르지 않는다', !baselineBroken.ok && baselineBroken.code === 'VOICE_BASELINE_INVALID')
 writeFileSync(supplementPaths(3).corpus, planV3.assetText, { mode: 0o600 })
 
-console.log('\n⑦ 글 생성 경로가 배정을 따로 계산하지 않는다')
+console.log('\n⑦ v4 스냅샷 — v3 동결 · wave9 묶음 · 기존 103 배정 불변 · 투입 전 기준선 = v3')
+check('준비 — wave9 fixture 코드 = cohort 코드', PIVOT_FIXTURE.ok && PIVOT_FIXTURE.fixture.candidates.map((c) => c.code).join(',') === V4_CODES.join(','),
+  PIVOT_FIXTURE.ok ? '' : PIVOT_FIXTURE.problems.join(' / '))
+const restoredV3 = stableAssignment({ repoRoot })
+check('v3 복구 뒤 배정이 ⑥ 과 같다', PRODUCTION_PERSONA_CODES.every((code) => JSON.stringify(restoredV3.byCode.get(code)) === JSON.stringify(saV3.byCode.get(code))))
+const voiceV3Snapshot = new Map(loadVoice().candidates.map((c) => [c.code, c]))
+const planV4 = planSupplementSnapshot({
+  canonRows: canon.rows, extraRows: mixedRowsOf('v4', V4_CODES.length), baseCodes: BASE_CODES, newCodes: V4_CODES,
+  frozenBundles: planV3.asset.bundles,
+  baseSourceDigest: sourceDigest, saltId: 'f'.repeat(12), generatedAt: '2026-12-02T00:00:00.000Z', reason: 'fixture v4',
+})
+check(`v4 계획이 선다(v3 동결 ${planV3.asset.bundles.length} + wave9)`, planV4.ok && planV4.asset.bundles.length === SUPPLEMENT_CODES.length,
+  planV4.problems.join(' / '))
+const baselineBeforeV4 = preInsertVoiceBaseline({ repoRoot, cohortCodes: V4_CODES })
+check('🔴 v4 기록 전 wave9 기준선 = v3', baselineBeforeV4.ok && baselineBeforeV4.generation === 3)
+const writtenV4 = writeSupplementSnapshot({ assetText: planV4.assetText, manifestText: planV4.manifestText, generation: 4 })
+check('v4가 정본 경로에 기록된다', writtenV4.ok)
+const saV4 = stableAssignment({ repoRoot })
+check('배정 정본이 v4 동결 묶음 전부를 읽는다', saV4.supplementByCode.size === SUPPLEMENT_CODES.length, String(saV4.supplementByCode.size))
+check(`🔴 v4 후에도 기존 ${PRIOR_V3_CODES.length}명 배정은 한 글자도 바뀌지 않는다`,
+  PRIOR_V3_CODES.every((code) => JSON.stringify(saV4.byCode.get(code)) === JSON.stringify(saV3.byCode.get(code))))
+const afterV4Authors = new Map(loadVoice().candidates.map((c) => [c.code, JSON.stringify(c)]))
+const authorDriftV4 = [...voiceV3Snapshot.keys()].filter((code) => JSON.stringify(voiceV3Snapshot.get(code)) !== afterV4Authors.get(code))
+check('🔴 v4 후에도 기존 글쓴이·말투가 그대로다', authorDriftV4.length === 0 && voiceV3Snapshot.size > 0,
+  authorDriftV4.slice(0, 1).map((code) => `${code} 글쓴이 입력이 v3 때와 다르다`).join(''))
+check(`🔴 wave9 ${V4_CODES.length}명이 v4 뒤 글쓴이 후보에 들어온다`, V4_CODES.every((code) => afterV4Authors.has(code)))
+const comment4 = bundlesForPersonas({ repoRoot, personaCodes: PRODUCTION_PERSONA_CODES })
+check(`🔴 v4 뒤 production ${PRODUCTION_PERSONA_CODES.length}명(= 목표 인원) 댓글 묶음이 모두 선다`,
+  PRODUCTION_PERSONA_CODES.length === TARGET_PERSONA_COUNT && PRODUCTION_PERSONA_CODES.every((code) => comment4.byCode.has(code)))
+const baselineWave9 = preInsertVoiceBaseline({ repoRoot, cohortCodes: V4_CODES })
+const baselineWave8 = preInsertVoiceBaseline({ repoRoot, cohortCodes: V3_CODES })
+check('🔴 투입 전 기준선은 cohort 코드가 없는 가장 최근 세대다 — wave9 v3 · wave8 v2',
+  baselineWave9.ok && baselineWave9.generation === 3 && baselineWave8.ok && baselineWave8.generation === 2)
+check(`🔴 v3 기준선 배정 = v4 기록 전 활성 배정(기존 ${PRIOR_V3_CODES.length})`,
+  baselineWave9.ok && PRODUCTION_PERSONA_CODES.every((code) => JSON.stringify(baselineWave9.assignment.byCode.get(code)) === JSON.stringify(saV3.byCode.get(code))))
+writeFileSync(supplementPaths(4).corpus, '{"broken":', { mode: 0o600 })
+const brokenV4 = stableAssignment({ repoRoot })
+check('🔴 손상 v4는 v3로 후퇴하지 않고 보충 Persona 를 모두 막는다',
+  SUPPLEMENT_CODES.every((code) => !brokenV4.byCode.has(code)) && brokenV4.blocks.some((b) => b.includes('보충 말투 스냅샷')))
+const baselineBrokenV4 = preInsertVoiceBaseline({ repoRoot, cohortCodes: V4_CODES })
+check('🔴 깨진 v4 를 건너뛰어 기준선을 고르지 않는다', !baselineBrokenV4.ok && baselineBrokenV4.code === 'VOICE_BASELINE_INVALID')
+writeFileSync(supplementPaths(4).corpus, planV4.assetText, { mode: 0o600 })
+
+console.log('\n⑧ 글 생성 경로가 배정을 따로 계산하지 않는다')
 const runtime = readFileSync(join(repoRoot, 'scripts/lib/voice-runtime.mts'), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
 check('🔴 voice-runtime 이 stableAssignment 를 쓰고 planBundles 를 직접 부르지 않는다',
   /stableAssignment\(\{ repoRoot/.test(runtime) && !/planBundles\(/.test(runtime))

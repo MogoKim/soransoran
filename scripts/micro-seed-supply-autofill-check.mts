@@ -442,7 +442,7 @@ console.log('\n⑥ 실행 게이트 — 두 스위치가 다 있어야 한다')
       rawCafe: {}, thin: {}, detail: ['a.detail.jsonl'], shadow: [],
       candidates: ['auto-draft-x.candidates.json'],
     }
-    const policy = { llm: true, fill: true, upTo: 29, reason: '' }
+    const policy = { llm: true, fill: true, upTo: 29, buy: 29, reason: '' }
     const gate = { kind: 'ready' as const, snapshotPath: '/d/s.json', runId: 'R1' }
     const plans = [
       // 🔴 옛 경로(묶음 없음)와 새 경로(묶음 있음) **둘 다** 본다

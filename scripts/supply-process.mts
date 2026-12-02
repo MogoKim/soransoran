@@ -112,6 +112,7 @@ import {
 } from '../src/lib/content-core/speaker-availability'
 /** 🔴 말투 근거가 선 화자 — 생성 러너와 **같은 함수**로 읽는다(파일까지 · DB 0) */
 import { loadVoice } from './lib/voice-runtime.mjs'
+import { authorEligibleOf } from '../src/lib/persona-cohort'
 import { kstDateString } from '../src/lib/release-canary'
 import { paidSourcesFor } from '../src/lib/ready-fate'
 import { retryModeFor } from '../src/lib/content-core/generation-failure'
@@ -317,7 +318,7 @@ export const STAGE_SCRIPT: Record<ProcessStage, string> = {
 type StockView = Awaited<ReturnType<typeof loadStockClassification>>
 type SpeakerLoadOpts = {
   now: Date; scale: ResolvedScale
-  /** 🔴 말투 근거가 선 화자 — `null`·생략이면 전원. 정기 경로는 생성 러너와 같은 `loadVoice` 로 채운다 */
+  /** 🔴 자리를 받을 수 있는 화자 — `null`·생략이면 전원. 정기 경로는 `authorEligibleSet`(말투 ∩ 글 쓰는 명단)으로 채운다 */
   slotEligible?: ReadonlySet<string> | null
 }
 type SpeakerLoad = SpeakerLoadFile & {
@@ -337,11 +338,16 @@ type SpeakerLoad = SpeakerLoadFile & {
   seats: { byDate: readonly { date: string; unfilled: number; writers: number; fill: number }[]; fillable: readonly Date[] }
 }
 
-/** 🔴 말투 근거가 선 화자 — 생성 러너가 후보로 쓰는 그 집합. 정본을 못 읽으면 좁히지 않는다(`null`) */
-export function voiceEligibleSet(at: Date): ReadonlySet<string> | null {
+/**
+ * 🔴 **자리를 받을 수 있는 사람 = 말투 근거가 선 화자 ∩ 글 쓰는 명단** (2026-12-01 35+ 피벗).
+ *    말투 집합은 생성 러너가 후보로 쓰는 그 집합(`loadVoice`)이다. 명단은 저장소 상수라 언제나 읽힌다 —
+ *    말투 정본을 못 읽으면 명단만으로 좁힌다(그 회차는 생성 러너가 provider 호출 전에 멈춘다).
+ *    회차 수요(`snapshot`) · 여력 파일(`writeSpeakerLoad`) · 그림자 회차가 이 함수 하나를 부른다.
+ */
+export function authorEligibleSet(at: Date): ReadonlySet<string> {
   const voice = loadVoice(at)
-  return voice.blockAllCode === null && voice.candidates.length > 0
-    ? new Set(voice.candidates.map((c) => c.code)) : null
+  return authorEligibleOf(voice.blockAllCode === null && voice.candidates.length > 0
+    ? new Set(voice.candidates.map((c) => c.code)) : null)
 }
 
 /** 🔴 이미 읽은 재고 분류에서 화자 여력을 만든다 — DB 는 배정 이력만 더 읽는다 */
@@ -461,9 +467,8 @@ export async function buildSpeakerLoad(
 export async function writeSpeakerLoad(
   prisma: PrismaClient, runId: string, scale: ResolvedScale,
 ): Promise<SpeakerLoad> {
-  // 🔴 정본을 못 읽으면 좁히지 않는다 — 그 회차는 생성 러너가 provider 호출 전에 멈춘다
   const payload = await buildSpeakerLoad(prisma, runId, {
-    env: process.env, now: RUN_AT, scale, slotEligible: voiceEligibleSet(RUN_AT),
+    env: process.env, now: RUN_AT, scale, slotEligible: authorEligibleSet(RUN_AT),
   })
   mkdirSync(DATA_DIR, { recursive: true })
   writeFileSync(join(DATA_DIR, SPEAKER_LOAD_FILE), JSON.stringify(payload, null, 2))
@@ -773,7 +778,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
   console.log(`   적재 이월  ${carry.picked.length}개 파일`
     + ` (후보 ${carry.picked.reduce((n, x) => n + x.candidateCount, 0)}건)`
     + ` · 기한 밖 ${carry.staleCount}개는 열지 않았다`)
-  for (const x of carry.picked) console.log(`      · ${x.name} — 후보 ${x.candidateCount}건`)
+  for (const x of carry.picked) console.log(`      · ${x.name} — 후보 ${x.candidateCount}건 · 적재될 수 있는 이월 ${x.loadable}건`)
   {
     const byCode = new Map<CarryRejectCode, string[]>()
     for (const r of carry.rejected) {
@@ -797,7 +802,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
   let before: Awaited<ReturnType<typeof snapshot>> | null = null
   if (SIM === null) {
     try {
-      before = await snapshot(prisma, { env: process.env, now, dataDir: DATA_DIR, slotEligible: voiceEligibleSet(now) })
+      before = await snapshot(prisma, { env: process.env, now, dataDir: DATA_DIR, slotEligible: authorEligibleSet(now) })
     } catch (e) {
       console.log(`\n③ 재고  🔴 읽지 못했다 — ${e instanceof Error ? e.message : String(e)}`)
     }
@@ -807,11 +812,13 @@ async function main(proof: LeaseProof | null): Promise<number> {
    *    (dry-run 전용 · 슬롯 수는 지금 결정의 단계에서 센다).
    */
   const simSlots = SIM === null ? 0 : upcomingSlots({ now, publishedToday: 0, release: scale.releaseProfile }).length
+  /** 🔴 이번 회차에 얹을 이월 후보 중 적재될 수 있는 수 — 수요가 이만큼 덜 산다(이월은 위 ② 에서 이미 정했다) */
+  const carried = carry.picked.reduce((n, x) => n + x.loadable, 0)
   const jitIn = SIM !== null
     // 🔴 모의는 DB 를 읽지 않는다 — 쓸 사람은 빈 자리만큼 있다고 본다(dry-run 전용)
-    ? { slots: simSlots, readyFilled: SIM, writable: Math.max(0, simSlots - SIM) }
+    ? { slots: simSlots, readyFilled: SIM, writable: Math.max(0, simSlots - SIM), carried }
     : before?.jit == null ? null
-      : { slots: before.jit.slots, readyFilled: before.jit.readyFilled, writable: before.jit.fillable.length }
+      : { slots: before.jit.slots, readyFilled: before.jit.readyFilled, writable: before.jit.fillable.length, carried }
   const basePolicy = judgeJitDemand(jitIn)
   const policy = recoveryIntent === null
     ? basePolicy
@@ -822,7 +829,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
    *    부족 슬롯당 최대 3원천의 작은 회복 canary다.
    *    묶음 상한은 안전장치로만 남는다. 수요 0 이면 묶음 · 유료 호출 0 이다(`policy.llm` false).
    */
-  const paid = paidSourcesFor({ deficit: policy.upTo, yieldHigh: before?.sourceYield?.high ?? null, cap: WORKSET_LIMIT })
+  const paid = paidSourcesFor({ deficit: policy.buy, yieldHigh: before?.sourceYield?.high ?? null, cap: WORKSET_LIMIT })
   const PAID_LIMIT = policy.llm && paid.sources > 0 ? paid.sources : WORKSET_LIMIT
   console.log('\n③ 다가오는 슬롯 · READY')
   if (SIM !== null) console.log(`   🟡 모의 — eligible READY ${SIM}건으로 계획만 본다 (DB 를 읽지 않았다)`)
@@ -844,6 +851,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
     console.log(`   ▸ ${d.date} 빈 자리 ${d.unfilled}개 · 그날부터 쓸 수 있는 사람 ${d.writers}명 → 이 회차가 채울 자리 ${d.fill}개`)
   }
   console.log(`   수요 ${policy.reason}`)
+  console.log(`   이월 얹힘 ${policy.upTo - policy.buy}건 · 새로 산 수 ${policy.buy}건 (적재 상한 ${policy.upTo})`)
   if (policy.llm) {
     console.log(`   유료 원천 ${paid.sources}건 / 묶음 상한 ${WORKSET_LIMIT} — 근거 ${paid.basis}`
       + ` (결말 수율 상한 ${before?.sourceYield?.high?.toFixed(3) ?? '모름'})`)
@@ -972,7 +980,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
           + ` · 자동 품질 격리 ${load.wip.qualityQuarantine}건은 WIP 아님`
           + ` · 옛 품질 계약 ${load.wip.qualityContractMismatch}건은 WIP 아님`
           + ` · 원천 가치 없음으로 칸 해제 ${load.slots.releasedExpired}건 · 화자 미상 ${load.slots.unattributed}건`
-          + ` · 말투 ${load.slots.voiceFiltered ? `있는 ${load.slots.slotEligibleCount}명만 자리를 받는다` : '필터 없음(정본을 못 읽었다)'}`)
+          + ` · 말투 ∩ 글 쓰는 명단 ${load.slots.voiceFiltered ? `${load.slots.slotEligibleCount}명만 자리를 받는다` : '필터 없음'}`)
         console.log(`   🟢 공개 자리 ${load.releaseSeats ?? 0}개 (발행 상한 · cadence 불변) · 생성 시도 여력 `
           + `${Object.values(load.byCode).filter((r) => (r.attemptCapacity ?? 0) > 0).length}명 (${load.attemptContract ?? '옛 계약'}`
           + ' — 이 회차가 채울 자리의 날에 쓸 수 있는 사람만 · 실제 SEED 수만큼만 쓴다)')
@@ -1282,8 +1290,9 @@ async function main(proof: LeaseProof | null): Promise<number> {
    * 🔴 새 묶음이 없는 회차도 **이월 적재**는 한다 — 고를 원천이 0건이어도 앞 회차의 끝내지 못한
    *    후보는 남아 있다. 버퍼 정책이 적재를 허락할 때만 · 상한은 묶음 크기 그대로.
    */
+  // 🔴 이월이 수요를 다 덮은 회차(모델 단계 없음 · 적재 허락)도 이월을 적재한다
   const common = workset === undefined
-    ? (worksetEmpty ? planCarryOverFill(policy, carryPaths, WORKSET_LIMIT) : [])
+    ? (worksetEmpty || !policy.llm ? planCarryOverFill(policy, carryPaths, WORKSET_LIMIT) : [])
     : planBoundedCommonPhase(after1, policy, {
       kind: 'ready', snapshotPath: snapPath, runId,
     }, workset)

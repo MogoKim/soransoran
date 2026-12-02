@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
 import MenuIcon from '@/components/icons/MenuIcon'
 import { MENU_BOARDS } from '@/lib/board-registry'
 
@@ -11,14 +12,49 @@ function isActive(pathname: string, href: string): boolean {
 }
 
 /**
+ * @param activeHref 주소만으로는 어느 방인지 알 수 없는 화면이 알려 주는 방 — 새 글 상세(`/post/글번호`)는
+ *   주소에 게시판이 없어, 글이 사는 게시판을 화면(PostDetailScreen)이 넘긴다. 없으면 주소로 판정한다.
+ */
+
+/**
  * 상단 메뉴 행 — 하단 탭바를 쓰지 않는다.
  * 노출 대상은 board-registry 의 showInMenu 가 정한다.
  *
  * 색은 board-registry 가 정하고 이 파일은 읽기만 한다.
  * 보드가 늘어도 여기에 조건문이 붙지 않아야 한다.
  */
-export default function IconMenu() {
+export default function IconMenu({ activeHref }: { activeHref?: string }) {
   const pathname = usePathname()
+  const current = activeHref ?? pathname
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  // 오른쪽에 가려진 칸이 남았는가 — 남았으면 끝을 흐려 "더 있다" 를 보인다
+  const [moreRight, setMoreRight] = useState(false)
+
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    const measure = () => setMoreRight(scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1)
+    measure()
+    scroller.addEventListener('scroll', measure, { passive: true })
+    window.addEventListener('resize', measure)
+    return () => {
+      scroller.removeEventListener('scroll', measure)
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
+
+  /* 🔴 지금 칸이 화면 밖이면 보이게 민다 — 뒤쪽 게시판에 들어왔는데 메뉴가 앞쪽에 멈춰 있으면
+        어느 방인지 메뉴가 말하지 못한다. 세로로는 움직이지 않게 scrollLeft 만 바꾼다. */
+  useEffect(() => {
+    const scroller = scrollerRef.current
+    const cell = scroller?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!scroller || !cell) return
+    const left = cell.offsetLeft
+    const right = left + cell.offsetWidth
+    if (left < scroller.scrollLeft || right > scroller.scrollLeft + scroller.clientWidth) {
+      scroller.scrollLeft = left - (scroller.clientWidth - cell.offsetWidth) / 2
+    }
+  }, [current])
 
   return (
     /* 🔴 헤더와 함께 고정된다.
@@ -36,53 +72,68 @@ export default function IconMenu() {
       className="sticky top-16 z-40 border-b border-subtle bg-surface-card"
     >
       {/* 🔴 스크롤바를 숨긴다.
-          "크게" 단계에서는 아이콘 64px + 라벨 22px 이라 네 항목이 좁은 화면을 넘긴다.
-          그때 스크롤바가 라벨 위에 겹쳐 글자를 가린다. 스크롤은 남기고 막대만 숨긴다. */}
-      <ul className="mx-auto flex max-w-3xl list-none justify-around gap-1.5 overflow-x-auto p-0 px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {MENU_BOARDS.map((board) => {
-          const active = isActive(pathname, board.href)
-          return (
-            <li key={board.type}>
-              <Link
-                href={board.href}
-                aria-current={active ? 'page' : undefined}
-                className="relative flex min-h-[72px] min-w-[76px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl px-1.5 pb-2 pt-1.5 no-underline transition duration-150 hover:bg-surface-page active:scale-95"
-              >
-                <span
-                  className="flex items-center justify-center rounded-2xl"
-                  style={{
-                    width: 'var(--icon-box)',
-                    height: 'var(--icon-box)',
-                    backgroundColor: `var(${board.iconBgVar})`,
-                    color: `var(${board.iconStrokeVar})`,
-                    ...(active
-                      ? { outline: `2px solid var(${board.iconStrokeVar})`, outlineOffset: '1px' }
-                      : {}),
-                  }}
-                >
-                  <MenuIcon name={board.icon} />
-                </span>
-                {/* 🔴 라벨은 caption 축에 둔다. sm 축에 두면 "크게" 에서 22px 이 되어
-                    76px 로 잡아둔 칸을 밀어내고, 카테고리 행만 유독 뚱뚱해진다. */}
-                <span
-                  className={`break-keep text-center text-xs leading-tight ${active ? 'font-bold' : 'text-content-muted'}`}
-                  style={active ? { color: `var(${board.iconTextVar})` } : undefined}
-                >
-                  {board.label}
-                </span>
-                {/* 활성 표시는 그 보드의 색으로 한다 — 전 메뉴가 같은 브랜드색이면 어디 있는지가 흐려진다 */}
-                {active ? (
-                  <span
-                    aria-hidden
-                    className="absolute bottom-0 h-0.5 w-6 rounded-full"
-                    style={{ backgroundColor: `var(${board.iconStrokeVar})` }}
-                  />
-                ) : null}
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
+          항목이 좁은 화면을 넘기면(게시판이 많을 때 · "크게" 단계에서 아이콘 64px + 라벨 22px)
+          스크롤바가 라벨 위에 겹쳐 글자를 가린다. 스크롤은 남기고 막대만 숨긴다.
+
+          🔴 목록 폭은 "화면 폭과 내용 폭 중 큰 것"(w-max min-w-full)이다.
+             들어가면 지금처럼 고르게 벌어지고(justify-around), 넘치면 왼쪽부터 붙어 스크롤된다.
+             넘칠 때 justify-around 를 그대로 두면 첫 칸이 왼쪽 밖으로 밀려 스크롤로도 닿지 않는다. */}
+      <div className="relative mx-auto max-w-3xl">
+        <div ref={scrollerRef} className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <ul className="flex w-max min-w-full list-none justify-around gap-1.5 p-0 px-2">
+            {MENU_BOARDS.map((board) => {
+              const active = isActive(current, board.href)
+              return (
+                <li key={board.type}>
+                  <Link
+                    href={board.href}
+                    aria-current={active ? 'page' : undefined}
+                    className="relative flex min-h-[72px] min-w-[76px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl px-1.5 pb-2 pt-1.5 no-underline transition duration-150 hover:bg-surface-page active:scale-95"
+                  >
+                    <span
+                      className="flex items-center justify-center rounded-2xl"
+                      style={{
+                        width: 'var(--icon-box)',
+                        height: 'var(--icon-box)',
+                        backgroundColor: `var(${board.iconBgVar})`,
+                        color: `var(${board.iconStrokeVar})`,
+                        ...(active
+                          ? { outline: `2px solid var(${board.iconStrokeVar})`, outlineOffset: '1px' }
+                          : {}),
+                      }}
+                    >
+                      <MenuIcon name={board.icon} />
+                    </span>
+                    {/* 🔴 라벨은 caption 축에 둔다. sm 축에 두면 "크게" 에서 22px 이 되어
+                        76px 로 잡아둔 칸을 밀어내고, 카테고리 행만 유독 뚱뚱해진다. */}
+                    <span
+                      className={`break-keep text-center text-xs leading-tight ${active ? 'font-bold' : 'text-content-muted'}`}
+                      style={active ? { color: `var(${board.iconTextVar})` } : undefined}
+                    >
+                      {board.label}
+                    </span>
+                    {/* 활성 표시는 그 보드의 색으로 한다 — 전 메뉴가 같은 브랜드색이면 어디 있는지가 흐려진다 */}
+                    {active ? (
+                      <span
+                        aria-hidden
+                        className="absolute bottom-0 h-0.5 w-6 rounded-full"
+                        style={{ backgroundColor: `var(${board.iconStrokeVar})` }}
+                      />
+                    ) : null}
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+        {/* 오른쪽 끝 흐림 — 가려진 칸이 남았을 때만. 누름은 아래 칸으로 지나간다 */}
+        {moreRight ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-surface-card to-transparent"
+          />
+        ) : null}
+      </div>
     </nav>
   )
 }

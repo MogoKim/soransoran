@@ -8,7 +8,10 @@ import PostEditor from '@/components/features/PostEditor'
 import WriteFooter, { WriteFooterSpacer } from '@/components/features/WriteFooter'
 import WriteTopBar from '@/components/features/WriteTopBar'
 import { createPost, type ActionState } from '@/lib/actions/posts'
-import { WRITABLE_BOARDS, type WritableBoardSlug } from '@/lib/board-registry'
+import { WRITABLE_BOARDS, WRITE_PRESELECTED_BOARD_SLUG, type WritableBoardSlug } from '@/lib/board-registry'
+import { MAX_MEMBER_POST_TAGS } from '@/lib/member-post-tags'
+import type { TagChip } from '@/lib/queries/tags'
+import { cn } from '@/lib/utils'
 import { trackEvent } from '@/lib/analytics/track'
 import { clearWriteAuthMarker, takeWriteAuthMarker } from '@/lib/analytics/write-auth-marker'
 import { firstImageUrl } from '@/lib/post-media'
@@ -16,6 +19,7 @@ import {
   MAX_POST_TITLE_LENGTH,
   POST_CONTENT_PLACEHOLDER,
   POST_TITLE_PLACEHOLDER,
+  POST_BLOCK_BOARD,
   postSubmitBlock,
 } from '@/lib/post-policy'
 import {
@@ -42,18 +46,27 @@ const DRAFT_SAVE_DELAY_MS = 1000
 const DRAFT_SAVE_FAILED =
   '이 브라우저에서는 임시저장이 안 돼요. 글을 복사해 두신 뒤 로그인해 주세요'
 
+/** 게시판을 아직 고르지 않았다 — select 의 빈 값 */
+type UnpickedBoard = ''
+
 /**
- * 아무 문자열이나 받아 레지스트리에 실재하는 slug 로 만든다.
+ * 아무 문자열이나 받아 레지스트리에 실재하는 slug 로 만든다. 못 찾으면 미리 골라 둘 게시판, 그것도 없으면 "안 고름".
  *
- * 🔴 돌려주는 타입이 WritableBoardSlug 다. 이 화면에 들어오는 slug 는 주소(`?board=`)와
+ * 🔴 돌려주는 타입이 WritableBoardSlug(또는 안 고름)다. 이 화면에 들어오는 slug 는 주소(`?board=`)와
  *    임시저장(localStorage)에서 오는데 둘 다 사람이 고칠 수 있는 값이다.
  *    그대로 두면 계측 파라미터에 임의 문자열이 실릴 수 있다 — 여기서 한 번 좁히고,
  *    그 뒤로는 타입이 그 자리를 지킨다.
- *    `?board=magazine` · 옛 게시판처럼 지금 글을 쓸 수 없는 보드로 와도 쓸 수 있는 첫 게시판으로 떨어진다.
+ * 🔴 `?board=` 가 없거나 쓸 수 없는 보드(매거진 · 옛 게시판)면 미리 고르지 않는다(전환 뒤) —
+ *    나이대 게시판을 화면이 대신 고르면 30대 게시판에 40대 글이 쌓인다(board-registry WRITE_PRESELECTED_BOARD_SLUG).
  */
-function resolveBoardSlug(slug: string | undefined): WritableBoardSlug {
+function resolveBoardSlug(slug: string | undefined): WritableBoardSlug | UnpickedBoard {
   const found = WRITABLE_BOARDS.find((b) => b.slug === slug)
-  return found ? found.slug : WRITABLE_BOARDS[0].slug
+  return found ? found.slug : (WRITE_PRESELECTED_BOARD_SLUG ?? '')
+}
+
+/** 이 화면으로 돌아올 주소 — 고른 게시판이 있을 때만 붙인다 */
+function writePathFor(boardSlug: WritableBoardSlug | UnpickedBoard): string {
+  return boardSlug ? `/write?board=${encodeURIComponent(boardSlug)}` : '/write'
 }
 
 /**
@@ -67,8 +80,11 @@ type RestoreReason = 'mount' | 'other-board' | 'board-change'
 export default function PostForm({
   defaultBoardSlug,
   isLoggedIn,
+  tags,
 }: {
   defaultBoardSlug?: string
+  /** 고를 수 있는 태그 — 표(Tag · 켜 둔 것) 전부. 비어 있으면 태그 칸을 그리지 않는다 */
+  tags: readonly TagChip[]
   /**
    * 🔴 서버가 판정해 내려 준다. 클라이언트 세션 훅을 쓰지 않는 지금 구조(HeaderAuth·WriteCta)와 같다.
    *    이 값은 화면을 가르는 데만 쓰고, 저장을 막는 것은 서버(createPost)가 한다 —
@@ -78,6 +94,9 @@ export default function PostForm({
 }) {
   const [state, formAction] = useFormState<ActionState, FormData>(createPost, {})
   const [boardSlug, setBoardSlug] = useState(() => resolveBoardSlug(defaultBoardSlug))
+  /** 고른 태그(최대 3) — 고른 순서대로 보낸다. 임시저장에는 싣지 않는다 */
+  const [pickedTags, setPickedTags] = useState<string[]>([])
+  const [tagsOpen, setTagsOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
   /**
@@ -174,7 +193,7 @@ export default function PostForm({
     if (reason === 'board-change') return
 
     const slug = resolveBoardSlug(draft.boardSlug)
-    if (!takeWriteAuthMarker(slug, Date.now())) return
+    if (!slug || !takeWriteAuthMarker(slug, Date.now())) return
 
     trackEvent('write_draft_restored', { board_slug: slug, logged_in: isLoggedIn })
   }
@@ -257,9 +276,15 @@ export default function PostForm({
   }, [state, router])
 
   function handleBoardChange(rawSlug: string) {
-    saveDraft(draftRef.current, Date.now())
     // 🔴 select 의 값이라도 레지스트리로 한 번 좁힌다 — 상태 타입이 곧 계측 파라미터 타입이다.
     const nextSlug = resolveBoardSlug(rawSlug)
+    /* 🔴 게시판을 고르기 전에 쓴 글은 고른 게시판으로 그대로 옮긴다. 고르기 전에는 임시저장 키가 없어
+          (게시판별 키다) 비우면 쓴 글이 사라진다. 다음 자동저장이 고른 게시판 키로 적는다. */
+    if (!boardSlug) {
+      setBoardSlug(nextSlug)
+      return
+    }
+    saveDraft(draftRef.current, Date.now())
     setBoardSlug(nextSlug)
     const draft = readDraft(nextSlug)
     if (draft) applyDraft(draft, 'board-change')
@@ -273,12 +298,13 @@ export default function PostForm({
 
   function handleReset() {
     removeDraft(boardSlug)
+    setPickedTags([])
     /**
      * 🔴 왕복 표식도 함께 가져간다(이벤트는 보내지 않는다).
      *    글을 버린 사람에게 나중에 다른 글이 복원됐다고 "왕복해서 살아났다" 를 세면 거짓이 된다.
      *    이 게시판 표식일 때만 지워진다 — 다른 게시판의 왕복은 그대로 살아 있어야 한다.
      */
-    takeWriteAuthMarker(boardSlug, Date.now())
+    if (boardSlug) takeWriteAuthMarker(boardSlug, Date.now())
     setTitle('')
     setContent('')
     setText('')
@@ -293,6 +319,7 @@ export default function PostForm({
    */
   const hasImage = firstImageUrl(content) !== null
   const block = postSubmitBlock({
+    boardMissing: boardSlug === '',
     uploading,
     title,
     textLength: text.trim().length,
@@ -336,7 +363,8 @@ export default function PostForm({
          * 🔴 회원도 함께 멈춘다. 어차피 서버가 같은 이유로 거절하는데, 다녀오는 동안
          *    "등록 중…" 을 보여 주고 그 사이 임시저장을 지웠다 되살리기까지 한다.
          */
-        if (block) return
+        // boardSlug 검사는 block(BOARD) 과 같은 판정이다 — 아래에서 타입이 고른 게시판으로 좁혀지게 한 번 더 적는다
+        if (block || !boardSlug) return
 
         /**
          * 🔴 서버 액션을 부르기 **전에** 잠근다.
@@ -419,7 +447,7 @@ export default function PostForm({
              같은 문장이 두 번 읽히면 무엇이 문제인지 오히려 흐려진다. */}
       {state.error && !guard.error ? (
         state.needsOnboarding ? (
-          <OnboardingNotice message={state.error} callbackUrl={`/write?board=${boardSlug}`} />
+          <OnboardingNotice message={state.error} callbackUrl={writePathFor(boardSlug)} />
         ) : (
           <p role="alert" className="text-sm text-state-danger">
             {state.error}
@@ -474,14 +502,23 @@ export default function PostForm({
       ) : null}
 
       {/* 🔴 라벨을 떼고 고른 값·쓴 글이 그대로 보이게 한다. 글쓰기 화면에는
-             입력칸이 셋뿐이라 "게시판·제목·내용" 을 적어 두면 글보다 안내가 먼저 읽힌다. */}
+             입력칸이 셋뿐이라 "게시판·제목·내용" 을 적어 두면 글보다 안내가 먼저 읽힌다.
+             아직 안 골랐으면 첫 줄이 "게시판을 골라 주세요" 다 — 그 줄은 다시 고를 수 없다. */}
       <select
         name="boardSlug"
         aria-label="게시판"
         value={boardSlug}
         onChange={(e) => handleBoardChange(e.target.value)}
-        className="min-h-[52px] border-b border-subtle bg-transparent text-content-primary"
+        className={cn(
+          'min-h-[52px] border-b border-subtle bg-transparent',
+          boardSlug ? 'text-content-primary' : 'text-content-muted',
+        )}
       >
+        {boardSlug ? null : (
+          <option value="" disabled>
+            {POST_BLOCK_BOARD}
+          </option>
+        )}
         {WRITABLE_BOARDS.map((b) => (
           <option key={b.slug} value={b.slug}>
             {b.label}
@@ -530,6 +567,65 @@ export default function PostForm({
         ) : null}
       </div>
 
+      {/* 태그 — 고르지 않아도 된다. 접어 두고, 펼치면 표 전부를 칩으로(검색 없음).
+             3개를 고르면 나머지 칩은 잠긴다. 서버도 3개 넘게 · 표에 없는 것은 거절한다(member-post-tags). */}
+      {tags.length > 0 ? (
+        <div className="flex flex-col">
+          <button
+            type="button"
+            aria-expanded={tagsOpen}
+            onClick={() => setTagsOpen((v) => !v)}
+            className={`flex ${TOUCH_MIN} items-center justify-between gap-2 border-b border-subtle text-left text-content-secondary`}
+          >
+            <span className="break-keep">
+              {pickedTags.length > 0
+                ? pickedTags.map((slug) => `#${tags.find((t) => t.slug === slug)?.label ?? slug}`).join(' ')
+                : `태그 붙이기 (선택 · ${MAX_MEMBER_POST_TAGS}개까지)`}
+            </span>
+            <span aria-hidden className="shrink-0 text-sm">
+              {tagsOpen ? '접기 ▲' : '펼치기 ▼'}
+            </span>
+          </button>
+          {tagsOpen ? (
+            <ul aria-label="태그" className="flex list-none flex-wrap gap-x-1.5 p-0 pt-1">
+              {tags.map((tag) => {
+                const picked = pickedTags.includes(tag.slug)
+                const full = !picked && pickedTags.length >= MAX_MEMBER_POST_TAGS
+                return (
+                  <li key={tag.slug}>
+                    <button
+                      type="button"
+                      aria-pressed={picked}
+                      disabled={full}
+                      onClick={() =>
+                        setPickedTags((prev) =>
+                          prev.includes(tag.slug) ? prev.filter((s) => s !== tag.slug) : [...prev, tag.slug],
+                        )
+                      }
+                      className={`inline-flex ${TOUCH_MIN} items-center disabled:opacity-40`}
+                    >
+                      <span
+                        className={cn(
+                          'whitespace-nowrap rounded-full border px-3 py-1 text-sm',
+                          picked
+                            ? 'border-brand bg-surface-soft font-bold text-content-primary'
+                            : 'border-interactive text-content-secondary',
+                        )}
+                      >
+                        #{tag.label}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
+          {pickedTags.map((slug) => (
+            <input key={slug} type="hidden" name="tags" value={slug} readOnly />
+          ))}
+        </div>
+      ) : null}
+
       {/* 🔴 고정된 하단 바가 본문 마지막 줄을 덮지 않게 자리를 비운다. */}
       <WriteFooterSpacer />
       <WriteFooter
@@ -545,10 +641,11 @@ export default function PostForm({
              로그인을 마치고 돌아와도 방금 쓴 글을 찾지 못한다.
              내부 경로 판정은 KakaoSignInButton 의 onboardingHref 하나가 한다 —
              여기서 또 거르면 규칙이 두 곳이 되고, 언젠가 서로 다른 답을 낸다. */}
-      {loginPrompt ? (
+      {/* 안내는 게시판을 고른 뒤에만 뜬다(제출 판정이 BOARD 에서 먼저 멈춘다) — 조건은 타입을 좁히려고 한 번 더 적는다 */}
+      {loginPrompt && boardSlug ? (
         <WriteLoginPrompt
           boardSlug={boardSlug}
-          callbackUrl={`/write?board=${encodeURIComponent(boardSlug)}`}
+          callbackUrl={writePathFor(boardSlug)}
           warning={loginPrompt.warning}
           onClose={() => setLoginPrompt(null)}
         />

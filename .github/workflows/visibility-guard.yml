@@ -281,10 +281,14 @@ jobs:
       #    check:visibility · check:tokens 를 여기 둔 것과 같은 이유로 CI 가 본다.
       #    🔴 글 주소 함수 하나(postHref) · 상세 라우트 규칙(옛 글 주소 문자열 동일 · 307 · 308 · 404)과 그 변이도
       #       같은 step 에서 돈다(임시 디렉터리만 · 새 step 이 아니다). 옛 글 주소가 한 글자라도 바뀌면 여기서 FAIL 이다.
+      #    🔴 보이는 숫자(check:display-counts) — 단조 · 댓글 하한 · 끄는 때 · 스위치 꺼짐 = 실제 값, 그리고 순위 · 정렬 ·
+      #       지표 · 구조화 데이터 파일이 그 함수를 import 하면 FAIL(허용 목록)과 변이. 화면 전용 PR 도 import 를 더할 수 있어
+      #       무조건 step 에 둔다(임시 디렉터리만 · 새 step 이 아니다).
       - name: 목록 쪽 이동 가드
         run: |
           npm run check:pagination
           npm run check:post-href
+          npm run check:display-counts
 
       # 🔴 /best 순위 식의 성질 가드. 순수 파일 검사라 Prisma 앞에 둔다(약 1초).
       #    막는 것: 계수를 고쳤더니 Persona 댓글이 순위를 올리거나, 조회만으로 기록 자격이 생기거나,
@@ -898,6 +902,8 @@ jobs:
           npm run supply:automation-check
           # 🔴 공급 capacity 준비 · 재고 분류 일치 · Persona 여력 대기 (순수 · DB 0)
           npm run supply:stock-parity-check
+          # 🔴 글 쓰는 명단 — 구성 · 크기 · 자리 배선 + 변이 (순수 · DB 0 · 2026-12-01 35+ 피벗)
+          npm run persona:author-roster-check
 
       # 목적·North Star·Lane·AI 모델·현재 운영 상태의 단일 진입점.
       # 날짜별 문서가 다시 현재 정본을 자처하거나 코드의 기본 모델·d1 workflow와

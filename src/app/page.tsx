@@ -11,8 +11,8 @@ import FirstGreetingWidget from '@/components/features/greeting/first-greeting-w
 import NewcomerGreetings from '@/components/features/greeting/newcomer-greetings'
 import MenuIcon from '@/components/icons/MenuIcon'
 import { auth } from '@/lib/auth'
-import { getBoardBySlug, type BoardMeta } from '@/lib/board-registry'
-import { getHomePopularViews } from '@/lib/queries/posts'
+import { HOME_NEWCOMERS, getBoardBySlug, type BoardMeta } from '@/lib/board-registry'
+import { getBlockedUserIds, getHomePopularViews } from '@/lib/queries/posts'
 import { getRecentGreetings, shouldShowFirstGreeting } from '@/lib/queries/greeting'
 import { HOME_MAGAZINE_COUNT } from '@/lib/home-exposure'
 import { getAllMagazineArticles } from '@/lib/magazine'
@@ -117,8 +117,8 @@ export default async function HomePage() {
   const session = await auth()
   // 막 온 사람에게만 첫 인사를 권한다. 판정은 queries/greeting 이 한다.
   const showFirstGreeting = await shouldShowFirstGreeting(session?.user?.id)
-  // 인사는 목록에도 인기글에도 안 나온다. 여기가 유일한 창구다.
-  const greetings = await getRecentGreetings()
+  // 인사는 목록에도 인기글에도 안 나온다. 홈이 첫 창구이고 나머지는 「더보기」(/neighbors · 켬만)가 받는다.
+  const greetings = await getRecentGreetings(HOME_NEWCOMERS.take, await getBlockedUserIds())
   const articles = pickForHome(getAllMagazineArticles(), HOME_MAGAZINE_COUNT)
   const best = getBoardBySlug('best')!
   const magazine = getBoardBySlug('magazine')!
@@ -153,7 +153,7 @@ export default async function HomePage() {
           </section>
         ) : null}
 
-        {greetings.length > 0 ? <NewcomerGreetings greetings={greetings} /> : null}
+        {greetings.length > 0 ? <NewcomerGreetings greetings={greetings} moreHref={HOME_NEWCOMERS.moreHref ?? undefined} /> : null}
 
         {articles.length > 0 ? (
           <section className="px-4 py-6">

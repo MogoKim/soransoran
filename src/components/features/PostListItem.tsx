@@ -5,6 +5,7 @@ import BoardBadge from '@/components/ui/board-badge'
 import StatIcon from '@/components/icons/StatIcon'
 import { getBoardByType } from '@/lib/board-registry'
 import { postHref } from '@/lib/post-href'
+import { displayPostViews } from '@/lib/display-counts'
 import { cn } from '@/lib/utils'
 import { TITLE_RANKED } from '@/lib/typography'
 import type { BoardType } from '@prisma/client'
@@ -34,8 +35,7 @@ export type PostListItemData = {
  * 🔴 surface 는 이 줄이 놓이는 면을 말한다. 지금은 모양을 정하지 않는다 —
  *    hover 가 면을 쓰지 않게 되어 대비를 뒤집을 일이 없어졌다.
  *
- * 🔴 hideEmptyStats 는 0 을 감출 뿐 숫자를 만들지 않는다.
- *    0 이 아닌 값은 언제나 그대로 나간다.
+ * 🔴 hideEmptyStats 는 0 을 감출 뿐이다. 조회는 보이는 값(display-counts)이고 0 판정도 그 값으로 한다.
  */
 export default function PostListItem({
   post,
@@ -53,8 +53,12 @@ export default function PostListItem({
   const board = getBoardByType(post.boardType)
   if (!board) return null
 
+  const views = displayPostViews(
+    { id: post.id, createdAt: post.createdAt, commentCount: post._count.comments, realViews: post.viewCount },
+    new Date(),
+  )
   const showComments = !hideEmptyStats || post._count.comments > 0
-  const showViews = !hideEmptyStats || post.viewCount > 0
+  const showViews = !hideEmptyStats || views > 0
 
   return (
     /* 🔴 구분선을 여기서 긋지 않는다 — PostCard 와 같은 이유다.
@@ -103,7 +107,7 @@ export default function PostListItem({
           ) : null}
           {showViews ? (
             <span className="flex items-center gap-1">
-              <StatIcon name="eye" /> {post.viewCount}
+              <StatIcon name="eye" /> {views}
             </span>
           ) : null}
           <span>{formatRelativeTime(post.createdAt)}</span>

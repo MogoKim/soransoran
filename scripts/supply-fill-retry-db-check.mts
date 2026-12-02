@@ -201,7 +201,7 @@ export async function runFillRetryDbScenarios(check: Check, prisma: PrismaClient
     const selB = planCarryOver({ dataDir: DATA, currentRunId: B, nowMs })
     check('[FRDB] B 회차 — A 를 이월로 고른다', selB.picked.map((x) => x.runId).join(',') === A, JSON.stringify(selB))
     const pending = { rawCafe: {}, thin: {}, detail: ['x.detail.jsonl'], shadow: [], candidates: [`auto-draft-${B}.candidates.json`] }
-    const policy = { llm: true, fill: true, upTo: 688, reason: '' }
+    const policy = { llm: true, fill: true, upTo: 688, buy: 688, reason: '' }
     const carryB = selB.picked.map((x) => `${DATA_REL}/${x.name}`)
     const planB = planBoundedCommonPhase(pending, policy, { kind: 'ready', snapshotPath: 's', runId: B }, {
       manifestPath: 'w', shadowPath: 's', candidatesPath: candRel(B), limit: 2, perStage: { judge: 2, draft: 6 },

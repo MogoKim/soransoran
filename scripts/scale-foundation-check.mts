@@ -789,9 +789,9 @@ console.log('\n⑦ cohort manifest')
   check('wave3 는 11명이다', COHORTS['wave3-scale'].codes.length === 11)
   check('🔴 P09 가 어느 cohort 에도 없다', Object.values(COHORTS).every((m) => !m.codes.includes('P09')))
   check('🔴 P09 제외 이유가 코드에 적혀 있다', (EXCLUDED_CODES.P09 ?? '').includes('readLengthBand'))
-  check('🔴 여덟 cohort 합이 D50 정본 universe 103명이다',
-    TARGET_PERSONA_COUNT === 103
-    && Object.values(COHORTS).reduce((n, m) => n + m.codes.length, 0) === TARGET_PERSONA_COUNT
+  // 🔴 총원은 회차 코드 합에서 파생한다(TARGET_PERSONA_COUNT) — 여기서는 코드 중복이 없어 합 = universe 인지만 본다
+  check(`🔴 아홉 cohort 합이 정본 universe ${PRODUCTION_PERSONA_CODES.length}명이다(코드 중복 0)`,
+    Object.values(COHORTS).reduce((n, m) => n + m.codes.length, 0) === PRODUCTION_PERSONA_CODES.length
     && PRODUCTION_PERSONA_CODES.length === TARGET_PERSONA_COUNT)
   check('wave3 는 선행 두 개를 요구한다', COHORTS['wave3-scale'].requires.length === 2)
   check('알 수 없는 id 는 null', cohortOf('nope') === null)
@@ -882,11 +882,11 @@ console.log('\n⑨ 실행 게이트 (--cohort · --step · --apply · --limit)')
   check('생성·seed 는 actor 를 요구하지 않는다', judgeArgs({ ...base, actorUserId: null, reason: null, requireActor: false }).ok)
 
   // 🔴 --cohort allowlist
-  check('🟢 wave8-d50 만 열려 있다',
-    RUNNABLE_COHORTS.length === 1 && RUNNABLE_COHORTS[0] === 'wave8-d50'
-    && judgeCohortArg('wave8-d50').ok)
-  check('🔴 끝난 회차는 거부(wave1~wave7)',
-    ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30']
+  check('🟢 wave9-pivot 만 열려 있다',
+    RUNNABLE_COHORTS.length === 1 && RUNNABLE_COHORTS[0] === 'wave9-pivot'
+    && judgeCohortArg('wave9-pivot').ok)
+  check('🔴 끝난 회차는 거부(wave1~wave8)',
+    ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50']
       .every((c) => !judgeCohortArg(c).ok && /이미 끝난 회차/.test(judgeCohortArg(c).reason)))
   check('🔴 없는 id 는 거부', !judgeCohortArg('wave9').ok)
   check('🔴 비면 거부 (fail-closed)', !judgeCohortArg(null).ok && !judgeCohortArg('  ').ok)

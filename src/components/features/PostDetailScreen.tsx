@@ -17,15 +17,27 @@ import WriteCta from '@/components/features/WriteCta'
 import { getRequestSession } from '@/lib/request-session'
 import { isSignupFunnelTracking } from '@/lib/signup-funnel-tracking'
 import { SIGNUP_RETURN_ANCHORS } from '@/lib/signup-return'
-import type { BoardMeta } from '@/lib/board-registry'
+import { MENU_BOARDS, SHOW_TAGS, type BoardMeta } from '@/lib/board-registry'
 import { formatRelativeTime } from '@/lib/date'
 import { getRecentDiscoveryPosts, type getPostDetail } from '@/lib/queries/posts'
 import { displayName } from '@/lib/display-name'
 import PostBody from '@/components/features/PostBody'
 import { SCROLL_START_MARK } from '@/lib/comment-compose-bar'
 import { postEditHref, postHref } from '@/lib/post-href'
+import { countLiveComments } from '@/lib/comment-view'
+import { displayPostCounts } from '@/lib/display-counts'
+import { tagHref } from '@/lib/list-query'
 
 export type PostDetail = NonNullable<Awaited<ReturnType<typeof getPostDetail>>>
+
+/**
+ * 상단 메뉴에서 켤 방 — 글이 사는 게시판. 그 게시판이 메뉴에 없으면(전환 뒤 옛 게시판 글) 모아보기(전체글)를 켠다.
+ * 🔴 `/post/글번호` 는 주소에 게시판이 없어 메뉴가 스스로 알 수 없다 — 그래서 화면이 넘긴다.
+ */
+function menuHrefFor(board: BoardMeta): string | undefined {
+  if (MENU_BOARDS.some((b) => b.href === board.href)) return board.href
+  return MENU_BOARDS.find((b) => b.type === 'ALL')?.href
+}
 
 /**
  * 커뮤니티 글 상세 화면 — `/community/[boardSlug]/[postId]`(옛 글) · `/post/[postId]`(새 글) 두 라우트가 같이 그린다.
@@ -52,9 +64,21 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
       session?.user?.id,
     ),
   ])
+  // 보이는 조회 · 공감 — 실제 + 글의 나이 · 공개 댓글 수에 맞춘 값(display-counts · 스위치 꺼짐이면 실제 그대로).
+  // 공감 버튼에는 더한 몫만 넘긴다 — 누른 뒤 서버가 돌려주는 실제 값 위에 같은 몫을 얹어야 숫자가 튀지 않는다.
+  const shown = displayPostCounts(
+    {
+      id: post.id,
+      createdAt: post.createdAt,
+      commentCount: countLiveComments(threads),
+      realViews: post.viewCount,
+      realLikes: likeState.likeCount,
+    },
+    new Date(),
+  )
 
   return (
-    <PageShell>
+    <PageShell menuActiveHref={menuHrefFor(board)}>
       {/* 화면이 실제로 열린 뒤에만 조회를 알린다. 아무것도 그리지 않는다. */}
       <PostViewBeacon postId={post.id} />
       {/* 가입 제안 인증 왕복에서 돌아온 순간만 일한다. gate · 로그인과 무관하게 늘 있다. 아무것도 그리지 않는다. */}
@@ -87,16 +111,31 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
               <span className="font-bold text-brand-strong">{displayName(post.author)}</span>
               <span aria-hidden>·</span>
               <span>{formatRelativeTime(post.createdAt)}</span>
-              {/* 🔴 조회 0 은 감춘다(창업자 11-24) — 숫자를 만들지 않는다. 구분점도 같이 빠진다 */}
-              {post.viewCount > 0 ? (
+              {/* 🔴 조회 0 은 감춘다(창업자 11-24) — 보이는 값으로 판정한다. 구분점도 같이 빠진다 */}
+              {shown.views > 0 ? (
                 <>
                   <span aria-hidden>·</span>
-                  <span>조회 {post.viewCount}</span>
+                  <span>조회 {shown.views}</span>
                 </>
               ) : null}
             </p>
             {/* 🔴 sanitize 는 PostBody 안에서 한다 — 이 화면이 잊을 수 있는 일이 아니게. */}
             <PostBody content={post.content} className="mt-5" />
+            {/* 태그 — 누르면 그 태그의 글 모음(/tag/slug). 52px 누름 자리 안에 작은 알약을 그린다.
+                본문 아래 · 수정 줄 위: 다 읽은 사람이 "이런 이야기 더" 로 넘어가는 자리다. */}
+            {SHOW_TAGS && post.tags.length > 0 ? (
+              <ul aria-label="태그" className="mt-4 flex list-none flex-wrap gap-x-1.5 p-0">
+                {post.tags.map(({ tag }) => (
+                  <li key={tag.slug}>
+                    <Link href={tagHref(tag.slug)} className={`inline-flex ${TOUCH_MIN} items-center no-underline`}>
+                      <span className="whitespace-nowrap rounded-full border border-interactive px-3 py-1 text-sm text-content-secondary">
+                        #{tag.label}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {session?.user?.id === post.author.id ? (
               <div className="mt-6 flex items-center gap-3 border-t border-subtle pt-3">
                 {/* 🔴 코랄 fill 을 쓰지 않는다. 여기는 글을 읽는 화면이고
@@ -123,6 +162,7 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
             currentPath={postHref(post)}
             isLoggedIn={Boolean(session?.user)}
             likeCount={likeState.likeCount}
+            addedLikes={shown.likes - likeState.likeCount}
             isLiked={likeState.isLiked}
             isScrapped={isScrapped}
           />

@@ -267,7 +267,7 @@ async function main(): Promise<void> {
   console.log('\n③ 부모가 자식을 띄운다 — 부모의 draft 계획 · 부모의 run()')
   const plans = planBoundedCommonPhase(
     { rawCafe: {}, thin: {}, detail: [], shadow: [shadowPath], candidates: [] } as never,
-    { llm: true, fill: false, upTo: 0, reason: 'e2e' } as never,
+    { llm: true, fill: false, upTo: 0, buy: 0, reason: 'e2e' } as never,
     { kind: 'ready', snapshotPath: snapPath, runId: rid },
     { manifestPath: '', shadowPath, candidatesPath: '', limit: 5, perStage: { judge: 5, draft: 15 } },
   )

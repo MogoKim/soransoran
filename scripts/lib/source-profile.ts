@@ -21,6 +21,7 @@
  * 🔴 **저장되지 않는다.** 프로파일은 프롬프트로만 나가고 파일에 남지 않는다
  *    (original-post-prompt.ts 의 3키 계약).
  */
+import { SOURCE_ADDRESS_TERMS, SOURCE_TRACE_NAMES, sourceNameHitsIn } from '../../src/lib/collect-sources'
 
 // ─────────────────────────────────────────────────────────
 // 축 정의
@@ -174,10 +175,12 @@ const TONE_LEXICON: ReadonlyArray<{ tone: EmotionTone; terms: readonly string[] 
   ] },
 ]
 
-/** 🔴 외부 커뮤니티 호칭 — 최종 글에 남으면 실패다 */
+/**
+ * 🔴 외부 커뮤니티 호칭 — 최종 글에 남으면 실패다.
+ *    출처 카페 호칭은 카페 표(`collect-sources.ts` 의 `addressTerms`)에서 파생한다 — 여기에 카페 이름을 다시 적지 않는다.
+ */
 export const EXTERNAL_ADDRESS_TERMS: readonly string[] = [
-  '82님들', '82님', '82쿡님들', '82쿡님', '맘님들', '맘님', '레테님들', '레테님',
-  '우갱님들', '우갱님', '은오님들', '은오님', '회원님들', '카페님들',
+  ...SOURCE_ADDRESS_TERMS, '맘님들', '맘님', '은오님들', '은오님', '회원님들', '카페님들',
 ]
 
 /**
@@ -189,10 +192,12 @@ export const EXTERNAL_ADDRESS_TERMS: readonly string[] = [
  * 🔴 좁게 유지한다. `카페` 같은 흔한 말을 넣으면 커피숍 이야기까지 죽는다
  *    (SOURCE_CONTEXT_TERMS 가 그 함정을 이미 겪었다).
  */
-export const ORIGIN_TRACE_TERMS: readonly string[] = [
-  '줌인아웃', '줌인줌아웃', '82쿡', '82cook', '레몬테라스', '맘스홀릭',
+const GENERIC_ORIGIN_TERMS: readonly string[] = [
+  '줌인아웃', '줌인줌아웃', '맘스홀릭',
   '맘카페', '네이버 카페', '다음 카페', '자유게시판', '수다게시판', '등업게시판',
 ]
+/** 🔴 출처 카페 이름은 카페 표(`traceNames`)에서 파생한다 — 카페를 더하면 그 이름이 저절로 걸린다 */
+export const ORIGIN_TRACE_TERMS: readonly string[] = [...SOURCE_TRACE_NAMES, ...GENERIC_ORIGIN_TERMS]
 
 /** 🔴 이름이 아니라 **행동**으로 출처가 드러나는 자리 */
 export const ORIGIN_TRACE_PATTERNS: readonly RegExp[] = [
@@ -201,8 +206,10 @@ export const ORIGIN_TRACE_PATTERNS: readonly RegExp[] = [
   /(거기|저기|다른 데)에?\s?(도\s?)?(올렸|물어봤|써봤)/,
 ]
 
+/** 🔴 출처 카페 이름은 경계를 본다(`sourceNameHitsIn` — 「레테르」 · 「스파룸」은 이름이 아니다) */
 export const originTraceHitsIn = (text: string): string[] => [
-  ...ORIGIN_TRACE_TERMS.filter((t) => text.includes(t)),
+  ...sourceNameHitsIn(text),
+  ...GENERIC_ORIGIN_TERMS.filter((t) => text.includes(t)),
   ...ORIGIN_TRACE_PATTERNS.map((re) => text.match(re)?.[0]?.trim() ?? '').filter((m) => m !== ''),
 ]
 

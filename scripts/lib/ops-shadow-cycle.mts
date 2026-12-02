@@ -87,7 +87,7 @@ export async function runShadowCycle(o: ShadowCycleOptions): Promise<ShadowCycle
   const { limitsFromEnv } = await import('./supply-llm-call.mjs')
   const { fillDbConnection, readEnvKeys } = await import('./ops-signals.mjs')
   const { PREFLIGHT_ENV_KEYS } = await import('./stage-preflight-facts.mjs')
-  const { snapshot, voiceEligibleSet } = await import('../supply-process.mjs')
+  const { snapshot, authorEligibleSet } = await import('../supply-process.mjs')
 
   if (!fillDbConnection()) throw new Error('DATABASE_URL 이 없다')
   const env: Record<string, string | undefined> = { ...process.env, ...readEnvKeys(PREFLIGHT_ENV_KEYS).values }
@@ -126,8 +126,8 @@ export async function runShadowCycle(o: ShadowCycleOptions): Promise<ShadowCycle
     let recorded: ShadowObservedRecord['observation'] = null
     let deficit: ShadowObservedRecord['deficit'] = null
     {
-      // 🔴 운영 회차와 같은 말투 집합으로 쓸 사람을 센다
-      const snap = await snapshot(db, { env, now, dataDir, slotEligible: voiceEligibleSet(now) })
+      // 🔴 운영 회차와 같은 집합(말투 ∩ 글 쓰는 명단)으로 쓸 사람을 센다
+      const snap = await snapshot(db, { env, now, dataDir, slotEligible: authorEligibleSet(now) })
       const openRead = readOpenReservations(ledgerDir)
       const split = classifyReservations({
         open: openRead.ok ? openRead.list : [], now, sessionId: 'ops-shadow', pid: process.pid, pidAlive,

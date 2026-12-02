@@ -7,6 +7,7 @@ import CommentComposeAnchor from '@/components/features/CommentComposeAnchor'
 import ComposeModeProvider from '@/components/features/ComposeModeProvider'
 import SortableCommentList from '@/components/features/SortableCommentList'
 import { countLiveComments, type ThreadView } from '@/lib/comment-view'
+import { displayCommentLikes } from '@/lib/display-counts'
 import { GUEST_BADGE } from '@/lib/guest-comment-policy'
 import {
   COMMENT_SORT_TABS_MIN,
@@ -49,6 +50,8 @@ export default function CommentSection({
   const liveRoots = threads.map((t) => t.root).filter((c) => c.state === 'live')
   const sortableCount = liveRoots.length
 
+  const now = new Date()
+
   /* 답글과 지운·차단 자리는 넣지 않는다 — 앞뒤 없는 대답과 본문 없는 자리는 보여줄 것이 없다. */
   const popular =
     totalCount >= POPULAR_COMMENT_MIN_COMMENTS
@@ -61,8 +64,9 @@ export default function CommentSection({
   return (
     <section className="mt-8">
       <h2 className="m-0 border-b-2 border-subtle pb-3 text-lg font-bold text-content-primary">
-        {/* 🔴 0 은 감춘다(창업자 11-24 · 숫자를 만들지 않는다). "많이 공감한 댓글" 의 공감 수는
-              공감 POPULAR_COMMENT_MIN_LIKES(3) 이상만 들어와 0 이 나올 수 없다 — 그 줄은 고치지 않았다 */}
+        {/* 🔴 0 은 감춘다(창업자 11-24). 댓글 수는 실제 값이다.
+              "많이 공감한 댓글" 은 실제 공감 POPULAR_COMMENT_MIN_LIKES(3) 이상만 고르고(고르기 · 순서는 실제 값),
+              그리는 숫자만 보이는 값(display-counts)이다 — 아래 목록의 공감 버튼과 같은 숫자여야 한다 */}
         댓글{totalCount > 0 ? <> <span className="text-brand-ink">{totalCount}</span></> : null}
       </h2>
 
@@ -83,7 +87,7 @@ export default function CommentSection({
                     </span>
                   ) : null}
                   <span aria-hidden>·</span>
-                  <span>공감 {comment.likeCount}</span>
+                  <span>공감 {displayCommentLikes(comment.id, comment.createdAt, comment.likeCount, now)}</span>
                 </div>
                 {/* 전문은 아래 목록에 그대로 있다 — 여기서는 두 줄까지만 보여준다 */}
                 <p className="mt-1 line-clamp-2 break-keep leading-[1.7] text-content-primary [overflow-wrap:anywhere]">
