@@ -444,6 +444,8 @@ console.log('\n══════ ⑧ 공개 표시 — 닉네임만 보이고 �
     'src/components/features/PostDetailScreen.tsx',
     'src/lib/post-detail-route.ts',
     'src/app/community/[boardSlug]/page.tsx',
+    'src/app/community/all/page.tsx',
+    'src/components/features/BoardListScreen.tsx',
     'src/app/page.tsx',
     'src/app/best/page.tsx',
   ]

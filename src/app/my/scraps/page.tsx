@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getMyScraps } from '@/lib/queries/my'
-import { getBoardByType } from '@/lib/board-registry'
+import { BROWSE_HREF, getBoardByType } from '@/lib/board-registry'
 import { postHref } from '@/lib/post-href'
 import { formatRelativeTime } from '@/lib/date'
 import PageShell from '@/components/layouts/PageShell'
@@ -35,7 +35,7 @@ export default async function MyScrapsPage() {
           <EmptyNotice
             text="아직 담아 두신 글이 없어요. 글 아래 더보기에서 스크랩하면 여기 모입니다."
             cta="글 보러 가기"
-            href="/community/free"
+            href={BROWSE_HREF}
           />
         ) : (
           <ul className="mt-2 flex list-none flex-col p-0 [&>li+li]:border-t [&>li+li]:border-subtle">

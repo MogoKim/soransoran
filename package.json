@@ -35,6 +35,8 @@
     "check:home-popularity-db": "tsx scripts/home-popularity-db-check.mts",
     "check:home-popularity-mutation": "tsx scripts/home-popularity-mutation.mts",
     "check:board-registry": "tsx scripts/board-registry-check.mts",
+    "check:member-write": "tsx scripts/member-write-check.mts",
+    "check:member-write:mutation": "tsx scripts/member-write-mutation.mts",
     "replay:home-popularity": "tsx scripts/home-popularity-replay.mts",
     "check:workflow-budget": "tsx --tsconfig tsconfig.ops.json scripts/workflow-budget-check.mts",
     "check:hero-banner": "tsx --tsconfig tsconfig.ops.json scripts/hero-banner-check.mts",
