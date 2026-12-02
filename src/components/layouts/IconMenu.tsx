@@ -12,14 +12,20 @@ function isActive(pathname: string, href: string): boolean {
 }
 
 /**
+ * @param activeHref 주소만으로는 어느 방인지 알 수 없는 화면이 알려 주는 방 — 새 글 상세(`/post/글번호`)는
+ *   주소에 게시판이 없어, 글이 사는 게시판을 화면(PostDetailScreen)이 넘긴다. 없으면 주소로 판정한다.
+ */
+
+/**
  * 상단 메뉴 행 — 하단 탭바를 쓰지 않는다.
  * 노출 대상은 board-registry 의 showInMenu 가 정한다.
  *
  * 색은 board-registry 가 정하고 이 파일은 읽기만 한다.
  * 보드가 늘어도 여기에 조건문이 붙지 않아야 한다.
  */
-export default function IconMenu() {
+export default function IconMenu({ activeHref }: { activeHref?: string }) {
   const pathname = usePathname()
+  const current = activeHref ?? pathname
   const scrollerRef = useRef<HTMLDivElement>(null)
   // 오른쪽에 가려진 칸이 남았는가 — 남았으면 끝을 흐려 "더 있다" 를 보인다
   const [moreRight, setMoreRight] = useState(false)
@@ -41,14 +47,14 @@ export default function IconMenu() {
         어느 방인지 메뉴가 말하지 못한다. 세로로는 움직이지 않게 scrollLeft 만 바꾼다. */
   useEffect(() => {
     const scroller = scrollerRef.current
-    const current = scroller?.querySelector<HTMLElement>('[aria-current="page"]')
-    if (!scroller || !current) return
-    const left = current.offsetLeft
-    const right = left + current.offsetWidth
+    const cell = scroller?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!scroller || !cell) return
+    const left = cell.offsetLeft
+    const right = left + cell.offsetWidth
     if (left < scroller.scrollLeft || right > scroller.scrollLeft + scroller.clientWidth) {
-      scroller.scrollLeft = left - (scroller.clientWidth - current.offsetWidth) / 2
+      scroller.scrollLeft = left - (scroller.clientWidth - cell.offsetWidth) / 2
     }
-  }, [pathname])
+  }, [current])
 
   return (
     /* 🔴 헤더와 함께 고정된다.
@@ -76,7 +82,7 @@ export default function IconMenu() {
         <div ref={scrollerRef} className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <ul className="flex w-max min-w-full list-none justify-around gap-1.5 p-0 px-2">
             {MENU_BOARDS.map((board) => {
-              const active = isActive(pathname, board.href)
+              const active = isActive(current, board.href)
               return (
                 <li key={board.type}>
                   <Link

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { getMyComments } from '@/lib/queries/my'
-import { getBoardByType } from '@/lib/board-registry'
+import { BROWSE_HREF, getBoardByType } from '@/lib/board-registry'
 import { postHref } from '@/lib/post-href'
 import { formatRelativeTime } from '@/lib/date'
 import PageShell from '@/components/layouts/PageShell'
@@ -34,7 +34,7 @@ export default async function MyCommentsPage() {
           <EmptyNotice
             text="아직 남기신 댓글이 없어요. 마음이 가는 글에 한 마디 남겨보세요."
             cta="게시판 둘러보기"
-            href="/community/free"
+            href={BROWSE_HREF}
           />
         ) : (
           <ul className="mt-2 flex list-none flex-col p-0 [&>li+li]:border-t [&>li+li]:border-subtle">
