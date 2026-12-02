@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
 import { SITE } from '@/lib/brand'
+import { WRITABLE_BOARDS } from '@/lib/board-registry'
 import { CONTACT_EMAIL } from '@/lib/public-site-info'
 
 export const metadata: Metadata = {
@@ -10,7 +11,10 @@ export const metadata: Metadata = {
   alternates: { canonical: '/terms' },
 }
 
-const EFFECTIVE_DATE = '2026년 8월 22일'
+const EFFECTIVE_DATE = '2026년 12월 3일'
+
+/** 제4조의 게시판 이름은 글쓰기 게시판 표에서 읽는다 — 게시판이 바뀌어도 약관이 옛 이름을 말하지 않는다 */
+const BOARD_NAMES = WRITABLE_BOARDS.map((b) => b.label).join(', ')
 
 function Article({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -60,10 +64,10 @@ export default function TermsPage() {
 
         <Article title="제4조 (서비스의 내용)">
           <p>
-            서비스는 40대·50대 여성이 서로의 경험을 나누기 위한 커뮤니티이며, 가입 자격은
+            서비스는 여성들이 서로의 경험을 나누기 위한 커뮤니티이며, 가입 자격은
             제5조에서 정합니다. 서비스는 다음 기능을 제공합니다.
           </p>
-          <p>1. 게시판(갱년기톡, 자유게시판)에서의 글 작성 및 열람</p>
+          <p>1. 게시판({BOARD_NAMES})에서의 글 작성 및 열람</p>
           <p>2. 게시물에 대한 댓글 작성 및 열람</p>
           <p>3. 게시물·댓글에 대한 신고</p>
           <p>4. 카카오 계정을 이용한 로그인</p>
