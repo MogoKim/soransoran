@@ -41,7 +41,10 @@ export const CONTENT_CORE_PIPELINE_VERSION = 'content-core-v2.6'
 /**
  * 🔴 **p7 (quality-v29)** — 가입인사 · 자기소개 양식 글을 `hold` 로 멈추지 않는다. 인사 글로 옮길 수 있는 글이다.
  */
-export const SPEAKER_PLAN_PROMPT_VERSION = 'speaker-plan-p7'
+/**
+ * 🔴 **p8 (quality-v34)** — 첫 줄의 커뮤니티 대상을 "30대부터 50대까지 여성들이 모인 커뮤니티" 로 바꿨다(타겟 35+ 피벗).
+ */
+export const SPEAKER_PLAN_PROMPT_VERSION = 'speaker-plan-p8'
 /**
  * 🔴 **v2-draft-p8 (2026-10-01 · quality-v5)** — 생활 계약 줄의 말버릇 금지가 `persona-no-go` 열쇠 + 전원 공통 금지로 바뀌었다
  *    (개인 목록이 비어도 공통 금지 · 정리된 문서 모양 금지를 싣는다). 옛 프롬프트 artifact 를 재사용하지 않는다.
@@ -82,7 +85,12 @@ export const SPEAKER_PLAN_PROMPT_VERSION = 'speaker-plan-p7'
  * 🔴 **v2-draft-p17 (quality-v30)** — 낱말은 새로, 꼴은 원문 그대로. "새로 · 감상 · 질문 · 요약하지 않기" 와 Persona 말투 절을 지우고,
  * 코드가 잰 원문의 꼴(`sourceFormOf` — 글자 수 · 줄 수 · 줄 끝 · 맺음)과 원문 제목 글자 수를 요청에 싣는다. 원문 복제 기준은 그대로다.
  */
-export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p17'
+/**
+ * 🔴 **v2-draft-p18 (quality-v34)** — 커뮤니티 대상 한 줄(30대부터 50대까지) · 병원 · 의원 · 의사 이름은 일반 표현으로 한 문장 ·
+ * 줄 수를 원문에 맞추라던 지시를 "원문의 줄바꿈을 따라 하지 말고 한 문단 1~3문장(문단 사이만 빈 줄)" 한 줄로 바꿨다.
+ * 막는 검사는 더하지 않았다.
+ */
+export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p18'
 /**
  * 🔴 **v2-review-p8 (2026-10-13 · quality-v8 보정)** — 생활사 모순에 구체적 가족 사실(자녀 수 · 자기 자녀 성별 · 나이대) 줄을 더했다
  *    (`REVIEW_FAMILY_SPECIFICS_LINES`). 다른 축 기준은 그대로다.
@@ -107,7 +115,10 @@ export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p17'
 /**
  * 🔴 **v2-review-p14 (quality-v30)** — Persona 말투 어긋남 축(`voiceMismatch`)과 그 말투 기준 줄을 지웠다. 다른 축 기준은 그대로다.
  */
-export const V2_REVIEW_PROMPT_VERSION = 'v2-review-p14'
+/**
+ * 🔴 **v2-review-p15 (quality-v34)** — 첫 줄의 커뮤니티 대상만 "30대부터 50대까지" 로 바꿨다. 검수 축 · 기준은 그대로다.
+ */
+export const V2_REVIEW_PROMPT_VERSION = 'v2-review-p15'
 
 export const CONTENT_CORE_STAGES = ['speakerPlan', 'draftGen', 'semanticReview'] as const
 export type ContentCoreStage = (typeof CONTENT_CORE_STAGES)[number]

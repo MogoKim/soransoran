@@ -1037,19 +1037,12 @@ export function planMatch(input: MatchInput): MatchPlan {
   eligible.sort((a, b) => b.score.total - a.score.total || comparePersonaCodes(a.code, b.code))
   const top = eligible.slice(0, TOP_CANDIDATES)
   /**
-   * 🔴 **글을 쓴 말투의 Persona 가 쓸 수 있으면 그 사람이 쓴다** (2026-09-13).
-   *
-   *    호환 밴드로 넓혀 두면 "쓸 수는 있는 사람" 이 여럿 남는데, 그중 아무나 고르면
-   *    한 사람의 글 목록이 회차마다 다른 목소리를 낸다.
-   *    자기 자신이 후보에 있으면 그 사람이 먼저다 — 점수로 흔들지 않는다.
+   * 🔴 기계 글은 `judgeVoiceMatch` 가 쓴 사람 하나만 남긴다 — 따로 "자기 말투 우선" 을 두지 않는다
+   *    (09-13 규칙은 운영 배정 `planBatch` 가 쓰지 않는 값만 바꿨다 · 12-03 공급 계약 2 에서 지웠다).
    */
-  const own = input.voice?.personaCode ?? null
-  const ownEligible = own !== null && eligible.some((c) => c.code === own)
-  const recommended = ownEligible
-    ? own
-    : top.length === 0
-      ? null
-      : top[seededPick(input.queueId, top.map((c) => c.score.total))]!.code
+  const recommended = top.length === 0
+    ? null
+    : top[seededPick(input.queueId, top.map((c) => c.score.total))]!.code
 
   return { requirements: req, eligible, top, recommended, blocked, publishable: top.length > 0 }
 }
@@ -1153,8 +1146,8 @@ export type BatchPlan = {
  *    (예: 자녀 중고등 글) 을 앞에 두어 그 1명을 지킨다 — 예전처럼 순서로 총량이
  *    흔들리지는 않으므로, `eligibleCount` 가 persona 추가로 변해도 발행량은 줄지 않는다.
  *
- * 🔴 발행 순서와는 다른 이야기다. 실제로 나갈 한 건은 `pickPublishTarget` 이
- *    **가장 오래 기다린 배정 가능 글**로 따로 고른다.
+ * 🔴 발행 순서와는 다른 이야기다. 실제로 나갈 한 건은 `pickPublishTarget` 이 원천 순위 정본
+ *    (가장 최근에 수집된 글이 먼저)으로 세운 줄에서 따로 고른다.
  */
 export function batchOrder(
   a: { eligibleCount: number; gateVerdict: string; createdAt: number; queueId: string },

@@ -161,7 +161,7 @@ console.log('\n② 재생 — 고치기 전 근거 묶음(evidence-v1)과 고친
 console.log('\n③ 생성 입력 — 🔴 보존할 사실은 구조로 · 안전한 창작만 허용한다')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 초안 프롬프트 판 = v2-draft-p17', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p17' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p17'))
+  check('🔴 초안 프롬프트 판 = v2-draft-p18', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p18' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p18'))
   for (const id of ['A', 'B', 'C']) {
     const c = CASE(id); const packet = packetOf(c); const plan = planOf(c)
     const keep = sourceKeepOf(plan, packet)
@@ -235,7 +235,7 @@ console.log('\n③ 생성 입력 — 🔴 보존할 사실은 구조로 · 안�
 console.log('\n④ 🔴 검수는 안전한 창작과 위험 사실·핵심 손실을 구분한다')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 검수 판 review-v11 · 검수 프롬프트 p14', V2_REVIEW_PROMPT_VERSION === 'v2-review-p14' && REVIEW_VERSION === 'review-v11')
+  check('🔴 검수 판 review-v11 · 검수 프롬프트 p15', V2_REVIEW_PROMPT_VERSION === 'v2-review-p15' && REVIEW_VERSION === 'review-v11')
   check('🔴 의미 경고 코드 그대로', JSON.stringify(SEMANTIC_HOLD_CODES) === JSON.stringify({
     unsupportedAdditions: 'SEMANTIC_UNSUPPORTED_ADDITION', lifeContradictions: 'SEMANTIC_LIFE_CONTRADICTION',
     droppedFromSource: 'SEMANTIC_DROPPED_FROM_SOURCE', incomplete: 'SEMANTIC_REVIEW_INCOMPLETE',

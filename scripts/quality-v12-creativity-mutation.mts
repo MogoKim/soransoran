@@ -101,12 +101,12 @@ console.log('\n── 실제 생성·검수 프롬프트 경계 ──')
     decision: 'ok', personaCode: 'P13', stance: 'REFLECTION', selfBasis: null,
     warrants: [], universalReason: '보편적인 이야기', protectedFacts: [], speakerRelative: [],
     closingIntent: 'ask', contentRoles: ['conversationSpark'], reason: '', rejection: null,
-    planVersion: 'speaker-plan-p7',
+    planVersion: 'speaker-plan-p8',
   } as never
   const draftPrompt = buildV2DraftSystemPrompt({ plan, life: P13, mappings: [] })
   const reviewPrompt = buildV2ReviewSystemPrompt({ plan, life: P13, mappings: [] })
-  check('초안 프롬프트 판 p17', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p17')
-  check('검수 프롬프트 판 p14', V2_REVIEW_PROMPT_VERSION === 'v2-review-p14')
+  check('초안 프롬프트 판 p18', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p18')
+  check('검수 프롬프트 판 p15', V2_REVIEW_PROMPT_VERSION === 'v2-review-p15')
   // 🔴 (quality-v30) 초안은 원문의 내용과 꼴을 따른다 — 원문에 없는 감상·질문으로 새 글을 만들라는 줄은 지웠다
   check('초안이 원문에 없는 감상·당부·질문을 더하지 않고 꼴을 원문에서 따른다',
     draftPrompt.includes('원문에 없는 사정 · 감상 · 당부 · 질문을 더하지 않습니다')

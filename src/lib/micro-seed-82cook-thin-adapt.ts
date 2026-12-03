@@ -180,6 +180,12 @@ export const SOURCE_AXIS = 'seedOriginality'
  *    그 사실로부터 유도한다(아래 `accessOf`).
  */
 export const DEFAULT_IMAGE_COUNT = 0
+
+/** 🔴 얇은 행의 사진 수 — 센 값(0 이상 정수)이면 그대로, 없으면 기본값. 여기서 지어내지 않는다 */
+export function imageCountOf(r: ThinRow): number {
+  const n = r.imageCount
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : DEFAULT_IMAGE_COUNT
+}
 export const DEFAULT_LENGTH_BASIS = 'body'
 export const DEFAULT_LANE = 'originalRaw'
 
@@ -206,6 +212,8 @@ export type ThinRow = {
   sourcePostedAt?: string
   sourceListedAt?: string
   sourceCapturedAt?: string
+  /** 🔴 (12-03) 수집기가 본문 칸에서 센 사진 수 — 옛 얇은 파일 · 세지 않은 소스는 없거나 null */
+  imageCount?: number | null
 }
 
 const S = (v: unknown): string => (typeof v === 'string' ? v : String(v ?? ''))
@@ -240,7 +248,7 @@ export function toDetailRecord(r: ThinRow): Record<string, unknown> {
     lane: DEFAULT_LANE,
     bodyLength: N(r.bodyLength),
     lengthBasis: DEFAULT_LENGTH_BASIS,
-    imageCount: DEFAULT_IMAGE_COUNT,
+    imageCount: imageCountOf(r),
     commentCount: N(r.commentCount),
     safetyVerdict: S(r.safetyVerdict),
     safetyReasons: S(r.safetyReasons),
@@ -269,7 +277,7 @@ export function toRawDetailRecord(r: ThinRow): Record<string, unknown> {
     axis: S(r.axis),
     safetyVerdict: S(r.safetyVerdict),
     safetyReasons: S(r.safetyReasons),
-    imageCount: DEFAULT_IMAGE_COUNT,
+    imageCount: imageCountOf(r),
     commentCount: N(r.commentCount),
     runId: S(r.runId),
     fetchedAt: S(r.fetchedAt),

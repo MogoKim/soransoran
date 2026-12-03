@@ -27,7 +27,7 @@ import {
   SESSION_PATH_ENV, KILL_SWITCH_ENV,
   DEFAULT_SESSION_PATH, PLAYWRIGHT_SPECS, BROWSER_CHANNEL_ENV, DEFAULT_BROWSER_CHANNEL,
   browserLaunchOptions, isUnaoSessionPath, isSessionPathIgnored, summarizeCookies, AUTH_COOKIE_NAMES,
-  parsePostedLabel, postedDayOfLabel, normalizeCount, ARTICLE_BODY_SELECTORS, pickArticleBody,
+  parsePostedLabel, postedDayOfLabel, normalizeCount, ARTICLE_BODY_SELECTORS, pickArticleBody, pickArticleImageCount,
   safeFrameLabel, diagnoseEmptyList, summarizeProbes, judgeLockRelease,
   LOCK_MAX_AGE_MS as LOCK_TTL, type FrameProbe,
   LIST_SELECTORS, runIdOf, runOutputPath,
@@ -668,6 +668,22 @@ check('🔴 메타를 옵셔널 체이닝으로 직접 읽는다 (중간 함수 
   check('🔴 수집기 배선 — 순위 번호와 함께 읽고 `pickArticleBody` 하나로 고른다(셋을 이어 붙이지 않는다)',
     /ARTICLE_BODY_SELECTORS\.join\(', '\)/.test(bodyCode) && /sels\.findIndex\(\(sel\) => el\.matches\(sel\)\)/.test(bodyCode)
       && /pickArticleBody\(hits\)/.test(bodyCode) && !/texts\.join/.test(bodyCode))
+  // 🔴 (12-03 지문 밤) 사진 수 — 앞판은 수집기가 분류에 0 을 고정해 넘겼고 얇은 행에는 칸이 없었다
+  check('🔴 사진 수는 본문을 고른 그 칸들에서만 센다(바깥 칸의 겹친 사진은 세지 않는다)',
+    pickArticleImageCount([[2, outer, 5], [0, inner, 2]]) === 2 && pickArticleImageCount([[0, '첫', 1], [0, '둘', 2]]) === 3)
+  check('🔴 사진 수 — 본문이 없거나 그 칸의 값을 못 읽으면 null(0 으로 메우지 않는다)',
+    pickArticleImageCount([]) === null && pickArticleImageCount([[0, inner]]) === null
+    && pickArticleImageCount([[0, '  ', 3], [1, 'Y', 0]]) === 0)
+  check('🔴 수집기 배선 — 칸마다 사진 수를 함께 읽고 `pickArticleImageCount` 로 고른다',
+    /pickArticleImageCount\(hits\)/.test(bodyCode) && /querySelectorAll\(img\)/.test(bodyCode))
+  const thinCode = COLLECTOR_CODE.slice(COLLECTOR_CODE.indexOf('const thinRows: Record<string, unknown>[] = []'))
+  check('🔴 수집기 배선 — 분류 · 얇은 행이 센 사진 수를 받는다(0 고정 아님)',
+    /imageCount: imageCount \?\? 0/.test(thinCode) && /bodyHeadChars: BODY_HEAD_CHARS, imageCount,/.test(thinCode)
+    && !/imageCount: 0,/.test(thinCode))
+  check('🔴 수집기 배선 — 카페 공지 줄을 마스킹 · 분류 · 자르기 전에 걷는다(이 회차 이 카페 본문 묶음)',
+    /stripCafeNoticeLines\(collected\.map/.test(thinCode)
+    && thinCode.indexOf('stripCafeNoticeLines(') < thinCode.indexOf('maskSensitive(')
+    && /maskSensitive\(noticeStrip\.bodies\[at\]/.test(thinCode))
 }
 check('🔴 진단이 예외 message 만 담는다 (스택·HTML 아님)',
   !/e\.stack/.test(COLLECTOR_CODE))

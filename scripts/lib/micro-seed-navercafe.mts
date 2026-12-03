@@ -807,17 +807,48 @@ export function judgeLockRelease(existed: boolean, unlinkError: unknown): LockRe
 export const ARTICLE_BODY_SELECTORS = ['.se-main-container', '#postViewArea', '.article_viewer'] as const
 
 /**
- * 🔴 **본문 고르기 — 순수 함수.** 입력은 잡힌 요소마다 `[가장 앞 순위 번호, innerText]`(문서 순서)다.
- *    본문이 비지 않은 **가장 앞 순위** 칸들의 글만 잇는다(같은 순위 칸이 여럿이면 문서 순서로 — 바깥 · 안쪽 칸을 섞지 않는다).
- *    순위 번호가 모양 밖이면 버린다. 아무 칸도 글이 없으면 null.
+ * 잡힌 본문 칸 하나 — `[가장 앞 순위 번호, innerText, 그 칸 안의 사진 수]`(문서 순서). 사진 수를 못 읽은 칸은 셋째 값이 없다.
  */
-export function pickArticleBody(hits: readonly (readonly [number, string])[]): string | null {
+export type ArticleBodyHit = readonly [number, string, number?]
+
+/** 본문이 비지 않은 가장 앞 순위 — 본문 · 사진 수가 **같은 칸**을 보게 한 곳에서 정한다 */
+function articleRankOf(hits: readonly ArticleBodyHit[]): number | null {
   for (let rank = 0; rank < ARTICLE_BODY_SELECTORS.length; rank += 1) {
-    const body = hits.filter(([r]) => r === rank).map(([, t]) => t).join('\n').replace(/\n{3,}/g, '\n\n').trim()
-    if (body !== '') return body
+    if (hits.some(([r, t]) => r === rank && t.trim() !== '')) return rank
   }
   return null
 }
+
+/**
+ * 🔴 **본문 고르기 — 순수 함수.** 입력은 잡힌 요소마다 `[가장 앞 순위 번호, innerText, 사진 수]`(문서 순서)다.
+ *    본문이 비지 않은 **가장 앞 순위** 칸들의 글만 잇는다(같은 순위 칸이 여럿이면 문서 순서로 — 바깥 · 안쪽 칸을 섞지 않는다).
+ *    순위 번호가 모양 밖이면 버린다. 아무 칸도 글이 없으면 null.
+ */
+export function pickArticleBody(hits: readonly ArticleBodyHit[]): string | null {
+  const rank = articleRankOf(hits)
+  if (rank === null) return null
+  return hits.filter(([r]) => r === rank).map(([, t]) => t).join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+/**
+ * 🔴 **본문 칸의 사진 수 — 본문을 고른 그 칸들에서만 센다** (12-03 지문 밤 · 앞판은 수집기가 0 으로 고정해 넘겼다).
+ *    바깥 칸(`.article_viewer`)은 안쪽 칸의 사진을 한 번 더 담으므로 다른 순위 칸은 세지 않는다.
+ *    본문이 없거나 그 칸들 중 하나라도 사진 수를 못 읽었으면 `null`(모른다) — 0 으로 메우지 않는다.
+ */
+export function pickArticleImageCount(hits: readonly ArticleBodyHit[]): number | null {
+  const rank = articleRankOf(hits)
+  if (rank === null) return null
+  const counts = hits.filter(([r]) => r === rank).map(([, , n]) => n)
+  if (counts.some((n) => typeof n !== 'number' || !Number.isInteger(n) || n < 0)) return null
+  return (counts as number[]).reduce((a, n) => a + n, 0)
+}
+
+/**
+ * 🔴 **사진으로 세는 것** — 본문 칸 안의 `img` 가운데 스티커(`.se-sticker` 안 · `se-sticker-image`)는 뺀다.
+ *    브라우저 안(`$$eval`)에서 쓰는 선택자라 문자열로 둔다.
+ */
+export const ARTICLE_IMAGE_SELECTOR = 'img:not(.se-sticker-image)'
+export const ARTICLE_STICKER_SCOPE = '.se-sticker'
 
 export const LIST_SELECTORS = {
   link: 'a.article, a[href*="articleid"], a[href*="/articles/"]',

@@ -31,7 +31,7 @@ import {
 } from './lib/voice-m3-sample.mjs'
 import { keyStatus, ANTHROPIC_JSON_PREFILL, PROVIDER_KEY_ENV } from './lib/voice-m3-provider.mjs'
 import { neutralizeFormula, csvCell } from './lib/voice-m3-csv.mjs'
-import { stripCafeNotice, hasCafeNotice, stripWithLength, NOT_STRIPPED_EMOJI } from './lib/voice-notice-strip.mjs'
+import { noticeLinesOf, stripCafeNoticeLines, stripNoticeLines } from './lib/cafe-notice-lines.mjs'
 import { parseTopComments, commentBodiesForLearning, topCommentsToText } from './lib/voice-unao-readonly.mjs'
 import {
   classifyDecision, toReasonCodes, normalizeDecisions, hasMaleHint,
@@ -50,7 +50,7 @@ const EXPORT = join(HERE, 'voice-m3-export.mts')
 const SELECT = join(HERE, 'voice-m3-select-learning.mts')
 const MANUAL_LIB = join(HERE, 'lib/voice-m3-manual.mts')
 const DECISIONS_JSON = join(HERE, '..', 'docs', 'operations', 'decisions', 've-m3-manual-decisions.json')
-const NOTICE_LIB = join(HERE, 'lib/voice-notice-strip.mts')
+const NOTICE_LIB = join(HERE, 'lib/cafe-notice-lines.mts')
 const UNAO_LIB = join(HERE, 'lib/voice-unao-readonly.mts')
 
 const report: Array<{ ok: boolean; kind: string; name: string; detail: string }> = []
@@ -1822,54 +1822,46 @@ const SAMPLE_COMMENTS = ['저도 작년에 똑같이 겪었어요. 큰 병원으
     'topCommentsToText 전체 값 순회 유지 · 닉네임 포함 · run · export 양쪽에서 사용')
 }
 
-// ── ㊺ 공지 정규식이 본문을 삼키지 않는다 ────────────────
-//    🔴 상한이 없으면 하트가 둘 이상인 글에서 **본문 전체가 사라진다.**
+// ── ㊺ 공지 줄은 같은 카페 본문의 30% 이상 · 두 편 이상에 되풀이된 줄만이다 ─────
+//    🔴 (12-03) 💗 꼴 정규식(`stripCafeNotice`)을 지우고 모든 카페에 같은 규칙 하나(`cafe-notice-lines`)를 쓴다.
+//       글쓴이의 줄은 한 글자도 바꾸지 않는다 — 한 편에만 있는 줄 · 30% 미만 줄은 남는다.
 {
   const offenders: string[] = []
-
-  if (!/\{0,60\}/.test(noticeLibCode)) offenders.push('🔴 공지 정규식에 길이 상한이 없다')
-  if (/💗\[\^💗\]\*/.test(noticeLibCode)) offenders.push('🔴 상한 없는 탐욕 매칭이다')
-
-  // 🔴 실제 동작 — 공지만 지우고 본문은 남는가
   const notice = '💗서로 배려하는 마음으로 예쁜 글 부탁드려요💗'
-  const body = '어제 병원 다녀왔는데 너무 힘들었어요 ㅠㅠ'
-  const stripped = stripCafeNotice(`${notice}\n${body}\n${notice}`)
-  if (stripped !== body) offenders.push(`🔴 앞뒤 공지 제거 결과가 본문과 다르다 (${stripped.length}자)`)
-  if (!hasCafeNotice(`${notice}${body}`)) offenders.push('hasCafeNotice 가 공지를 못 찾는다')
+  const bodies = [
+    `${notice}\n어제 병원 다녀왔는데 너무 힘들었어요 ㅠㅠ\n${notice}`,
+    `${notice}\n오늘 김장했어요`,
+    '남편이랑 산책했어요\n좋았어요',
+    '아이 시험이 끝났어요\n좋았어요',
+    `${notice}\n다들 저녁 뭐 드세요?`,
+    '혼자 영화 봤어요',
+    '비가 오네요',
+    '감기 조심하세요',
+    '♡오늘 너무 좋았어요♡ 정말 행복한 하루',
+    '★정말 맛있었어요★',
+  ]
+  const r = stripCafeNoticeLines(bodies.map((body, i) => ({ id: `a${i}`, body })))
+  if (r.bodies[0] !== '어제 병원 다녀왔는데 너무 힘들었어요 ㅠㅠ') offenders.push(`🔴 앞뒤 공지 제거 결과가 본문과 다르다 (${r.bodies[0]})`)
+  if (r.bodies[1] !== '오늘 김장했어요') offenders.push('🔴 30% 공지 줄을 못 지웠다')
+  // 두 편(20%)에만 있는 줄은 공지가 아니다
+  if (r.bodies[2] !== '남편이랑 산책했어요\n좋았어요') offenders.push('🔴 30% 미만 줄까지 지웠다')
+  for (const i of [8, 9]) if (r.bodies[i] !== bodies[i]) offenders.push(`🔴 기타 이모지 줄이 바뀌었다 (${bodies[i]})`)
+  if (r.noticeLineKinds !== 1 || r.removedLines !== 4) offenders.push(`공지 줄 셈이 틀렸다 (${r.noticeLineKinds}종 · ${r.removedLines}줄)`)
+  // 🔴 본문이 적어도 한 편에만 있는 줄은 되풀이가 아니다
+  if (noticeLinesOf([{ id: 'a', body: '혼자 쓴 글' }]).size !== 0) offenders.push('🔴 한 편뿐인 묶음에서 줄을 공지로 봤다')
+  // 🔴 같은 글이 묶음에 두 번 들어와도 한 편이다 — 그 글의 줄을 공지로 보지 않는다(9-07 실측 본문 통째 삭제)
+  if (noticeLinesOf([{ id: 'a', body: '같은 글\n둘째 줄' }, { id: 'a', body: '같은 글\n둘째 줄' }, { id: 'b', body: '다른 글' }]).size !== 0) offenders.push('🔴 같은 글 두 번을 두 편으로 셌다')
+  if (stripNoticeLines('그대로', new Set()).text !== '그대로') offenders.push('공지가 없는데 본문을 바꿨다')
+  // 🔴 보이지 않는 글자만 있는 줄(스마트에디터 빈 문단 U+200B)은 공지가 아니다 — 지우면 문단 사이가 붙는다
+  const zw = ['가\n\u200b\n나', '다\n\u200b\n라', '마\n\u200b\n바']
+  if (stripCafeNoticeLines(zw.map((body, i) => ({ id: `z${i}`, body }))).removedLines !== 0) offenders.push('🔴 빈 문단(U+200B) 줄을 공지로 지웠다')
+  // 🔴 옛 꼴 전용 정규식이 돌아오지 않는다 — 규칙은 하나다
+  if (/💗/.test(noticeLibCode)) offenders.push('🔴 공지 모듈에 💗 꼴이 남았다')
+  if (/replace\(\/[♡♥★☆✅✔✨➡☞♣💗]/.test(selectCode)) offenders.push('🔴 select 가 이모지 꼴로 지운다')
+  if (!/noticeLinesOf\(/.test(selectCode) || !/stripNoticeLines\(/.test(selectCode)) offenders.push('🔴 select 가 공지 줄 규칙을 부르지 않는다')
 
-  // 🔴 본문 삼킴 — 하트가 떨어져 있고 사이가 60자를 넘으면 지우면 안 된다
-  const longMid = `💗${'가'.repeat(200)}💗`
-  if (stripCafeNotice(longMid) === '') offenders.push('🔴 60자 넘는 구간까지 삼켰다')
-  // 하트 사이가 짧으면 지운다
-  if (stripCafeNotice(`앞${notice}뒤`) !== '앞뒤') offenders.push('짧은 공지 블록을 못 지운다')
-
-  if (offenders.length) bad('공지 정규식 본문 미삼킴', 'guard', `🔴 ${offenders.join(' / ')}`)
-  else ok('공지 정규식 본문 미삼킴', 'guard',
-    '{0,60} 상한 유지 · 앞뒤 공지 제거 후 본문 보존 · 60자 초과 구간 미삼킴')
-}
-
-// ── ㊻ 기타 이모지는 제거하지 않는다 ─────────────────────
-//    🔴 ♡ ★ ✅ 블록 104건 중 85% 가 공지인지 강조인지 판정 불가였다.
-//       지우면 얻는 것은 없고(학습 후보 영향 3건) **회원 말투를 손상한다.**
-{
-  const offenders: string[] = []
-
-  for (const e of NOT_STRIPPED_EMOJI) {
-    const t = `${e}오늘 너무 좋았어요${e} 정말 행복한 하루`
-    if (stripCafeNotice(t) !== t) offenders.push(`🔴 ${e} 블록이 제거됐다`)
-  }
-  // 정규식에 💗 외 이모지가 들어가지 않았는가
-  const re = /const CAFE_NOTICE = \/([^/]+)\//.exec(noticeLibCode)?.[1] ?? ''
-  if (re === '') offenders.push('공지 정규식을 찾을 수 없다')
-  for (const e of NOT_STRIPPED_EMOJI) {
-    if (re.includes(e)) offenders.push(`🔴 정규식에 ${e} 가 들어갔다`)
-  }
-  // select 가 다른 이모지를 지우지 않는가
-  if (/replace\(\/[♡♥★☆✅✔✨➡☞♣]/.test(selectCode)) offenders.push('🔴 select 가 기타 이모지를 지운다')
-
-  if (offenders.length) bad('기타 이모지 미제거', 'guard', `🔴 ${offenders.join(' / ')}`)
-  else ok('기타 이모지 미제거', 'guard',
-    `${NOT_STRIPPED_EMOJI.length}종 전부 보존 · 정규식은 💗 만 · select 에 추가 제거 0`)
+  if (offenders.length) bad('공지 줄 규칙 하나', 'guard', `🔴 ${offenders.join(' / ')}`)
+  else ok('공지 줄 규칙 하나', 'guard', '30% · 두 편 이상 되풀이 줄만 · 앞뒤 공지 제거 후 본문 보존 · 기타 이모지 그대로 · 💗 꼴 0')
 }
 
 // ── ㊼ 제거 후 0자면 오염, 300자 미만이면 voice 탈락 ─────
@@ -1877,11 +1869,11 @@ const SAMPLE_COMMENTS = ['저도 작년에 똑같이 겪었어요. 큰 병원으
   const offenders: string[] = []
 
   // 🔴 실제 동작 — 공지만 있던 글은 0자가 된다
-  const onlyNotice = stripWithLength('💗서로 배려하는 마음으로 예쁜 글 부탁드려요💗')
-  if (onlyNotice.cleanedLength !== 0) offenders.push(`🔴 공지만 있는 글이 0자가 아니다 (${onlyNotice.cleanedLength})`)
-  if (!onlyNotice.hadNotice) offenders.push('hadNotice 플래그가 서지 않았다')
-  const withBody = stripWithLength(`💗공지💗${'가'.repeat(400)}`)
-  if (withBody.cleanedLength !== 400) offenders.push(`🔴 본문 길이가 틀렸다 (${withBody.cleanedLength})`)
+  const onlyNotice = stripNoticeLines('공지\n공지', new Set(['공지']))
+  if (onlyNotice.text.length !== 0) offenders.push(`🔴 공지만 있는 글이 0자가 아니다 (${onlyNotice.text.length})`)
+  if (onlyNotice.removed === 0) offenders.push('지운 줄 수가 서지 않았다')
+  const withBody = stripNoticeLines(`공지\n${'가'.repeat(400)}`, new Set(['공지']))
+  if (withBody.text.length !== 400) offenders.push(`🔴 본문 길이가 틀렸다 (${withBody.text.length})`)
 
   // select 가 두 분기를 갖고 있는가
   if (!/excluded_contaminated/.test(selectCode)) offenders.push('오염 bucket 이 없다')

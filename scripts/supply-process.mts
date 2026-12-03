@@ -313,7 +313,7 @@ export const STAGE_SCRIPT: Record<ProcessStage, string> = {
  *    오늘 아직 안 쓴 사람에게만 간다. 쓸 사람이 있는 빈 자리(`seats.fillable`)가 이 회차의 수요다 —
  *    수요 판정(`snapshot`)과 여력 파일이 **이 함수 하나**를 쓴다.
  * 🔴 **WIP 는 공용 분류에서 받는다**(`personaWipIds` · `STOCK_BUCKET_META`). 시간성 유예(WEEKLY_CAP · TOO_SOON)는
- *    화자를 점유하고, 스스로 풀리지 않는 행(원천 가치 소멸 · 옛 품질 계약 · 품질 격리)은 점유하지 않는다.
+ *    화자를 점유하고, 스스로 풀리지 않는 행(원천 가치 소멸 · 믿을 수 없는 품질 계약 표식 · 품질 격리)은 점유하지 않는다.
  */
 type StockView = Awaited<ReturnType<typeof loadStockClassification>>
 type SpeakerLoadOpts = {
@@ -444,7 +444,7 @@ export async function speakerLoadOf(
       autoReadyPending: classification.counts.autoReadyPending,
       qualityQuarantine: classification.counts.qualityQuarantine,
       publishableNow: classification.counts.publishableNow,
-      /** 🔴 WIP 가 **아니다** — 옛 품질 계약이라 WIP 에서 빠진 수를 보이려고 적는다 */
+      /** 🔴 WIP 가 **아니다** — 품질 계약 표식을 믿을 수 없어(모르는 · 깨진 판) WIP 에서 빠진 수를 보이려고 적는다 */
       qualityContractMismatch: classification.counts.qualityContractMismatch,
     },
     slots: {
@@ -984,7 +984,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
         console.log(`   🟢 화자 여력 — 가까운 수요 지평 ${load.horizonDays}일(${load.planningStage} release 슬롯 · 지금 창 + 다음 창 첫 자리)`
           + ` · WIP ${load.wip.total}건 (자동 도장 대기 ${load.wip.autoReadyPending} · 발행 가능 ${load.wip.publishableNow})`
           + ` · 자동 품질 격리 ${load.wip.qualityQuarantine}건은 WIP 아님`
-          + ` · 옛 품질 계약 ${load.wip.qualityContractMismatch}건은 WIP 아님`
+          + ` · 믿을 수 없는 품질 계약 표식 ${load.wip.qualityContractMismatch}건은 WIP 아님`
           + ` · 원천 가치 없음으로 칸 해제 ${load.slots.releasedExpired}건 · 화자 미상 ${load.slots.unattributed}건`
           + ` · 말투 ∩ 글 쓰는 명단 ${load.slots.voiceFiltered ? `${load.slots.slotEligibleCount}명만 자리를 받는다` : '필터 없음'}`)
         console.log(`   🟢 공개 자리 ${load.releaseSeats ?? 0}개 (발행 상한 · cadence 불변) · 생성 시도 여력 `

@@ -86,6 +86,12 @@ console.log('\n③ 없는 값은 안전한 기본값으로')
 {
   const d = toDetailRecord(ok())
   check(`imageCount = ${DEFAULT_IMAGE_COUNT}`, d.imageCount === DEFAULT_IMAGE_COUNT)
+  // 🔴 (12-03 지문 밤) 수집기가 센 사진 수는 그대로 옮긴다 — 앞판은 늘 0 을 적어 하류가 사진 있는 원문을 몰랐다
+  check('🔴 얇은 행의 사진 수(센 값)를 두 사본 모두 그대로 옮긴다',
+    toDetailRecord(ok({ imageCount: 3 })).imageCount === 3 && toRawDetailRecord(ok({ imageCount: 3 })).imageCount === 3
+    && toDetailRecord(ok({ imageCount: 0 })).imageCount === 0)
+  check('사진 수가 없거나 깨졌으면 기본값', toDetailRecord(ok({ imageCount: null })).imageCount === DEFAULT_IMAGE_COUNT
+    && toDetailRecord(ok({ imageCount: -1 })).imageCount === DEFAULT_IMAGE_COUNT)
   check(`lengthBasis = ${DEFAULT_LENGTH_BASIS}`, d.lengthBasis === DEFAULT_LENGTH_BASIS)
   check('🔴 assetAxes 를 지어내지 않는다 — thin 은 사연 축을 안 쟀다', d.assetAxes === '')
   check('빈 입력도 터지지 않는다', (() => {

@@ -47,7 +47,7 @@ import {
 import type { PersonaForMatch, BatchAssignment } from '../../src/lib/original-post-persona-match'
 import { AUTO_DECIDER, eligibilityOf } from '../../src/lib/auto-ready-v2'
 import { UNATTENDED_PUBLISH_DECIDED_BY } from '../../src/lib/original-post-publish-tx'
-import { isCurrentQualityContract } from '../../src/lib/quality-contract'
+import { qualityContractReleasable } from '../../src/lib/quality-contract'
 import type { QueueCandidate } from '../../src/lib/supply-candidates'
 
 export type PublishLane = 'auto' | 'human'
@@ -654,15 +654,15 @@ export function planPublishBatch(input: {
  *
  * 🔴 **칸은 겹치지 않고 빠지지 않는다** — 합이 `queueTotal` 이다. 검사가 그것을 단정한다.
  *
- * 🔴 **옛 품질 계약의 기계 초안은 지금 계약의 WIP 가 아니다** (2026-09-28 · `qualityContractMismatch`).
- *    앞판은 `HUMAN_REVIEW_REQUIRED` 전부를 `humanReviewPending`(WIP)으로 셌다. 그런데 그중
- *    **지금 품질 계약이 아닌 행**(다른 판 · 다른 digest · 표식 없는 legacy)은 자동 도장(`stampRowInTx`)도
- *    자동 발행 재검증(`recheckAutoReadyInTx`)도 영영 받지 못한다 — 정본 `isCurrentQualityContract` 가 막는다.
- *    그 행이 화자 WIP 를 들고 있으면 계약을 올린 순간 새 계약은 남은 몇 자리로만 만든다(실측 WIP 46 / 54).
- *    · 큐에 그대로 둔다(삭제 0) · 계약 표식을 고쳐 쓰지 않는다 · 자동 발행 0 · 사람 검토로는 여전히 나간다
+ * 🔴 **판은 기록이다 — 옛 판 기계 초안도 WIP 다** (11-19 승인 #10 · `qualityContractMismatch` 는 믿을 수 없는 표식만).
+ *    앞판(2026-09-28)은 지금 판이 아닌 행을 전부 이 칸으로 보냈다 — 판을 올린 순간 그때 재고가 영영 나가지 못했다.
+ *    이제 자동 도장(`stampRowInTx`) · 발행 선택 · 발행 재검증(`recheckAutoReadyInTx`)이 같은 판정
+ *    `qualityContractReleasable`(신뢰 경계 넷)을 부른다 — 지금 판 · 알려진 옛 판 · 칸 없음은 나가고,
+ *    모르는 · 깨진 표식(`unknown`)만 영영 자동으로 나가지 않는다 → 그 행만 이 칸(WIP 아님)이다.
+ *    · 큐에 그대로 둔다(삭제 0) · 계약 표식을 고쳐 쓰지 않는다 · 사람 검토로는 여전히 나간다
  *    · 🔴 사람이 검토한 행(`founder` → selector 대상)은 이 칸에 오지 않는다 — 기존 뜻 그대로다
- *    · 🔴 지금 계약의 자동 적격 행만 `autoReadyPending`(WIP), 경고 행은 `qualityQuarantine`(WIP 아님)이다
- *    판정은 새로 적지 않는다 — selector 가 낸 코드와 정본 `isCurrentQualityContract` 를 나누기만 한다.
+ *    · 🔴 자동 적격 행만 `autoReadyPending`(WIP), 경고 행은 `qualityQuarantine`(WIP 아님)이다
+ *    판정은 새로 적지 않는다 — selector 가 낸 코드와 정본 `qualityContractReleasable` 을 나누기만 한다.
  */
 export type StockBucket =
   | 'publishableNow' | 'haltedByBrokenRecovery'
@@ -674,7 +674,7 @@ export type StockBucket =
 
 /**
  * 🔴 **누가 풀 수 있는가.**
- *    `none`           풀 것이 없다(지금 나간다) — 또는 영영 나가지 않는다(legacy)
+ *    `none`           풀 것이 없다(지금 나간다) — 또는 영영 나가지 않는다(profile · 믿을 수 없는 계약 표식)
  *    `time`           시간이 지나면 저절로 풀린다(주간 상한 · 최소 간격)
  *    `human`          운영 장애를 사람이 복구해야 풀린다. 기계 초안 품질 검토에는 쓰지 않는다
  *    `autoReadyGate`  자동 READY 문(스위치 · 증거 · 결함) 또는 다음 자동 도장 회차가 풀어 준다
@@ -700,7 +700,7 @@ export const STOCK_BUCKET_META: Record<StockBucket, { wip: boolean; owner: Recov
   assignmentException: { wip: false, owner: 'human', label: '배정 예외 — 말투 · 생활사 · 비활성 (시간이 풀지 않는다)' },
   qualityContractMismatch: {
     wip: false, owner: 'none',
-    label: '옛 품질 계약 기계 초안 — 자동 READY · 자동 발행 영구 제외 (큐 보존 · 정기 운영자 구제 없음)',
+    label: '품질 계약 표식을 믿을 수 없는 기계 초안(깨진 모양 · 모르는 판) — 자동 READY · 자동 발행 영구 제외 (큐 보존)',
   },
   profileMismatch: { wip: false, owner: 'none', label: 'profile 불일치 (legacy · 영영 나가지 않는다)' },
   gateBlocked: { wip: false, owner: 'none', label: 'gate · 안전 · 제목 복제 · 빈 글 — 자동 격리' },
@@ -717,12 +717,12 @@ function bucketOfReject(code: RejectCode, row: AutoRow | undefined): StockBucket
     case 'PROFILE': case 'PROMPT_VERSION': case 'MODEL': case 'SITE':
       return 'profileMismatch'
     /**
-     * 🔴 사람이 검토하지 않은 기계 초안 — 지금 품질 계약이면 자동 적격성을 다시 읽는다.
+     * 🔴 사람이 검토하지 않은 기계 초안 — 판이 믿을 만하면(지금 · 알려진 옛 판 · 칸 없음) 자동 적격성을 다시 읽는다.
      *    자동 적격 행만 다음 도장 회차까지 WIP, 경고 행은 자동 품질 격리라 WIP 가 아니다.
-     *    옛 계약(다른 판 · 다른 digest · 표식 없음)은 자동 경로가 영영 없다 → WIP 아님.
+     *    모르는 · 깨진 표식은 자동 경로가 영영 없다 → WIP 아님.
      */
     case 'HUMAN_REVIEW_REQUIRED':
-      if (row === undefined || !isCurrentQualityContract(row.gateResults)) return 'qualityContractMismatch'
+      if (row === undefined || !qualityContractReleasable(row.gateResults)) return 'qualityContractMismatch'
       return eligibilityOf({
         gateVerdict: row.gateVerdict,
         gateResults: row.gateResults,

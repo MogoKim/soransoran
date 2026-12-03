@@ -34,8 +34,8 @@ import { LIFE_CONTRACT_FIELDS, lifeContractIdentity, type PersonaLifeContract } 
 
 /** 🔴 의미 감사 계약의 판 — 판정 기준·출력 모양·묶음 구성이 바뀌면 올린다 */
 export const SEMANTIC_AUDIT_CONTRACT_VERSION = 'auto-ready-semantic-audit-v4'
-/** 🔴 프롬프트 판 — 지시문이 한 글자라도 바뀌면 올린다 (v8 · Content Core 단일 품질 권위) */
-export const SEMANTIC_AUDIT_PROMPT_VERSION = 'semantic-audit-prompt-v8'
+/** 🔴 프롬프트 판 — 지시문이 한 글자라도 바뀌면 올린다 (v8 · Content Core 단일 품질 권위 · v9 · 커뮤니티 대상 30대부터 50대까지) */
+export const SEMANTIC_AUDIT_PROMPT_VERSION = 'semantic-audit-prompt-v9'
 /**
  * 🔴 **의미 감사 모델** — 가격표(`llm-pricing`)에 단가가 있는 내부 라벨이어야 한다.
  *    초안 생성(`gemini-3.7-flash`)과 다른 계열을 쓴다 — 쓴 모델이 제 글을 채점하지 않게 한다.
@@ -147,7 +147,7 @@ export function semanticBindingOf(ctx: SemanticAuditContext): SemanticBinding {
 
 export const SEMANTIC_AUDIT_SYSTEM_PROMPT = [
   `[${SEMANTIC_AUDIT_MARK} ${SEMANTIC_AUDIT_PROMPT_VERSION}]`,
-  '당신은 40대 중반~60대 중반 여성 커뮤니티에 이미 게시된 글을 사후 감사한다.',
+  '당신은 30대부터 50대까지 여성들이 모인 커뮤니티에 이미 게시된 글을 사후 감사한다.',
   '입력은 JSON 이다 — "게시글"(실제로 게시된 제목·본문), "원문근거"(이 글의 바탕이 된 원문 조각),',
   '"글쓴이카드"(이 글을 쓴 사람으로 표시된 인물의 생활사). 세 가지를 서로 대조해 아래 셋만 찾는다.',
   '이 감사는 Content Core 발행 전 검수와 같은 아래 실질 변경 계약을 그대로 쓴다. 원문 요약 여부를 검사하지 않는다.',

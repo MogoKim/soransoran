@@ -29,7 +29,8 @@ import { isHumanReviewer, resolveHumanReviewer, LEGACY_DECISION_MARK } from '../
 import { planOriginalPostWithdrawal } from '../src/lib/original-post-withdrawal'
 import { selectAutoTargets, type AutoRow } from '../src/lib/original-post-auto-publish'
 import {
-  currentQualityContract, readQualityContract, QUALITY_CONTRACT_KEY, QUALITY_CONTRACT_VERSION,
+  currentQualityContract, readQualityContract, qualityContractStateOf, KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS,
+  QUALITY_CONTRACT_KEY, QUALITY_CONTRACT_VERSION,
 } from '../src/lib/quality-contract'
 import {
   MACHINE_PROMPT_VERSION, MACHINE_MODEL, MACHINE_SITE_PREFIX, MACHINE_PROFILE, semanticHoldsOf,
@@ -352,45 +353,56 @@ console.log('\n⑤ 🔴 selector — 기본 닫힘 · 도장이 지금 글과 �
     codeOf(mk({ decidedBy: HUMAN_DECIDER, editDiff: null })) === 'TARGET')
 
   /**
-   * 🔴 **옛 품질 계약 자동 도장 행 (2026-09-28).** 도장은 판정 계약만 보므로 품질 계약이 올라가도
-   *    유효하게 읽힌다 — selector 가 거르지 않으면 발행 줄 선두에 서고 트랜잭션 재검증에서야 막힌다.
-   *    PR #591 에 기대지 않는다 — 행 쪽 표식을 "지금 계약이 아닌 것" 으로 만든다.
+   * 🔴 **판은 기록이다 — 신뢰 경계 넷** (11-19 승인 #10 · 12-03 · 앞판 2026-09-28 "지금 판이 아니면 전부 MISMATCH" 를 뒤집었다).
+   *    지금 판 · 알려진 옛 판 · 칸 없음 → 나간다 / 깨진 모양 · 모르는(미래) 판 · 지금 판 이름의 다른 digest → 막는다.
+   *    🔴 "지금이 아니면 전부 통과" 가 아니다 — 아래 막힘 반례가 그것을 잡는다.
    */
-  const oldGate = (m: 'otherDigest' | 'otherVersion' | 'none'): Record<string, unknown> => ({
+  const oldGate = (m: 'otherDigest' | 'otherVersion' | 'none' | 'future' | 'malformed'): Record<string, unknown> => ({
     ...gateWith(GOOD_SR),
     ...(m === 'none' ? {} : {
       [QUALITY_CONTRACT_KEY]: m === 'otherDigest'
         ? { version: QUALITY_CONTRACT_VERSION, digest: digestOf('옛 게이트 · 옛 검수') }
+        : m === 'future' ? { version: 'quality-v99', digest: digestOf('미래 판') }
+        : m === 'malformed' ? { version: 'quality-v5', digest: 'not-a-digest' }
         : { version: 'quality-v0', digest: digestOf('옛 판') },
     }),
   })
-  check('fixture 표식은 모양이 온전하다 — digest 만 다르다(모양 탓 legacy 가 아니다)',
+  check('fixture 표식은 모양이 온전하다 — digest 만 다르다(모양 탓 unknown 이 아니다)',
     readQualityContract(oldGate('otherDigest')) !== null && readQualityContract(oldGate('otherVersion')) !== null
     && readQualityContract(oldGate('otherDigest'))?.version === QUALITY_CONTRACT_VERSION)
-  check('🔴 🔴 **열림 + 유효한 도장이어도 같은 판 다른 digest → QUALITY_CONTRACT_MISMATCH** (자동 발행 0)',
+  check('🔴 상태 넷 — current · known-legacy · absent · unknown',
+    qualityContractStateOf({ ...gateWith(GOOD_SR), [QUALITY_CONTRACT_KEY]: currentQualityContract() }) === 'current'
+    && qualityContractStateOf(oldGate('none')) === 'absent'
+    && qualityContractStateOf({ [QUALITY_CONTRACT_KEY]: { version: 'quality-v4', digest: digestOf('v4') } }) === 'known-legacy'
+    && qualityContractStateOf(null) === 'absent'
+    && qualityContractStateOf(oldGate('otherDigest')) === 'unknown' && qualityContractStateOf(oldGate('otherVersion')) === 'unknown'
+    && qualityContractStateOf(oldGate('future')) === 'unknown' && qualityContractStateOf(oldGate('malformed')) === 'unknown'
+    && qualityContractStateOf({ [QUALITY_CONTRACT_KEY]: null }) === 'unknown')
+  check('🔴 알려진 옛 판 목록에 지금 판 · 미래 판이 없다',
+    !KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS.includes(QUALITY_CONTRACT_VERSION)
+    && !KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS.includes('quality-v99') && KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS.includes('quality-v33'))
+  check('🔴 🔴 **열림 + 유효한 도장이어도 지금 판 이름의 다른 digest → QUALITY_CONTRACT_MISMATCH** (믿을 수 없는 표식)',
     codeOf(mk({ gateResults: oldGate('otherDigest') }), true) === 'QUALITY_CONTRACT_MISMATCH',
     String(codeOf(mk({ gateResults: oldGate('otherDigest') }), true)))
-  /**
-   * 🔴 (quality-v5 · 2026-10-01) **실제 v4 표식** 그대로 — v4 로 도장 찍힌 운영 READY 는 v5 에서 자동 발행되지 않는다.
-   *    구제 · 일괄 변환 경로가 없다: 표식을 지금 계약으로 바꾸는 코드는 도장(`stampRowInTx`) 하나뿐이고 지금 계약 행에만 찍는다.
-   */
+  /** 🔴 **실제 v4 · v5 표식** 그대로 — 그 판으로 도장 찍힌 운영 READY 는 판이 올라도 나간다(행별 적격 · 열림 · 도장은 그대로 본다) */
   const V4_MARK = { version: 'quality-v4', digest: '379bf6c61fe1431f928da2e44cde0731fdf1850a301b0c808378a6875be47daa' }
-  check('🔴 🔴 **실제 v4 표식 READY → 열림 · 유효 도장이어도 QUALITY_CONTRACT_MISMATCH**',
-    codeOf(mk({ gateResults: { ...gateWith(GOOD_SR), [QUALITY_CONTRACT_KEY]: V4_MARK } }), true) === 'QUALITY_CONTRACT_MISMATCH'
-    && QUALITY_CONTRACT_VERSION === 'quality-v33' && currentQualityContract().digest !== V4_MARK.digest)
-  /**
-   * 🔴 (quality-v6 · 2026-10-01) **실제 v5 표식**도 같다 — 만남 게이트 전에 도장 찍힌 READY 는 v6 에서 자동 발행되지 않는다(구제 없음).
-   */
   const V5_MARK = { version: 'quality-v5', digest: '61716a4df9e09d5e42d58e9066d4336cd8c733fd63035ef32b93539190a4efc9' }
-  check('🔴 🔴 **실제 v5 표식 READY → 열림 · 유효 도장이어도 QUALITY_CONTRACT_MISMATCH**',
-    codeOf(mk({ gateResults: { ...gateWith(GOOD_SR), [QUALITY_CONTRACT_KEY]: V5_MARK } }), true) === 'QUALITY_CONTRACT_MISMATCH'
-    && currentQualityContract().digest !== V5_MARK.digest)
-  check('🔴 새 계약(v6) 표식 READY 만 대상', codeOf(mk(), true) === 'TARGET')
-  check('🔴 🔴 **옛 판 · 표식 없음(legacy)도 같다**',
+  check('🔴 🔴 **#10 반례 — 실제 v4 · v5 표식 READY → 열림 · 유효 도장이면 대상(나간다)**',
+    codeOf(mk({ gateResults: { ...gateWith(GOOD_SR), [QUALITY_CONTRACT_KEY]: V4_MARK } }), true) === 'TARGET'
+    && codeOf(mk({ gateResults: { ...gateWith(GOOD_SR), [QUALITY_CONTRACT_KEY]: V5_MARK } }), true) === 'TARGET'
+    && currentQualityContract().digest !== V4_MARK.digest)
+  check('🔴 🔴 **#10 반례 — 직전 판(quality-v33) READY 도 나간다**',
+    codeOf(mk({ gateResults: { ...gateWith(GOOD_SR), [QUALITY_CONTRACT_KEY]: { version: 'quality-v33', digest: digestOf('v33') } } }), true) === 'TARGET')
+  check('🔴 🔴 **칸 없음(품질 계약 이전 행) → 지금 규칙대로 → 대상**', codeOf(mk({ gateResults: oldGate('none') }), true) === 'TARGET')
+  check('🔴 지금 판 표식 READY 는 대상', codeOf(mk(), true) === 'TARGET')
+  check('🔴 🔴 **#10 반례 — 모르는 판 · 미래 판 · 깨진 모양은 나가지 않는다**',
     codeOf(mk({ gateResults: oldGate('otherVersion') }), true) === 'QUALITY_CONTRACT_MISMATCH'
-    && codeOf(mk({ gateResults: oldGate('none') }), true) === 'QUALITY_CONTRACT_MISMATCH')
+    && codeOf(mk({ gateResults: oldGate('future') }), true) === 'QUALITY_CONTRACT_MISMATCH'
+    && codeOf(mk({ gateResults: oldGate('malformed') }), true) === 'QUALITY_CONTRACT_MISMATCH')
   check('🔴 🔴 **닫혀 있어도 영구 사유가 먼저다** — AUTO_READY_CLOSED(WIP)로 숨지 않는다',
     codeOf(mk({ gateResults: oldGate('otherDigest') }), false) === 'QUALITY_CONTRACT_MISMATCH')
+  check('🔴 옛 판 행은 닫혀 있으면 AUTO_READY_CLOSED(다시 열리면 나간다)',
+    codeOf(mk({ gateResults: { ...gateWith(GOOD_SR), [QUALITY_CONTRACT_KEY]: V4_MARK } }), false) === 'AUTO_READY_CLOSED')
   check('🔴 🔴 **사람이 검토한 옛 계약 행(founder)은 그대로 대상이다** — 임의로 빼지 않는다',
     codeOf(mk({ decidedBy: HUMAN_DECIDER, editDiff: null, gateResults: oldGate('otherDigest') }), true) === 'TARGET'
     && codeOf(mk({ decidedBy: HUMAN_DECIDER, editDiff: null, gateResults: oldGate('none') })) === 'TARGET')

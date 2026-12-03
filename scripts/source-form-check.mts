@@ -1,11 +1,11 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **원문 꼴 재기 · 초안 요청 배선 검사** (quality-v30 · v2-draft-p17)
+ * 🔴 **원문 꼴 재기 · 초안 요청 배선 검사** (quality-v30 · v2-draft-p17 · quality-v34 · v2-draft-p18)
  *
  *   npm run content:source-form-check
  *
  * ① `sourceFormOf` 가 실제 원문 꼴(두 줄 · 마침표 없음 · ㅋㅋ 끝 · 빈 줄 많음 · 한 줄 · 빈 본문 …)을 잰 값
- * ② 초안 지시문에 "낱말은 새로, 꼴은 원문 그대로" 절이 있고 지운 문장이 없다
+ * ② 초안 지시문에 "낱말은 새로, 꼴은 원문 그대로" 절이 있고 지운 문장이 없다 · (v2-draft-p18) 문단 한 줄 · 병원 이름 한 문장 · 대상 한 줄
  * ③ 생성 요청 페이로드에 `꼴` 이 실리고 그 값이 원문 본문(제목 제외 · 보이는 부분)의 `sourceFormOf` 와 같다
  * ④ 수집 때 잘린 원문은 근거 묶음 전에 끝맺은 자리까지 걷는다(`closedCutBody`) — 잘리지 않은 원문은 한 글자도 안 바뀐다
  * 🔴 네트워크 0 · provider 0 · DB 0. 실제 함수를 돌려 값을 본다.
@@ -14,7 +14,10 @@ import { readFileSync } from 'node:fs'
 
 import { buildEvidencePacket, closedCutBody, closesSentence, EVIDENCE_CHAR_BUDGET } from '../src/lib/content-core/evidence'
 import { sourceFormOf, SOURCE_FORM_LINE_SHAPES_MAX, type SourceForm } from '../src/lib/content-core/source-form'
-import { buildV2DraftPayload, buildV2DraftSystemPrompt, DRAFT_FORM_LINES } from './lib/content-core-prompts.mjs'
+import {
+  buildSpeakerPlanSystemPrompt, buildV2DraftPayload, buildV2DraftSystemPrompt, buildV2ReviewSystemPrompt, DRAFT_FORM_LINES,
+} from './lib/content-core-prompts.mjs'
+import { SEMANTIC_AUDIT_SYSTEM_PROMPT } from '../src/lib/auto-ready-semantic-audit'
 import type { PersonaLifeContract, SpeakerPlan } from '../src/lib/content-core/speaker'
 
 let pass = 0
@@ -107,7 +110,13 @@ const DELETED_LINES = [
   '  제목 문장은 당신의 말로 새로 짓습니다. 원문 제목을 그대로 옮기지 않습니다.',
   '- 원문은 묻고 끝납니다. 그 물음이 살아 있어야 합니다.',
   '- 원문은 묻지 않습니다. 억지로 질문을 붙이지 않습니다.',
+  // 🔴 (v2-draft-p18) 줄 수를 원문에 맞추라던 지시 — 원문의 휴대폰 줄바꿈이 초안에 그대로 와 끊긴 글이 됐다
+  '  · 글자 수는 [꼴].글자수의 0.8~1.2배, 줄 수는 [꼴].줄수와 한두 줄 차이 안. 원문이 두 줄이면 두 줄입니다. 늘리지 않습니다.',
 ]
+/** 🔴 (v2-draft-p18) 지시문 세 줄 — 대상 · 문단 · 병원 이름 */
+const PARAGRAPH_LINE = '  · 원문의 줄바꿈을 따라 하지 말고, 휴대폰으로 쓰는 커뮤니티 글처럼 한 문단 1~3문장으로 씁니다(문단 사이만 빈 줄).'
+const HOSPITAL_LINE = "🔴 병원 · 의원 · 의사의 이름은 쓰지 않고 '강남 쪽 피부과'처럼 일반 표현으로 씁니다."
+const AUDIENCE = '30대부터 50대까지 여성들이 모인 커뮤니티'
 {
   for (const [stance, closing] of [['SELF_EXPERIENCE', 'ask'], ['QUESTION', 'none'], ['REFLECTION', 'vent']] as const) {
     const sys = buildV2DraftSystemPrompt({ plan: planOf(stance, closing), life: LIFE, mappings: [] })
@@ -119,7 +128,15 @@ const DELETED_LINES = [
     check(`${stance}/${closing}: 제목 길이는 원문 제목의 0.7~1.3배`,
       lines.includes('  제목 길이는 원문 제목의 0.7~1.3배입니다. 원문 제목이 짧으면 짧게 둡니다 — 설명하는 문장으로 늘리지 않습니다. 원문 제목과 글자가 똑같지만 않으면 됩니다.'))
     check(`${stance}/${closing}: [보존] 설명에 꼴 줄이 있다`, lines.some((l) => l.startsWith('- 꼴: ')))
+    check(`${stance}/${closing}: 🔴 문단 한 줄 · 병원 이름 한 문장 · 대상 한 줄 (v2-draft-p18)`,
+      lines.includes(PARAGRAPH_LINE) && lines.includes(HOSPITAL_LINE) && lines[0]!.includes(AUDIENCE)
+      && !/40대 중반|60대 중반/.test(sys) && !/줄 수는 \[꼴\]\.줄수/.test(sys))
   }
+  check('🔴 대상 한 줄 — 화자 계획 · 검수 · 사후 감사 첫 줄도 같은 말이다',
+    buildSpeakerPlanSystemPrompt().split('\n')[0]!.includes(AUDIENCE)
+    && buildV2ReviewSystemPrompt({ plan: planOf('QUESTION', 'ask'), life: LIFE, mappings: [] }).split('\n')[0]!.includes(AUDIENCE)
+    && SEMANTIC_AUDIT_SYSTEM_PROMPT.split('\n')[1]!.includes(AUDIENCE)
+    && ![buildSpeakerPlanSystemPrompt(), SEMANTIC_AUDIT_SYSTEM_PROMPT].some((x) => /40대 중반|60대 중반/.test(x)))
   const q = buildV2DraftSystemPrompt({ plan: planOf('QUESTION', 'ask'), life: LIFE, mappings: [] })
   check('1인칭이 아닌 자리 — 원문의 물음·생각은 원문의 꼴대로',
     q.split('\n').includes('   🔴 남의 사연으로 옮겨 전하지도 않습니다. 원문의 물음이나 생각이 있으면 그것을 원문의 꼴대로 씁니다.'))

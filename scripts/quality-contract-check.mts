@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { QUALITY_CONTRACT_VERSION, qualityContractDigest } from '../src/lib/quality-contract'
+import { KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS, QUALITY_CONTRACT_VERSION, qualityContractDigest } from '../src/lib/quality-contract'
 
 /** 🔴 판정 행동을 정하는 소스 — 하나라도 바뀌면 판을 올리거나 행동 불변을 확인해야 한다 */
 export const FINGERPRINT_FILES = [
@@ -97,6 +97,9 @@ export const JUDGE_DEFINITIONS: Readonly<Record<string, string>> = {
   judgeDraftLife: 'src/lib/content-core/draft-life-gates.ts',
   eligibilityOf: 'src/lib/auto-ready-v2.ts',
   isCurrentQualityContract: 'src/lib/quality-contract.ts',
+  // 🔴 (quality-v34) 발행 여부의 신뢰 경계 넷 — 판은 기록이다(승인 #10)
+  qualityContractStateOf: 'src/lib/quality-contract.ts',
+  qualityContractReleasable: 'src/lib/quality-contract.ts',
   // 🔴 (quality-v5) 글 No-Go 판정 정본
   noGoHits: 'src/lib/persona-no-go.ts',
   // 🔴 (v6 보정) 결함 축 정본
@@ -177,6 +180,14 @@ function main(): void {
   if (bump) {
     if (rec !== null && rec.version === now.version) {
       console.error(`🔴 --bump 인데 QUALITY_CONTRACT_VERSION 이 기록(${rec.version})과 같다 — 코드의 판을 먼저 올린다`)
+      process.exit(2)
+    }
+    /**
+     * 🔴 (quality-v34 · 승인 #10) 직전 판은 **알려진 옛 판**이어야 한다 — 빠뜨리면 그 판으로 만든 재고가 신뢰 경계에서
+     *    `unknown` 이 되어 판을 올린 순간 묶인다(앞판의 그 사고). `KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS` 에 먼저 더한다.
+     */
+    if (rec !== null && !KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS.includes(rec.version)) {
+      console.error(`🔴 --bump 인데 직전 판 ${rec.version} 이 알려진 옛 판 목록에 없다 — quality-contract.ts 의 목록에 먼저 더한다`)
       process.exit(2)
     }
   } else if (reviseArg !== undefined) {
