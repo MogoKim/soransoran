@@ -173,7 +173,7 @@ async function main(): Promise<void> {
   }
 
   // ─────────────────────────────────────────────────────────
-  console.log('\n④ 🔴 판은 기록이다 — 열림이면 옛 판 · 칸 없음도 찍히고 나간다 · 모르는 판만 도장 0 · 재검증 차단 (승인 #10)')
+  console.log('\n④ 🔴 판은 기록이다 — 열림이면 알려진 옛 판도 찍히고 나간다 · 칸 없음 · 모르는 판은 도장 0 · 재검증 차단 (승인 #10)')
   // ─────────────────────────────────────────────────────────
   {
     const pu = await prisma.user.create({ data: { nickname: 'P자동' }, select: { id: true } })
@@ -191,10 +191,11 @@ async function main(): Promise<void> {
     const cp = await snap(curPending.id)
     const op = await snap(oldPending.id)
     const up = await snap(unknownPending.id)
-    check('🔴 🔴 **#10 열림 · 칸 없음 · 직전 판(quality-v33) 결정 전 행 → 도장이 찍힌다**',
-      lp.decidedBy === AUTO_DECIDER && op.decidedBy === AUTO_DECIDER, [...tally].map(([k, x]) => `${k} ${x}`).join(' '))
-    check('🔴 🔴 **#10 열림 · 모르는 판(quality-v99) 결정 전 행 → 도장 0 (skip)**',
-      up.decidedBy === af.MACHINE_DECIDED_BY && (tally.get('skip') ?? 0) >= 1, [...tally].map(([k, x]) => `${k} ${x}`).join(' '))
+    check('🔴 🔴 **#10 열림 · 직전 판(quality-v33) 결정 전 행 → 도장이 찍힌다**',
+      op.decidedBy === AUTO_DECIDER, [...tally].map(([k, x]) => `${k} ${x}`).join(' '))
+    check('🔴 🔴 **열림 · 칸 없음(품질 계약 이전) · 모르는 판(quality-v99) 결정 전 행 → 도장 0 (skip · 칸 없음은 앞판 그대로)**',
+      lp.decidedBy === af.MACHINE_DECIDED_BY && up.decidedBy === af.MACHINE_DECIDED_BY && (tally.get('skip') ?? 0) >= 2,
+      [...tally].map(([k, x]) => `${k} ${x}`).join(' '))
     check('🟢 대조 — 지금 계약 결정 전 행(창 밖)은 도장이 찍힌다', cp.decidedBy === AUTO_DECIDER)
     // 우회 — 도장을 직접 찍은 모르는 판 행
     await prisma.originalPostApprovalQueue.update({
@@ -205,9 +206,18 @@ async function main(): Promise<void> {
     const p = await publishOriginalPostTx(prisma, { queueId: unknownPending.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON })
     check('🔴 🔴 **#10 우회 도장 모르는 판 행 → 발행 재검증이 막는다 · Post 0**',
       p.kind === 'blocked' && p.code === 'AUTO_READY_RECHECK' && p.detail.includes('unknown') && (await prisma.post.count()) === posts0, JSON.stringify(p))
+    // 우회 — 도장을 직접 찍은 칸 없음 행도 재검증이 막는다(앞판 그대로)
+    await prisma.originalPostApprovalQueue.update({
+      where: { id: legacyPending.id },
+      data: { decidedBy: AUTO_DECIDER, editDiff: { [AUTO_READY_RECORD_KEY]: makeStamp(lp.draftTitle, lp.draftBody, NOW) } as never },
+    })
+    const posts1 = await prisma.post.count()
     const pl = await publishOriginalPostTx(prisma, { queueId: legacyPending.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON })
-    check('🟢 🔴 **#10 칸 없음 도장 행은 발행 재검증을 통과한다** (AUTO_READY_RECHECK 아님 — 다른 사유는 발행 규칙이 정한다)',
-      !(pl.kind === 'blocked' && pl.code === 'AUTO_READY_RECHECK'), JSON.stringify(pl))
+    check('🔴 🔴 **우회 도장 칸 없음 행 → 발행 재검증이 막는다 · Post 0** (앞판 그대로)',
+      pl.kind === 'blocked' && pl.code === 'AUTO_READY_RECHECK' && pl.detail.includes('absent') && (await prisma.post.count()) === posts1, JSON.stringify(pl))
+    const po = await publishOriginalPostTx(prisma, { queueId: oldPending.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON })
+    check('🟢 🔴 **#10 직전 판 도장 행은 발행 재검증을 통과한다** (AUTO_READY_RECHECK 아님 — 다른 사유는 발행 규칙이 정한다)',
+      !(po.kind === 'blocked' && po.code === 'AUTO_READY_RECHECK'), JSON.stringify(po))
     const pc = await publishOriginalPostTx(prisma, { queueId: curPending.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON })
     check('🟢 대조 — 지금 계약 도장 행은 발행 재검증을 통과한다 (AUTO_READY_RECHECK 아님)', !(pc.kind === 'blocked' && pc.code === 'AUTO_READY_RECHECK'), JSON.stringify(pc))
 

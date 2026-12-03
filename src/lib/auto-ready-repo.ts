@@ -269,7 +269,8 @@ async function stampRowInTx(tx: Tx, queueId: string, now: Date): Promise<StampOu
   } as never) !== 'machine') return { kind: 'skip', reason: '기계 profile 이 아니다' }
   /**
    * 🔴 **판은 기록이다 — 판이 올라도 이미 만든 글은 도장받는다** (11-19 승인 #10 · 앞판 2026-09-27 Q1 "지금 판만" 을 지웠다).
-   *    막는 것은 신뢰 경계를 넘은 적 없는 표식(`unknown` — 깨진 모양 · 모르는 판 · 지금 판 이름의 다른 digest) 하나다.
+   *    도장받는 것은 지금 판 · 표식이 있는 알려진 옛 판뿐이다. 칸 없음(품질 계약 이전 행 · 앞판 그대로)과
+   *    신뢰 경계를 넘은 적 없는 표식(`unknown` — 깨진 모양 · 모르는 판 · 지금 판 이름의 다른 digest)은 막는다.
    *    행별 적격(아래 `eligibilityOf`)은 판과 무관하게 그대로 본다.
    */
   if (!qualityContractReleasable(row.gateResults)) {
@@ -365,7 +366,7 @@ export async function recheckAutoReadyInTx(tx: Tx, i: {
   if (!autoReadyEnabled(i.env)) return { ok: false, reason: '자동 READY 스위치가 꺼져 있다' }
   const sv = stampValidFor(readStamp(i.editDiff), i.title, i.body)
   if (!sv.ok) return { ok: false, reason: sv.reason }
-  // 🔴 발행 순간에도 품질 계약 표식의 신뢰 경계를 다시 본다 — 옛 판은 나가고, 모르는 · 깨진 판만 막는다(승인 #10)
+  // 🔴 발행 순간에도 품질 계약 표식의 신뢰 경계를 다시 본다 — 지금 판 · 알려진 옛 판은 나가고(승인 #10), 칸 없음 · 모르는 · 깨진 판은 막는다
   if (!qualityContractReleasable(i.gateResults)) {
     return { ok: false, reason: `품질 계약 표식을 믿을 수 없다(${qualityContractStateOf(i.gateResults)}) — 자동 발행하지 않는다` }
   }

@@ -1,8 +1,8 @@
 {
   "version": "quality-v34",
-  "digest": "1893d4204b55efdce6d0306064fa60c117adf1e0bc148b34650e05e403039566",
+  "digest": "a01b210912ebd01c7a4bb1d7e6e93bd642786c3f6f376cc42cdbba7ed5e4cedb",
   "files": {
-    "src/lib/quality-contract.ts": "6cd725be321aa2660357dbb69c52a6d47761fe13e5b173ae62cc63f4e02c02b9",
+    "src/lib/quality-contract.ts": "f4177d8eb43b403b9139a2cf142d036b7c22c6bea8803af29487c9e12296eb8f",
     "src/lib/semantic-summary-codes.ts": "50b05bd3570e2745c5538a31bf4d858e690bbcdcfc969e477c68c89badddbdcc",
     "src/lib/content-core/draft-life-gates.ts": "9932027e88ab0a9fc680847ff25d697704c59822133caa7bfb20fa9e086e7d0d",
     "src/lib/content-core/review.ts": "cfa6d53b5efe22189764d720327e4a1530357b05ae0b9369130dcf5061890f6a",
@@ -18,7 +18,7 @@
     "scripts/lib/content-core-run.mts": "a9b7dacbbf4a7b4bed2a6774db044d51d23533d7a4192bf6c3b3e559430b8540",
     "scripts/lib/content-core-prompts.mts": "2b33d6a6e0bb25d0d36983d823de5d98a67a756c24125959404cf9b08ecb1c5b",
     "src/lib/auto-ready-quality-cohort.ts": "80ca4176a4c40e54119235ec807c0b3cf5407f081f1e88bea8936951cfd8a75c",
-    "src/lib/auto-ready-repo.ts": "81d00846cdba61a764c09df65202a120a08c00925572c42e511e4cd2b19dd1e7",
+    "src/lib/auto-ready-repo.ts": "4c12db6eddbf20efa168eff6f274aee48b005d097e35332c52312feb22d3eafd",
     "src/lib/auto-ready-evidence.ts": "769d34a93acc9631ef6f4f4f3491cf882d19ac9638a0a19540c5764654385b5f",
     "src/lib/review-provenance.ts": "0d7e0eba9152a441caa33512195ef848140c0fa8bdb517d8c396fd9c7a9e916a",
     "src/lib/persona-pool-card.ts": "f3784f43966de78ff62b8d8a84b89692a11493b9f3b543c5a95f26ef7e3fbb2f",
@@ -36,15 +36,11 @@
     "src/lib/content-core/source-form.ts": "7d52821d5ad61632108fffd4dcb214ae29ef465377ae75311b6049d507c1cfb3"
   },
   "acknowledgement": {
-    "kind": "bump",
-    "reason": "판 quality-v33 → quality-v34",
+    "kind": "revise",
+    "reason": "quality-v34 digest 1893d4204b55… → a01b210912eb… · absent(품질 계약 이전 행)은 막는다 · 신뢰 경계를 digest 에 싣는다 — 메인 판정 12-03 · 운영 v34 행 0 · 배포 전",
     "changedFiles": [
       "src/lib/quality-contract.ts",
-      "src/lib/content-core/pipeline.ts",
-      "src/lib/original-post-persona-match.ts",
-      "scripts/lib/content-core-prompts.mts",
-      "src/lib/auto-ready-repo.ts",
-      "src/lib/auto-ready-semantic-audit.ts"
+      "src/lib/auto-ready-repo.ts"
     ]
   }
 }

@@ -81,8 +81,8 @@ function fixture(o: {
   voiceOf?: Record<string, string>
   /**
    * 🔴 행에 저장된 품질 계약 표식 — 주지 않으면 **지금 계약**이다(`currentQualityContract()`).
-   *    `knownLegacy` 알려진 옛 판 · `none` 표식 없음 → 나간다 / `otherDigest` 지금 판 이름의 다른 digest ·
-   *    `otherVersion` 모르는 판 → 믿을 수 없는 표식(신뢰 경계 넷 · 승인 #10)
+   *    `knownLegacy` 알려진 옛 판 → 나간다 / `none` 표식 없음(계약 이전 행 · 앞판 그대로) · `otherDigest` 지금 판 이름의
+   *    다른 digest · `otherVersion` 모르는 판 → 막는다(신뢰 경계 넷 · 승인 #10)
    */
   contractOf?: Record<string, ContractMark>
   /** 자동 READY 예외를 재현할 현재 계약 행 */
@@ -396,24 +396,24 @@ console.log('\n⑤ 🔴 판은 기록이다 — 옛 판 기계 초안은 WIP 로
 {
   /**
    * 🔴 반례 ① — 판을 올린 순간의 큐: 기계 초안 48건(검토 대기) · 표식 넷을 섞는다.
-   *    알려진 옛 판 · 표식 없음 → 자동 경로가 산다(WIP) / 지금 판 이름의 다른 digest · 모르는 판 → 불일치 칸(WIP 아님).
+   *    알려진 옛 판 → 자동 경로가 산다(WIP) / 표식 없음 · 지금 판 이름의 다른 digest · 모르는 판 → 불일치 칸(WIP 아님).
    *    🔴 "지금이 아니면 전부 불일치" (앞판) 도 "지금이 아니면 전부 통과" 도 여기서 FAIL 이다.
    */
   const marks: ContractMark[] = ['knownLegacy', 'none', 'otherDigest', 'otherVersion']
   const old = Array.from({ length: 48 }, (_, i) => ({ id: `v1-${i}`, code: 'HUMAN_REVIEW_REQUIRED' as const }))
   const contractOf = Object.fromEntries(old.map((r, i) => [r.id, marks[i % 4]!])) as Record<string, ContractMark>
   const c = classifyStock(fixture({ rejected: old, contractOf }))
-  check('🔴 🔴 **#10 — 옛 판 · 칸 없음 24건 → autoReadyPending · 믿을 수 없는 표식 24건 → qualityContractMismatch**',
-    c.counts.autoReadyPending === 24 && c.counts.qualityContractMismatch === 24 && c.counts.qualityQuarantine === 0, JSON.stringify(c.counts))
-  check('🔴 🔴 **옛 판 행은 Persona WIP 다 — 판이 올라도 곧 나갈 글이다**', c.personaWipIds.length === 24, String(c.personaWipIds.length))
+  check('🔴 🔴 **#10 — 알려진 옛 판 12건 → autoReadyPending · 칸 없음 · 믿을 수 없는 표식 36건 → qualityContractMismatch**',
+    c.counts.autoReadyPending === 12 && c.counts.qualityContractMismatch === 36 && c.counts.qualityQuarantine === 0, JSON.stringify(c.counts))
+  check('🔴 🔴 **옛 판 행은 Persona WIP 다 — 판이 올라도 곧 나갈 글이다**', c.personaWipIds.length === 12, String(c.personaWipIds.length))
   check('🔴 자동 발행 가능 0 (도장 전)', c.counts.publishableNow === 0)
   check('🔴 큐에서 빠지지 않는다 — 칸의 합 = 대기열 48', STOCK_BUCKETS.reduce((n, b) => n + c.counts[b], 0) === 48 && c.queueTotal === 48)
   check('fixture 표식은 모양이 온전하다 — 같은 판 · digest 만 다르다(모양 탓이 아니다)',
     readQualityContract(gateOfMark('otherDigest'))?.version === QUALITY_CONTRACT_VERSION
     && readQualityContract(gateOfMark('otherVersion')) !== null && readQualityContract(gateOfMark('knownLegacy')) !== null
     && readQualityContract(gateOfMark('none')) === null)
-  check('🔴 표식마다 칸이 정확하다 — 옛 판 · 칸 없음은 대기, 다른 digest · 모르는 판은 불일치',
-    old.every((r) => (['knownLegacy', 'none'].includes(contractOf[r.id]!)
+  check('🔴 표식마다 칸이 정확하다 — 옛 판은 대기, 칸 없음 · 다른 digest · 모르는 판은 불일치',
+    old.every((r) => (contractOf[r.id] === 'knownLegacy'
       ? c.ids.autoReadyPending.includes(r.id) : c.ids.qualityContractMismatch.includes(r.id))))
 
   /** 🔴 반례 ② ③ ④ — 지금 계약 검토 대기 · 발행 가능 · 사람이 검토한 옛 계약 행 */

@@ -657,8 +657,8 @@ export function planPublishBatch(input: {
  * 🔴 **판은 기록이다 — 옛 판 기계 초안도 WIP 다** (11-19 승인 #10 · `qualityContractMismatch` 는 믿을 수 없는 표식만).
  *    앞판(2026-09-28)은 지금 판이 아닌 행을 전부 이 칸으로 보냈다 — 판을 올린 순간 그때 재고가 영영 나가지 못했다.
  *    이제 자동 도장(`stampRowInTx`) · 발행 선택 · 발행 재검증(`recheckAutoReadyInTx`)이 같은 판정
- *    `qualityContractReleasable`(신뢰 경계 넷)을 부른다 — 지금 판 · 알려진 옛 판 · 칸 없음은 나가고,
- *    모르는 · 깨진 표식(`unknown`)만 영영 자동으로 나가지 않는다 → 그 행만 이 칸(WIP 아님)이다.
+ *    `qualityContractReleasable`(신뢰 경계 넷)을 부른다 — 지금 판 · 표식이 있는 알려진 옛 판은 나가고,
+ *    칸 없음(품질 계약 이전 행 · 앞판 그대로) · 모르는 · 깨진 표식은 영영 자동으로 나가지 않는다 → 그 행만 이 칸(WIP 아님)이다.
  *    · 큐에 그대로 둔다(삭제 0) · 계약 표식을 고쳐 쓰지 않는다 · 사람 검토로는 여전히 나간다
  *    · 🔴 사람이 검토한 행(`founder` → selector 대상)은 이 칸에 오지 않는다 — 기존 뜻 그대로다
  *    · 🔴 자동 적격 행만 `autoReadyPending`(WIP), 경고 행은 `qualityQuarantine`(WIP 아님)이다
@@ -674,7 +674,7 @@ export type StockBucket =
 
 /**
  * 🔴 **누가 풀 수 있는가.**
- *    `none`           풀 것이 없다(지금 나간다) — 또는 영영 나가지 않는다(profile · 믿을 수 없는 계약 표식)
+ *    `none`           풀 것이 없다(지금 나간다) — 또는 영영 나가지 않는다(profile · 없거나 믿을 수 없는 계약 표식)
  *    `time`           시간이 지나면 저절로 풀린다(주간 상한 · 최소 간격)
  *    `human`          운영 장애를 사람이 복구해야 풀린다. 기계 초안 품질 검토에는 쓰지 않는다
  *    `autoReadyGate`  자동 READY 문(스위치 · 증거 · 결함) 또는 다음 자동 도장 회차가 풀어 준다
@@ -700,7 +700,7 @@ export const STOCK_BUCKET_META: Record<StockBucket, { wip: boolean; owner: Recov
   assignmentException: { wip: false, owner: 'human', label: '배정 예외 — 말투 · 생활사 · 비활성 (시간이 풀지 않는다)' },
   qualityContractMismatch: {
     wip: false, owner: 'none',
-    label: '품질 계약 표식을 믿을 수 없는 기계 초안(깨진 모양 · 모르는 판) — 자동 READY · 자동 발행 영구 제외 (큐 보존)',
+    label: '품질 계약 표식이 없거나(계약 이전 행) 믿을 수 없는 기계 초안(깨진 모양 · 모르는 판) — 자동 READY · 자동 발행 영구 제외 (큐 보존)',
   },
   profileMismatch: { wip: false, owner: 'none', label: 'profile 불일치 (legacy · 영영 나가지 않는다)' },
   gateBlocked: { wip: false, owner: 'none', label: 'gate · 안전 · 제목 복제 · 빈 글 — 자동 격리' },
@@ -717,9 +717,9 @@ function bucketOfReject(code: RejectCode, row: AutoRow | undefined): StockBucket
     case 'PROFILE': case 'PROMPT_VERSION': case 'MODEL': case 'SITE':
       return 'profileMismatch'
     /**
-     * 🔴 사람이 검토하지 않은 기계 초안 — 판이 믿을 만하면(지금 · 알려진 옛 판 · 칸 없음) 자동 적격성을 다시 읽는다.
+     * 🔴 사람이 검토하지 않은 기계 초안 — 판이 믿을 만하면(지금 판 · 표식이 있는 알려진 옛 판) 자동 적격성을 다시 읽는다.
      *    자동 적격 행만 다음 도장 회차까지 WIP, 경고 행은 자동 품질 격리라 WIP 가 아니다.
-     *    모르는 · 깨진 표식은 자동 경로가 영영 없다 → WIP 아님.
+     *    칸 없음(계약 이전 행) · 모르는 · 깨진 표식은 자동 경로가 영영 없다 → WIP 아님.
      */
     case 'HUMAN_REVIEW_REQUIRED':
       if (row === undefined || !qualityContractReleasable(row.gateResults)) return 'qualityContractMismatch'

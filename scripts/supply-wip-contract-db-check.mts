@@ -5,13 +5,14 @@
  *   앞판(2026-09-28) — 지금 판이 아닌 기계 초안은 자동 READY 도 자동 발행도 영영 받지 못했고(`isCurrentQualityContract`),
  *          재고 분류가 그 행을 `qualityContractMismatch`(WIP 아님)로 뺐다. 판을 올린 순간 그때 재고가 묶였다.
  *   지금   — 도장 · 선택 · 재검증 · 재고 셈이 같은 신뢰 경계 넷(`qualityContractReleasable`)을 부른다.
- *          지금 판 · 알려진 옛 판 · 칸 없음 → 나간다(WIP) / 모르는 판 · 깨진 모양 · 지금 판 이름의 다른 digest → 막는다(WIP 아님).
+ *          지금 판 · 알려진 옛 판 → 나간다(WIP) / 칸 없음(계약 이전 행 · 앞판 그대로) · 모르는 판 · 깨진 모양 ·
+ *          지금 판 이름의 다른 digest → 막는다(WIP 아님).
  *
- *   반례 ①  판을 올린 뒤 기계 초안 46건 — 옛 판 · 칸 없음은 autoReadyPending(WIP) · 믿을 수 없는 표식은 불일치(WIP 아님) · 큐에 전부 남는다
+ *   반례 ①  판을 올린 뒤 기계 초안 46건 — 옛 판은 autoReadyPending(WIP) · 칸 없음 · 믿을 수 없는 표식은 불일치(WIP 아님) · 큐에 전부 남는다
  *   반례 ②  지금 계약 자동 적격 미도장 → WIP 유지
  *   반례 ③  지금 계약 발행 가능 행 → 기존 뜻(publishableNow · WIP)
  *   반례 ④  사람이 검토한 행(founder) → 판과 무관하게 selector 대상(배정 규칙)
- *   반례 ⑤  옛 판 자동 도장 행 → 자동 READY 가 열려 있으면 selector 대상 · 믿을 수 없는 표식 도장 행 → 열려 있어도 내지 않는다
+ *   반례 ⑤  옛 판 자동 도장 행 → 자동 READY 가 열려 있으면 selector 대상 · 칸 없음 · 믿을 수 없는 표식 도장 행 → 열려 있어도 내지 않는다
  *   반례 ⑥  읽기 경로 전부를 돌려도 DB 행 변경 0 (행 전체 스냅샷 대조)
  *   반례 ⑦  공급 분류 = 발행 러너 경로 분류 (칸마다 같은 id)
  *   반례 ⑧  공급 눈금은 capacity · 발행 눈금은 release — 섞이지 않는다
@@ -79,7 +80,7 @@ const envOf = (release: ReleaseStage, capacity: ReleaseStage, extra: Record<stri
   markedStageEnv({ [RELEASE_ENV]: release, [CAPACITY_ENV]: capacity, ...extra })
 
 type Mark = 'current' | 'knownLegacy' | 'otherDigest' | 'otherVersion' | 'none'
-/** 🔴 행 쪽 품질 계약 표식 — `current` 만 지금 코드 상수와 같다 · `knownLegacy` · `none` 은 나가는 표식이다(승인 #10) */
+/** 🔴 행 쪽 품질 계약 표식 — `current` 만 지금 코드 상수와 같다 · `knownLegacy` 도 나간다(승인 #10) · `none` 은 막는다(앞판 그대로) */
 const markOf = (m: Mark): Record<string, unknown> => {
   switch (m) {
     case 'current': return { [QUALITY_CONTRACT_KEY]: currentQualityContract() }
@@ -220,14 +221,14 @@ async function main(): Promise<void> {
     const id = await machineRow({ voice, mark: 'current', decidedBy: 'machine:auto-draft-v5' })
     oldIds.push(id); voiceOfOld.set(id, voice)
   }
-  /** ⑤ 자동 도장 행 — 믿을 수 없는 표식 2건 · 옛 판 · 칸 없음 2건 · 지금 계약 1건(대조) */
+  /** ⑤ 자동 도장 행 — 막히는 표식 3건(다른 digest · 모르는 판 · 칸 없음) · 알려진 옛 판 1건 · 지금 계약 1건(대조) */
   const oldAutoIds = [
     await machineRow({ voice: 'P05', mark: 'otherDigest', decidedBy: AUTO_DECIDER, stamp: true }),
     await machineRow({ voice: 'P06', mark: 'otherVersion', decidedBy: AUTO_DECIDER, stamp: true }),
+    await machineRow({ voice: 'P09', mark: 'none', decidedBy: AUTO_DECIDER, stamp: true }),
   ]
   const legacyAutoIds = [
     await machineRow({ voice: 'P08', mark: 'knownLegacy', decidedBy: AUTO_DECIDER, stamp: true }),
-    await machineRow({ voice: 'P09', mark: 'none', decidedBy: AUTO_DECIDER, stamp: true }),
   ]
   const curAutoId = await machineRow({ voice: 'P07', mark: 'current', decidedBy: AUTO_DECIDER, stamp: true })
   /** ② 지금 계약 자동 적격 미도장 */
@@ -271,7 +272,7 @@ async function main(): Promise<void> {
    * 🔴 **계약을 올린다** — 코드 상수는 이 프로세스에서 바꿀 수 없으므로 **행 쪽 표식**을 옛 것으로 옮긴다.
    *    검사의 fixture 조작이다(격리 DB). 코드 경로는 이 뒤로 **한 줄도 쓰지 않는다** — ⑥ 이 잰다.
    *    넷을 섞는다 — 지금 판 이름의 다른 digest · 알려진 옛 판 · 모르는 판 · 표식 없음. 넷 다 "지금 계약 아님" 이지만
-   *    나가는 것(옛 판 · 칸 없음)과 막히는 것(다른 digest · 모르는 판)이 갈린다.
+   *    나가는 것(알려진 옛 판)과 막히는 것(칸 없음 · 다른 digest · 모르는 판)이 갈린다.
    */
   const marks: Mark[] = ['otherDigest', 'knownLegacy', 'otherVersion', 'none']
   for (const [i, id] of oldIds.entries()) {
@@ -285,20 +286,22 @@ async function main(): Promise<void> {
     && stored.some((r) => readQualityContract(r.gateResults)?.version === QUALITY_CONTRACT_VERSION))
 
   // ⑥ 의 기준 — 여기부터 코드 경로만 돈다
-  const shipsIds = oldIds.filter((_, i) => ['knownLegacy', 'none'].includes(marks[i % marks.length]!))
+  const shipsIds = oldIds.filter((_, i) => marks[i % marks.length] === 'knownLegacy')
   const blockedIds = oldIds.filter((id) => !shipsIds.includes(id))
-  check('fixture — 나가는 표식 · 막히는 표식이 둘 다 있다', shipsIds.length === 23 && blockedIds.length === 23)
+  const absentIds = oldIds.filter((_, i) => marks[i % marks.length] === 'none')
+  check('fixture — 나가는 표식 · 막히는 표식이 둘 다 있다', shipsIds.length === 12 && blockedIds.length === 34 && absentIds.length === 11)
   const snap0 = await fullSnapshot(prisma)
   const counts0 = { q: await prisma.originalPostApprovalQueue.count(), post: await prisma.post.count() }
 
-  console.log('\n① 🔴 판을 올린 뒤 기계 초안 46건 — 옛 판 · 칸 없음은 WIP · 믿을 수 없는 표식만 불일치 · 큐에 남는다')
+  console.log('\n① 🔴 판을 올린 뒤 기계 초안 46건 — 옛 판은 WIP · 칸 없음 · 믿을 수 없는 표식은 불일치 · 큐에 남는다')
   const pub = await publisherView(prisma, E)
   const c = pub.classification
   {
-    check('🔴 🔴 **#10 — 옛 판 · 칸 없음 23건 → autoReadyPending · WIP** (앞판: 불일치)',
+    check('🔴 🔴 **#10 — 알려진 옛 판 12건 → autoReadyPending · WIP** (앞판: 불일치)',
       shipsIds.every((id) => c.ids.autoReadyPending.includes(id) && c.personaWipIds.includes(id)), JSON.stringify(c.counts))
-    check('🔴 🔴 **#10 — 다른 digest · 모르는 판 23건 → qualityContractMismatch · WIP 아님**',
-      blockedIds.every((id) => c.ids.qualityContractMismatch.includes(id) && !c.personaWipIds.includes(id)))
+    check('🔴 🔴 **#10 — 칸 없음 · 다른 digest · 모르는 판 34건 → qualityContractMismatch · WIP 아님** (칸 없음은 앞판 그대로)',
+      blockedIds.every((id) => c.ids.qualityContractMismatch.includes(id) && !c.personaWipIds.includes(id))
+      && absentIds.every((id) => c.ids.qualityContractMismatch.includes(id)))
     check('🔴 도장 전이라 자동 발행 대상 0 · 발행 가능 0', !oldIds.some((id) => pub.loaded.targets.some((t) => t.id === id) || pub.runnable.includes(id)))
     check('🔴 selector 코드는 그대로 HUMAN_REVIEW_REQUIRED — 사람 검토 묶음(`auto-ready-bundle-select`)이 계속 본다',
       oldIds.every((id) => pub.loaded.rejected.some((r) => r.id === id && r.code === 'HUMAN_REVIEW_REQUIRED')))
@@ -322,14 +325,14 @@ async function main(): Promise<void> {
       String(humanBucket))
   }
 
-  console.log('\n⑤ 🔴 자동 도장 행 — 옛 판 · 칸 없음은 열리면 나가고 · 믿을 수 없는 표식은 열려 있어도 내지 않는다')
+  console.log('\n⑤ 🔴 자동 도장 행 — 옛 판은 열리면 나가고 · 칸 없음 · 믿을 수 없는 표식은 열려 있어도 내지 않는다')
   {
     const open = await publisherView(prisma, E, true)
     check('대조 — 지금 계약 자동 도장 행은 열리면 selector 대상이다(열림을 실제로 흉내 냈다)',
       open.loaded.targets.some((t) => t.id === curAutoId))
-    check('🔴 🔴 **#10 — 옛 판 · 칸 없음 자동 도장 행 → 열리면 selector 대상(나간다)**',
+    check('🔴 🔴 **#10 — 알려진 옛 판 자동 도장 행 → 열리면 selector 대상(나간다)**',
       legacyAutoIds.every((id) => open.loaded.targets.some((t) => t.id === id)))
-    check('🔴 🔴 **믿을 수 없는 표식 자동 도장 행 → QUALITY_CONTRACT_MISMATCH · 대상 0 · 발행 줄에 없다**',
+    check('🔴 🔴 **칸 없음 · 믿을 수 없는 표식 자동 도장 행 → QUALITY_CONTRACT_MISMATCH · 대상 0 · 발행 줄에 없다**',
       oldAutoIds.every((id) => open.loaded.rejected.some((r) => r.id === id && r.code === 'QUALITY_CONTRACT_MISMATCH'))
       && !oldAutoIds.some((id) => open.loaded.targets.some((t) => t.id === id) || open.plan.freshOrdered.some((t) => t.id === id)
         || open.runnable.includes(id) || open.plan.nextPickedId === id))
@@ -374,13 +377,13 @@ async function main(): Promise<void> {
     console.log(`     공급 러너 wip — 합 ${loadAfter.wip.total} · 자동 도장 대기 ${loadAfter.wip.autoReadyPending}`
       + ` · 자동 품질 격리 ${loadAfter.wip.qualityQuarantine}(WIP 아님)`
       + ` · 발행 가능 ${loadAfter.wip.publishableNow} · 믿을 수 없는 계약 표식(WIP 아님) ${loadAfter.wip.qualityContractMismatch}`)
-    /** 🔴 자동 도장 4건은 처음부터 그 표식이다 — 전후 같으므로 차이에 들지 않는다. 옛 판 · 칸 없음 행은 WIP 에 남는다 */
+    /** 🔴 자동 도장 4건은 처음부터 그 표식이다 — 전후 같으므로 차이에 들지 않는다. 알려진 옛 판 행은 WIP 에 남는다 */
     const expectDrop = (code: string) => blockedIds.filter((id) => voiceOfOld.get(id) === code).length
-    check('🔴 🔴 **Persona 별 WIP 가 정확히 그 화자의 믿을 수 없는 표식 행 수만큼만 줄었다** (옛 판 · 칸 없음은 그대로 든다)',
+    check('🔴 🔴 **Persona 별 WIP 가 정확히 그 화자의 막히는 표식 행 수만큼만 줄었다** (알려진 옛 판은 그대로 든다)',
       rows.every((r) => r.before - r.after === expectDrop(r.code)),
       rows.filter((r) => r.before - r.after !== expectDrop(r.code)).map((r) => `${r.code}:${r.before}→${r.after}`).join(' '))
-    check('🔴 공급 러너 wip 에 믿을 수 없는 표식 수가 따로 적힌다(23 + 도장 2 = 25) — WIP 합에는 들지 않는다',
-      loadAfter.wip.qualityContractMismatch === 25 && loadAfter.wip.total === c.personaWipIds.length)
+    check('🔴 공급 러너 wip 에 막히는 표식 수가 따로 적힌다(34 + 도장 3 = 37) — WIP 합에는 들지 않는다',
+      loadAfter.wip.qualityContractMismatch === 37 && loadAfter.wip.total === c.personaWipIds.length)
     check('🔴 지금 계약 자동 도장 대기 화자(P17) · 사람 검토 옛 행 화자(P18)는 그 글을 계속 든다',
       loadAfter.byCode.P17!.readyCount >= 1 && loadAfter.byCode.P18!.readyCount >= 1)
   }

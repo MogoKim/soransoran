@@ -7,7 +7,7 @@
  * 품질 계약 표식의 신뢰 경계(`qualityContractStateOf` · `qualityContractReleasable`)와 그것을 부르는 네 자리
  * (발행 선택 · 자동 도장 · 발행 재검증 · 재고 셈)를 하나씩 망가뜨린 코드로 순수 검사 셋을 돌려
  * **기준선에 없던 FAIL 이 새로 생기는지** 본다. 새 FAIL 이 없으면 그 변이는 살아남은 것이다(죽은 방어).
- *   🔴 핵심 변이 — "모르는 판도 통과"(unknown → known-legacy) · "지금이 아니면 전부 막음"(앞판 회귀).
+ *   🔴 핵심 변이 — "모르는 판도 통과"(unknown → known-legacy) · "칸 없음도 통과" · "지금이 아니면 전부 막음"(앞판 회귀).
  * 겨냥 문장은 파일에 정확히 한 번 있어야 한다(0 · 2 이상 = 무효 = FAIL).
  * 🔴 제자리에서 바꾸고 변이마다 원본 바이트로 되돌린 뒤 sha256 을 대조한다. 신호 · 예외에도 되돌린다.
  *    도는 동안 이 worktree 를 고치거나 다른 검사를 돌리지 않는다.
@@ -34,10 +34,11 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
     edits: [{ file: QC, find: "  if (m.version === QUALITY_CONTRACT_VERSION) return m.digest === qualityContractDigest() ? 'current' : 'unknown'",
       replace: "  if (m.version === QUALITY_CONTRACT_VERSION) return 'current'" }] },
   { name: '🔴 지금이 아니면 전부 통과 — 신뢰 경계를 없앤다',
-    edits: [{ file: QC, find: "  return qualityContractStateOf(gateResults) !== 'unknown'", replace: '  return true' }] },
+    edits: [{ file: QC, find: "  return s === 'current' || s === 'known-legacy'", replace: '  return true' }] },
+  { name: '🔴 칸 없음도 통과 — 품질 계약 이전 행을 낸다',
+    edits: [{ file: QC, find: "  return s === 'current' || s === 'known-legacy'", replace: "  return s !== 'unknown'" }] },
   { name: '🔴 앞판 회귀 — 지금 판만 나간다(옛 판 재고가 묶인다)',
-    edits: [{ file: QC, find: "  return qualityContractStateOf(gateResults) !== 'unknown'",
-      replace: "  return qualityContractStateOf(gateResults) === 'current'" }] },
+    edits: [{ file: QC, find: "  return s === 'current' || s === 'known-legacy'", replace: "  return s === 'current'" }] },
   { name: '미래 판을 알려진 옛 판 목록에 넣는다',
     edits: [{ file: QC, find: "  'quality-v27', 'quality-v28', 'quality-v29', 'quality-v30', 'quality-v31', 'quality-v32', 'quality-v33',\n",
       replace: "  'quality-v27', 'quality-v28', 'quality-v29', 'quality-v30', 'quality-v31', 'quality-v32', 'quality-v33', 'quality-v99', 'quality-v0',\n" }] },

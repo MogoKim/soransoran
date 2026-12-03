@@ -29,7 +29,7 @@ import { isHumanReviewer, resolveHumanReviewer, LEGACY_DECISION_MARK } from '../
 import { planOriginalPostWithdrawal } from '../src/lib/original-post-withdrawal'
 import { selectAutoTargets, type AutoRow } from '../src/lib/original-post-auto-publish'
 import {
-  currentQualityContract, readQualityContract, qualityContractStateOf, KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS,
+  currentQualityContract, readQualityContract, qualityContractStateOf, qualityContractReleasable, KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS,
   QUALITY_CONTRACT_KEY, QUALITY_CONTRACT_VERSION,
 } from '../src/lib/quality-contract'
 import {
@@ -354,7 +354,8 @@ console.log('\n⑤ 🔴 selector — 기본 닫힘 · 도장이 지금 글과 �
 
   /**
    * 🔴 **판은 기록이다 — 신뢰 경계 넷** (11-19 승인 #10 · 12-03 · 앞판 2026-09-28 "지금 판이 아니면 전부 MISMATCH" 를 뒤집었다).
-   *    지금 판 · 알려진 옛 판 · 칸 없음 → 나간다 / 깨진 모양 · 모르는(미래) 판 · 지금 판 이름의 다른 digest → 막는다.
+   *    지금 판 · 표식이 있는 알려진 옛 판 → 나간다 / 칸 없음(품질 계약 이전 행 · 앞판 그대로) · 깨진 모양 · 모르는(미래) 판 ·
+   *    지금 판 이름의 다른 digest → 막는다.
    *    🔴 "지금이 아니면 전부 통과" 가 아니다 — 아래 막힘 반례가 그것을 잡는다.
    */
   const oldGate = (m: 'otherDigest' | 'otherVersion' | 'none' | 'future' | 'malformed'): Record<string, unknown> => ({
@@ -393,7 +394,8 @@ console.log('\n⑤ 🔴 selector — 기본 닫힘 · 도장이 지금 글과 �
     && currentQualityContract().digest !== V4_MARK.digest)
   check('🔴 🔴 **#10 반례 — 직전 판(quality-v33) READY 도 나간다**',
     codeOf(mk({ gateResults: { ...gateWith(GOOD_SR), [QUALITY_CONTRACT_KEY]: { version: 'quality-v33', digest: digestOf('v33') } } }), true) === 'TARGET')
-  check('🔴 🔴 **칸 없음(품질 계약 이전 행) → 지금 규칙대로 → 대상**', codeOf(mk({ gateResults: oldGate('none') }), true) === 'TARGET')
+  check('🔴 🔴 **칸 없음(품질 계약 이전 행) → 막는다(앞판 그대로) · QUALITY_CONTRACT_MISMATCH**',
+    codeOf(mk({ gateResults: oldGate('none') }), true) === 'QUALITY_CONTRACT_MISMATCH' && !qualityContractReleasable(oldGate('none')))
   check('🔴 지금 판 표식 READY 는 대상', codeOf(mk(), true) === 'TARGET')
   check('🔴 🔴 **#10 반례 — 모르는 판 · 미래 판 · 깨진 모양은 나가지 않는다**',
     codeOf(mk({ gateResults: oldGate('otherVersion') }), true) === 'QUALITY_CONTRACT_MISMATCH'

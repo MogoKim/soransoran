@@ -182,7 +182,7 @@ export type RejectCode =
   | 'AUTO_READY_CLOSED'
   /** 🔴 자동 도장 뒤에 제목·본문·판정 계약이 바뀌었다 */
   | 'AUTO_READY_STALE'
-  /** 🔴 자동 도장 행인데 품질 계약 표식을 믿을 수 없다(깨진 모양 · 모르는 판 · 지금 판 이름의 다른 digest) */
+  /** 🔴 자동 도장 행인데 품질 계약 표식이 없거나(품질 계약 이전 행) 믿을 수 없다(깨진 모양 · 모르는 판 · 지금 판 이름의 다른 digest) */
   | 'QUALITY_CONTRACT_MISMATCH'
 
 export const REJECT_LABEL: Record<RejectCode, string> = {
@@ -205,8 +205,8 @@ export const REJECT_LABEL: Record<RejectCode, string> = {
   AUTO_READY_CLOSED: '🔴 자동 도장 행인데 자동 READY 가 닫혀 있다 — 스위치·증거·결함을 본다',
   AUTO_READY_STALE: '🔴 자동 도장 뒤에 제목·본문·판정 계약이 바뀌었다 — 그 도장은 무효다',
   QUALITY_CONTRACT_MISMATCH:
-    '🔴 자동 도장 행인데 품질 계약 표식을 믿을 수 없다(깨진 모양 · 모르는 판) — 자동으로 나가지 않는다.'
-    + ' 옛 판은 나간다(판은 기록이다). 글은 큐에 그대로 남는다(삭제 · 재도장 · 계약 고쳐 쓰기 없음)',
+    '🔴 자동 도장 행인데 품질 계약 표식이 없거나(계약 이전 행) 믿을 수 없다(깨진 모양 · 모르는 판) — 자동으로 나가지 않는다.'
+    + ' 표식이 있는 옛 판은 나간다(판은 기록이다). 글은 큐에 그대로 남는다(삭제 · 재도장 · 계약 고쳐 쓰기 없음)',
 }
 
 export type Reject = { id: string; code: RejectCode }
@@ -352,7 +352,8 @@ export function selectAutoTargets(
       if ((r.decidedBy ?? '').trim() !== AUTO_DECIDER) { push(r.id, 'HUMAN_REVIEW_REQUIRED'); continue }
       /**
        * 🔴 **판은 기록이다 — 옛 판 자동 도장 행도 나간다** (11-19 승인 #10 · 앞판 2026-09-28 "지금 판만" 을 지웠다).
-       *    막는 것은 품질 계약 표식이 신뢰 경계를 넘은 적 없는 행(`unknown`) 하나다 — 발행 트랜잭션 재검증
+       *    나가는 것은 지금 판 · 표식이 있는 알려진 옛 판뿐이다. 칸 없음(계약 이전 행 · 앞판 그대로)과 신뢰 경계를
+       *    넘은 적 없는 표식(`unknown`)은 막는다 — 발행 트랜잭션 재검증
        *    (`recheckAutoReadyInTx`)과 같은 판정 `qualityContractReleasable` 을 부른다. 행은 고치지 않는다.
        *    🔴 **영구 사유가 일시 사유(닫힘)보다 먼저다** — 다시 열려도 못 나가는 행이 Persona WIP 를 점유하지 않는다.
        *    🔴 사람이 검토한 행(`founder`)은 이 블록에 들어오지 않는다 — 그 뜻은 그대로다.
