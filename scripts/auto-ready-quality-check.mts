@@ -89,7 +89,7 @@ const aj = {
   model: 'm',
   inputHash: 'h',
   provenance: 'machine-shadow',
-  boardTopic: 'FREE' as const,
+  topic: 'LIFE' as const, tags: [] as string[],
 }
 const measured = af.machineProfileMismatch(mEnv, mc as never)
 check('fixture 후보는 기계 profile 을 통째로 만족한다', measured.length === 0, measured.join(' · '))

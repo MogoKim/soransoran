@@ -534,7 +534,7 @@ async function main(): Promise<void> {
       model: 'm',
       inputHash: 'h',
       provenance: 'machine-shadow',
-      boardTopic: 'FREE' as const,
+      topic: 'LIFE' as const, tags: [] as string[],
     }
     const review = (sem: SemanticVerdict) => ({ deterministic: det, semanticCompletion: ok, semantic: sem })
     const cleanSem: SemanticVerdict = { ...warnSem, droppedFromSource: [], unsupportedAdditions: [] }

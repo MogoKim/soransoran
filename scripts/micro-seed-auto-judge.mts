@@ -26,9 +26,10 @@ import {
   judgeOne, summarize, checkRegression, violatesProvenance, parseSemantic, inputHashOf,
   mergeJudgeRows,
   hardGate, holdBeforeAsking, HARD_BLOCK, BODY_HEAD_MAX,
-  REASON_LABEL, RULE_VERSION, PROMPT_VERSION, AUTO_PROVENANCE, SKIPPED,
+  REASON_LABEL, RULE_VERSION, PROMPT_VERSION, AUTO_PROVENANCE, SKIPPED, readTopic,
   type Judgement, type JudgeInput, type RegressionRow, type SemanticOutcome, type SemanticStatus,
 } from '../src/lib/micro-seed-auto-judge'
+import { TAGS, MAX_POST_TAGS, readTags } from '../src/lib/tags'
 // 🔴 기존 LLM 경로를 그대로 쓴다. 새 HTTP 클라이언트도 새 SDK 도 만들지 않는다
 import { keyStatus, type LlmResponse, type ProviderModel } from './lib/voice-m3-provider.mjs'
 /**
@@ -186,7 +187,7 @@ export const JUDGE_MAX_TOKENS = 700
  *    이 프롬프트가 커질수록 전문이 새어 들어갈 자리가 생긴다 — 필드를 늘리지 마라.
  */
 export const SYSTEM_PROMPT = [
-  '너는 40대 중반~60대 중반 여성 커뮤니티의 소재 검수자다.',
+  '너는 30대부터 50대까지 여성들이 모인 커뮤니티의 소재 검수자다.',
   '주어진 글이 "우리 커뮤니티에서 다시 써서 올릴 소재" 로 적합한지 판정한다.',
   '',
   '🔴 **막지 않는다.** 커뮤니티의 날것 그대로의 이야기는 통과다.',
@@ -206,17 +207,19 @@ export const SYSTEM_PROMPT = [
   '',
   '🔴 **위 넷에 없으면 위험이 아니다.** risks 는 빈 배열이고 판정은 AUTO_SEED 다.',
   '',
-  '🔴 **게시판 중심 주제(boardTopic)** — 글의 **중심 주제**가 무엇이냐를 둘 중 하나로 적는다.',
-  '    🔴 **화자 본인/가족/제3자 여부와 무관하다.** 글의 **중심**이 갱년기 자체면 MENOPAUSE 다 — 화자가 겪는 중이든, 가족이 겪어 그 중심이 그 변화·치료·일상 변화에 있든 상관없다.',
-  '- MENOPAUSE: 글의 중심이 **갱년기/폐경/호르몬 변화 그 자체** 또는 그와 직접 묶인 증상·치료·생활·관계·일 경험이다',
-  '    예: "요즘 안면홍조·불면이 심해 호르몬 치료를 받을까 고민입니다"',
-  '    예: "갱년기 들어서 남편과 사이가 틀어졌는데"',
-  '    예: "엄마가 갱년기 호르몬 치료를 받고 몸이 많이 상하셨는데" (중심이 가족의 갱년기 변화·치료)',
-  '- FREE: 그 밖의 모든 글. **단순 언급**(truly incidental mention)은 FREE 다 — 갱년기 낱말이 지나가듯 한 번 나와도 중심이 아니면 FREE',
-  '    예: "주말에 전시회 갔다왔는데 (갱년기 때문에 땀이 좀 났지만) 오랜만에 좋았어요" (중심은 전시회)',
-  '    예: 요리·절약·여행·연예·가족 갈등 등',
-  '    🔴 **가입인사 · 자기소개 · 등업 양식 글은 FREE 다** — 양식에 갱년기 문항이 있어도 중심은 인사다. 막지 않는다(AUTO_SEED).',
-  '🔴 **출처 사이트로 추론하지 않는다** — remonterrace 라고 자동 MENOPAUSE 가 아니고 wgang 이라고 자동 FREE 가 아니다. 글의 중심이 무엇인가만 본다.',
+  '🔴 **주제(topic)** — 글의 **중심**이 무엇이냐를 셋 중 하나로 적는다. 지나가듯 한 번 나온 낱말은 중심이 아니다.',
+  '- BEAUTY: 피부 · 화장품 · 헤어 · 탈모 · 몸매 관리 · 패션 · 시술(보톡스 · 리프팅 · 레이저 등) 경험이나 질문이 중심이다',
+  '    예: "리프팅 받고 한 달 됐는데 붓기가 안 빠져요"',
+  '- ENT: 드라마 · 예능 · 연예인 · 영화 · 유튜브 · 뉴스 이슈가 중심이다',
+  '    예: "어제 그 드라마 결말 보신 분 계세요"',
+  '- LIFE: 그 밖의 모든 글 — 가족 · 육아 · 부부 · 직장 · 돈 · 건강 · 갱년기 · 살림 · 인간관계 · 가입인사 등. 애매하면 LIFE',
+  '    예: "드라마 보다가 남편이랑 말다툼했어요" (중심은 부부 사이)',
+  '    🔴 가입인사 · 자기소개 · 등업 양식 글도 LIFE 다. 막지 않는다(AUTO_SEED).',
+  '🔴 **출처 사이트로 추론하지 않는다.** 글의 중심이 무엇인가만 본다.',
+  '',
+  `🔴 **태그(tags)** — 아래 목록에서 글 내용과 바로 맞는 것을 0~${MAX_POST_TAGS}개 고른다. 앞의 영문 이름으로 적는다.`,
+  '    목록에 없는 말을 만들지 않는다. 맞는 것이 없으면 빈 배열이다.',
+  `    ${TAGS.map((t) => `${t.slug}(${t.label})`).join(' · ')}`,
   '',
   '🔴 **판정(decision)** — 셋 중 하나다. 글의 길이·형식·종류는 묻지 않는다(그것은 우리가 정한다).',
   '- AUTO_SEED: 위 넷에 해당하지 않는다. 소재로 쓸 수 있다',
@@ -228,7 +231,8 @@ export const SYSTEM_PROMPT = [
   ' "confidence":0.0~1.0,',
   ' "risks":["위 이름 중 해당하는 것. 없으면 빈 배열"],',
   ' "communityAngle":"우리 커뮤니티에서 어떤 이야기가 될지 한 줄. 40자 이내",',
-  ' "boardTopic":"MENOPAUSE 또는 FREE"}',
+  ' "topic":"BEAUTY|ENT|LIFE",',
+  ' "tags":["위 목록의 영문 이름. 없으면 빈 배열"]}',
 ].join('\n')
 
 /** 🔴 보내는 것이 이게 전부다. 전문 필드가 없다 */
@@ -360,8 +364,9 @@ const CACHE_PATH = join(DATA_DIR, 'auto-judge-cache.json')
 type CacheEntry = {
   decision: string; confidence: number | null; semanticRisks: string[]
   communityAngle: string; semanticStatus: string; attemptCount: number
-  /** 🔴 2026-10-19 — 중심 주제 (MENOPAUSE|FREE). parseSemantic 실패로 null 일 수 있다 */
-  boardTopic: 'MENOPAUSE' | 'FREE' | null
+  /** 진열 정보 — 성공한 판정만 캐시하므로 늘 있다. 읽을 때 다시 기본값 규칙을 지난다 */
+  topic: string
+  tags: string[]
 }
 /**
  * 🔴 캐시 열쇠 — **원천 (사이트, id)** 를 담는다(2026-09-30 야간 P0-B). 앞판은 id 만 담아 같은 번호 다른 사이트 글이
@@ -489,10 +494,10 @@ async function main(): Promise<void> {
     if (c !== undefined) {
       hit += 1
       outcome = {
-        verdict: c.semanticStatus === 'ok' && c.boardTopic !== null
+        verdict: c.semanticStatus === 'ok'
           ? { decision: c.decision as never, confidence: c.confidence ?? 0,
             risks: c.semanticRisks as never[], communityAngle: c.communityAngle,
-            boardTopic: c.boardTopic }
+            topic: readTopic(c.topic), tags: readTags(c.tags) }
           : null,
         status: c.semanticStatus as SemanticStatus,
         attemptCount: c.attemptCount, providerErrorCode: null, model: JUDGE_MODEL,
@@ -506,7 +511,7 @@ async function main(): Promise<void> {
         cache.set(k, {
           decision: outcome.verdict?.decision ?? '', confidence: outcome.verdict?.confidence ?? null,
           semanticRisks: outcome.verdict?.risks ?? [], communityAngle: outcome.verdict?.communityAngle ?? '',
-          boardTopic: outcome.verdict?.boardTopic ?? null,
+          topic: outcome.verdict?.topic ?? 'LIFE', tags: outcome.verdict?.tags ?? [],
           semanticStatus: outcome.status, attemptCount: outcome.attemptCount,
         })
       }
@@ -548,10 +553,10 @@ async function main(): Promise<void> {
       if (c !== undefined) {
         hit += 1
         outcome = {
-          verdict: c.semanticStatus === 'ok' && c.boardTopic !== null
+          verdict: c.semanticStatus === 'ok'
             ? { decision: c.decision as never, confidence: c.confidence ?? 0,
               risks: c.semanticRisks as never[], communityAngle: c.communityAngle,
-              boardTopic: c.boardTopic }
+              topic: readTopic(c.topic), tags: readTags(c.tags) }
             : null,
           status: c.semanticStatus as SemanticStatus,
           attemptCount: c.attemptCount, providerErrorCode: null, model: JUDGE_MODEL,
@@ -563,7 +568,7 @@ async function main(): Promise<void> {
           cache.set(k, {
             decision: outcome.verdict?.decision ?? '', confidence: outcome.verdict?.confidence ?? null,
             semanticRisks: outcome.verdict?.risks ?? [], communityAngle: outcome.verdict?.communityAngle ?? '',
-            boardTopic: outcome.verdict?.boardTopic ?? null,
+            topic: outcome.verdict?.topic ?? 'LIFE', tags: outcome.verdict?.tags ?? [],
             semanticStatus: outcome.status, attemptCount: outcome.attemptCount,
           })
         }
