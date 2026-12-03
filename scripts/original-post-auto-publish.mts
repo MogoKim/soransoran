@@ -431,10 +431,10 @@ for (let attempt = 0; attempt <= stock.targets.length; attempt += 1) {
   }
   res = await publishOriginalPostTx(prisma, {
     queueId: target.id, publishedToday,
-    // 게시판 = 주제 · 쓴 사람의 그날 나이 — 생일은 Pool 문서 카드에서(못 읽으면 FORTIES · 막지 않는다)
-    personaBirthDates: BIRTH_DATES.map,
     // 🔴 launchd(`local`)·GitHub 예약(`schedule`)만 무인 회차다 — `manual` 은 표식을 남기지 않는다
     mode: { kind: 'scheduled', releaseStage: scale.releaseStage, planned, unattended: TRIGGER === 'local' || TRIGGER === 'schedule' },
+    // 게시판 = 주제 · 쓴 사람의 그날 나이 — 생일은 Pool 문서 카드에서(못 읽으면 FORTIES · 막지 않는다)
+    personaBirthDates: BIRTH_DATES.map,
     // 🔴 자동 도장 행은 트랜잭션 안에서 스위치·도장·경고·DB 증거·결함을 다시 본다 · 단계 천장도 이 env 다
     autoReadyEnv: process.env,
     // 🔴 자동 행의 배정은 트랜잭션 안에서 쓴다(사람 행은 undefined)
