@@ -29,10 +29,14 @@ import { BRAND_NAME } from '@/lib/brand-name'
  * 🔴 배너 문구는 글씨 크기 설정을 따르지 않는다. 화면 폭에만 반응한다
  *    (모바일 29/20px · 데스크탑 44/24px).
  *    여기 두 줄은 읽는 본문이 아니라 브랜드 타이포다 — 사진 위에 놓인 고정 문구라
- *    자리와 크기가 정해져 있고, 늘릴 여백이 없다.
- *    실제로 "크게" 에서 3단을 따라가게 뒀더니 31.2px 이 되어 필요 폭 257px 이
- *    상한 252px 을 넘겼고, 제목이 "여성을 위한…" 으로 잘렸다.
+ *    자리와 크기가 정해져 있고, 3:1 띠(360px 에서 높이 120px)에 두 줄 넘게 들일 여백이 없다.
  *    본문·목록·카테고리는 그대로 3단을 따라간다 — 여기만 예외다.
+ *
+ * 🔴 문구에 말줄임(line-clamp)도 폭 상한(max-w)도 걸지 않는다. 문구가 곧 첫 화면의 말이라
+ *    「…」 로 잘리면 말이 끊긴다 — 360px 에서 폭 상한 72% 가 옛 제목을 「…」 로 잘랐다.
+ *    지금 문구는 360px 에서 제목 207px · 부제 193px 로 한 줄에 들고(본문 폭 320px),
+ *    오른쪽 끝이 화면 63% 안이라 그라디언트가 진한 쪽에 선다(2026-12-03 실측).
+ *    문구를 바꾸면 360px 에서 한 줄에 드는지 다시 잰다.
  */
 export default function HomeHero() {
   return (
@@ -55,11 +59,11 @@ export default function HomeHero() {
       {/* 좁은 화면은 아래에 붙이고, 넓은 화면은 세로 가운데에 둔다 —
           모바일에서 가운데 정렬하면 글자가 얼굴 위로 올라온다. */}
       <div className="absolute inset-0 flex flex-col items-start justify-end gap-1.5 px-5 pb-3 text-left lg:justify-center lg:gap-3 lg:px-16 lg:pb-0">
-        <h1 className="line-clamp-1 max-w-[72%] shrink-0 break-keep font-bold leading-[1.4] text-white text-[clamp(29px,7.4vw,44px)] lg:line-clamp-none lg:max-w-none">
-          여성을 위한 커뮤니티
+        <h1 className="shrink-0 break-keep font-bold leading-[1.4] text-white text-[clamp(29px,7.4vw,44px)]">
+          우리끼리 {BRAND_NAME}
         </h1>
-        <p className="line-clamp-1 max-w-[72%] shrink-0 break-keep leading-snug text-white/90 text-[clamp(20px,4.8vw,24px)] lg:line-clamp-none lg:max-w-none">
-          갱년기, 가족, 일상까지 같이
+        <p className="shrink-0 break-keep leading-snug text-white/90 text-[clamp(20px,4.8vw,24px)]">
+          오늘 수다, 여기서 풀어요
         </p>
       </div>
     </section>

@@ -62,9 +62,21 @@ export type BoardSort = (typeof BOARD_SORTS)[number]
  * 🔴 모르는 값은 막지 않고 최신순으로 돌린다.
  *    주소를 손으로 고쳤다고 목록이 비거나 404 가 되면, 고장 난 것으로 보인다.
  *    기본값이 최신순이므로 되돌아갈 곳이 언제나 있다.
+ *
+ * 🔴 `open` = 지금 화면이 여는 정렬(board-registry 의 OPEN_BOARD_SORTS). 닫힌 정렬(켬의 조회순)도
+ *    모르는 값과 똑같이 최신순으로 읽는다. 기본값을 두지 않는다 — 빠뜨린 자리를 컴파일이 잡게 한다.
+ *    (이 파일은 import 가 없어야 해서 스위치 값을 직접 읽지 않고 받는다)
  */
-export function parseBoardSort(value: string | undefined): BoardSort {
-  return BOARD_SORTS.includes(value as BoardSort) ? (value as BoardSort) : 'latest'
+export function parseBoardSort(value: string | undefined, open: readonly BoardSort[]): BoardSort {
+  return open.includes(value as BoardSort) ? (value as BoardSort) : 'latest'
+}
+
+/**
+ * 정렬 탭 줄에 그릴 정렬 — 열린 정렬이 하나뿐이면 빈 목록이고, 탭 줄을 그리지 않는다.
+ * 🔴 누를 것이 하나인 탭은 눌러도 아무 일이 없다(스위치 켬 = 최신순만).
+ */
+export function sortTabKeys(open: readonly BoardSort[]): readonly BoardSort[] {
+  return open.length < 2 ? [] : open
 }
 
 /**

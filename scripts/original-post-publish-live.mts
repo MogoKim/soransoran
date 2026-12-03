@@ -35,6 +35,9 @@ import {
   PUBLISH_BLOCK_LABEL, type PublishBlockCode,
 } from '../src/lib/original-post-publish'
 import { publishOriginalPostTx } from '../src/lib/original-post-publish-tx'
+import { postHref } from '../src/lib/post-href'
+import type { BoardType } from '../src/lib/board-registry'
+import { loadPersonaBirthDates } from './lib/persona-birth-dates.mjs'
 import { MANUAL_PUBLISH_CAP, judgeManualLimit } from '../src/lib/original-post-publish'
 import { resolveScale, SAFEST_SCALE, describeScale } from '../src/lib/scale-runtime'
 import { verifyPublishedRow } from '../src/lib/original-post-publish-verify'
@@ -250,17 +253,23 @@ if (LIMIT !== take.length) {
 console.log(`\n══ 발행 ${take.length}건 (--limit ${LIMIT}) ══`)
 let done = 0
 let failedCount = 0
+/** 쓴 사람의 생일 — 게시판(`routeBoard`)의 나이 입력. 못 읽으면 나이 미상 → FORTIES(막지 않는다) */
+const BIRTH_DATES = loadPersonaBirthDates()
+if (BIRTH_DATES.note !== null) console.log(`  🟡 ${BIRTH_DATES.note} — 나이로 정하는 게시판은 FORTIES 로 간다`)
 for (const id of take) {
   // 🔴 매 건 직전에 다시 센다. 같은 실행 안에서도 cap 이 소비된다
   const today = await prisma.personaActivityLog.count({
     where: { kind: 'post', createdAt: { gte: dayStart } },
   })
   // 🔴 사람이 부르는 긴급 단건 경로 — 기존 동작 그대로(주입 상한 · 슬롯 게이트 없음)
-  const res = await publishOriginalPostTx(prisma, { queueId: id, publishedToday: today, mode: { kind: 'manual-live', dailyCap: RELEASE_DAILY_CAP } })
+  const res = await publishOriginalPostTx(prisma, {
+    queueId: id, publishedToday: today, mode: { kind: 'manual-live', dailyCap: RELEASE_DAILY_CAP }, personaBirthDates: BIRTH_DATES.map,
+  })
   if (res.kind === 'published') {
     done += 1
-    console.log(`  ✅ ${id}\n     Post ${res.postId} · ${res.personaCode} · ${res.boardType}`)
-    console.log(`     https://soransoran.com/community/free/${res.postId}`)
+    console.log(`  ✅ ${id}\n     Post ${res.postId} · ${res.personaCode} · ${res.boardType} · 태그 ${res.tags?.length ? res.tags.join(',') : '없음'}`)
+    if (res.displayNote) console.log(`     🟡 진열 정보 기본값 — ${res.displayNote}`)
+    console.log(`     https://soransoran.com${postHref({ id: res.postId, boardType: res.boardType as BoardType })}`)
     console.log('     🔴 이 글은 검색에 노출됩니다 — sitemap 에 실립니다')
   } else if (res.kind === 'blocked') {
     failedCount += 1

@@ -5,6 +5,7 @@ import { loginHref } from '@/lib/callback-url'
 import { displayName } from '@/lib/display-name'
 import PageShell from '@/components/layouts/PageShell'
 import SignOutButton from '@/components/features/SignOutButton'
+import MarketingConsentRow from '@/components/features/my/MarketingConsentRow'
 import { requireMyUserId, MenuGroup, MenuRow } from '@/components/features/my/shell'
 
 export const dynamic = 'force-dynamic'
@@ -95,6 +96,8 @@ export default async function MyPage() {
             {MENU.map((item) => (
               <MenuRow key={item.href} {...item} />
             ))}
+            {/* 개인정보처리방침이 「끄는 곳 = 마이 페이지」 라고 적는 자리다. 이 줄을 옮기면 방침 문장도 같이 고친다 */}
+            <MarketingConsentRow initialOn={profile.marketingConsentAt !== null} />
           </MenuGroup>
         </section>
 

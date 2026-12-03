@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
 import { SITE } from '@/lib/brand'
 import { CONTACT_EMAIL } from '@/lib/public-site-info'
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
  * 🔴 광고 고지(5 · 7 · 9항)는 S-MON 정본(docs/operations/MONETIZATION-CANON.md) §7 을 따른다.
  *    이 방침을 배포했다고 광고가 켜지지 않는다. 광고 요청은 광고 gate(src/lib/ads/gate.ts)가 정한다.
  */
-const EFFECTIVE_DATE = '2026년 10월 12일'
+const EFFECTIVE_DATE = '2026년 12월 3일'
 
 function Article({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -53,6 +54,7 @@ export default function PrivacyPage() {
           <p>7. 회원 본인 확인과 중복·부정 가입 방지</p>
           <p>8. 서비스 이용 현황 분석 및 품질 개선</p>
           <p>9. 광고 게재, 광고 빈도 관리, 광고 성과 집계 및 무효 트래픽 방지</p>
+          <p>10. 광고성 정보 수신에 동의한 회원에게 광고성 정보 전송 및 수신 동의·철회 이력 관리</p>
         </Article>
 
         <Article title="2. 처리하는 개인정보 항목">
@@ -132,8 +134,12 @@ export default function PrivacyPage() {
 
           <p className="mt-3 text-sm text-content-muted">
             전화번호는 위에 적은 목적으로만 사용하며, 광고나 홍보 정보를 보내는 데 쓰지 않습니다.
-            광고성 정보를 받아 보시려면 별도의 수신 동의가 필요하며, 서비스는 현재 그 동의를 받고
-            있지 않습니다.
+            광고성 정보는 수신에 따로 동의하신 분께만 보냅니다. 이 동의는 선택이며, 동의하지
+            않으셔도 서비스 이용에 제한이 없습니다. 동의는 언제든지{' '}
+            <Link href="/my" className="text-link underline underline-offset-2">
+              내 정보
+            </Link>{' '}
+            화면의 「광고성 정보 받기」에서 끄거나 다시 켜실 수 있습니다.
           </p>
 
           <p className="mt-2 font-bold">나. 서비스 이용 과정에서 생성·수집되는 정보</p>
@@ -142,6 +148,7 @@ export default function PrivacyPage() {
           <p>· 페이지 조회, 스크롤, 클릭 등 서비스 이용 통계</p>
           <p>· 서비스 이용 설정을 위한 쿠키 및 브라우저 저장 정보</p>
           <p>· 광고가 표시되는 경우 광고 표시·상호작용 정보와 광고용 쿠키 또는 유사 식별자(9항)</p>
+          <p>· 광고성 정보 수신 동의 여부와 동의·철회 일시(가입할 때나 내 정보 화면에서 선택한 경우)</p>
           <p className="mt-2 text-sm text-content-muted">
             서비스는 주민등록번호, 계좌정보, 결제정보 등 민감한 정보를 수집하지 않습니다.
           </p>
@@ -342,6 +349,10 @@ export default function PrivacyPage() {
           <p className="mt-2">
             권리 행사는 {CONTACT_EMAIL} 으로 요청하실 수 있으며, 서비스는 지체 없이 확인 후 조치합니다.
             본인 확인이 필요한 경우 추가 확인을 요청할 수 있습니다.
+          </p>
+          <p>
+            광고성 정보 수신 동의는 내 정보 화면의 「광고성 정보 받기」에서 직접 끄실 수 있으며,
+            처리한 날짜를 그 자리에서 알려드립니다.
           </p>
         </Article>
 

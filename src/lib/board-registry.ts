@@ -16,6 +16,8 @@
  *    켬   = 새 메뉴 · 새 글쓰기 게시판 다섯.
  *    전환 일주일 뒤 스위치 · 각 줄의 `legacy` 칸 · 아래 분기를 함께 지운다(설계 15절).
  */
+import type { BoardSort } from '@/lib/list-query'
+
 export type BoardType =
   | 'MENOPAUSE'
   | 'FREE'
@@ -28,8 +30,8 @@ export type BoardType =
   | 'BEAUTY'
   | 'ENT'
 
-/** 상단 메뉴 아이콘 종류 — 새 게시판의 아이콘 모양은 화면 작업(08)이 정한다. 그 전에는 있는 모양을 쓴다 */
-export type MenuIconName = 'heart' | 'chat' | 'book' | 'star'
+/** 상단 메뉴 아이콘 종류 — 새 게시판의 아이콘 모양은 화면 작업(08)이 정한다. 그 전에는 있는 모양을 쓴다 · home 은 「홈」 칸 */
+export type MenuIconName = 'heart' | 'chat' | 'book' | 'star' | 'home'
 
 /**
  * 🔴 피벗 전환 스위치 — 빌드 시점 값이다(`NEXT_PUBLIC_*`). Preview 는 켬 · 운영은 전환 밤에 켠다.
@@ -364,6 +366,54 @@ export const BROWSE_HREF: string = (
 export const MENU_BOARDS = BOARD_REGISTRY.filter((b) => (PIVOT_IA ? b.showInMenu : b.legacy.showInMenu)).sort(
   (a, b) => MENU_ORDER[a.type] - MENU_ORDER[b.type],
 )
+
+/** 상단 메뉴 한 칸이 그리는 것 — 게시판 칸과 「홈」 칸이 같은 꼴이다 */
+export type MenuCell = Pick<BoardMeta, 'label' | 'href' | 'icon' | 'iconBgVar' | 'iconStrokeVar' | 'iconTextVar'> & {
+  key: string
+}
+
+/**
+ * 🔴 켬에서 상단 메뉴 맨 앞에 「홈」 칸을 두는가(8칸) — 창업자 12-02 결정.
+ *    창업자 폰 확인 뒤 7칸(로고 = 홈)으로 되돌릴 때는 이 값 하나만 false 로 바꾼다.
+ *    꺼짐에는 닿지 않는다(옛 메뉴는 지금 운영 화면 그대로).
+ */
+const MENU_HOME_ON_PIVOT = true
+
+/**
+ * 「홈」 칸 — 게시판이 아니라 BOARD_REGISTRY 에 넣지 않는다(넣으면 getBoardBySlug · sitemap · 메뉴 판정이 홈을 게시판으로 읽는다).
+ * 색은 보드 색이 아니라 브랜드 토큰이다 — 어느 방에도 속하지 않는 첫 화면이라 방 색을 빌리지 않는다.
+ */
+const HOME_MENU_CELL: MenuCell = {
+  key: 'HOME',
+  label: '홈',
+  href: '/',
+  icon: 'home',
+  iconBgVar: '--surface-soft',
+  iconStrokeVar: '--brand-strong',
+  iconTextVar: '--brand-strong',
+}
+
+/** 상단 메뉴가 그리는 칸 — 켬: 홈 · 전체글 · 30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 · 매거진 / 꺼짐: MENU_BOARDS 그대로 */
+export const MENU_CELLS: readonly MenuCell[] = [
+  ...(PIVOT_IA && MENU_HOME_ON_PIVOT ? [HOME_MENU_CELL] : []),
+  ...MENU_BOARDS.map(({ type, label, href, icon, iconBgVar, iconStrokeVar, iconTextVar }) => ({
+    key: type,
+    label,
+    href,
+    icon,
+    iconBgVar,
+    iconStrokeVar,
+    iconTextVar,
+  })),
+]
+
+/**
+ * 목록 정렬에서 고를 수 있는 것 — 켬 = 최신순만(「조회순」을 숨기고 탭 줄도 없다 · 창업자 12-02) / 꺼짐 = 최신순 · 조회순(지금 운영 화면).
+ * 🔴 탭만 숨기지 않는다. `?sort=views` 로 들어와도 parseBoardSort 가 이 목록 밖 값을 최신순으로 읽는다 —
+ *    탭이 없는 정렬이 주소로만 살아 있으면 canonical · 쪽 링크가 숨긴 정렬을 계속 퍼뜨린다.
+ *    전환 일주일 뒤 꺼짐 갈래를 지운다.
+ */
+export const OPEN_BOARD_SORTS: readonly BoardSort[] = PIVOT_IA ? ['latest'] : ['latest', 'views']
 
 /**
  * 전체글(/community/all)을 여는가 — 메뉴에 전체글 칸이 있을 때만(켬). 꺼짐이면 404.

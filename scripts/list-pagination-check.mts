@@ -37,6 +37,7 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import {
   BOARD_PAGE_SIZE,
+  BOARD_SORTS,
   buildBoardListHref,
   buildMagazineListHref,
   firstParam,
@@ -109,11 +110,13 @@ expect(
   Number.MAX_SAFE_INTEGER,
 )
 
-console.log('\n══════ sort 파싱 — 모르는 값은 최신순')
-expect('없으면 latest', parseBoardSort(undefined), 'latest')
-expect('views 는 그대로', parseBoardSort('views'), 'views')
-expect('모르는 값은 latest', parseBoardSort('likes'), 'latest')
-expect('대문자는 모르는 값', parseBoardSort('VIEWS'), 'latest')
+console.log('\n══════ sort 파싱 — 모르는 값 · 닫힌 정렬은 최신순')
+expect('없으면 latest', parseBoardSort(undefined, BOARD_SORTS), 'latest')
+expect('views 는 그대로(열려 있을 때 — 스위치 꺼짐)', parseBoardSort('views', BOARD_SORTS), 'views')
+expect('모르는 값은 latest', parseBoardSort('likes', BOARD_SORTS), 'latest')
+expect('대문자는 모르는 값', parseBoardSort('VIEWS', BOARD_SORTS), 'latest')
+expect('닫힌 views 는 latest(스위치 켬 · ?sort=views 로 와도 기본 정렬)', parseBoardSort('views', ['latest']), 'latest')
+expect('닫혀도 latest 는 그대로', parseBoardSort('latest', ['latest']), 'latest')
 
 console.log('\n══════ 마지막 쪽')
 expect('0건이어도 1쪽은 있다', lastPageOf(0), 1)
@@ -156,7 +159,7 @@ for (const [page, sort] of [[1, 'latest'], [2, 'latest'], [1, 'views'], [5, 'vie
   const query = new URLSearchParams(href.split('?')[1] ?? '')
   expect(
     `${href} → page ${page} · sort ${sort}`,
-    [parsePageParam(query.get('page') ?? undefined), parseBoardSort(query.get('sort') ?? undefined)],
+    [parsePageParam(query.get('page') ?? undefined), parseBoardSort(query.get('sort') ?? undefined, BOARD_SORTS)],
     [page, sort],
   )
 }
