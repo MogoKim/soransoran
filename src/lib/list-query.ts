@@ -72,6 +72,14 @@ export function parseBoardSort(value: string | undefined, open: readonly BoardSo
 }
 
 /**
+ * 정렬 탭 줄에 그릴 정렬 — 열린 정렬이 하나뿐이면 빈 목록이고, 탭 줄을 그리지 않는다.
+ * 🔴 누를 것이 하나인 탭은 눌러도 아무 일이 없다(스위치 켬 = 최신순만).
+ */
+export function sortTabKeys(open: readonly BoardSort[]): readonly BoardSort[] {
+  return open.length < 2 ? [] : open
+}
+
+/**
  * 주소창의 page 값을 페이지 번호로 바꾼다. **양의 정수 문자열만 정상값이다.**
  *
  * 🔴 정렬과 같은 태도다 — 형식이 틀린 값에 404 를 주지 않고 1쪽으로 돌린다.

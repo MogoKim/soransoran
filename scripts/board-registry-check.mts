@@ -4,6 +4,7 @@
  *   ① 스위치 꺼짐(지금 운영) — 메뉴 = 베스트 · 갱년기톡 · 자유게시판 · 매거진 · 글쓰기 = 갱년기톡 · 자유게시판
  *   ② 스위치 켬(전환 뒤)     — 메뉴 = 전체글 · 30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 · 매거진 · 글쓰기 = 새 다섯
  *      · 메뉴 칸 = 맨 앞 「홈」 + 그 일곱(8칸 · 꺼짐은 메뉴 그대로) · 목록 정렬 = 최신순만(꺼짐 = 최신순 · 조회순)
+ *      · 정렬 탭 줄 = 켬 0칸(그리지 않는다) · 꺼짐 2칸 — 목록 화면이 그 값으로 탭 줄을 거는가까지 본다
  *   ③ 글이 사는 곳(isCommunity)은 스위치와 무관하게 일곱(새 다섯 + 옛 둘)
  *   ④ slug · href · type 중복 0 · 옛 게시판은 writable: false · 모아보기 · 매거진은 isCommunity: false
  *   ⑤ 표에 가짜 게시판 한 줄을 더한 사본 → COMMUNITY_BOARDS · WRITABLE_BOARDS(켬) · 메뉴가 따라온다 ·
@@ -20,6 +21,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { sortTabKeys, type BoardSort } from '../src/lib/list-query'
 
 const REG = 'src/lib/board-registry.ts'
 
@@ -86,6 +88,7 @@ check('메뉴 = 베스트 · 갱년기톡 · 자유게시판 · 매거진', same
 check('글쓰기 = menopause · free', same(off.writable, ['menopause', 'free']), off.writable.join(','))
 check('메뉴 칸 = 메뉴 그대로(「홈」 칸 없음)', same(off.menuCells, off.menu), off.menuCells.join(','))
 check('정렬 = 최신순 · 조회순', same(off.sorts, ['latest', 'views']), off.sorts.join(','))
+check('정렬 탭 줄 = 2칸', sortTabKeys(off.sorts as BoardSort[]).length === 2)
 
 console.log('② 스위치 켬 = 전환 뒤')
 check('PIVOT_IA = true', on.pivot === true)
@@ -96,6 +99,13 @@ check('켬에서 옛 게시판 · 베스트는 메뉴에 없다', !on.menu.some(
 check('메뉴 칸 = 홈 + 메뉴 일곱(8칸 · 홈은 /)',
   same(on.menuCells, ['홈', ...on.menu]) && on.menuCellHrefs[0] === '/', on.menuCells.join(','))
 check('정렬 = 최신순만(조회순 숨김)', same(on.sorts, ['latest']), on.sorts.join(','))
+check('정렬 탭 줄 = 0칸(누를 것이 하나인 탭은 그리지 않는다)', sortTabKeys(on.sorts as BoardSort[]).length === 0)
+{
+  // 목록 화면이 그 값으로 탭 줄을 거는가 — 함수가 맞아도 화면이 안 쓰면 탭 줄은 그대로 그려진다
+  const screen = readFileSync('src/components/features/BoardListScreen.tsx', 'utf8')
+  check('BoardListScreen 이 sortTabKeys(OPEN_BOARD_SORTS) 로 탭을 고르고 빈 목록이면 탭 줄을 그리지 않는다',
+    /sortTabKeys\(OPEN_BOARD_SORTS\)/.test(screen) && /SORT_TABS\.length > 0 \? \(\s*<nav aria-label="정렬"/.test(screen))
+}
 
 console.log('③ 글이 사는 곳은 스위치와 무관')
 const seven = ['THIRTIES', 'FORTIES', 'FIFTIES_PLUS', 'BEAUTY', 'ENT', 'MENOPAUSE', 'FREE']
