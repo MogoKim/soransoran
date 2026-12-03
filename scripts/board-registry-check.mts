@@ -135,7 +135,7 @@ console.log('⑤ 표에 가짜 게시판 한 줄을 더하면 파생 목록이 �
   }
   // 글이 사는 곳을 읽는 자리 — 표에서 파생하는가(손 목록이면 가짜가 따라오지 못한다)
   const derives: [string, RegExp][] = [
-    ['src/app/sitemap.ts', /COMMUNITY_BOARDS|COMMUNITY_BOARD_TYPES/],
+    ['src/lib/sitemap-files.ts', /COMMUNITY_BOARDS|COMMUNITY_BOARD_TYPES/],
     ['src/lib/queries/posts.ts', /COMMUNITY_BOARDS|COMMUNITY_BOARD_TYPES/],
     ['src/lib/best-ranking-db.ts', /COMMUNITY_BOARDS|COMMUNITY_BOARD_TYPES/],
     ['src/lib/home-popular-views.ts', /COMMUNITY_BOARD_TYPES/],

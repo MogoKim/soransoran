@@ -76,6 +76,8 @@ npm run check:comment-thread-db
 npm run operator:compose-db-check
 # 답 기다리는 글 — 실회원 글 조회 조건 · 실제 운영 댓글 저장과의 연결 · 7일·200편 경계(2026-11-16)
 npm run member-response:db-check
+# sitemap — 수정일(글 · 마지막 공개 댓글) · 목록 1쪽 줄 · 5,000 편마다 파일 나눔(2026-12-03)
+npm run sitemap:db-check
 npm run persona:comment-loop-db-check
 npm run persona:followup-db-check
 npm run persona:autogen-db-check

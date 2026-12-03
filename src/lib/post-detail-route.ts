@@ -5,6 +5,8 @@ import { getPostDetail } from '@/lib/queries/posts'
 import { isSearchIndexable, robotsMetaFor } from '@/lib/post-visibility'
 import { postContentToSummary } from '@/lib/post-html'
 import { postHref, resolvePostRoute, type PostRouteRequest } from '@/lib/post-href'
+import { postLastModified } from '@/lib/post-last-modified'
+import { SITE } from '@/lib/brand'
 import type { PostDetail } from '@/components/features/PostDetailScreen'
 
 /**
@@ -31,6 +33,20 @@ export async function openPostRoute(
     redirect(decision.to)
   }
   return { detail, board: decision.board }
+}
+
+/**
+ * 이 글이 마지막으로 바뀐 때 — 글 쓴 때와 마지막 공개 댓글 때 중 늦은 것(sitemap lastmod 와 같은 규칙).
+ * 🔴 지운 댓글만 뺀다. 보는 사람이 차단한 댓글도 공개 댓글이다 — 보는 사람마다 값이 달라지지 않게.
+ */
+export function detailLastModified(detail: PostDetail): Date {
+  let last: Date | null = null
+  for (const t of detail.threads) {
+    for (const c of [t.root, ...t.replies]) {
+      if (c.state !== 'deleted' && (!last || c.createdAt > last)) last = c.createdAt
+    }
+  }
+  return postLastModified(detail.post.createdAt, last)
 }
 
 /**
@@ -73,6 +89,11 @@ export async function postDetailMetadata(request: PostRouteRequest, postId: stri
             description,
             type: 'article' as const,
             url: path,
+            // layout 의 openGraph 를 통째로 덮으므로 사이트 이름 · 언어를 여기서 다시 적는다
+            siteName: SITE.name,
+            locale: 'ko_KR',
+            publishedTime: post.createdAt.toISOString(),
+            modifiedTime: detailLastModified(detail).toISOString(),
             images: [{ url: `${path}/opengraph-image`, width: 1200, height: 630, alt: post.title }],
           },
         }

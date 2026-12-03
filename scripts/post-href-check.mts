@@ -139,7 +139,7 @@ console.log('\n4. 정적 — 조립 자리 0 · 두 라우트가 같은 입구 �
   check('src 에 `${….href}/${…}` 조립 0(목록 주소 board.href 단독은 남는다)', assembled.length === 0, assembled.join(', '))
   const boardHrefCards = read('src/components/features/PostCard.tsx')
   check('게시판 목록 카드가 postHref 를 쓴다(boardHref prop 0)', /href=\{postHref\(post\)\}/.test(boardHrefCards) && !/boardHref/.test(boardHrefCards))
-  check('sitemap 글 주소가 postHref', /\$\{SITE\.url\}\$\{postHref\(post\)\}/.test(read('src/app/sitemap.ts')))
+  check('sitemap 글 주소가 postHref', /\$\{SITE\.url\}\$\{postHref\(post\)\}/.test(read('src/lib/sitemap-files.ts')))
 
   const routes = {
     detailOld: read('src/app/community/[boardSlug]/[postId]/page.tsx'),

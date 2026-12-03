@@ -4,6 +4,7 @@ import BoardListScreen from '@/components/features/BoardListScreen'
 import ListHeader from '@/components/ui/list-header'
 import { ALL_POSTS_OPEN, COMMUNITY_BOARDS, SHOW_TAGS, getBoardBySlug } from '@/lib/board-registry'
 import { getPostsByBoard } from '@/lib/queries/posts'
+import { listRobots } from '@/lib/list-index'
 import { getActiveTag, getTopTags } from '@/lib/queries/tags'
 import {
   buildBoardListHref,
@@ -24,7 +25,7 @@ type AllSearchParams = { sort?: string; page?: string | string[]; tag?: string |
  * 🔴 전체글의 이름 · 주소 · 빈 화면 문구는 표(board-registry)의 한 줄에서 읽는다 — 여기 적지 않는다.
  * 🔴 글을 읽는 쿼리 · 화면은 게시판 목록과 같다(getPostsByBoard · BoardListScreen) —
  *    차단 필터 · 가입 인사 제외 · 쪽 나눔이 게시판 목록과 한 규칙이다.
- * 🔴 게시판 목록과 같이 noindex, follow 다(목록 색인은 11 이 정한다).
+ * 🔴 색인은 list-index.ts — 1쪽(최신순 · 태그 거르기 없음)만 index, 그 밖은 noindex, follow.
  */
 function allBoard() {
   // 스위치 꺼짐이면 없는 화면(404) — 메뉴에 없는 모아보기를 주소로만 열어 두지 않는다(ALL_POSTS_OPEN)
@@ -34,16 +35,16 @@ function allBoard() {
 export function generateMetadata({ searchParams }: { searchParams: AllSearchParams }): Metadata {
   const board = allBoard()
   if (!board) return {}
+  const view = {
+    page: parsePageParam(searchParams.page),
+    sort: parseBoardSort(searchParams.sort),
+    tag: parseTagParam(searchParams.tag),
+  }
   return {
     title: board.label,
-    alternates: {
-      canonical: buildBoardListHref(board.href, {
-        page: parsePageParam(searchParams.page),
-        sort: parseBoardSort(searchParams.sort),
-        tag: parseTagParam(searchParams.tag),
-      }),
-    },
-    robots: { index: false, follow: true },
+    alternates: { canonical: buildBoardListHref(board.href, view) },
+    // 열려 있으면(ALL_POSTS_OPEN) 색인 대상 목록이다
+    robots: listRobots(true, view),
   }
 }
 

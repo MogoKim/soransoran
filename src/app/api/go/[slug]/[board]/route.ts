@@ -12,7 +12,7 @@ import { SITE } from '@/lib/brand'
  *
  * SEO 안전 근거 (7-E-lite-B 감사):
  *   1. robots.ts 가 이미 '/api/' 를 Disallow 한다 — robots 수정 0줄
- *   2. sitemap.ts 는 화이트리스트라 라우트를 만들어도 들어가지 않는다 — sitemap 수정 0줄
+ *   2. sitemap(sitemap-files.ts)은 화이트리스트라 라우트를 만들어도 들어가지 않는다 — sitemap 수정 0줄
  *   3. Route Handler 라 generateMetadata 가 없다 — canonical 중복이 성립하지 않는다
  *   4. 아래에서 x-robots-tag: noindex 를 직접 붙인다
  *

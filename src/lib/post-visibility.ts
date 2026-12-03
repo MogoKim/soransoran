@@ -121,6 +121,27 @@ export const COMMUNITY_VISIBLE_WHERE = {
   status: 'PUBLISHED',
 } as const satisfies Prisma.PostWhereInput
 
+/**
+ * 목록 카드 미리보기 — 게시판 · 전체글 · 태그 목록이 select 에 더하는 조각.
+ *
+ * 🔴 목록 1쪽은 색인된다(지시서 11). Micro Seed 는 목록에 보여야 하지만(§7-A) 원문 본문 발췌가
+ *    색인되는 목록 카드에 실리면 글 단위 noindex 로 막지 못한다 — 그래서 Micro Seed 카드는 제목만 그린다.
+ */
+export const LIST_PREVIEW_SELECT = {
+  isMicroSeed: true,
+} as const satisfies Prisma.PostSelect
+
+/**
+ * 목록 카드에 넘기기 전에 미리보기 재료를 정한다 — Micro Seed 는 본문을 비우고, 판정 칸은 화면으로 넘기지 않는다.
+ * 🔴 화면에서 숨기는 것으로는 부족하다. 넘어간 본문은 화면 데이터에 직렬화될 수 있다 — 넘기기 전에 비운다.
+ */
+export function withListPreview<T extends { content: string; isMicroSeed: boolean }>(
+  row: T,
+): Omit<T, 'isMicroSeed'> {
+  const { isMicroSeed, ...rest } = row
+  return isMicroSeed ? { ...rest, content: '' } : rest
+}
+
 // ─────────────────────────────────────────────────────────
 // 축 2 — 검색 색인
 // ─────────────────────────────────────────────────────────

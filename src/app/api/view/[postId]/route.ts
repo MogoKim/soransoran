@@ -31,7 +31,7 @@ import { recordPostExposure } from '@/lib/post-exposure-store'
  *
  * SEO
  *   robots.ts 가 이미 '/api/' 를 Disallow 한다 — robots 수정 0줄
- *   sitemap.ts 는 화이트리스트라 라우트를 만들어도 들어가지 않는다 — sitemap 수정 0줄
+ *   sitemap(sitemap-files.ts)은 화이트리스트라 라우트를 만들어도 들어가지 않는다 — sitemap 수정 0줄
  *   아래에서 x-robots-tag: noindex 를 직접 붙인다
  */
 export const dynamic = 'force-dynamic'
