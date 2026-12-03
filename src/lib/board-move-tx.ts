@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from '@prisma/client'
+import type { BoardType, Prisma, PrismaClient } from '@prisma/client'
 import {
   POST_VISIBILITY_SELECT, NOT_MICRO_SEED_LANE_WHERE, belongsToMicroSeedLane, pickPostVisibility,
 } from './post-visibility'
@@ -6,8 +6,8 @@ import { EXCLUDE_GREETING, isGreetingPost } from './greeting-policy'
 import { syncBestEligibility } from './best-ranking-db'
 import { lockPostRow, type AfterPostLock } from './post-row-lock'
 import {
-  OPEN_PERSONA_CANDIDATE_STATUSES, judgeBoardMove,
-  type BoardMoveBlockCode, type BoardMoveFacts, type MovableBoard,
+  OPEN_PERSONA_CANDIDATE_STATUSES, judgeBoardMove, judgePivotRollbackMove,
+  type BoardMoveBlockCode, type BoardMoveFacts, type MovableBoard, type PivotRollbackJudgement,
 } from './board-move'
 
 /**
@@ -75,15 +75,25 @@ const STALE = {
   ok: false, code: 'STALE', message: '화면을 연 뒤 이 글의 게시판이 바뀌었습니다. 새로 불러와 다시 확인해 주세요.',
 } as const
 
+/** 잠근 뒤 판정 결과 — 옮길 곳과, 판정 조건을 쓰기 where 에 다시 걸 조각 */
+type LockedVerdict<To extends BoardType, Code extends string> =
+  | { ok: true; to: To; where: Prisma.PostWhereInput }
+  | { ok: false; code: Code; message: string }
+
+type LockedMoveResult<To extends BoardType, Code extends string> =
+  | { ok: true; from: BoardType; to: To }
+  | { ok: false; code: Code | 'NOT_FOUND' | 'STALE'; message: string }
+
 /**
- * 게시판을 옮긴다. `from` 은 운영자가 화면에서 본 지금 게시판이다 —
- * 실제 값과 다르면 아무것도 쓰지 않는다(그 사이 누가 옮겼다).
+ * 🔴 게시판을 바꾸는 **단 하나의** 트랜잭션 본문 — 어드민 이동과 피벗 되돌림(R3)이 판정만 바꿔 넘긴다.
+ *    도착 대조 → 잠금 → 사실 다시 읽기 → from 재대조 → 판정 → 조건부 update(boardType 하나) → /best 동기화.
  */
-export async function movePostBoardTx(
+async function moveBoardLockedTx<To extends BoardType, Code extends string>(
   db: PrismaClient,
   input: { postId: string; from: string; to: string },
+  decide: (facts: BoardMoveFacts) => LockedVerdict<To, Code>,
   afterLock?: AfterPostLock,
-): Promise<BoardMoveResult> {
+): Promise<LockedMoveResult<To, Code>> {
   // ① 도착 대조 — 판정이 아니라 낡은 화면을 일찍 돌려보내는 것이다. 판정은 잠근 뒤에 다시 한다
   const arrived = await db.post.findUnique({ where: { id: input.postId }, select: { boardType: true } })
   if (!arrived) return NOT_FOUND
@@ -97,26 +107,14 @@ export async function movePostBoardTx(
     const facts = await readBoardMoveFacts(tx, input.postId)
     if (!facts) return NOT_FOUND
     if (facts.boardType !== input.from) return STALE
-    const verdict = judgeBoardMove(facts, input.to)
+    const verdict = decide(facts)
     if (!verdict.ok) return verdict
-    const from = facts.boardType as MovableBoard
+    const from = facts.boardType
 
     // 🔴 판정 조건을 where 에 다시 건다 — 잠금 아래라 바뀔 수 없지만, 조건과 쓰기를 한 문장으로 묶어 둔다.
     //    (열린 Persona 후보는 FK 가 없어 where 로 걸 수 없다 — 잠근 뒤 같은 트랜잭션 안에서 셌다)
     const moved = await tx.post.updateMany({
-      where: {
-        AND: [
-          {
-            id: input.postId,
-            boardType: from,
-            status: 'PUBLISHED',
-            personaId: null,
-            originalPostQueue: { is: null },
-            ...NOT_MICRO_SEED_LANE_WHERE,
-          },
-          EXCLUDE_GREETING,
-        ],
-      },
+      where: { AND: [{ id: input.postId, boardType: from }, verdict.where] },
       data: { boardType: verdict.to },
     })
     if (moved.count !== 1) return STALE
@@ -124,4 +122,52 @@ export async function movePostBoardTx(
     await syncBestEligibility(tx, input.postId)
     return { ok: true, from, to: verdict.to } as const
   }, { maxWait: 10_000, timeout: 20_000 })
+}
+
+/** 어드민 이동의 판정 조건 — 공개 · 자동 운영 아님 · 가입인사 아님 */
+const ADMIN_MOVE_WHERE: Prisma.PostWhereInput = {
+  AND: [
+    {
+      status: 'PUBLISHED',
+      personaId: null,
+      originalPostQueue: { is: null },
+      ...NOT_MICRO_SEED_LANE_WHERE,
+    },
+    EXCLUDE_GREETING,
+  ],
+}
+
+/**
+ * 게시판을 옮긴다. `from` 은 운영자가 화면에서 본 지금 게시판이다 —
+ * 실제 값과 다르면 아무것도 쓰지 않는다(그 사이 누가 옮겼다).
+ */
+export async function movePostBoardTx(
+  db: PrismaClient,
+  input: { postId: string; from: string; to: string },
+  afterLock?: AfterPostLock,
+): Promise<BoardMoveResult> {
+  const r = await moveBoardLockedTx(db, input, (facts) => {
+    const verdict = judgeBoardMove(facts, input.to)
+    return verdict.ok ? { ok: true, to: verdict.to, where: ADMIN_MOVE_WHERE } : verdict
+  }, afterLock)
+  // 🔴 judgeBoardMoveSource 가 옮길 수 있는 게시판(MOVABLE_BOARDS)일 때만 통과시킨다 — from 도 그 안이다
+  return r.ok ? { ok: true, from: r.from as MovableBoard, to: r.to } : r
+}
+
+export type PivotRollbackMoveResult = LockedMoveResult<BoardType, Extract<PivotRollbackJudgement, { ok: false }>['code']>
+
+/**
+ * 🔴 피벗 되돌림 R3(설계 11절) — 같은 트랜잭션 본문 · 같은 Post 잠금 · 판정만 judgePivotRollbackMove.
+ *    새 다섯 → FREE(rollback) · FREE → 장부의 앞 게시판(restore). 바꾸는 값은 boardType 하나다.
+ *    부르는 곳은 scripts/pivot-rollback-boards.mts 하나다(운영자 화면에서 부르지 않는다).
+ */
+export async function movePostBoardForPivotRollbackTx(
+  db: PrismaClient,
+  input: { postId: string; from: string; to: string },
+  afterLock?: AfterPostLock,
+): Promise<PivotRollbackMoveResult> {
+  return moveBoardLockedTx(db, input, (facts) => {
+    const verdict = judgePivotRollbackMove(facts.boardType, input.to)
+    return verdict.ok ? { ok: true, to: verdict.to, where: {} } : verdict
+  }, afterLock)
 }

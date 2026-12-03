@@ -1,5 +1,5 @@
 import type { BoardType, PersonaCandidateStatus, PostStatus } from '@prisma/client'
-import { WRITABLE_BOARD_TYPES, type WritableBoardType } from './board-registry'
+import { BOARD_REGISTRY, WRITABLE_BOARD_TYPES, type WritableBoardType } from './board-registry'
 
 /**
  * 어드민 게시판 변경 — 🔴 순수 판정. DB · 세션 · 네트워크 없음.
@@ -102,4 +102,39 @@ export function judgeBoardMove(f: BoardMoveFacts, to: unknown): BoardMoveJudgeme
   if (source !== null) return source
   if (f.boardType === to) return blocked('SAME_BOARD')
   return { ok: true, to }
+}
+
+// ─────────────────────────────────────────────────────────
+// 피벗 되돌림 R3 (설계 11절) — 어드민 화면 이동과 다른 판정, 같은 트랜잭션(board-move-tx.ts)
+// ─────────────────────────────────────────────────────────
+
+/**
+ * 🔴 피벗 새 게시판 다섯 — 정본 표의 `writable` 칸(스위치와 무관)에서 파생한다. 손으로 적지 않는다.
+ *    R3 는 웹 스위치를 끈 뒤(R1) 돈다 — 그때 WRITABLE_BOARD_TYPES 는 옛 둘이라 그 값을 쓰면 안 된다.
+ */
+export const PIVOT_NEW_BOARD_TYPES: readonly BoardType[] = BOARD_REGISTRY
+  .filter((b) => b.writable)
+  .map((b) => b.type as BoardType)
+
+/** 되돌림이 글을 보내는 곳 — 설계 11절 「자유게시판」 */
+export const PIVOT_ROLLBACK_BOARD = 'FREE' as const satisfies BoardType
+
+export type PivotRollbackDirection = 'rollback' | 'restore'
+export type PivotRollbackJudgement =
+  | { ok: true; to: BoardType; direction: PivotRollbackDirection }
+  | { ok: false; code: 'NOT_PIVOT_ROLLBACK_PAIR'; message: string }
+
+/**
+ * 피벗 되돌림 판정 — 허용하는 짝은 둘뿐이다.
+ *   rollback: 새 다섯 → FREE · restore: FREE → 새 다섯(장부가 적은 앞 게시판)
+ *
+ * 🔴 어드민 이동(judgeBoardMove)과 달리 Persona · 오리지널 큐 · Micro Seed · 숨김 글도 옮긴다 —
+ *    R3 의 대상이 바로 러너가 새 게시판으로 낸 자동 글이다. 바꾸는 값은 여전히 boardType 하나다
+ *    (자동 운영 기록 · 태그 · 댓글 · 주소 칸은 쓰지 않는다).
+ */
+export function judgePivotRollbackMove(from: BoardType, to: unknown): PivotRollbackJudgement {
+  const isNew = (v: unknown): v is BoardType => typeof v === 'string' && (PIVOT_NEW_BOARD_TYPES as readonly string[]).includes(v)
+  if (isNew(from) && to === PIVOT_ROLLBACK_BOARD) return { ok: true, to: PIVOT_ROLLBACK_BOARD, direction: 'rollback' }
+  if (from === PIVOT_ROLLBACK_BOARD && isNew(to)) return { ok: true, to, direction: 'restore' }
+  return { ok: false, code: 'NOT_PIVOT_ROLLBACK_PAIR', message: '피벗 되돌림은 새 게시판 다섯 ↔ 자유게시판만 옮깁니다.' }
 }
