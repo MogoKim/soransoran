@@ -3,12 +3,13 @@
  *
  *   ① 스위치 꺼짐(지금 운영) — 메뉴 = 베스트 · 갱년기톡 · 자유게시판 · 매거진 · 글쓰기 = 갱년기톡 · 자유게시판
  *   ② 스위치 켬(전환 뒤)     — 메뉴 = 전체글 · 30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 · 매거진 · 글쓰기 = 새 다섯
+ *      · 메뉴 칸 = 맨 앞 「홈」 + 그 일곱(8칸 · 꺼짐은 메뉴 그대로) · 목록 정렬 = 최신순만(꺼짐 = 최신순 · 조회순)
  *   ③ 글이 사는 곳(isCommunity)은 스위치와 무관하게 일곱(새 다섯 + 옛 둘)
  *   ④ slug · href · type 중복 0 · 옛 게시판은 writable: false · 모아보기 · 매거진은 isCommunity: false
  *   ⑤ 표에 가짜 게시판 한 줄을 더한 사본 → COMMUNITY_BOARDS · WRITABLE_BOARDS(켬) · 메뉴가 따라온다 ·
  *      sitemap · 목록 쿼리 · 베스트 · 홈 후보가 표에서 파생한다(손 목록이 아니다)
  *   ⑥ 스위치(`NEXT_PUBLIC_PIVOT_IA`)를 읽는 곳은 board-registry.ts 하나
- *   ⑦ 색 토큰 — 표가 가리키는 `--icon-*` 가 globals.css 에 전부 있다
+ *   ⑦ 색 토큰 — 표 · 메뉴 칸(「홈」 포함)이 가리키는 색 토큰이 globals.css 에 전부 있다
  *
  * 스위치는 모듈을 읽을 때 정해지는 값이라, 상태마다 자식 프로세스로 표를 읽는다.
  * 🔴 다른 검사가 스위치 한쪽의 표를 볼 때는 `--dump-as on|off` 로 이 파일에 묻는다 —
@@ -39,6 +40,11 @@ if (process.argv.includes('--dump')) {
     showTags: m.SHOW_TAGS ?? null,
     newcomers: m.HOME_NEWCOMERS ?? null,
     allOpen: m.ALL_POSTS_OPEN ?? null,
+    menuCells: m.MENU_CELLS.map((c: { label: string }) => c.label),
+    menuCellHrefs: m.MENU_CELLS.map((c: { href: string }) => c.href),
+    sorts: m.OPEN_BOARD_SORTS,
+    menuCellVars: m.MENU_CELLS.flatMap((c: { iconBgVar: string; iconStrokeVar: string; iconTextVar: string }) =>
+      [c.iconBgVar, c.iconStrokeVar, c.iconTextVar]),
   }))
   process.exit(0)
 }
@@ -52,6 +58,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 type Dump = {
   pivot: boolean; menu: string[]; writable: string[]; writableTypes: string[]; community: string[]
+  menuCells: string[]; menuCellHrefs: string[]; sorts: string[]; menuCellVars: string[]
   rows: { type: string; slug: string; href: string; isCommunity: boolean; writable: boolean; showInMenu: boolean
     legacy: { writable: boolean; showInMenu: boolean }; iconBgVar: string; iconStrokeVar: string; iconTextVar: string }[]
 }
@@ -77,6 +84,8 @@ console.log('① 스위치 꺼짐 = 지금 운영')
 check('PIVOT_IA = false', off.pivot === false)
 check('메뉴 = 베스트 · 갱년기톡 · 자유게시판 · 매거진', same(off.menu, ['베스트', '갱년기톡', '자유게시판', '매거진']), off.menu.join(','))
 check('글쓰기 = menopause · free', same(off.writable, ['menopause', 'free']), off.writable.join(','))
+check('메뉴 칸 = 메뉴 그대로(「홈」 칸 없음)', same(off.menuCells, off.menu), off.menuCells.join(','))
+check('정렬 = 최신순 · 조회순', same(off.sorts, ['latest', 'views']), off.sorts.join(','))
 
 console.log('② 스위치 켬 = 전환 뒤')
 check('PIVOT_IA = true', on.pivot === true)
@@ -84,6 +93,9 @@ check('메뉴 = 전체글 · 30대 · 40대 · 50대+ · 뷰티/시술 · 연예
   same(on.menu, ['전체글', '30대', '40대', '50대+', '뷰티/시술', '연예/뉴스', '매거진']), on.menu.join(','))
 check('글쓰기 = 30s · 40s · 50plus · beauty · ent', same(on.writable, ['30s', '40s', '50plus', 'beauty', 'ent']), on.writable.join(','))
 check('켬에서 옛 게시판 · 베스트는 메뉴에 없다', !on.menu.some((l) => ['갱년기톡', '자유게시판', '베스트'].includes(l)))
+check('메뉴 칸 = 홈 + 메뉴 일곱(8칸 · 홈은 /)',
+  same(on.menuCells, ['홈', ...on.menu]) && on.menuCellHrefs[0] === '/', on.menuCells.join(','))
+check('정렬 = 최신순만(조회순 숨김)', same(on.sorts, ['latest']), on.sorts.join(','))
 
 console.log('③ 글이 사는 곳은 스위치와 무관')
 const seven = ['THIRTIES', 'FORTIES', 'FIFTIES_PLUS', 'BEAUTY', 'ENT', 'MENOPAUSE', 'FREE']
@@ -158,9 +170,10 @@ console.log('⑥ 스위치를 읽는 곳은 한 곳')
 console.log('⑦ 색 토큰')
 {
   const css = readFileSync('src/app/globals.css', 'utf8')
-  const vars = rows.flatMap((r) => [r.iconBgVar, r.iconStrokeVar, r.iconTextVar])
+  // 「홈」 칸은 표 밖이라 켬의 메뉴 칸 토큰까지 같이 본다
+  const vars = [...rows.flatMap((r) => [r.iconBgVar, r.iconStrokeVar, r.iconTextVar]), ...on.menuCellVars]
   const missing = vars.filter((v) => !new RegExp(`^\\s*${v}:\\s*#[0-9a-fA-F]{6};`, 'm').test(css))
-  check('표가 가리키는 --icon-* 토큰이 globals.css 에 전부 있다', missing.length === 0, missing.join(','))
+  check('표 · 메뉴 칸이 가리키는 색 토큰이 globals.css 에 전부 있다', missing.length === 0, missing.join(','))
 }
 
 console.log(`\n게시판 정본 검사: ${pass} pass, ${fail} fail`)

@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import BoardListScreen from '@/components/features/BoardListScreen'
 import ListHeader from '@/components/ui/list-header'
-import { SHOW_TAGS, getBoardBySlug, isWritableBoardSlug } from '@/lib/board-registry'
+import { OPEN_BOARD_SORTS, SHOW_TAGS, getBoardBySlug, isWritableBoardSlug } from '@/lib/board-registry'
 import { getPostsByBoard } from '@/lib/queries/posts'
 import { getActiveTag, getTopTags } from '@/lib/queries/tags'
 import {
@@ -50,7 +50,7 @@ export function generateMetadata({
     alternates: {
       canonical: buildBoardListHref(board.href, {
         page: parsePageParam(searchParams.page),
-        sort: parseBoardSort(searchParams.sort),
+        sort: parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS),
         tag: parseTagParam(searchParams.tag),
       }),
     },
@@ -68,7 +68,7 @@ export default async function BoardPage({
   const board = getBoardBySlug(params.boardSlug)
   if (!board || !board.isCommunity) notFound()
 
-  const sort = parseBoardSort(searchParams.sort)
+  const sort = parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS)
   const page = parsePageParam(searchParams.page)
   const boardTypes = [board.type as BoardType]
 

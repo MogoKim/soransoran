@@ -6,6 +6,7 @@ import EmptyState from '@/components/layouts/EmptyState'
 import type { getPostsByBoard } from '@/lib/queries/posts'
 import type { TagChip } from '@/lib/queries/tags'
 import { boardListKeep, buildBoardListHref, lastPageOf, type BoardSort } from '@/lib/list-query'
+import { OPEN_BOARD_SORTS } from '@/lib/board-registry'
 import { cn } from '@/lib/utils'
 import PostCard from '@/components/features/PostCard'
 import PostExposureList from '@/components/features/PostExposureList'
@@ -27,11 +28,15 @@ type BoardListPosts = Awaited<ReturnType<typeof getPostsByBoard>>['posts']
  *    buildBoardListHref 에 page 를 넘기지 않아 1쪽으로 돌아간다. 3쪽에서 조회순을
  *    눌렀을 때 3쪽에 머무르면, 방금 고른 정렬의 맨 위를 보지 못한 채
  *    전혀 다른 글 묶음이 나온다.
+ *
+ * 🔴 탭은 지금 여는 정렬(OPEN_BOARD_SORTS)만 그린다 — 전환 스위치 켬이면 조회순이 빠진다.
  */
-const SORT_TABS: ReadonlyArray<{ key: BoardSort; label: string }> = [
-  { key: 'latest', label: '최신순' },
-  { key: 'views', label: '조회순' },
-]
+const SORT_TABS: ReadonlyArray<{ key: BoardSort; label: string }> = (
+  [
+    { key: 'latest', label: '최신순' },
+    { key: 'views', label: '조회순' },
+  ] as const
+).filter((tab) => OPEN_BOARD_SORTS.includes(tab.key))
 
 /**
  * 글 목록 화면 — 게시판 목록(`/community/[boardSlug]`) · 전체글(`/community/all`) · 태그(`/tag/[slug]`)가 같이 그린다.
@@ -117,7 +122,7 @@ export default function BoardListScreen({
 
         {/* 🔴 글이 없으면 탭도 없다. 정렬할 것이 없는데 고르게 하면 눌러도 아무 일이 없다.
                제목이 sr-only 라, 글이 있을 때는 이 줄이 화면의 첫 줄이 된다.
-               -mr-3 은 마지막 탭의 좌우 여백을 되돌린다 — 그래야 '조회순' 의 오른쪽 끝이
+               -mr-3 은 마지막 탭의 좌우 여백을 되돌린다 — 그래야 마지막 탭의 오른쪽 끝이
                아래 글 카드의 글자 끝과 같은 선에 선다. */}
         {posts.length > 0 ? (
           <nav aria-label="정렬" className="-mr-3 flex items-center justify-end">

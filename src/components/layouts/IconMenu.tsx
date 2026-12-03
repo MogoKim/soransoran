@@ -4,10 +4,14 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import MenuIcon from '@/components/icons/MenuIcon'
-import { MENU_BOARDS } from '@/lib/board-registry'
+import { MENU_CELLS } from '@/lib/board-registry'
 
-/** 게시판 상세(/community/menopause/{id})에서도 그 게시판이 켜져 있어야 한다. */
+/**
+ * 게시판 상세(/community/menopause/{id})에서도 그 게시판이 켜져 있어야 한다.
+ * 「홈」 칸(`/`)은 첫 화면에서만 켠다 — 접두어로 재면 모든 주소가 홈이 된다.
+ */
 function isActive(pathname: string, href: string): boolean {
+  if (href === '/') return pathname === '/'
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
@@ -18,7 +22,7 @@ function isActive(pathname: string, href: string): boolean {
 
 /**
  * 상단 메뉴 행 — 하단 탭바를 쓰지 않는다.
- * 노출 대상은 board-registry 의 showInMenu 가 정한다.
+ * 그리는 칸은 board-registry 의 MENU_CELLS 가 정한다(게시판 칸은 showInMenu · 켬의 맨 앞 「홈」 칸).
  *
  * 색은 board-registry 가 정하고 이 파일은 읽기만 한다.
  * 보드가 늘어도 여기에 조건문이 붙지 않아야 한다.
@@ -81,10 +85,10 @@ export default function IconMenu({ activeHref }: { activeHref?: string }) {
       <div className="relative mx-auto max-w-3xl">
         <div ref={scrollerRef} className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <ul className="flex w-max min-w-full list-none justify-around gap-1.5 p-0 px-2">
-            {MENU_BOARDS.map((board) => {
+            {MENU_CELLS.map((board) => {
               const active = isActive(current, board.href)
               return (
-                <li key={board.type}>
+                <li key={board.key}>
                   <Link
                     href={board.href}
                     aria-current={active ? 'page' : undefined}
