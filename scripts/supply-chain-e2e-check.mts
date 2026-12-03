@@ -90,7 +90,7 @@ writeFileSync(join(dd, 'x.shadow.jsonl'), `${JSON.stringify({
   // 🔴 (P0-B) 판정기는 원천 사이트를 함께 적는다 — fixture 도 지금 판정 기록 모양이다
   sourceSite: 'navercafe:wgang', sourceArticleId: SRC_ID, decision: 'AUTO_SEED', semanticRisks: [],
   ruleVersion: AUTO_JUDGE_RULE_VERSION, promptVersion: AUTO_JUDGE_PROMPT_VERSION,
-  model: 'm', inputHash: 'h', provenance: 'machine-shadow', topic: 'LIFE', tags: [],
+  model: 'm', inputHash: 'h', provenance: 'machine-shadow', boardTopic: 'FREE',
 })}\n`, 'utf-8')
 const runId = 'E2E'
 writeFileSync(join(dd, queueSnapshotFileName(runId)),
@@ -282,7 +282,7 @@ console.log('\n④ 🔴 planRefill → buildQueuePayload')
       autoJudge: {
         ruleVersion: AUTO_JUDGE_RULE_VERSION,
         promptVersion: AUTO_JUDGE_PROMPT_VERSION,
-        model: 'm', inputHash: 'h', provenance: 'machine-shadow', topic: 'LIFE', tags: [],
+        model: 'm', inputHash: 'h', provenance: 'machine-shadow', boardTopic: 'FREE',
       },
       now: new Date().toISOString(),
     })

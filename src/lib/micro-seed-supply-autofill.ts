@@ -39,8 +39,7 @@ import {
 } from './semantic-summary-codes'
 /** 🔴 품질 계약 — 적재기가 저장하는 값은 이 파일의 코드 상수다(후보 파일 값이 아니다) */
 import { qualityContractDigest, currentQualityContract, QUALITY_CONTRACT_KEY } from './quality-contract'
-import { AUTO_PROVENANCE, readTopic, RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION } from './micro-seed-auto-judge'
-import { readTags } from './tags'
+import { BOARD_TOPICS, RULE_VERSION as CURRENT_AUTO_JUDGE_RULE_VERSION } from './micro-seed-auto-judge'
 
 /** 이 판으로 만든 것만 다룬다 (enqueue 브리지와 같은 값) */
 export const AUTOFILL_PROMPT_VERSION = 'publish-candidate-v1'
@@ -669,9 +668,8 @@ export type AutoJudgeProvenance = {
   model?: string
   inputHash?: string
   provenance?: string
-  /** 진열 정보 — 주제 · 태그. 발행 트랜잭션이 게시판 · 태그를 정할 때 읽는다(모르면 LIFE · 태그 없음) */
-  topic?: string | null
-  tags?: readonly string[] | null
+  /** 🔴 2026-10-19 창업자 — 중심 주제. publish tx 가 이 값으로 boardType 을 라우팅한다 (null 은 현재 provenance 에서 fail-closed) */
+  boardTopic?: 'MENOPAUSE' | 'FREE' | null
 }
 
 /**
@@ -743,10 +741,10 @@ export function buildQueuePayload(input: {
   if (isMachine) {
     if (impersonatesHuman(env, c)) return null
     const aj = input.autoJudge ?? {}
-    // 🔴 새 Queue 행은 현재 판정판 + 기계 판정 출처 표식이 정확한 후보만 받는다 — 발행 경계(`readPostDisplay`)와 같은 조건.
-    //    다르면 들어가서 못 나가는 죽은 재고가 된다. 옛 판 후보 파일을 오늘 새 legacy 행으로 적재하지 않는다.
-    //    진열 정보(주제 · 태그)는 막지 않는다 — 아래에서 기본값 규칙을 지나 실린다.
-    if (S(aj.ruleVersion) !== CURRENT_AUTO_JUDGE_RULE_VERSION || aj.provenance !== AUTO_PROVENANCE) return null
+    // 🔴 새 Queue 행은 현재 판정판 + 유효한 중심 주제만 받는다. 옛 v3 DB 행은 publish 경계에서 FREE로 보존하지만
+    //    과거/모르는 후보 파일을 오늘 새 legacy 행으로 적재하지 않는다.
+    if (S(aj.ruleVersion) !== CURRENT_AUTO_JUDGE_RULE_VERSION || S(aj.provenance) === ''
+      || !(BOARD_TOPICS as readonly string[]).includes(S(aj.boardTopic))) return null
     return {
       profile: 'machine',
       // 🔴 여기가 P0 였다. 기계는 기계 접두다
@@ -829,11 +827,11 @@ export function buildQueuePayload(input: {
           inputHash: S(aj.inputHash),
           provenance: S(aj.provenance),
           /**
-           * 🔴 진열 정보 전달점 — 발행 트랜잭션은 **여기만** 읽어 게시판(`routeBoard`)과 태그를 정한다.
-           *    모르는 주제는 LIFE · 표에 없는 태그는 버림 · 최대 3(판정 답 해석과 같은 함수).
+           * 🔴 2026-10-19 창업자 — 중심 주제 전달점. publish tx 는 **여기만** 읽어서 boardType 을 라우팅한다.
+           *    새 적재는 위에서 현재 판+유효 enum만 통과한다. 이미 DB에 있는 legacy 행의 FREE 호환은
+           *    발행 신뢰 경계가 담당하며, 이 함수가 새 legacy 행을 만들지는 않는다.
            */
-          topic: readTopic(aj.topic),
-          tags: readTags(aj.tags),
+          ...(aj.boardTopic === undefined ? {} : { boardTopic: aj.boardTopic }),
         },
       },
     }
