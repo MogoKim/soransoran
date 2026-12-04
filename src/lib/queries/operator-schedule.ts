@@ -9,8 +9,9 @@
  * 🔴 고객 화면에서 import 하지 않는다.
  */
 import { prisma } from '@/lib/prisma'
+import { boardLabel, communityPostHref, formatKst } from '@/lib/admin-format'
 import { displayName } from '@/lib/display-name'
-import type { ScheduleCandidate, ScheduleStatus } from '@/lib/operator-schedule'
+import { scheduleProgress, type PlannedLine, type ScheduleCandidate, type ScheduleStatus } from '@/lib/operator-schedule'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** KST = UTC+9 (서머타임 없음) */
@@ -127,4 +128,46 @@ export type ScheduleListRow = {
   error: string | null
   /** 글이 나갔으면 고객 화면 주소 */
   postHref: string | null
+}
+
+/** 목록에 싣는 예약 수 — 화면이 「최근 N건」 을 함께 말한다 */
+export const SCHEDULE_LIST_TAKE = 100
+
+/** 대본 JSON → 줄들. 🔴 저장한 모양(PlannedLine[])이 아니면 빈 대본으로 본다 — 목록이 깨지지 않게 */
+function scriptLinesOf(v: unknown): PlannedLine[] {
+  return Array.isArray(v) ? (v as PlannedLine[]) : []
+}
+
+/**
+ * 예약 목록 — 글 시각 최근 순 100건(예정은 앞날이라 맨 앞에 온다).
+ * 🔴 읽기만 한다. 진행 셈은 핵심(scheduleProgress) 하나로.
+ */
+export async function getScheduledThreads(): Promise<ScheduleListRow[]> {
+  const rows = await prisma.scheduledThread.findMany({
+    orderBy: [{ publishAt: 'desc' }, { id: 'desc' }],
+    take: SCHEDULE_LIST_TAKE,
+    select: {
+      id: true, status: true, boardType: true, title: true, publishAt: true, nextStepAt: true, script: true, error: true,
+      authorPersona: { select: { code: true, user: { select: { nickname: true, name: true } } } },
+      post: { select: { id: true, boardType: true } },
+    },
+  })
+  return rows.map((r) => {
+    const script = scriptLinesOf(r.script)
+    return {
+      id: r.id,
+      status: r.status,
+      boardLabel: boardLabel(r.boardType),
+      title: r.title,
+      authorName: displayName(r.authorPersona.user),
+      authorCode: r.authorPersona.code,
+      publishAtLabel: formatKst(r.publishAt),
+      nextStepAtLabel: r.nextStepAt ? formatKst(r.nextStepAt) : null,
+      posted: r.post !== null,
+      progress: scheduleProgress(script),
+      skippedReasons: script.flatMap((l, i) => (l.skipped ? [`${i + 1}번 ${l.skipped}`] : [])),
+      error: r.error,
+      postHref: r.post ? communityPostHref(r.post.id, r.post.boardType) : null,
+    }
+  })
 }

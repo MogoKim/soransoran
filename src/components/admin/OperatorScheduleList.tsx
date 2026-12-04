@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useFormState, useFormStatus } from 'react-dom'
 
 import { adminButtonClass } from '@/components/admin/AdminButton'
-import { AdminBadge, AdminEmptyState } from '@/components/admin/AdminUi'
+import { AdminBadge, AdminEmptyState, AdminRangeNote } from '@/components/admin/AdminUi'
 import { createOperatorContent, type ComposeActionState } from '@/lib/actions/operator-compose'
 import type { ScheduleStatus } from '@/lib/operator-schedule'
 import type { ScheduleListRow } from '@/lib/queries/operator-schedule'
@@ -25,7 +25,7 @@ const TABS: readonly { status: ScheduleStatus; label: string }[] = [
   { status: 'CANCELLED', label: '취소' },
 ]
 
-export default function OperatorScheduleList({ rows, unavailable = false }: { rows: ScheduleListRow[]; unavailable?: boolean }) {
+export default function OperatorScheduleList({ rows, take }: { rows: ScheduleListRow[]; take: number }) {
   const [tab, setTab] = useState<ScheduleStatus>('SCHEDULED')
   const shown = rows.filter((r) => r.status === tab)
   const countOf = (s: ScheduleStatus) => rows.filter((r) => r.status === s).length
@@ -51,9 +51,8 @@ export default function OperatorScheduleList({ rows, unavailable = false }: { ro
         ))}
       </div>
 
-      {unavailable ? (
-        <AdminEmptyState>예약 표가 아직 이 환경에 없습니다. DB 더하기(0034) 뒤에 목록이 보입니다.</AdminEmptyState>
-      ) : shown.length === 0 ? (
+      {rows.length >= take ? <AdminRangeNote>글 시각 최근 {take}건만 불러왔습니다.</AdminRangeNote> : null}
+      {shown.length === 0 ? (
         <AdminEmptyState>
           {tab === 'SCHEDULED' ? '예정된 예약 글이 없습니다. 위에서 미리보기 뒤 예약해 보세요.' : '이 상태의 예약이 없습니다.'}
         </AdminEmptyState>

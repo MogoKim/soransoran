@@ -16,6 +16,7 @@ import OperatorScheduleForm from '@/components/admin/OperatorScheduleForm'
 import OperatorScheduleList from '@/components/admin/OperatorScheduleList'
 import { effectiveCriteria, SCHEDULE_AGE_BANDS, SCHEDULE_MAX_TAGS, TIME_BANDS } from '@/lib/operator-schedule'
 import { getWritableTags } from '@/lib/queries/tags'
+import { getScheduledThreads, SCHEDULE_LIST_TAKE } from '@/lib/queries/operator-schedule'
 import { getPersonaVoiceSpeakers, getPersonaVoiceTargets } from '@/lib/queries/operator-persona-voice'
 import { OPERATOR_POST_BOARDS, PERSONA_VOICE_CODE_PREFIX } from '@/lib/operator-writer'
 import {
@@ -66,7 +67,7 @@ export default async function AdminComposePage({
   // 🔴 리터럴 비교만 — 「Persona 목소리로 답 쓰기」 로 왔으면 그 칸에 글을 미리 고른다
   const voiceMode = mode === 'persona-voice'
   const now = new Date()
-  const [writers, recentTargets, replyTargets, items, speakers, voiceTargets, scheduleTags] = await Promise.all([
+  const [writers, recentTargets, replyTargets, items, speakers, voiceTargets, scheduleTags, scheduleRows] = await Promise.all([
     getOperatorWriters(),
     getComposeTargetPosts(),
     getReplyTargetPosts(),
@@ -74,6 +75,7 @@ export default async function AdminComposePage({
     getPersonaVoiceSpeakers(),
     getPersonaVoiceTargets({ now, ...(voiceMode && wantedPostId ? { includePostId: wantedPostId } : {}) }),
     getWritableTags(),
+    getScheduledThreads(),
   ])
   // 🔴 예약 칸의 값은 서버가 넘긴다 — 핵심 모듈(operator-schedule)은 서버 전용이다.
   //    나이 게시판의 나이대도 핵심의 정본(effectiveCriteria)에서 얻는다 — 화면이 게시판 이름으로 짐작하지 않는다.
@@ -152,7 +154,7 @@ export default async function AdminComposePage({
             todayKst={todayKst}
           />
           <h3 className="m-0 mt-8 text-base font-bold text-content-primary">예약 목록</h3>
-          <OperatorScheduleList rows={[]} unavailable />
+          <OperatorScheduleList rows={scheduleRows} take={SCHEDULE_LIST_TAKE} />
         </AdminSection>
       </section>
 
