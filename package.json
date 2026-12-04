@@ -321,6 +321,7 @@
     "check:member-response": "tsx scripts/member-response-check.mts",
     "check:member-response-mutation": "tsx scripts/member-response-mutation.mts",
     "member-response:db-check": "tsx --tsconfig tsconfig.ops.json scripts/member-response-db-check.mts",
+    "notifications:db-check": "tsx --tsconfig tsconfig.ops.json scripts/notifications-db-check.mts",
     "sitemap:db-check": "tsx --tsconfig tsconfig.ops.json scripts/sitemap-db-check.mts",
     "check:post-structured-data": "tsx --tsconfig tsconfig.ops.json scripts/post-structured-data-check.mts",
     "check:comment-compose": "tsx scripts/comment-compose-check.mts",
