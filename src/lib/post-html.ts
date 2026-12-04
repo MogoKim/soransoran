@@ -227,6 +227,20 @@ export function postContentToSummary(content: string): string {
     .trim()
 }
 
+/** 글 상세 meta description · RSS description 의 글자 수 상한 */
+export const POST_META_DESCRIPTION_MAX = 120
+
+/**
+ * 글 상세 meta description — 상세 metadata 와 RSS(`/rss.xml`) 가 같이 쓴다.
+ *
+ * 🔴 본문 전문이 아니라 앞 120자 요약이다. RSS 에 본문을 통째로 싣지 않는다 —
+ *    피드를 긁어 가는 곳이 글을 그대로 옮겨 실으면 원본이 둘이 된다(SEO 정책 원칙 2).
+ * 🔴 색인 대상 글에만 쓴다. Micro Seed 본문을 요약으로 흘리지 않는 판정은 부르는 쪽이 먼저 한다.
+ */
+export function postMetaDescription(content: string): string {
+  return postContentToSummary(content).slice(0, POST_META_DESCRIPTION_MAX)
+}
+
 /**
  * 목록 미리보기용 본문 요약.
  *

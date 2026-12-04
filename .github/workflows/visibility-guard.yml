@@ -286,12 +286,15 @@ jobs:
       #       무조건 step 에 둔다(임시 디렉터리만 · 새 step 이 아니다).
       #    🔴 글 상세 구조화 데이터(check:post-structured-data · #937) — DiscussionForumPosting · Comment · BreadcrumbList
       #       필수 칸 · `</script>` 이스케이프와 검사기 변이. 순수 함수라 Prisma 앞에서 돈다(새 step 이 아니다).
+      #    🔴 검색 성장 S4(check:seo-s4) — sitemap · RSS · IndexNow 가 같은 글 범위 · RSS 요약만 · llms.txt 금지 표현 0 ·
+      #       IndexNow 새 글 1회(12분 창 · 댓글 · 수정 시각 0) · 키 · 색인 스위치 · CRON_SECRET. 가짜 DB · 가짜 fetch(새 step 이 아니다).
       - name: 목록 쪽 이동 가드
         run: |
           npm run check:pagination
           npm run check:post-href
           npm run check:display-counts
           npm run check:post-structured-data
+          npm run check:seo-s4
 
       # 🔴 /best 순위 식의 성질 가드. 순수 파일 검사라 Prisma 앞에 둔다(약 1초).
       #    막는 것: 계수를 고쳤더니 Persona 댓글이 순위를 올리거나, 조회만으로 기록 자격이 생기거나,

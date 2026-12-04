@@ -305,6 +305,10 @@ const FORBIDDEN_SAMPLES = [
   // 검색 · 구조화 데이터(지시서 11) — 실제 값만
   'src/lib/sitemap-files.ts',
   'src/app/sitemap.xml/route.ts',
+  'src/lib/search-targets.ts',
+  'src/lib/rss.ts',
+  'src/app/rss.xml/route.ts',
+  'src/lib/indexnow.ts',
   'src/app/sitemap/[file]/route.ts',
   'src/lib/post-structured-data.ts',
   'src/components/features/PostStructuredData.tsx',
