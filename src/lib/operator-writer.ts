@@ -1,21 +1,11 @@
 /**
  * 운영자 직접 작성 — 🔴 **순수 판정. DB · 세션 · 네트워크 없음**
  *
- * 창업자가 관리자 로그인 하나로 운영용 닉네임을 골라 **직접** 글·댓글을 쓰는 레인의 정본이다.
+ * 정책 정본: docs/operations/OPERATOR-LANE-POLICY.md — 이 파일은 O1(저장 모양) · O7(작성자 행 · 판정 모드)의 판정 한 곳이다.
+ * 규칙 문장은 정본에만 둔다(여기 다시 적지 않는다).
  *
- * 🔴 **자동 Persona 를 수동 조작하는 기능이 아니다.**
- *    자동 레인(생성 → Gate → 대기열 → 발행)은 이 파일을 지나지 않고,
- *    이 레인은 provider 를 부르지 않는다.
- * 🔴 **같은 Persona User 가 운영 레인에서도 말할 수 있다** (2026-11-16 창업자 결정 — Persona 목소리).
- *    그 댓글은 `commentOrigin=OPERATOR` · personaId 없음 · 작성자 행은 그 Persona 전용 `PV` 코드다.
- *    자동 레인의 예산·비율·단계 증거는 commentOrigin 과 personaId 로만 세므로 이 댓글을 보지 않는다.
- *    그래서 **D100·Persona 레인은 작성자 계정(authorId)으로 Persona 를 판단하지 않는다** —
- *    scripts/lane-author-identity-guard.mjs 가 지킨다.
- *
- * 🔴 **왜 여기에 판정을 모으는가.** 작성·수정·삭제 세 경로가 같은 질문을 한다 —
- *    *이 작성자를 써도 되는가* · *이 글이 이 도구의 것인가*. 경로마다 적으면
- *    한쪽만 고쳐지는 날이 오고, 그날 회원 글이 운영 도구로 지워진다.
- *
+ * 🔴 작성 · 수정 · 삭제 세 경로가 같은 판정을 쓴다 — 경로마다 적으면 한쪽만 고쳐지는 날 회원 글이 운영 도구로 지워진다.
+ * 🔴 D100 · Persona 레인은 작성자 계정(authorId)으로 Persona 를 판단하지 않는다 — scripts/lane-author-identity-guard.mjs 가 지킨다.
  * 🔴 이 파일은 고객 화면에서 import 되지 않는다.
  */
 
@@ -26,7 +16,7 @@ import { isOwnPublicUrl } from './r2-public'
 import { MAX_POST_TITLE_LENGTH, MIN_POST_TITLE_LENGTH } from './post-policy'
 // 🔴 실회원 판별은 단일 정본이다. 여기서 `accountCount > 0` 을 다시 적지 않는다
 import { judgeRealMember } from './real-member-gate'
-import { COMMUNITY_BOARD_TYPES, WRITABLE_BOARDS, isWritableBoardType, type CommunityBoardType } from './board-registry'
+import { COMMUNITY_BOARD_TYPES, WRITABLE_BOARDS, isCommunityBoardType, isWritableBoardType, type CommunityBoardType } from './board-registry'
 
 // ─────────────────────────────────────────────────────────
 // ① 작성자 자격 — 고를 수 있는 사람인가
@@ -142,7 +132,7 @@ export type OperatorBoard = CommunityBoardType
 export const OPERATOR_POST_BOARDS = WRITABLE_BOARDS
 
 export function isOperatorBoard(v: string): v is OperatorBoard {
-  return (OPERATOR_BOARDS as readonly string[]).includes(v)
+  return isCommunityBoardType(v)
 }
 
 // ─────────────────────────────────────────────────────────

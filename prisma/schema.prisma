@@ -177,6 +177,9 @@ model User {
   ///    공개 작성자(operatorWriter)와 실제 조작자(여기)는 다른 축이다.
   operatorWrites OperatorWriteLog[] @relation("OperatorWriteActor")
 
+  /// 이 관리자가 만든 운영 예약 글. Restrict — 만든 사람을 잃지 않는다
+  scheduledThreadsCreated ScheduledThread[] @relation("ScheduledThreadCreatedBy")
+
   /// 이 운영자가 만들거나 고친 홈 히어로 배너.
   /// 🔴 SetNull — 사람이 떠나도 배너와 그 이력은 남는다 (홈 노출 예외와 같은 원칙)
   heroBannersCreated HeroBanner[] @relation("HeroBannerCreatedBy")
@@ -406,6 +409,8 @@ model Post {
   autoReadyAudit AutoReadyAudit?
   /// 🔴 이 글을 낸 오리지널 큐 행 역관계 — 칼럼 없음 (OriginalPostApprovalQueue.createdPostId FK)
   originalPostQueue OriginalPostApprovalQueue?
+  /// 🔴 이 글을 낸 운영 예약 행 역관계 — 칼럼 없음 (ScheduledThread.postId FK)
+  scheduledThread ScheduledThread?
 }
 
 /// 실제 브라우저 노출만 기록하는 단기 원장.
@@ -1422,6 +1427,9 @@ model Persona {
   ///    배정 이력이 있는 페르소나를 지우면 "누가 쓰기로 했었나" 를 영구히 잃는다
   originalPostMatches OriginalPostApprovalQueue[]
 
+  /// 🔴 이 Persona 를 글쓴이로 고정한 운영 예약 글(운영 레인 · Post.personaId 가 아니다). Restrict
+  scheduledThreads ScheduledThread[]
+
   @@index([status])
 }
 
@@ -2155,4 +2163,63 @@ model SignupFunnelDaily {
   updatedAt   DateTime @updatedAt
 
   @@id([day, step, contentType, entryPoint])
+}
+
+// ─────────── 운영 예약 글 (0034 · 운영 레인 · 정책 docs/operations/OPERATOR-LANE-POLICY.md) ───────────
+
+/// 예약 행 상태 — 순수 핵심 `operator-schedule.ts` ScheduleStatus 와 같은 값
+enum ScheduledThreadStatus {
+  SCHEDULED
+  DONE
+  CANCELLED
+  FAILED
+}
+
+/// 창업자가 날 · 시간대를 정해 둔 글 하나와 그 댓글 대본.
+/// 🔴 Post.personaId 를 쓰지 않는다 — 글 · 댓글은 때가 되면 운영 쓰기(PV 행 · OPERATOR)로 나간다(O1).
+/// 🔴 글쓴이 · 댓글러 · 시각은 저장 때 고정한다(S1). 실행기는 nextStepAt 만 보고 때가 된 행을 고른다.
+model ScheduledThread {
+  id     String                @id @default(cuid())
+  status ScheduledThreadStatus @default(SCHEDULED)
+
+  boardType   BoardType
+  title       String
+  contentHtml String
+
+  /// 글쓴이 조건(입력 그대로 · 감사용) { ageBands, children, work }
+  authorCriteria Json
+
+  /// 저장 때 고정한 글쓴이(S1)
+  authorPersonaId String
+  authorPersona   Persona @relation(fields: [authorPersonaId], references: [id], onDelete: Restrict)
+
+  publishAt DateTime
+
+  /// 대본(PlannedLine[]) — 줄마다 본문 · 답글 대상 · 글쓴이 답글 · 고정된 사람 · 시각 · 쓴 댓글 id · 건너뛴 이유
+  script Json
+
+  /// 다음에 쓸 걸음의 시각(글 전이면 publishAt) — 끝나면 null
+  nextStepAt DateTime?
+
+  /// 태그 slug(최대 3) — 글과 같은 트랜잭션에서 PostTag(source OPERATOR)
+  tagSlugs String[] @default([])
+
+  /// 사진 권리 확인을 누른 시각(사진 없으면 null)
+  photoRightsConfirmedAt DateTime?
+
+  /// 저장 이중 클릭 방지(화면이 저장 1회당 하나)
+  requestKey String @unique
+
+  postId String? @unique
+  post   Post?   @relation(fields: [postId], references: [id], onDelete: SetNull)
+
+  error String?
+
+  createdById String
+  createdBy   User   @relation("ScheduledThreadCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, nextStepAt])
 }
