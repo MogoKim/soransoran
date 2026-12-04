@@ -416,13 +416,14 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     [northStar, d100Goal].every((body) => body.includes('실제 상세 열람') && body.includes('실제 목록 노출'))
     && d100Goal.includes('내부 원장에서는 두 값을 분리')
     && d100Goal.includes('관리자·Persona·자동화·검색봇을 제외')])
-  // 🔴 2026-11-18 창업자 결정 — 조회수·공감 초기 보정. 결정 다섯 줄이 두 문서에 같은 글자로 있고, 구현 전임을 밝힌다
-  out.push(['North Star와 canon이 조회수·공감 초기 보정의 결정 다섯 줄을 같은 문장으로 적고 "구현 전"을 밝힌다',
+  // 🔴 2026-11-18 창업자 결정 — 조회수·공감 초기 보정. 결정 다섯 줄이 두 문서에 같은 글자로 있고, 구현됨(2026-12-03)과 실제 값 분리를 밝힌다
+  out.push(['North Star와 canon이 조회수·공감 초기 보정의 결정 다섯 줄을 같은 문장으로 적고 "구현됨"과 실제 값 분리를 밝힌다',
     [northStar, d100Goal].every((body) => ['대상은 글의 조회수와, 글·댓글의 공감 수다.',
       '글의 나이와 댓글 수에 맞춰 자연스럽게 늘어나는 값을 실제 값에 더해 보여 준다.', '회원 약 1만 명에서 끈다.',
       '실제 값은 내부에 따로 남기고, 순위와 North Star 지표에는 넣지 않는다.',
       '접속자 수 · "지금 N명 보는 중" 같은 실시간 표시는 하지 않는다.',
-      '결정됨 · 아직 구현 전 — 지금 화면의 숫자는 실제 열람·노출이다.'].every((t) => body.includes(t)))])
+      '결정됨 · 구현됨(2026-12-03 전환 · `src/lib/display-counts.ts`) — 화면의 조회수·공감은 실제 값에 더한 값이고, 내부 원장·보고·단계 증거는 실제 값만 쓴다.'].every((t) => body.includes(t)))
+    && [northStar, d100Goal].every((body) => !body.includes('아직 구현 전 — 지금 화면의 숫자는 실제 열람·노출이다'))])
   out.push(['canon 이 더해 보여 주는 값을 실제 값 원장·순위·North Star·단계 증거에 섞는 것과 실시간 표시를 금지한다',
     d100Goal.includes('더해 보여 주는 값을 실제 값 원장에 쓰지 않는다')
     && d100Goal.includes('실제 값 원장·순위·North Star 지표·단계 증거에 섞기')
@@ -695,8 +696,8 @@ check('canon 이 routine 기계 초안 사람 검토를 자동 READY·품질 격
   && d100Goal.includes('qualityQuarantine')
   && d100Goal.includes('기계 초안마다 `ready/edit/reject`를 결정하지 않는다')
   && d100Goal.includes('발행 후 20% 표본 감사'))
-check('현재 실행이 조회수·공감 초기 보정을 구현 전 critical path로 두고 실시간 표시·순위 혼입을 금지한다',
-  /^\| VIEWS \| 조회수·공감 초기 보정\(2026-11-18 창업자 결정 · 구현 전/m.test(currentLive)
+check('현재 실행이 조회수·공감 초기 보정을 구현됨(2026-12-03)으로 두고 실시간 표시·순위 혼입을 금지한다',
+  /^\| VIEWS \| 조회수·공감 초기 보정\(2026-11-18 창업자 결정 · 구현됨 2026-12-03/m.test(currentLive)
   && currentLive.includes('접속자 수·실시간 표시')
   && currentLive.includes('더한 값을 순위·North Star 에 넣기'))
 check('🔴 canon 이 Persona 300+ 를 주간 게시 편수 산식으로 정당화하지 않는다',
