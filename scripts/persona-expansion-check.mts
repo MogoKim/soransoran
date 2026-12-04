@@ -43,9 +43,10 @@ const src = (p: string): string => readFileSync(p, 'utf-8')
 console.log('\n══ Persona 확장 계약 fixture ══\n')
 
 const pool = parsePoolDoc(src(PERSONA_POOL_DOC))
-// 🔴 열린 회차 · 그 fixture 경로는 승인 결정이다(B) — 아래 검사가 RUNNABLE_COHORTS · COHORT_EXPANSION_FIXTURES 와 대조한다
-const RUNNABLE_ID = 'wave9-pivot' as const
-const FIXTURE = 'scripts/__fixtures__/persona-expansion-pivot.json'
+// 🔴 열린 회차는 하나뿐이다(d10-prep · scale-foundation 이 본다) — 그 회차의 승인 fixture 를 읽는다.
+//    경로는 등록표에서 오지만 SHA-256 은 실제 바이트와 대조한다(원천이 다르다)
+const RUNNABLE_ID = RUNNABLE_COHORTS[0]!
+const FIXTURE = COHORT_EXPANSION_FIXTURES[RUNNABLE_ID]?.path ?? `(${RUNNABLE_ID} 승인 fixture 없음)`
 const fixtureBytes = readFileSync(FIXTURE)
 const fixtureContract = COHORT_EXPANSION_FIXTURES[RUNNABLE_ID]
 const fixtureDigest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')

@@ -882,12 +882,14 @@ console.log('\n⑨ 실행 게이트 (--cohort · --step · --apply · --limit)')
   check('생성·seed 는 actor 를 요구하지 않는다', judgeArgs({ ...base, actorUserId: null, reason: null, requireActor: false }).ok)
 
   // 🔴 --cohort allowlist
-  check('🟢 wave9-pivot 만 열려 있다',
-    RUNNABLE_COHORTS.length === 1 && RUNNABLE_COHORTS[0] === 'wave9-pivot'
-    && judgeCohortArg('wave9-pivot').ok)
-  check('🔴 끝난 회차는 거부(wave1~wave8)',
-    ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50']
-      .every((c) => !judgeCohortArg(c).ok && /이미 끝난 회차/.test(judgeCohortArg(c).reason)))
+  // 🔴 열린 회차 = manifest 의 마지막(가장 새) 회차 하나 — 회차 이름을 검사에 다시 적지 않는다
+  const NEWEST = Object.keys(COHORTS).at(-1) as CohortId
+  const OLDER = (Object.keys(COHORTS) as CohortId[]).filter((c) => c !== NEWEST)
+  check(`🟢 가장 새 회차(${NEWEST}) 만 열려 있다`,
+    RUNNABLE_COHORTS.length === 1 && RUNNABLE_COHORTS[0] === NEWEST
+    && judgeCohortArg(NEWEST).ok)
+  check(`🔴 끝난 회차는 거부(그 앞 ${OLDER.length}개)`,
+    OLDER.length > 0 && OLDER.every((c) => !judgeCohortArg(c).ok && /이미 끝난 회차/.test(judgeCohortArg(c).reason)))
   check('🔴 없는 id 는 거부', !judgeCohortArg('wave9').ok)
   check('🔴 비면 거부 (fail-closed)', !judgeCohortArg(null).ok && !judgeCohortArg('  ').ok)
   check('🔴 allowlist 와 끝난 회차가 겹치지 않는다', RUNNABLE_COHORTS.every((c) => !CLOSED_COHORTS.includes(c)))

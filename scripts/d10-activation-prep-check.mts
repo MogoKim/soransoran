@@ -142,9 +142,11 @@ console.log('\n② persona 24명 (얇은 축 측정) · 닉네임 정본 2~10자
   check(`🔴 회차 합 ${total}명 = 목표 인원(파생) · 코드 중복 0`, total === TARGET_PERSONA_COUNT && total === PRODUCTION_PERSONA_CODES.length)
   // 🔴 양쪽 원천이 다르다 — 회차 합(COHORTS) ↔ 정본 Pool 문서 파서
   check(`🔴 그 수가 현재 Pool 유효 카드 수(${full.cards.length} − P09)와 같다`, total === full.cards.length - Object.keys(EXCLUDED_CODES).length)
-  check('🔴 열린 회차는 wave9-pivot 하나뿐이다', RUNNABLE_COHORTS.join() === 'wave9-pivot')
-  check('🔴 wave1~wave8 은 끝난 회차다',
-    ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50'].every((c) => CLOSED_COHORTS.includes(c as CohortId)))
+  // 🔴 열린 회차 = manifest 의 마지막(가장 새) 회차 하나 — 회차 이름을 검사에 다시 적지 않는다(등록 커밋이 manifest 만 고치게)
+  const NEWEST = Object.keys(COHORTS).at(-1) as CohortId
+  const OLDER = (Object.keys(COHORTS) as CohortId[]).filter((c) => c !== NEWEST)
+  check(`🔴 열린 회차는 가장 새 회차(${NEWEST}) 하나뿐이다`, RUNNABLE_COHORTS.length === 1 && RUNNABLE_COHORTS[0] === NEWEST)
+  check(`🔴 그 앞 ${OLDER.length}개 회차는 전부 끝난 회차다`, OLDER.length > 0 && OLDER.every((c) => CLOSED_COHORTS.includes(c)))
   const codes = new Set(full.cards.map((c) => c.code))
   check('🔴 manifest 코드가 전부 Pool 카드에 있다',
     Object.values(COHORTS).every((m) => m.codes.every((c) => codes.has(c))))
@@ -1144,9 +1146,12 @@ console.log('\n⑧ wave5-d10 보존 — 카드 = production + P09 · 역사적 c
   check('🔴 wave5 의 선행은 앞 네 회차 전부다',
     ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth'].every((r) => COHORTS['wave5-d10'].requires.includes(r as CohortId))
     && COHORTS['wave5-d10'].requires.length === 4)
-  check('🔴 끝난 옛 회차는 CLI 가 다시 열지 못하고 wave9만 열린다',
-    ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50'].every((c) => !judgeCohortArg(c).ok)
-    && judgeCohortArg('wave9-pivot').ok)
+  {
+    const newest = Object.keys(COHORTS).at(-1) as CohortId
+    check(`🔴 끝난 옛 회차는 CLI 가 다시 열지 못하고 ${newest} 만 열린다`,
+      (Object.keys(COHORTS) as CohortId[]).filter((c) => c !== newest).every((c) => !judgeCohortArg(c).ok)
+      && judgeCohortArg(newest).ok)
+  }
   const args = (limit: number | null) => judgeArgs({ apply: true, limit, actorUserId: 'u', reason: 'r', cohortSize: COHORTS['wave5-d10'].codes.length, requireActor: false })
   check('🔴 --limit=6 이 아니면 적용 거부', args(6).ok && !args(5).ok && !args(7).ok && !args(null).ok)
   check('🔴 manifest 전체가 성립한다(중복 코드 · 선행 누락 0)', verifyAllCohorts().length === 0)
