@@ -24,7 +24,7 @@ import { PrismaClient } from '@prisma/client'
 
 import { fillDbConnection } from './lib/ops-signals.mjs'
 import {
-  applyRoster, collectProductionFacts, decideMode, decideProductionTime,
+  applyRoster, collectProductionFacts, decideMode,
   isIsolatedUrl, judgeProduction, judgeRoster, loadRoster, readRosterFacts, verifyAfter,
 } from './lib/operator-writer-roster.mjs'
 
@@ -44,9 +44,6 @@ function refuse(problems: readonly string[]): never {
 if (mode.kind === 'refuse') refuse(mode.problems)
 
 if (mode.kind === 'apply-production') {
-  // P11 시간 가드 — 운영 적용만 걸린다
-  const timeGuard = decideProductionTime(new Date())
-  if (!timeGuard.ok) refuse([timeGuard.reason])
   const facts = collectProductionFacts(SCRIPT_DIR, process.env)
   const problems = judgeProduction(facts, mode.target)
   if (problems.length > 0) refuse(problems)

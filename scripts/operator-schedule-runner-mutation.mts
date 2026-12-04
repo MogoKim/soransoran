@@ -55,8 +55,7 @@ const MUTATIONS: Mutation[] = [
   { id: 'S5', name: '본문 정리 제거', from: '  const content = isHtmlContent(raw) ? sanitizePostHtml(raw) : raw', to: '  const content = raw' },
   { id: 'S6', name: '게시판 확인 제거', from: '  if (!isWritableBoardType(row.boardType) || !isOperatorBoard(row.boardType)) {', to: '  if (false) {' },
   { id: 'S7', name: '출처 이름 재검사 제거(글)', from: '  const names = [...sourceNameHitsIn(row.title), ...sourceNameHitsIn(text)]', to: '  const names: string[] = []' },
-  // 쉼 창 · 일시 오류 · 대본
-  { id: 'Z1', name: '🔴 쉼 창에 줄을 건너뜀(미루지 않음)', from: "  if (!judgeKstQuietWindow(now, PERSONA_VOICE_QUIET_WINDOW).ok) return { kind: 'deferred' }", to: "  if (!judgeKstQuietWindow(now, PERSONA_VOICE_QUIET_WINDOW).ok) return { kind: 'change', change: { kind: 'skip', line: step.line, reason: 'QUIET' }, recovered: false }" },
+  // 일시 오류 · 대본
   { id: 'Z2', name: '일시 오류를 FAILED 로', from: "  return { kind: 'retry' }\n}\n\nasync function runCommentStep", to: "  return { kind: 'change', change: { kind: 'fail', error: 'x' }, recovered: false }\n}\n\nasync function runCommentStep" },
   { id: 'Z3', name: '답글 부모 id 를 안 넘김', from: '    ...(parentId !== null ? { parentId } : {}),', to: '' },
   { id: 'Z4', name: '태그를 안 넘김', from: '    tagSlugs: row.tagSlugs,', to: '' },

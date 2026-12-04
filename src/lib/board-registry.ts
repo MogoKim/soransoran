@@ -264,6 +264,15 @@ export const COMMUNITY_BOARDS = BOARD_REGISTRY.filter(
 export type CommunityBoardType = CommunityBoardMeta['type']
 export const COMMUNITY_BOARD_TYPES: readonly CommunityBoardType[] = COMMUNITY_BOARDS.map((b) => b.type)
 
+/**
+ * 커뮤니티 글이 사는 게시판인가 — 매거진(콘텐츠) · 베스트 · 전체글(모아보기)은 false. 스위치와 무관(새 다섯 + 옛 둘).
+ * 🔴 「매거진 제외」 판정은 이 함수 하나로 한다 — 운영 댓글 · 운영 작성 게시판 · Persona 목소리가 같은 답을 낸다
+ *    (게시판이 늘어도 세 곳이 갈라지지 않게).
+ */
+export function isCommunityBoardType(type: string): type is CommunityBoardType {
+  return (COMMUNITY_BOARD_TYPES as readonly string[]).includes(type)
+}
+
 /** 스위치 어느 쪽에서든 글을 쓸 수 있는 보드의 메타 — 쓰는 자리의 좁은 타입 */
 type WritableBoardMeta = Extract<Row, { writable: true } | { legacy: { writable: true } }>
 
