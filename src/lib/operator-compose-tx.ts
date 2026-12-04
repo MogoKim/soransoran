@@ -35,6 +35,7 @@ import {
   type OperatorBoard,
 } from './operator-writer'
 import { syncBestEligibility } from './best-ranking-db'
+import { MAX_POST_TAGS } from './tags'
 
 /** 🔴 판정 쿼리가 여럿이라 기본 5초로는 부하가 있을 때 판정 도중 잘린다 */
 export const TX_MAX_WAIT_MS = 10_000
@@ -109,6 +110,69 @@ export type CreatePostInput = {
   actorUserId: string
   /** 🔴 중복 등록 차단 키. 화면이 작성 1회당 하나를 만든다 */
   requestKey: string
+  /** 태그 slug — 켜 둔 태그(`Tag` active)만 · 앞에서 최대 3 · 없으면 버린다(막지 않음) · PostTag source OPERATOR */
+  tagSlugs?: readonly string[]
+}
+
+/** 운영 글 한 편의 태그 상한 — 회원 글쓰기 · 자동 글과 같은 값 */
+export const OPERATOR_POST_MAX_TAGS = MAX_POST_TAGS
+
+/**
+ * 🔴 **운영 글 저장 한 곳** — 운영자 이름 글(`createOperatorPostTx`)과 Persona 이름 글(`createPersonaVoicePostTx` · O7)이
+ *    같은 함수로 쓴다. 저장 모양(buildOperatorPostData · assert) · 태그 · 감사 기록이 두 벌이 되지 않게.
+ *    부르는 쪽은 작성자 판정을 **같은 트랜잭션 안에서** 이미 마쳤다.
+ */
+export async function writeOperatorPostRows(
+  tx: Prisma.TransactionClient,
+  input: {
+    writerId: string
+    authorId: string
+    boardType: OperatorBoard
+    title: string
+    content: string
+    actorUserId: string
+    requestKey: string
+    tagSlugs?: readonly string[]
+  },
+): Promise<{ id: string; boardType: string }> {
+  // ── ① Post ──
+  const data = buildOperatorPostData({
+    boardType: input.boardType,
+    title: input.title,
+    content: input.content,
+    authorId: input.authorId,
+    operatorWriterId: input.writerId,
+  })
+  // 🔴 create 직전. 함수가 있다는 것과 그 함수만 쓰인다는 것은 다르다
+  assertOperatorPostData(data)
+  const post = await tx.post.create({
+    data: data as unknown as Prisma.PostUncheckedCreateInput,
+    select: { id: true, boardType: true },
+  })
+
+  // ── ①-b 태그 — 글과 같은 트랜잭션(source OPERATOR) · 켜 둔 태그만 · 없는 slug 는 버린다 ──
+  const slugs = [...new Set((input.tagSlugs ?? []).map((t) => t.trim()).filter((t) => t !== ''))].slice(0, OPERATOR_POST_MAX_TAGS)
+  const tagRows = slugs.length === 0 ? [] : await tx.tag.findMany({
+    where: { slug: { in: slugs }, active: true }, select: { id: true },
+  })
+  if (tagRows.length > 0) {
+    await tx.postTag.createMany({ data: tagRows.map((t) => ({ postId: post.id, tagId: t.id, source: 'OPERATOR' as const })) })
+  }
+
+  // ── ② 감사 기록 ── 🔴 unique 위반이면 위 Post 까지 되돌아간다
+  await tx.operatorWriteLog.create({
+    data: {
+      operatorWriterId: input.writerId,
+      actorUserId: input.actorUserId,
+      kind: 'post',
+      action: 'create',
+      targetId: post.id,
+      postId: post.id,
+      requestKey: input.requestKey,
+    },
+    select: { id: true },
+  })
+  return post
 }
 
 export async function createOperatorPostTx(
@@ -120,35 +184,16 @@ export async function createOperatorPostTx(
       const writer = await readWriter(tx, input.operatorWriterId)
       if ('blocked' in writer) return { kind: 'blocked', message: writer.blocked }
 
-      // ── ① Post ──
-      const data = buildOperatorPostData({
+      const post = await writeOperatorPostRows(tx, {
+        writerId: writer.id,
+        authorId: writer.userId,
         boardType: input.boardType,
         title: input.title,
         content: input.content,
-        authorId: writer.userId,
-        operatorWriterId: writer.id,
+        actorUserId: input.actorUserId,
+        requestKey: input.requestKey,
+        ...(input.tagSlugs ? { tagSlugs: input.tagSlugs } : {}),
       })
-      // 🔴 create 직전. 함수가 있다는 것과 그 함수만 쓰인다는 것은 다르다
-      assertOperatorPostData(data)
-      const post = await tx.post.create({
-        data: data as unknown as Prisma.PostUncheckedCreateInput,
-        select: { id: true, boardType: true },
-      })
-
-      // ── ② 감사 기록 ── 🔴 unique 위반이면 위 Post 까지 되돌아간다
-      await tx.operatorWriteLog.create({
-        data: {
-          operatorWriterId: writer.id,
-          actorUserId: input.actorUserId,
-          kind: 'post',
-          action: 'create',
-          targetId: post.id,
-          postId: post.id,
-          requestKey: input.requestKey,
-        },
-        select: { id: true },
-      })
-
       return { kind: 'created', targetId: post.id, postId: post.id, boardType: post.boardType }
     }, { maxWait: TX_MAX_WAIT_MS, timeout: TX_TIMEOUT_MS })
   } catch (err) {
