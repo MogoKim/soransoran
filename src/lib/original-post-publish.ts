@@ -24,6 +24,10 @@ import { derive, SAFEST_PROFILE } from './scale-profile'
 // 🔴 실회원 판별은 단일 정본이다. 여기서 다시 쓰지 않는다
 import { judgeRealMember } from './real-member-gate'
 import { ORIGINAL_POST_VISIBILITY_FLAGS } from './post-visibility'
+import { BOARD_REGISTRY } from './board-registry'
+import { AUTO_PROVENANCE, DEFAULT_TOPIC, readTopic, type JudgeTopic } from './micro-seed-auto-judge'
+import { materializePersonaAt } from './persona-birth-anchor'
+import { readTags, type TagSlug } from './tags'
 
 /**
  * 발행 시 고정되는 값.
@@ -40,38 +44,59 @@ export const ORIGINAL_POST_FLAGS = {
 } as const
 
 /**
- * 🔴 **게시판은 글의 중심 주제로 정한다** (2026-10-19 창업자 결정).
- *    MENOPAUSE: 갱년기/폐경/호르몬 변화 그 자체 또는 그와 직접 묶인 생활·관계·치료 경험.
- *    FREE: 그 밖. 단순 언급(지나가듯 한 번 나온 '갱년기')은 FREE 다.
- *
- *    🔴 신호 전달 경로 — 세 자리를 하나로 묶는다 (dead gate 가 되지 않도록 publish tx 가 실제로 읽는다):
- *      ① semantic judge 가 `boardTopic: 'MENOPAUSE'|'FREE'` 를 낸다 (`parseSemantic` 강제 enum).
- *      ② `buildQueuePayload` 가 `gateResults.autoJudge.boardTopic` 한 칸에 봉인한다.
- *      ③ `original-post-publish-tx` 가 queue row 의 `gateResults` 를 읽어 `routeBoardType()`
- *         으로 FREE/MENOPAUSE 를 정한다. 🔴 **tx 경계에서만** boardType 이 정해진다 —
- *         `buildOriginalPostData` 의 `boardType` 입력 자체는 타입상 받을 수 있지만, 운영 경로는
- *         tx 가 저장된 신뢰 경계(gateResults.autoJudge)만 읽는다. 다른 호출자가 임의 값을 넣는
- *         경로를 열지 않는 것은 **운영 호출 규율** (tx 를 거치지 않는 발행 경로를 만들지 않는 것) 이다.
- *
- *    🔴 legacy row 는 `autoJudge` 칸이 없거나, 실제 운영했던 `auto-judge-v3` 일 때만 FREE 로 유지한다.
- *       칸이 있는데 null/malformed/unknown/future 판이면 publish 0 이다.
- *    🔴 current row 가 boardTopic 결여/invalid 면 publish 0 (`AUTO_READY_RECHECK`).
- *
- *    `ORIGINAL_POST_BOARD` 는 legacy 기본값일 뿐이다. 실제 라우팅은 `routeBoardType` 하나다.
+ * 🔴 **새 글의 게시판 = 주제가 뷰티 · 연예면 그 게시판, 아니면 쓴 사람의 그날 나이대** (설계 4판 C · 정책 1).
+ *    신호 경로 — 세 자리가 한 줄로 이어진다:
+ *      ① 판정 답 `topic` · `tags` (`parseSemantic` — 진열 정보라 모르면 LIFE · 태그 없음)
+ *      ② 적재가 `gateResults.autoJudge` 한 칸에 봉인한다(`buildQueuePayload`)
+ *      ③ 발행 트랜잭션이 **그 칸만** 읽어(`readAutoJudgeFromGateResults` → `readPostDisplay`) 쓴 사람을 정한 뒤
+ *         `routeBoard(topic, 그날 나이)` 로 게시판을 정하고, 같은 트랜잭션에서 `PostTag` 를 쓴다.
+ *    🔴 게시판 값은 트랜잭션이 정한 것만 `buildOriginalPostData` 에 들어간다 — 기본값이 없다.
  */
-export const ORIGINAL_POST_BOARD = 'FREE'
 
-/** 🔴 허용되는 boardType — 둘 뿐. buildOriginalPostData 의 입력도 이 enum 을 지켜야 한다 */
-export const ALLOWED_BOARD_TYPES = ['FREE', 'MENOPAUSE'] as const
-export type AllowedBoardType = (typeof ALLOWED_BOARD_TYPES)[number]
+/** 자동 글이 갈 수 있는 게시판 — 게시판 표의 `writable` 줄(새 다섯)에서 파생한다(손 목록 0 · 스위치와 무관) */
+type AutoPostBoardRow = Extract<(typeof BOARD_REGISTRY)[number], { writable: true }>
+export type AutoPostBoardType = AutoPostBoardRow['type']
+export const AUTO_POST_BOARD_TYPES: readonly AutoPostBoardType[] = BOARD_REGISTRY
+  .filter((b): b is AutoPostBoardRow => b.writable)
+  .map((b) => b.type)
+
+/** 🔴 나이를 못 읽으면 가는 게시판 — 진열 정보라 막지 않는다(부르는 쪽이 사유를 로그에 남긴다) */
+export const AGE_UNKNOWN_BOARD: AutoPostBoardType = 'FORTIES'
 
 /**
- * 🔴 **알려진 옛 판정 상수** (2026-10-19). 실제 운영에 돌았던 판만 FREE legacy 로 통과시킨다.
+ * 🔴 **게시판 확정 정본 하나.** `BEAUTY → BEAUTY · ENT → ENT · LIFE → 39 이하 THIRTIES · 40~49 FORTIES · 50 이상 FIFTIES_PLUS`.
+ *    나이가 `null`(못 읽음)이면 `FORTIES` 다.
+ */
+export function routeBoard(topic: JudgeTopic, exactAge: number | null): AutoPostBoardType {
+  if (topic === 'BEAUTY') return 'BEAUTY'
+  if (topic === 'ENT') return 'ENT'
+  if (exactAge === null || !Number.isFinite(exactAge)) return AGE_UNKNOWN_BOARD
+  if (exactAge <= 39) return 'THIRTIES'
+  if (exactAge <= 49) return 'FORTIES'
+  return 'FIFTIES_PLUS'
+}
+
+/**
+ * 쓴 사람의 그날 나이 — 정본 `materializePersonaAt`(카드 생일 · KST). 못 읽으면 나이 `null` 과 사유.
+ * 🔴 생일은 Persona 정본 카드(Pool 문서)에만 있다 — DB 에 없다. 부르는 쪽이 카드에서 읽어 넘긴다.
+ */
+export function personaAgeAt(input: { code: string; birthDate: string | null | undefined; now: Date }):
+  { age: number; reason: null } | { age: null; reason: string } {
+  if (input.birthDate === null || input.birthDate === undefined || input.birthDate.trim() === '') {
+    return { age: null, reason: `${input.code} 카드 생일을 받지 못했다` }
+  }
+  const v = materializePersonaAt({ card: { code: input.code, birthDate: input.birthDate, ageBand: '' }, now: input.now })
+  return v.ok ? { age: v.at.exactAge, reason: null } : { age: null, reason: `${input.code} ${v.reason}` }
+}
+
+/**
+ * 🔴 **알려진 옛 판정 상수.** 실제 운영에 돌았던 판만 옛 판으로 통과시킨다(v3 · v4).
  *    unknown · 미래 판 · malformed 는 legacy 가 아니라 **신뢰 경계를 통과한 적 없는** 것이다 → fail-closed.
  *    이 목록은 과거 상수 기록이지 미래로 열지 않는다.
  */
 export const KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS: readonly string[] = [
   'auto-judge-v3',
+  'auto-judge-v4',
 ]
 
 /** 🔴 autoJudge provenance 의 상태 — 호출부가 조건을 재구현하지 않도록 명시한다 */
@@ -81,13 +106,20 @@ export type AutoJudgeExtract = {
   present: boolean
   ruleVersion: string | null
   state: AutoJudgeRuleState
-  boardTopic: unknown
+  /** 판정 출처 표식 — 지금 판은 기계 판정 표식이어야 한다 */
+  provenance: unknown
+  topic: unknown
+  tags: unknown
+  /** v4 행이 저장한 옛 중심 주제(저장 칸 이름 `boardTopic`) — MENOPAUSE 면 `menopause` 태그로 옮긴다 */
+  v4Topic: unknown
 }
+
+const EMPTY_FIELDS = { provenance: null, topic: null, tags: null, v4Topic: null } as const
 
 /**
  * 🔴 **gateResults.autoJudge 를 안전하게 읽어 presence/state 를 명시해 돌려준다**.
  *    publish tx 가 queue row 의 저장 값만 읽어 라우팅하도록 하는 유일한 추출 지점이다.
- *    - autoJudge 칸 자체 부재 → `absent` (legacy FREE)
+ *    - autoJudge 칸 자체 부재 → `absent`
  *    - 칸 있고 ruleVersion 이 current → `current`
  *    - 칸 있고 ruleVersion 이 KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS 중 하나 → `known-legacy`
  *    - 칸 있지만 ruleVersion 결여/malformed/미래/모르는 값 → `unknown` (fail-closed)
@@ -98,16 +130,16 @@ export function readAutoJudgeFromGateResults(gateResults: unknown, opts: {
 } = { currentRuleVersion: '' }): AutoJudgeExtract {
   const known = opts.knownLegacy ?? KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS
   if (gateResults === null || typeof gateResults !== 'object' || Array.isArray(gateResults)) {
-    return { present: false, ruleVersion: null, state: 'absent', boardTopic: null }
+    return { present: false, ruleVersion: null, state: 'absent', ...EMPTY_FIELDS }
   }
   const record = gateResults as Record<string, unknown>
   if (!Object.prototype.hasOwnProperty.call(record, 'autoJudge')) {
-    return { present: false, ruleVersion: null, state: 'absent', boardTopic: null }
+    return { present: false, ruleVersion: null, state: 'absent', ...EMPTY_FIELDS }
   }
   const aj = record.autoJudge
   if (aj === null || typeof aj !== 'object' || Array.isArray(aj)) {
     // malformed — present 지만 shape 가 깨졌다
-    return { present: true, ruleVersion: null, state: 'unknown', boardTopic: null }
+    return { present: true, ruleVersion: null, state: 'unknown', ...EMPTY_FIELDS }
   }
   const o = aj as Record<string, unknown>
   const rvRaw = o.ruleVersion
@@ -117,25 +149,36 @@ export function readAutoJudgeFromGateResults(gateResults: unknown, opts: {
   else if (rv === opts.currentRuleVersion.trim()) state = 'current'
   else if (known.includes(rv)) state = 'known-legacy'
   else state = 'unknown' // 미래 판 · 알려지지 않은 판 · 손상된 글자
-  return { present: true, ruleVersion: rv, state, boardTopic: o.boardTopic ?? null }
+  return {
+    present: true, ruleVersion: rv, state,
+    provenance: o.provenance ?? null, topic: o.topic ?? null, tags: o.tags ?? null, v4Topic: o.boardTopic ?? null,
+  }
 }
 
+/** 글의 진열 정보 — 게시판(`routeBoard`)과 태그를 정한다 */
+export type PostDisplay = { topic: JudgeTopic; tags: TagSlug[] }
+
 /**
- * 🔴 **게시판 라우팅 정본 하나** (2026-10-19 창업자/Codex 결정).
- *    `readAutoJudgeFromGateResults` 가 돌려준 state 하나로 결정한다 — 호출부에서 조건을 다시 쓰지 않는다.
- *      - `absent` → 'FREE' (옛 적재 · autoJudge 칸 자체 없음)
- *      - `known-legacy` → 'FREE' (알려진 옛 판)
- *      - `current` + valid boardTopic → 그 boardType
- *      - `current` + 결여/invalid → null (fail-closed)
- *      - `unknown` → null (fail-closed · 미래 판·malformed·unknown ruleVersion)
+ * 🔴 **신뢰 경계 넷 — 이 함수 하나로 정한다.** `null` = 발행 0(배정 · Post · Queue · PostTag 전부 0).
+ *    - `absent`(칸 없음)              → LIFE · 태그 없음
+ *    - `known-legacy`(v3 · v4)        → LIFE · v4 의 중심 주제 MENOPAUSE 는 `menopause` 태그
+ *                                       🔴 v4 는 저장 칸이 정확히 MENOPAUSE · FREE 일 때만 — 깨짐 · 이상값 · 없음은 `null`
+ *                                          (v4 코드가 그 행을 발행 0 으로 막았다 — 판이 바뀌었다고 풀지 않는다)
+ *    - `current`                      → 읽은 값. 진열 정보는 모르면 LIFE · 태그 없음 —
+ *                                       🔴 **판정 출처 표식이 깨졌으면 `null`**(위험 판정을 거쳤다는 증거가 없다)
+ *    - `unknown`(모르는 판 · 깨진 칸)  → `null`
  */
-export function routeBoardType(input: AutoJudgeExtract): AllowedBoardType | null {
-  if (input.state === 'absent' || input.state === 'known-legacy') return 'FREE'
-  if (input.state === 'unknown') return null
-  // state === 'current'
-  // 저장된 신뢰 경계는 정확한 enum 이어야 한다. 공백을 정규화해 손상된 값을 살리지 않는다.
-  const bt = typeof input.boardTopic === 'string' ? input.boardTopic : ''
-  return (ALLOWED_BOARD_TYPES as readonly string[]).includes(bt) ? bt as AllowedBoardType : null
+export function readPostDisplay(aj: AutoJudgeExtract): PostDisplay | null {
+  if (aj.state === 'absent') return { topic: DEFAULT_TOPIC, tags: [] }
+  if (aj.state === 'known-legacy') {
+    if (aj.ruleVersion !== 'auto-judge-v4') return { topic: DEFAULT_TOPIC, tags: [] }
+    if (aj.v4Topic !== 'MENOPAUSE' && aj.v4Topic !== 'FREE') return null
+    return { topic: DEFAULT_TOPIC, tags: aj.v4Topic === 'MENOPAUSE' ? ['menopause'] : [] }
+  }
+  if (aj.state === 'unknown') return null
+  // state === 'current' — 판정 출처는 정확한 값이어야 한다. 공백을 정규화해 손상된 값을 살리지 않는다
+  if (aj.provenance !== AUTO_PROVENANCE) return null
+  return { topic: readTopic(aj.topic), tags: readTags(aj.tags) }
 }
 
 export type OriginalPostInput = {
@@ -145,26 +188,20 @@ export type OriginalPostInput = {
   authorId: string
   /** 🔴 matchedPersona.id — "누가 썼나" 의 정본 */
   personaId: string
-  /**
-   * 🔴 **boardType 라우팅 결과** (2026-10-19 창업자) — publish tx 가 `routeBoardType()` 으로 정한 값.
-   *    caller 가 임의로 주입할 수 없다 — tx 는 queue row 의 gateResults 만 읽어 이 값을 만든다.
-   *    없으면 레거시 기본값(`ORIGINAL_POST_BOARD` = 'FREE') 이다.
-   */
-  boardType?: AllowedBoardType
+  /** 🔴 발행 트랜잭션이 `routeBoard` 로 정한 값 — 기본값이 없다 */
+  boardType: AutoPostBoardType
 }
 
 /**
  * 🔴 **출처 필드가 없다.** 타입에 자리를 두지 않는 것이 첫 번째 방어다 —
  *    호출부가 실수로 넘길 자리 자체가 없다.
- * 🔴 boardType 은 `routeBoardType()` 이 돌려준 값만 받는다. 입력이 아니면 FREE 레거시 기본값.
  */
 export function buildOriginalPostData(input: OriginalPostInput) {
-  const board: AllowedBoardType = input.boardType ?? ORIGINAL_POST_BOARD
-  if (!(ALLOWED_BOARD_TYPES as readonly string[]).includes(board)) {
-    throw new Error(`buildOriginalPostData: 허용되지 않은 boardType=${JSON.stringify(board)} (FREE·MENOPAUSE 만)`)
+  if (!(AUTO_POST_BOARD_TYPES as readonly string[]).includes(input.boardType)) {
+    throw new Error(`buildOriginalPostData: 허용되지 않은 boardType=${JSON.stringify(input.boardType)} (${AUTO_POST_BOARD_TYPES.join('·')} 만)`)
   }
   return {
-    boardType: board,
+    boardType: input.boardType,
     title: input.title,
     content: input.content,
     authorId: input.authorId,
@@ -219,8 +256,8 @@ export function assertOriginalPostData(data: Record<string, unknown>): void {
   }
   if (data.source !== ORIGINAL_POST_FLAGS.source) throw new Error(`source=${JSON.stringify(data.source)}`)
   if (data.status !== ORIGINAL_POST_FLAGS.status) throw new Error(`status=${JSON.stringify(data.status)}`)
-  if (!(ALLOWED_BOARD_TYPES as readonly string[]).includes(String(data.boardType ?? ''))) {
-    throw new Error(`boardType=${JSON.stringify(data.boardType)} — FREE 또는 MENOPAUSE 만 허용`)
+  if (!(AUTO_POST_BOARD_TYPES as readonly string[]).includes(String(data.boardType ?? ''))) {
+    throw new Error(`boardType=${JSON.stringify(data.boardType)} — ${AUTO_POST_BOARD_TYPES.join('·')} 만 허용`)
   }
   // 🔴 작성자와 페르소나가 함께 있어야 한다. 하나만 있으면 "누가 썼나" 가 반쪽이 된다
   for (const key of ['authorId', 'personaId'] as const) {

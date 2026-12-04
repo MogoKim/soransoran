@@ -168,9 +168,24 @@ console.log('\n■ 7. 게시글 단위 공용 mutex — 같은 글의 게시판 
     return at >= 0 && txAt > at && lockAt > txAt && !/tx\.\w+\.\w+\(/.test(between)
   }
   const mv = code('src/lib/board-move-tx.ts')
-  check('movePostBoardTx — 트랜잭션 첫 DB 호출이 lockPostRow · 그 뒤에 사실 읽기 · 판정 · 쓰기',
-    lockFirst(mv, 'export async function movePostBoardTx(')
+  check('moveBoardLockedTx — 트랜잭션 첫 DB 호출이 lockPostRow · 그 뒤에 사실 읽기 · 판정 · 쓰기',
+    lockFirst(mv, 'async function moveBoardLockedTx<')
     && mv.indexOf('lockPostRow(tx,') < mv.indexOf('readBoardMoveFacts(tx,') && mv.indexOf('readBoardMoveFacts(tx,') < mv.indexOf('tx.post.updateMany('))
+  // 🔴 게시판을 바꾸는 트랜잭션 본문은 하나다 — 어드민 이동 · 피벗 되돌림(R3)은 판정만 바꿔 그 본문을 부른다
+  const fnBody = (src: string, head: string): string => {
+    const at = src.indexOf(head)
+    const next = src.indexOf('\nexport ', at + 1)
+    return at < 0 ? '' : src.slice(at, next < 0 ? undefined : next)
+  }
+  const admin = fnBody(mv, 'export async function movePostBoardTx(')
+  const rollback = fnBody(mv, 'export async function movePostBoardForPivotRollbackTx(')
+  check('트랜잭션 본문 1개($transaction 1곳) · 어드민 이동 · 피벗 되돌림 둘 다 moveBoardLockedTx 를 부르고 직접 쓰지 않는다',
+    (mv.match(/\$transaction\(/g) ?? []).length === 1
+    && /moveBoardLockedTx\(db, input,/.test(admin) && /moveBoardLockedTx\(db, input,/.test(rollback)
+    && !/\.post\.(update|updateMany)\(/.test(admin + rollback))
+  check('피벗 되돌림은 judgePivotRollbackMove 로만 판정한다(어드민 판정 judgeBoardMove 를 우회 경로로 열지 않는다)',
+    /judgePivotRollbackMove\(facts\.boardType, input\.to\)/.test(rollback) && !/judgeBoardMove\(/.test(rollback)
+    && /judgeBoardMove\(facts, input\.to\)/.test(admin) && !/judgePivotRollbackMove/.test(admin))
   const cw = code('src/lib/persona-candidate-write.ts')
   check('createPendingCandidateLocked — 트랜잭션 첫 DB 호출이 lockPostRow · 게시판 대조 뒤에만 create',
     lockFirst(cw, 'export async function createPendingCandidateLocked(')

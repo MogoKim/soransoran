@@ -5,7 +5,8 @@ import PageShell from '@/components/layouts/PageShell'
 import EmptyState from '@/components/layouts/EmptyState'
 import type { getPostsByBoard } from '@/lib/queries/posts'
 import type { TagChip } from '@/lib/queries/tags'
-import { boardListKeep, buildBoardListHref, lastPageOf, type BoardSort } from '@/lib/list-query'
+import { boardListKeep, buildBoardListHref, lastPageOf, sortTabKeys, type BoardSort } from '@/lib/list-query'
+import { OPEN_BOARD_SORTS } from '@/lib/board-registry'
 import { cn } from '@/lib/utils'
 import PostCard from '@/components/features/PostCard'
 import PostExposureList from '@/components/features/PostExposureList'
@@ -27,11 +28,16 @@ type BoardListPosts = Awaited<ReturnType<typeof getPostsByBoard>>['posts']
  *    buildBoardListHref 에 page 를 넘기지 않아 1쪽으로 돌아간다. 3쪽에서 조회순을
  *    눌렀을 때 3쪽에 머무르면, 방금 고른 정렬의 맨 위를 보지 못한 채
  *    전혀 다른 글 묶음이 나온다.
+ *
+ * 🔴 탭은 지금 여는 정렬(OPEN_BOARD_SORTS)만 그린다 — 전환 스위치 켬이면 조회순이 빠지고,
+ *    남는 것이 최신순 하나라 탭 줄 자체가 없다(sortTabKeys · 누를 것이 하나인 탭은 빈 동작이다).
  */
-const SORT_TABS: ReadonlyArray<{ key: BoardSort; label: string }> = [
-  { key: 'latest', label: '최신순' },
-  { key: 'views', label: '조회순' },
-]
+const SORT_TABS: ReadonlyArray<{ key: BoardSort; label: string }> = (
+  [
+    { key: 'latest', label: '최신순' },
+    { key: 'views', label: '조회순' },
+  ] as const
+).filter((tab) => sortTabKeys(OPEN_BOARD_SORTS).includes(tab.key))
 
 /**
  * 글 목록 화면 — 게시판 목록(`/community/[boardSlug]`) · 전체글(`/community/all`) · 태그(`/tag/[slug]`)가 같이 그린다.
@@ -116,10 +122,11 @@ export default function BoardListScreen({
         ) : null}
 
         {/* 🔴 글이 없으면 탭도 없다. 정렬할 것이 없는데 고르게 하면 눌러도 아무 일이 없다.
+               고를 정렬이 하나뿐이어도(SORT_TABS 가 빈 목록) 같은 이유로 없다.
                제목이 sr-only 라, 글이 있을 때는 이 줄이 화면의 첫 줄이 된다.
-               -mr-3 은 마지막 탭의 좌우 여백을 되돌린다 — 그래야 '조회순' 의 오른쪽 끝이
+               -mr-3 은 마지막 탭의 좌우 여백을 되돌린다 — 그래야 마지막 탭의 오른쪽 끝이
                아래 글 카드의 글자 끝과 같은 선에 선다. */}
-        {posts.length > 0 ? (
+        {posts.length > 0 && SORT_TABS.length > 0 ? (
           <nav aria-label="정렬" className="-mr-3 flex items-center justify-end">
             {SORT_TABS.map((tab) => {
               const active = tab.key === sort

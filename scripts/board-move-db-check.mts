@@ -102,7 +102,7 @@ async function queueLinked(authorId: string): Promise<string> {
   made.raws.push(raw.id)
   const q = await prisma.originalPostApprovalQueue.create({
     data: {
-      sourceRawContentId: raw.id, status: 'APPROVED', draftTitle: 't', draftBody: 'b', gateVerdict: 'PASS', gateResults: { boardTopic: 'FREE' },
+      sourceRawContentId: raw.id, status: 'APPROVED', draftTitle: 't', draftBody: 'b', gateVerdict: 'PASS', gateResults: {},
       promptVersion: 'bm', model: 'bm', dedupKey: `${tag}:q:${seq}`, createdPostId: id,
     },
     select: { id: true },

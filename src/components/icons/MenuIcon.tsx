@@ -22,6 +22,12 @@ const PATHS: Record<MenuIconName, React.ReactNode> = {
   star: (
     <path d="M12 2.5l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.25l-5.8 3.15 1.1-6.45-4.7-4.6 6.5-.95L12 2.5z" />
   ),
+  home: (
+    <>
+      <path d="M3 10.5L12 3l9 7.5" />
+      <path d="M5 9v11h5v-6h4v6h5V9" />
+    </>
+  ),
 }
 
 export default function MenuIcon({ name, size = 24 }: { name: MenuIconName; size?: number }) {

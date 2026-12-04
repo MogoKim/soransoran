@@ -58,23 +58,23 @@ const REQUIRED = [
   },
   {
     file: 'src/app/community/[boardSlug]/page.tsx',
-    needs: ['robots'],
+    needs: ['robots: { index: false, follow: true }'],
     why: 'board list 는 목록 카드에 Micro Seed 발췌가 실리므로 noindex 다',
   },
   {
     file: 'src/app/community/all/page.tsx',
-    needs: ['robots', 'getPostsByBoard'],
+    needs: ['robots: { index: false, follow: true }', 'getPostsByBoard'],
     why: '전체글도 게시판 목록과 같은 noindex 목록이고 같은 쿼리(차단 필터 · 3축 노출)를 쓴다',
   },
   {
     file: 'src/app/tag/[slug]/page.tsx',
-    needs: ['robots', 'getPostsByBoard', 'countIndexableTagPosts'],
-    why: '태그 페이지 글 목록은 게시판 목록과 같은 쿼리(차단 필터 · 3축 노출)다 · 색인 판정은 색인 대상 글 수로 한다',
+    needs: ['robots: { index: false, follow: true }', 'getPostsByBoard'],
+    why: '태그 페이지도 게시판 목록과 같은 noindex 목록이고 같은 쿼리(차단 필터 · 3축 노출)를 쓴다',
   },
   {
     file: 'src/lib/queries/tags.ts',
-    needs: ['SEARCH_INDEXABLE_WHERE', 'COMMUNITY_VISIBLE_WHERE'],
-    why: '태그 페이지 색인 셈은 색인 대상 글만(§7-B) · 칩 집계는 목록에 보이는 글만 센다',
+    needs: ['COMMUNITY_VISIBLE_WHERE'],
+    why: '칩 집계는 목록에 보이는 글만 센다',
   },
   {
     file: 'src/app/neighbors/page.tsx',

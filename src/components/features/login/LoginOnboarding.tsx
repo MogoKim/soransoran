@@ -22,7 +22,7 @@ type Slide = {
 const SLIDES: Slide[] = [
   {
     img: '/images/login/soransoran-login-slide-1.jpg',
-    sub: '같은 시기를 지나는 또래에게\n털어놓으면 한결 가벼워져요.',
+    sub: '말 꺼내기 어려웠던 이야기,\n여기선 편하게 해도 돼요.',
     alt: '소파에 앉아 휴대폰을 보는 사람. "혼자 앓던 고민, 이제 같이 나눠요"',
   },
   {
@@ -32,7 +32,7 @@ const SLIDES: Slide[] = [
   },
   {
     img: '/images/login/soransoran-login-slide-3.jpg',
-    sub: '갱년기 · 몸과 마음 · 사는 이야기,\n검색엔 없는 경험담을 만나요.',
+    sub: '사소한 고민도 괜찮아요,\n다들 진심으로 답해 줘요.',
     alt: '휴대폰을 함께 보며 웃는 두 사람. "먼저 걸어본 또래의 진짜 노하우"',
   },
 ]
