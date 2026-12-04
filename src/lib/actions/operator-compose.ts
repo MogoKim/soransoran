@@ -1,7 +1,6 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { Prisma, type BoardType } from '@prisma/client'
 
 import { auth } from '@/lib/auth'
 import { requireAdmin } from '@/lib/admin'
@@ -45,6 +44,7 @@ import {
   type ScheduleActionView,
   type ScheduleComposeDeps,
 } from '@/lib/operator-schedule-compose'
+import { cancelScheduledThread, saveScheduledThread } from '@/lib/operator-schedule-tx'
 import { getAutoPostedOn, getBlocksByUser, getScheduleCandidates } from '@/lib/queries/operator-schedule'
 
 /**
@@ -488,31 +488,10 @@ function scheduleDeps(): ScheduleComposeDeps {
     readAutoPostedOn: getAutoPostedOn,
     readBlocksByUser: getBlocksByUser,
     readActiveTagSlugs: async () => new Set((await prisma.tag.findMany({ where: { active: true }, select: { slug: true } })).map((t) => t.slug)),
-    insertSchedule: async (row) => {
-      try {
-        const created = await prisma.scheduledThread.create({
-          data: {
-            ...row,
-            boardType: row.boardType as BoardType,
-            script: row.script as unknown as Prisma.InputJsonValue,
-          },
-          select: { id: true },
-        })
-        return { kind: 'created', id: created.id }
-      } catch (e) {
-        // 🔴 O2 — 같은 요청 키(이중 클릭 · 재전송)는 unique 에 걸린다. 두 번째 행을 만들지 않고 첫 행을 가리킨다
-        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-          const first = await prisma.scheduledThread.findUnique({ where: { requestKey: row.requestKey }, select: { id: true } })
-          return { kind: 'duplicate', id: first?.id ?? null }
-        }
-        throw e
-      }
-    },
+    insertSchedule: (plan, opts) => saveScheduledThread(prisma, plan, opts),
     readScheduleStatus: async (id) =>
       (await prisma.scheduledThread.findUnique({ where: { id }, select: { status: true } }))?.status ?? null,
-    // 🔴 비교 후 바꾸기 — 예정인 행만. 실행기가 먼저 끝냈거나(DONE · FAILED) 다른 창에서 취소했으면 0건
-    markCancelled: async (id) =>
-      (await prisma.scheduledThread.updateMany({ where: { id, status: 'SCHEDULED' }, data: { status: 'CANCELLED', nextStepAt: null } })).count === 1,
+    markCancelled: async (id) => (await cancelScheduledThread(prisma, id)).kind === 'cancelled',
   }
 }
 

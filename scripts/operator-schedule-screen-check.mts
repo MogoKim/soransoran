@@ -61,17 +61,19 @@ const cand = (code: string, over: Partial<ScheduleCandidate> = {}): ScheduleCand
 })
 const CANDIDATES = AUTHOR_ROSTER.slice(0, 8).map((c) => cand(c))
 
+/** 저장 함수에 넘어간 값 — 운영 경로는 B 의 saveScheduledThread(plan, opts) 가 그대로 표에 넣는다 */
+type SavedCall = { plan: SchedulePlan; requestKey: string; createdById: string; now: Date }
 /** 가짜 DB — 부른 횟수를 센다(관리자 아님이면 0 이어야 한다) */
 type Fake = {
   deps: ComposeModule.ScheduleComposeDeps
   calls: Record<string, number>
-  rows: ComposeModule.ScheduleInsertRow[]
+  rows: SavedCall[]
   status: Map<string, ScheduleStatus>
 }
 function fake(over: Partial<ComposeModule.ScheduleComposeDeps> = {}, opts: { now?: Date; candidates?: ScheduleCandidate[]; casWins?: boolean } = {}): Fake {
   const calls: Record<string, number> = {}
   const hit = (k: string): void => { calls[k] = (calls[k] ?? 0) + 1 }
-  const rows: ComposeModule.ScheduleInsertRow[] = []
+  const rows: SavedCall[] = []
   const status = new Map<string, ScheduleStatus>()
   const deps: ComposeModule.ScheduleComposeDeps = {
     now: () => opts.now ?? NOW,
@@ -80,10 +82,10 @@ function fake(over: Partial<ComposeModule.ScheduleComposeDeps> = {}, opts: { now
     readAutoPostedOn: async () => { hit('readAutoPostedOn'); return new Set<string>() },
     readBlocksByUser: async () => { hit('readBlocksByUser'); return new Map() },
     readActiveTagSlugs: async () => { hit('readActiveTagSlugs'); return new Set(['menopause', 'sleep']) },
-    insertSchedule: async (row) => {
+    insertSchedule: async (plan, o) => {
       hit('insertSchedule')
-      if (rows.some((r) => r.requestKey === row.requestKey)) return { kind: 'duplicate', id: null }
-      rows.push(row)
+      if (rows.some((r) => r.requestKey === o.requestKey)) return { kind: 'duplicate', id: null }
+      rows.push({ plan, ...o })
       return { kind: 'created', id: `st-${rows.length}` }
     },
     readScheduleStatus: async (id) => { hit('readScheduleStatus'); return status.get(id) ?? null },
@@ -272,15 +274,11 @@ await block(async () => {
   expect('저장 성공 · doneKey = 요청 키', r.ok ? [r.view.step, r.doneKey] : r.error, ['saved', 'rk-1'])
   const row = f.rows[0]!
   expect('🔴 S1 — 저장 때 후보를 다시 읽지 않는다', f.calls.readCandidates ?? 0, 0)
-  expect('🔴 글쓴이 = 미리보기 글쓴이', row.authorPersonaId, plan.author.personaId)
-  expect('🔴 글 시각 = 미리보기 글 시각', row.publishAt.toISOString(), plan.publishAt)
-  expect('🔴 대본(사람 · 시각 · 답글 대상) = 미리보기 그대로', row.script, plan.lines)
-  expect('대본 줄은 아직 안 씀(commentId · skipped null)', row.script.map((l: PlannedLine) => [l.commentId, l.skipped]), plan.lines.map(() => [null, null]))
-  expect('제목 · 본문 · 게시판 · 태그 = plan', [row.title, row.contentHtml, row.boardType, row.tagSlugs], [plan.input.title, plan.input.content, plan.input.boardType, ['menopause', 'sleep']])
-  expect('글쓴이 조건 = 검사를 지난 조건', row.authorCriteria, { ageBands: ['40대'], children: 'yes', work: 'yes' })
-  expect('다음 걸음 = 글 시각(글 전)', row.nextStepAt?.toISOString(), plan.publishAt)
-  expect('만든 사람 = 세션 조작자 · 요청 키', [row.createdById, row.requestKey], [ACTOR.actorUserId, 'rk-1'])
-  expect('사진 없음 → 사진 권리 시각 null', row.photoRightsConfirmedAt, null)
+  expect('🔴 저장 함수에 넘긴 plan = 미리보기 plan 그대로(글쓴이 · 시각 · 대본 · 조건 · 태그 · 본문)', row.plan, plan)
+  expect('🔴 글쓴이 = 미리보기 글쓴이 · 고른 뒤 후보에서 빠져도', row.plan.author.personaId, plan.author.personaId)
+  expect('대본 줄은 아직 안 씀(commentId · skipped null)', row.plan.lines.map((l: PlannedLine) => [l.commentId, l.skipped]), plan.lines.map(() => [null, null]))
+  expect('글쓴이 조건 = 검사를 지난 조건', row.plan.input.criteria, { ageBands: ['40대'], children: 'yes', work: 'yes' })
+  expect('만든 사람 = 세션 조작자 · 요청 키 · 저장 시각 = 서버 시계', [row.createdById, row.requestKey, row.now.toISOString()], [ACTOR.actorUserId, 'rk-1', NOW.toISOString()])
   const dup = await C.saveScheduleAction(f.deps, ACTOR, saveForm(p))
   expect('🔴 O2 — 같은 요청 키로 다시 → 성공으로 답하고 행은 하나', [dup.ok, f.rows.length], [true, 1])
 })
@@ -292,7 +290,13 @@ await block(async () => {
   const p = await okPreview(fake(), previewForm({ content: img, photoRights: 'yes' }))
   const f = fake()
   await C.saveScheduleAction(f.deps, ACTOR, saveForm(p, 'rk-img'))
-  expect('사진 있음 + 확인 → 저장 시각이 사진 권리 시각', f.rows[0]?.photoRightsConfirmedAt?.toISOString(), NOW.toISOString())
+  expect('사진 있음 + 확인 → plan 에 사진 있음 표시 · 저장 시각 넘김(권리 시각은 저장 함수가 이 값으로)', [f.rows[0]?.plan.input.hasImage, f.rows[0]?.now.toISOString()], [true, NOW.toISOString()])
+})
+await block(async () => {
+  const p = await okPreview(fake())
+  const f = fake({ insertSchedule: async () => ({ kind: 'error', message: '예약을 저장하지 못했습니다.' }) })
+  const r = await C.saveScheduleAction(f.deps, ACTOR, saveForm(p))
+  expect('저장 함수가 실패를 돌려주면 성공이라 말하지 않는다', [r.ok, r.ok ? null : r.error, 'doneKey' in r], [false, '예약을 저장하지 못했습니다.', false])
 })
 
 // ─────────────────────────────────────────────────────────

@@ -23,10 +23,8 @@ import type { BoardType } from '@prisma/client'
 import { boardLabel, formatKst } from '@/lib/admin-format'
 import {
   canTransitionSchedule,
-  nextStepAtOf,
   previewSchedule,
   type PickReason,
-  type PlannedLine,
   type ScheduleCandidate,
   type ScheduleInput,
   type ScheduleIssue,
@@ -105,22 +103,6 @@ export type ScheduleActionResult =
 // 읽기 · 쓰기 · 시계 · 비밀값 — 부르는 쪽이 넣는다
 // ─────────────────────────────────────────────────────────
 
-/** 표에 넣을 한 행 — 🔴 값은 전부 미리보기 plan 에서 온다(S1) */
-export type ScheduleInsertRow = {
-  boardType: string
-  title: string
-  contentHtml: string
-  authorCriteria: { ageBands: string[]; children: TriState; work: TriState }
-  authorPersonaId: string
-  publishAt: Date
-  script: PlannedLine[]
-  nextStepAt: Date | null
-  tagSlugs: string[]
-  photoRightsConfirmedAt: Date | null
-  requestKey: string
-  createdById: string
-}
-
 export type ScheduleComposeDeps = {
   now: () => Date
   /** 서명 키 — 없으면(16자 미만) 미리보기 · 저장 모두 멈춘다 */
@@ -131,10 +113,15 @@ export type ScheduleComposeDeps = {
   readBlocksByUser: (userIds: readonly string[]) => Promise<ReadonlyMap<string, ReadonlySet<string>>>
   /** 켜 둔 태그 slug 전부(회원 글쓰기와 같은 표) */
   readActiveTagSlugs: () => Promise<ReadonlySet<string>>
-  /** 🔴 requestKey 가 이미 있으면 duplicate(O2 — 이중 클릭 · 재전송) */
-  insertSchedule: (row: ScheduleInsertRow) => Promise<{ kind: 'created'; id: string } | { kind: 'duplicate'; id: string | null }>
+  /**
+   * 🔴 S1 — 서명이 맞는 plan 을 **그대로** 표에 고정한다(운영 경로 = B 의 `saveScheduledThread` 하나).
+   *    requestKey 가 이미 있으면 duplicate(O2 — 이중 클릭 · 재전송).
+   */
+  insertSchedule: (plan: SchedulePlan, opts: { requestKey: string; createdById: string; now: Date }) => Promise<
+    { kind: 'created'; id: string } | { kind: 'duplicate'; id: string | null } | { kind: 'error'; message: string }
+  >
   readScheduleStatus: (id: string) => Promise<ScheduleStatus | null>
-  /** 🔴 비교 후 바꾸기 — SCHEDULED 인 행만 CANCELLED 로. 바꿨으면 true */
+  /** 🔴 비교 후 바꾸기 — SCHEDULED 인 행만 CANCELLED 로(운영 경로 = `cancelScheduledThread`). 바꿨으면 true */
   markCancelled: (id: string) => Promise<boolean>
 }
 
@@ -359,26 +346,6 @@ export function verifiedPlanOf(
   return { plan }
 }
 
-/** plan → 표의 한 행. 🔴 고르지도 계산하지도 않는다 — 옮겨 담기만(S1) */
-export function insertRowOf(plan: SchedulePlan, requestKey: string, createdById: string, now: Date): ScheduleInsertRow {
-  const publishAt = new Date(plan.publishAt)
-  return {
-    boardType: plan.input.boardType,
-    title: plan.input.title,
-    contentHtml: plan.input.content,
-    authorCriteria: plan.input.criteria,
-    authorPersonaId: plan.author.personaId,
-    publishAt,
-    script: plan.lines,
-    nextStepAt: nextStepAtOf({ status: 'SCHEDULED', publishAt, postId: null, script: plan.lines }),
-    tagSlugs: plan.input.tagSlugs,
-    // 사진이 있을 때만 — 입력 검사가 확인 없이는 미리보기를 내주지 않는다
-    photoRightsConfirmedAt: plan.input.hasImage ? now : null,
-    requestKey,
-    createdById,
-  }
-}
-
 export async function saveScheduleAction(deps: ScheduleComposeDeps, actor: ScheduleActor, fd: FormData): Promise<ScheduleActionResult> {
   if (actor === null) return { ok: false, error: SCHEDULE_DENIED }
   if (deps.secret === null) return { ok: false, error: SCHEDULE_NO_SECRET }
@@ -390,11 +357,11 @@ export async function saveScheduleAction(deps: ScheduleComposeDeps, actor: Sched
   const activeTags = await deps.readActiveTagSlugs()
   if (v.plan.input.tagSlugs.some((t) => !activeTags.has(t))) return { ok: false, error: SCHEDULE_TAG_UNKNOWN }
 
-  const row = insertRowOf(v.plan, requestKey, actor.actorUserId, now)
-  const res = await deps.insertSchedule(row)
-  const publishAtLabel = formatKst(row.publishAt)
+  // 🔴 S1 — 고르지도 계산하지도 않는다. 서명을 맞춘 plan 그대로 넘긴다
+  const res = await deps.insertSchedule(v.plan, { requestKey, createdById: actor.actorUserId, now })
+  if (res.kind === 'error') return { ok: false, error: res.message }
   // 🔴 같은 요청 키 = 이미 저장된 그 요청(이중 클릭 · 재전송) — 두 번째 행을 만들지 않고 성공으로 답한다
-  return { ok: true, doneKey: requestKey, view: { step: 'saved', id: res.id ?? '', publishAtLabel } }
+  return { ok: true, doneKey: requestKey, view: { step: 'saved', id: res.id ?? '', publishAtLabel: formatKst(new Date(v.plan.publishAt)) } }
 }
 
 // ─────────────────────────────────────────────────────────
