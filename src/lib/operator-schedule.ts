@@ -276,13 +276,18 @@ const AGE_BOARD_BAND: Readonly<Record<string, ScheduleAgeBand>> = {
   FIFTIES_PLUS: '50대+',
 }
 
-/** `Persona.ageBand`('40대 후반' · '50대' · '60대 초반') → 고르는 칸. 읽지 못하면 null */
+/**
+ * `Persona.ageBand`('20대 후반' · '40대 후반' · '50대' · '60대 초반') → 고르는 칸. 읽지 못하면 null.
+ * 🔴 자동 레인 게시판 정본(`original-post-publish` routeBoard — 39 이하 30대 · 40~49 40대 · 50 이상 50대+)과 같은 칸으로 자른다.
+ *    그래서 20대도 30대 칸이다(30대 게시판 후보).
+ */
 export function ageBandKeyOf(ageBand: string | null): string | null {
   const m = /^\s*(\d)0대/.exec(ageBand ?? '')
   if (!m) return null
   const decade = Number(m[1])
-  if (decade >= 5) return '50대+'
-  return `${decade}0대`
+  if (decade <= 3) return '30대'
+  if (decade === 4) return '40대'
+  return '50대+'
 }
 
 /**

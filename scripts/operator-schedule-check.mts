@@ -203,6 +203,10 @@ console.log('\n② 글쓴이 고르기 — O8 · O4 · 조건 · 고르는 순�
   expect('🔴 나이대 모름 → 나이대 조건이 있으면 막음', pickCode([cNull], { ...anyC, ageBands: ['40대'] }), ['AGE_BAND:1'])
   expect('나이대 모름 → 상관없음이면 통과', pickCode([cNull]), cNull.code)
   expect('🔴 나이 게시판(30대)은 입력 조건을 덮는다', pickCode([c40, c30], { ...anyC, ageBands: ['40대'] }, 'THIRTIES'), c30.code)
+  const c20 = cand(rosterCode(9), { ageBand: '20대 후반' })
+  expect('🔴 routeBoard 와 같은 칸 — 20대 후반은 30대 게시판 후보', pickCode([c40, c20], { ...anyC, ageBands: [] }, 'THIRTIES'), c20.code)
+  expect('routeBoard 와 같은 칸 — 20대 · 30대 · 40대 · 50대 · 60대', ['20대 후반', '30대 초반', '40대 중반', '50대', '60대 초반', '나이 모름', null].map((b) => S.ageBandKeyOf(b)),
+    ['30대', '30대', '40대', '50대+', '50대+', null, null])
 
   const kidsYes = cand(rosterCode(5), { identity: { childrenCount: 2, workStatus: '직장' } })
   const kidsNo = cand(rosterCode(6), { identity: { childrenCount: 0, workStatus: '전업' } })

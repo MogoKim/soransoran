@@ -50,7 +50,8 @@ const MUTATIONS: Mutation[] = [
   { id: 'K1', name: '나이대 모름을 통과', from: "    if (key === null || !criteria.ageBands.includes(key)) return 'AGE_BAND'", to: "    if (key !== null && !criteria.ageBands.includes(key)) return 'AGE_BAND'" },
   { id: 'K2', name: '자녀 · 직장 모름을 통과', from: "want === 'any' || (has !== null && has === (want === 'yes'))", to: "want === 'any' || has === null || has === (want === 'yes')" },
   { id: 'K3', name: '나이 게시판 나이대를 입력으로', from: '  return board ? { ...criteria, ageBands: [board] }', to: '  return board && false ? { ...criteria, ageBands: [board] }' },
-  { id: 'K4', name: '50대 이상을 한 칸으로 묶지 않음', from: "  if (decade >= 5) return '50대+'", to: "  if (decade === 5) return '50대+'" },
+  { id: 'K4', name: '50대 이상을 한 칸으로 묶지 않음', from: "  if (decade === 4) return '40대'\n  return '50대+'", to: "  if (decade === 4) return '40대'\n  return decade === 5 ? '50대+' : `${decade}0대`" },
+  { id: 'K5', name: '🔴 20대를 30대 칸에서 뺌(routeBoard 와 어긋남)', from: "  if (decade <= 3) return '30대'", to: "  if (decade === 3) return '30대'" },
   // S1 — 씨앗 고정
   { id: 'S1a', name: '글쓴이 흩기가 씨앗을 안 봄', from: "unitOf('sched-author', seed, e.c.personaId)", to: "unitOf('sched-author', e.c.personaId)" },
   { id: 'S1b', name: '글쓴이를 후보 순서대로', from: '.sort((a, b) => a.late - b.late || a.u - b.u)', to: '.sort((a, b) => a.late - b.late)' },
