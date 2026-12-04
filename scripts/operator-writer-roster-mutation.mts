@@ -74,13 +74,6 @@ const MUTATIONS: Mutation[] = [
     from: "    if (!rosterCodes.has(w.code)) {",
     to:   "    if (false) {",
   },
-  // M7: 시간 가드 호출 삭제 (P11)
-  {
-    id: 'M7',
-    name: 'P11 시간 가드 judgeKstQuietWindow 삭제',
-    from: "  return judgeKstQuietWindow(now, OPERATOR_ROSTER_QUIET_WINDOW)",
-    to:   "  return { ok: true }",
-  },
   // M8: 계획 지문 계산 삭제 → 항상 같은 값
   {
     id: 'M8',

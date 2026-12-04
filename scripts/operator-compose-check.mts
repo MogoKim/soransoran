@@ -10,12 +10,6 @@
  * 종료 코드: 실패가 있으면 1
  */
 import {
-  OPERATOR_ROSTER_QUIET_WINDOW,
-  PERSONA_VOICE_QUIET_WINDOW,
-  judgeKstQuietWindow,
-  kstMinuteOfDayOf,
-} from '../src/lib/kst-write-quiet-window'
-import {
   assertOperatorCommentData,
   assertOperatorPostData,
   assertOperatorReplyData,
@@ -44,7 +38,7 @@ import { classifyComment, windowFromRows, judgeRatio } from '../src/lib/persona-
 import { planCommentDistribution, type PlannerPersona, type PlannerPost } from '../src/lib/persona-comment-planner'
 import { COMMENT_REACTION_ROLES } from '../src/lib/persona-reaction-roles'
 import { isRealMember } from '../src/lib/admin-format'
-import { COMMUNITY_BOARD_TYPES, WRITABLE_BOARD_TYPES } from '../src/lib/board-registry'
+import { COMMUNITY_BOARD_TYPES, WRITABLE_BOARD_TYPES, isCommunityBoardType } from '../src/lib/board-registry'
 import { displayName } from '../src/lib/display-name'
 import { targetCommentCounts } from '../src/lib/persona-target-tx'
 import { existsSync, readFileSync } from 'node:fs'
@@ -150,6 +144,14 @@ console.log('\n══════ ③ 게시판 — 매거진·베스트는 게�
   expect('🔴 매거진은 아니다', isOperatorBoard('MAGAZINE'), false)
   expect('🔴 베스트는 아니다', isOperatorBoard('BEST'), false)
   expect('🔴 빈 값도 아니다', isOperatorBoard(''), false)
+  // L4 — 「매거진 제외」 판정은 board-registry 의 한 함수. 세 자리(운영 댓글 · 운영 게시판 · Persona 목소리)가 같은 함수를 부른다
+  expect('isCommunityBoardType = 커뮤니티 목록 그대로', ['MAGAZINE', 'BEST', 'ALL', '', ...COMMUNITY_BOARD_TYPES].map(isCommunityBoardType),
+    [false, false, false, false, ...COMMUNITY_BOARD_TYPES.map(() => true)])
+  const read = (f: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', f), 'utf8')
+  const sites = ['src/lib/operator-compose-tx.ts', 'src/lib/operator-writer.ts', 'src/lib/operator-persona-voice.ts']
+  expect('🔴 L4 — 세 자리가 isCommunityBoardType 을 부르고 손으로 적은 매거진 비교 · 따로 만든 게시판 집합이 없다',
+    sites.map((f) => { const t = read(f); return [/isCommunityBoardType\(/.test(t), /=== 'MAGAZINE'|VOICE_BOARDS|new Set\(COMMUNITY_BOARD_TYPES\)/.test(t)] }),
+    sites.map(() => [true, false]))
 }
 
 // ─────────────────────────────────────────────────────────
@@ -580,18 +582,14 @@ console.log('\n══════ ⑪ 작성자 대댓글 — 원글 작성자�
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n══════ ⑫ KST 쓰기 금지 창 — 임시 · [start, end) 반열림')
+console.log('\n══════ ⑫ KST 쓰기 금지 창 — 지웠다(L5 · 12-03 D5)')
 // ─────────────────────────────────────────────────────────
 {
-  const at = (hhmm: string) => new Date(`2026-11-17T${hhmm}:00+09:00`)
-  const ok = (hhmm: string, w: typeof PERSONA_VOICE_QUIET_WINDOW) => judgeKstQuietWindow(at(hhmm), w).ok
-  expect('Persona 목소리 06:29 됨 · 06:30 막힘 · 08:29 막힘 · 08:30 됨',
-    ['06:29', '06:30', '08:29', '08:30'].map((t) => ok(t, PERSONA_VOICE_QUIET_WINDOW)), [true, false, false, true])
-  expect('명단 적용 05:59 됨 · 06:00 막힘 · 08:59 막힘 · 09:00 됨',
-    ['05:59', '06:00', '08:59', '09:00'].map((t) => ok(t, OPERATOR_ROSTER_QUIET_WINDOW)), [true, false, false, true])
-  expect('KST 자정 넘김 — UTC 15:00 = KST 00:00 → 0분', kstMinuteOfDayOf(new Date('2026-11-16T15:00:00Z')), 0)
-  const blocked = judgeKstQuietWindow(at('07:00'), PERSONA_VOICE_QUIET_WINDOW)
-  expect('막힐 때 이유에 다시 되는 시각', !blocked.ok && blocked.reason.includes('08:30 부터 다시 됩니다'), true)
+  const read = (f: string): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', f), 'utf8')
+  expect('🔴 쉼 창 파일이 없다', existsSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src/lib/kst-write-quiet-window.ts')), false)
+  expect('🔴 운영 레인 쓰기 경로 · 명단 도구가 쉼 창을 부르지 않는다',
+    ['src/lib/operator-persona-voice-tx.ts', 'src/lib/operator-schedule-tx.ts', 'src/lib/operator-compose-tx.ts', 'scripts/lib/operator-writer-roster.mts', 'scripts/operator-writer-roster.mts']
+      .map((f) => /kst-write-quiet-window|QUIET_WINDOW|judgeKstQuietWindow/.test(read(f))), [false, false, false, false, false])
 }
 
 console.log('\n─────────────────────────────────────────────────────────')

@@ -29,7 +29,7 @@ const MUTATIONS: Mutation[] = [
   { id: 'W6', name: '글쓴이 계정 모름을 실회원으로', from: 'if (real.real && !real.unknown) return', to: 'if (real.real) return' },
   { id: 'W7', name: 'PV 코드 형식 느슨', from: 'const PERSONA_CODE = /^P(\\d+)$/', to: 'const PERSONA_CODE = /P(\\d+)/' },
   { id: 'W8', name: '공개 시각 모름을 통과', from: "if (f.publishedAt === null) return { ok: false, code: 'TOO_EARLY', reason: '공개 시각을 알 수 없습니다.' }", to: "if (f.publishedAt === null) return { ok: true, kind: 'persona' }" },
-  { id: 'W9', name: '게시판 확인 제거', from: "if (!VOICE_BOARDS.has(f.boardType)) return", to: 'if (false) return' },
+  { id: 'W9', name: '게시판 확인 제거', from: "if (!isCommunityBoardType(f.boardType)) return", to: 'if (false) return' },
 ]
 
 const check = join(here, 'operator-persona-voice-check.mts')
