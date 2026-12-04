@@ -143,9 +143,11 @@ console.log('1. 세 소비자가 같은 글 범위')
   }
   const { db, calls } = fakeDb([])
   await loadRssItems(db, { SORAN_ALLOW_INDEXING: 'true' })
-  check('RSS 조회 where 가 SEARCH_TARGET_POST_WHERE 그대로', calls[0]?.where === SEARCH_TARGET_POST_WHERE)
+  // 🔴 값으로 대조한다 — CI 의 tsx 는 `@/lib` 와 `../src/lib` 를 다른 모듈 인스턴스로 읽을 수 있다(같은 객체 비교는 로컬에서만 참)
+  const same = (a: unknown) => JSON.stringify(a) === JSON.stringify(SEARCH_TARGET_POST_WHERE)
+  check('RSS 조회 where 가 SEARCH_TARGET_POST_WHERE 그대로', same(calls[0]?.where))
   const w = newlyPublishedWhere(NOW) as { AND: unknown[] }
-  check('IndexNow 조회 where 가 SEARCH_TARGET_POST_WHERE 를 AND 로 품는다', Array.isArray(w.AND) && w.AND[0] === SEARCH_TARGET_POST_WHERE)
+  check('IndexNow 조회 where 가 SEARCH_TARGET_POST_WHERE 를 AND 로 품는다', Array.isArray(w.AND) && same(w.AND[0]))
 }
 
 console.log('\n2. RSS — 요약만 · 색인 꺼짐 = 빈 채널')
