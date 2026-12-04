@@ -529,8 +529,16 @@ console.log('\n══════ ⑪ 작성자 대댓글 — 원글 작성자�
   const src = (f: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', f), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
   const act = src('src/lib/actions/operator-compose.ts')
-  const replyAct = act.slice(act.indexOf('export async function createOperatorReply('), act.indexOf('export async function updateOperatorPost('))
+  const replyAct = act.slice(act.indexOf('async function createOperatorReply('), act.indexOf('export async function updateOperatorPost('))
   expect('action — mode=reply 는 createOperatorReply 로만 간다', /if \(mode === 'reply'\) return createOperatorReply\(prev, formData\)/.test(act), true)
+  // 🔴 L3(예약 글 설계 2판) — 'use server' 의 export 는 하나하나가 끝점이다. 쓰기 입구는 createOperatorContent 하나
+  expect('🔴 L3 — 액션 파일의 export 함수 = 입구 하나 + 수정 · 숨기기 넷(쓰기 하위 함수 export 0)',
+    [...act.matchAll(/export\s+(?:async\s+)?function\s+(\w+)/g)].map((m) => m[1]).sort(),
+    ['createOperatorContent', 'deleteOperatorComment', 'deleteOperatorPost', 'updateOperatorComment', 'updateOperatorPost'])
+  expect('🔴 L3 — 쓰기 하위 함수 넷은 그대로 있고 입구가 mode 로 부른다',
+    ['createOperatorPost', 'createOperatorComment', 'createOperatorReply', 'createPersonaVoiceComment']
+      .map((n) => new RegExp(`\\nasync function ${n}\\(`).test(act) && new RegExp(`return ${n}\\(prev, formData\\)`).test(act)),
+    [true, true, true, true])
   expect('🔴 action — FormData 에서 읽는 값은 postId · parentId · content · requestKey 넷뿐(writerId · authorId 0)',
     [...replyAct.matchAll(/formData\.get\('(\w+)'\)/g)].map((m) => m[1]).sort().join(), 'content,parentId,postId,requestKey')
   expect('action — 첫 문장이 requireActor(관리자 · 세션 조작자)', /createOperatorReply\([^)]*\)[^{]*\{\s*const actor = await requireActor\(\)\s*if \(actor === null\) return DENIED/.test(replyAct), true)

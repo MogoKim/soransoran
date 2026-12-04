@@ -90,7 +90,9 @@ const code = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'u
 console.log('\n⑤ 소스 계약')
 {
   const action = code('src/lib/actions/operator-compose.ts')
-  const fn = action.slice(action.indexOf('export async function createPersonaVoiceComment'), action.indexOf('export async function createOperatorReply'))
+  // 🔴 L3 — 하위 쓰기 함수는 export 하지 않는다(입구 createOperatorContent 하나)
+  const fn = action.slice(action.indexOf('async function createPersonaVoiceComment('), action.indexOf('async function createOperatorReply('))
+  expect('하위 함수 구간을 찾았다(빈 구간이면 아래 키 검사가 죽은 검사)', fn.length > 100 && fn.startsWith('async function createPersonaVoiceComment('), true)
   expect('액션이 읽는 FormData 키 = personaId · postId · content · requestKey 넷뿐', [...fn.matchAll(/formData\.get\('([^']+)'\)/g)].map((x) => x[1]).sort(), ['content', 'personaId', 'postId', 'requestKey'])
   expect('진입점 하나 — createOperatorContent 가 mode=persona-voice 로 보낸다', /if \(mode === 'persona-voice'\) return createPersonaVoiceComment\(prev, formData\)/.test(action), true)
   const tx = code('src/lib/operator-persona-voice-tx.ts')

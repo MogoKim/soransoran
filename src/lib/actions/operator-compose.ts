@@ -182,6 +182,9 @@ function toState(
  *
  * 🔴 **고치는 방향은 "화면이 액션을 바꾸지 않는다" 다.** 무엇을 쓰는지는 값(`mode`)으로
  *    보내고, 갈라지는 것은 서버에서 한다. 바꿔 끼울 것이 없으면 어긋날 것도 없다.
+ * 🔴 아래 ①~②-b 쓰기 함수는 **export 하지 않는다**(2026-12-04 · 예약 글 설계 2판 L3).
+ *    `'use server'` 파일의 export 는 하나하나가 따로 부를 수 있는 끝점이다 — 입구가 이 함수 하나여야
+ *    mode 갈래가 한 곳에서 정해진다(operator-compose-check 가 export 목록을 못박는다).
  */
 export async function createOperatorContent(
   prev: ComposeActionState,
@@ -200,7 +203,7 @@ export async function createOperatorContent(
 // ① 글 쓰기
 // ─────────────────────────────────────────────────────────
 
-export async function createOperatorPost(
+async function createOperatorPost(
   _prev: ComposeActionState,
   formData: FormData,
 ): Promise<ComposeActionState> {
@@ -254,7 +257,7 @@ export async function createOperatorPost(
 // ② 댓글 쓰기
 // ─────────────────────────────────────────────────────────
 
-export async function createOperatorComment(
+async function createOperatorComment(
   _prev: ComposeActionState,
   formData: FormData,
 ): Promise<ComposeActionState> {
@@ -300,7 +303,7 @@ export async function createOperatorComment(
  * 🔴 길이 · 금칙어는 운영자 댓글 · 회원 댓글과 같은 정본(comment-policy · checkContent)이다.
  * 🔴 판정 시각(now)을 여기서 한 번 정해 넘긴다 — 시간 창과 25시간 경계가 같은 시각을 본다.
  */
-export async function createPersonaVoiceComment(
+async function createPersonaVoiceComment(
   _prev: ComposeActionState,
   formData: FormData,
 ): Promise<ComposeActionState> {
@@ -347,7 +350,7 @@ export async function createPersonaVoiceComment(
  *    작성자는 트랜잭션이 원글에서 읽어 고정한다(operator-reply-tx.ts).
  * 🔴 길이 · 금칙어는 최상위 운영 댓글 · 회원 댓글과 같은 정본(comment-policy · checkContent)이다.
  */
-export async function createOperatorReply(
+async function createOperatorReply(
   _prev: ComposeActionState,
   formData: FormData,
 ): Promise<ComposeActionState> {
