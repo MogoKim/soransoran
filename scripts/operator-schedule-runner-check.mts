@@ -81,6 +81,17 @@ function makeDb(rows: FakeRow[], opts: { logs?: Record<string, string>; posts?: 
           .slice(0, args.take)
           .map((r) => clone(r))
       },
+      findUnique: async (args: { where: { id?: string; requestKey?: string } }) => {
+        const r = rows.find((x) => (args.where.id !== undefined ? x.id === args.where.id : (x as FakeRow & { requestKey?: string }).requestKey === args.where.requestKey))
+        return r ? clone(r) : null
+      },
+      create: async (args: { data: Record<string, unknown> }) => {
+        const key = args.data.requestKey as string
+        if (rows.some((x) => (x as FakeRow & { requestKey?: string }).requestKey === key)) throw Object.assign(new Error('unique'), { code: 'P2002' })
+        const r = { ...(clone(args.data) as unknown as FakeRow), id: `new-${rows.length}`, updatedAt: new Date(), error: null, postId: null }
+        rows.push(r)
+        return { id: r.id }
+      },
       updateMany: async (args: { where: { id: string; updatedAt?: Date; status?: string }; data: Record<string, unknown> }) => {
         const r = rows.find((x) => x.id === args.where.id)
         if (!r) return { count: 0 }
@@ -321,6 +332,48 @@ console.log('\n⑦ 일시 오류 · 쉼 창 · 겹친 실행')
   const fx = makeDb(xrows, { beforeUpdate: (x) => { x.status = 'CANCELLED' } })
   const rx = await T.runDueSchedules(fx.db, NOW, { writers: makeWriters().writers })
   expect('🔴 취소된 행에 대본을 쓰지 않음(SCHEDULED 조건)', [rx.conflicts, xrows[0]!.status, xrows[0]!.postId], [1, 'CANCELLED', null])
+}
+
+console.log('\n⑦-b 오래 이어진 일시 오류 · 저장 시각 · 취소 뒤 복구')
+{
+  const err = (): ComposeResult => ({ kind: 'error', message: 'x' })
+  const rows = [row({ script: SCRIPT3() })]
+  const r59 = await T.runDueSchedules(makeDb(rows).db, at(-10 + 59), { writers: makeWriters({ post: err }).writers })
+  expect('글 때 + 59분 일시 오류 → 아직 다시 시도(SCHEDULED)', [r59.retried, rows[0]!.status], [1, 'SCHEDULED'])
+  const r61 = await T.runDueSchedules(makeDb(rows).db, at(-10 + 61), { writers: makeWriters({ post: err }).writers })
+  expect('🔴 글 때 + 61분 일시 오류 → FAILED(STEP_STALE)', [r61.failed, rows[0]!.status, rows[0]!.error?.startsWith('STEP_STALE')], [1, 'FAILED', true])
+  expect('상한 값 = 60분', T.SCHEDULE_STEP_STALE_MS, 60 * MIN)
+  const crow = [row({ postId: 'p0', script: [line({ at: at(-70).toISOString() })] })]
+  await T.runDueSchedules(makeDb(crow).db, NOW, { writers: makeWriters({ comment: err }).writers })
+  expect('🔴 줄 때 + 70분 일시 오류 → FAILED(줄 시각 기준)', [crow[0]!.status, crow[0]!.error?.includes('0번 줄')], ['FAILED', true])
+
+  const plan = {
+    input: { boardType: BASE_BOARD, title: '제목입니다', content: '<p>본문</p>', tagSlugs: [], criteria: { ageBands: [], children: 'any', work: 'any' }, date: '2026-12-04', timeBand: 'afternoon', window: { startMs: 0, endMs: 0 }, script: [], hasImage: false },
+    seed: 's', author: { personaId: 'pa', code: 'P01', pvCode: 'PV01', userId: 'ua', nickname: 'n' }, authorAutoPostedToday: false,
+    publishAt: at(-1).toISOString(), lines: [],
+  } as unknown as Parameters<typeof T.saveScheduledThread>[1]
+  const srows: FakeRow[] = []
+  const fs = makeDb(srows)
+  const past = await T.saveScheduledThread(fs.db, plan, { requestKey: 'k1', createdById: 'admin', now: NOW })
+  expect('🔴 글 시각이 지난 미리보기 저장 → 거절(PUBLISH_AT_PASSED) · 행 0', [past.kind, past.kind === 'error' ? past.code : null, srows.length], ['error', 'PUBLISH_AT_PASSED', 0])
+  const same = await T.saveScheduledThread(fs.db, { ...plan, publishAt: NOW.toISOString() }, { requestKey: 'k1', createdById: 'admin', now: NOW })
+  expect('글 시각 = 지금 → 거절(경계)', same.kind, 'error')
+  const ok = await T.saveScheduledThread(fs.db, { ...plan, publishAt: at(30).toISOString() }, { requestKey: 'k1', createdById: 'admin', now: NOW })
+  expect('미래 → 저장 · nextStepAt = 글 시각', [ok.kind, srows.length, srows[0]?.nextStepAt?.toISOString()], ['created', 1, at(30).toISOString()])
+  const late = await T.saveScheduledThread(fs.db, plan, { requestKey: 'k1', createdById: 'admin', now: NOW })
+  expect('이미 저장된 키 · 그 사이 시각이 지남 → 앞 행(duplicate)', [late.kind, late.kind === 'duplicate' ? late.id : null], ['duplicate', srows[0]?.id])
+
+  const crows = [row({ script: SCRIPT3() })]
+  const fc = makeDb(crows, { logs: { 'sched:r1:post': 'p-out', 'sched:r1:c0': 'c-out' }, posts: ['p-out'] })
+  const c = await T.cancelScheduledThread(fc.db, 'r1')
+  const cs = crows[0]!.script as PlannedLine[]
+  expect('🔴 취소 → CANCELLED · 이미 나간 글 · 줄을 기록에서 채움 · 안 나간 줄은 비움', [c.kind, crows[0]!.status, crows[0]!.postId, cs.map((l) => l.commentId), crows[0]!.nextStepAt],
+    ['cancelled', 'CANCELLED', 'p-out', ['c-out', null, null], null])
+  const c2 = await T.cancelScheduledThread(fc.db, 'r1')
+  expect('이미 취소된 행 → not-scheduled', c2.kind, 'not-scheduled')
+  const grows = [row({ script: SCRIPT3() })]
+  await T.cancelScheduledThread(makeDb(grows, { logs: { 'sched:r1:post': 'p-del' } }).db, 'r1')
+  expect('기록의 글이 지워짐 → postId 를 채우지 않음', grows[0]!.postId, null)
 }
 
 console.log('\n⑧ 변경 얹기 · 소스 계약')

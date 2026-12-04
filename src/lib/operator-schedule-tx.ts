@@ -72,15 +72,19 @@ export function parseScheduleScript(json: unknown): PlannedLine[] | null {
 export type SaveScheduleResult =
   | { kind: 'created'; id: string }
   | { kind: 'duplicate'; id: string | null }
-  | { kind: 'error'; message: string }
+  /** code 가 있으면 사람이 고칠 수 있는 거절 — PUBLISH_AT_PASSED = 미리보기의 글 시각이 이미 지났다(다시 미리보기) */
+  | { kind: 'error'; message: string; code?: 'PUBLISH_AT_PASSED' }
 
 export const SCHEDULE_SAVE_MESSAGE = {
   error: '예약을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  publishAtPassed: '미리보기의 글 시각이 이미 지났습니다. 다시 미리보기를 눌러 시각을 새로 고른 뒤 저장해 주세요.',
 } as const
 
 /**
  * 🔴 S1 — 미리보기 결과(plan)를 **그대로** 고정한다. 사람 · 시각을 여기서 다시 고르지 않는다.
  * requestKey 가 같으면(이중 클릭) 새 행을 만들지 않고 앞 행을 돌려준다.
+ * 🔴 글 시각이 이미 지났으면 거절한다(PUBLISH_AT_PASSED) — 저장 즉시 실행기가 「정한 시각」 아닌 때에 내보내지 않게.
+ *    같은 requestKey 로 이미 저장된 행이 있으면 그 행을 돌려준다(이중 클릭 사이에 시각이 지난 경우).
  */
 export async function saveScheduledThread(
   db: PrismaClient,
@@ -88,6 +92,11 @@ export async function saveScheduledThread(
   opts: { requestKey: string; createdById: string; now: Date },
 ): Promise<SaveScheduleResult> {
   const publishAt = new Date(plan.publishAt)
+  if (!(publishAt.getTime() > opts.now.getTime())) {
+    const prev = await db.scheduledThread.findUnique({ where: { requestKey: opts.requestKey }, select: { id: true } })
+    if (prev !== null) return { kind: 'duplicate', id: prev.id }
+    return { kind: 'error', message: SCHEDULE_SAVE_MESSAGE.publishAtPassed, code: 'PUBLISH_AT_PASSED' }
+  }
   try {
     const row = await db.scheduledThread.create({
       data: {
@@ -118,13 +127,52 @@ export async function saveScheduledThread(
   }
 }
 
-/** 예약 취소 — SCHEDULED 에서만. 이미 나간 글 · 줄은 그대로 두고 남은 걸음만 멈춘다 */
+/**
+ * 예약 취소 — SCHEDULED 에서만. 이미 나간 글 · 줄은 그대로 두고 남은 걸음만 멈춘다.
+ * 🔴 취소 뒤 유실 복구를 한 번 돈다 — 실행기가 쓰고 대본에 적기 직전에 취소가 끼면(비교 후 쓰기가 0 행)
+ *    나간 글 · 줄이 대본에 빠진다. 작성 기록(requestKey)에서 채워 목록에 「나감」으로 보이게 한다.
+ */
 export async function cancelScheduledThread(db: PrismaClient, id: string): Promise<{ kind: 'cancelled' | 'not-scheduled' }> {
   const r = await db.scheduledThread.updateMany({
     where: { id, status: 'SCHEDULED' },
     data: { status: 'CANCELLED', nextStepAt: null },
   })
-  return { kind: r.count === 1 ? 'cancelled' : 'not-scheduled' }
+  if (r.count !== 1) return { kind: 'not-scheduled' }
+  await backfillWrittenSteps(db, id)
+  return { kind: 'cancelled' }
+}
+
+/** 취소된 행의 대본에 이미 나간 글 · 줄을 기록에서 채운다(한 번 · 비교 후 쓰기). 채울 것이 없으면 쓰기 0 */
+async function backfillWrittenSteps(db: PrismaClient, id: string): Promise<number> {
+  const row = await db.scheduledThread.findUnique({ where: { id }, select: { status: true, postId: true, script: true, updatedAt: true } })
+  if (row === null || row.status !== 'CANCELLED') return 0
+  const script = parseScheduleScript(row.script)
+  if (script === null) return 0
+  let filled = 0
+  let postId = row.postId
+  if (postId === null) {
+    const logged = await readLoggedTarget(db, scheduleRequestKey.post(id))
+    if (logged !== null && (await db.post.findUnique({ where: { id: logged }, select: { id: true } })) !== null) {
+      postId = logged
+      filled += 1
+    }
+  }
+  const next = [...script]
+  for (let i = 0; i < next.length; i++) {
+    const l = next[i]!
+    if (l.commentId !== null || l.skipped !== null) continue
+    const logged = await readLoggedTarget(db, scheduleRequestKey.line(id, i))
+    if (logged !== null) {
+      next[i] = { ...l, commentId: logged }
+      filled += 1
+    }
+  }
+  if (filled === 0) return 0
+  await db.scheduledThread.updateMany({
+    where: { id, status: 'CANCELLED', updatedAt: row.updatedAt },
+    data: { postId, script: next as unknown as Prisma.InputJsonValue },
+  })
+  return filled
 }
 
 // ─────────────────────────────────────────────────────────
@@ -168,6 +216,12 @@ export function recheckScheduleLine(body: string): string | null {
 
 /** 한 번 실행에서 쓰는 걸음 상한 — 1분마다 돌고, 걸음 하나는 tx 하나(수십 ms)라 Vercel 함수 시간(60초) 안이다 */
 export const SCHEDULE_RUN_MAX_STEPS = 20
+
+/**
+ * 🔴 일시 오류가 걸음의 때보다 이만큼 넘게 이어지면 그 예약은 FAILED(아침 보고).
+ *    막는 사고: 1분마다 끝없이 다시 부름 · 정한 시간대를 벗어나 뒤늦게 나가는 글(시간대 충실).
+ */
+export const SCHEDULE_STEP_STALE_MS = 60 * 60_000
 
 export const scheduleRequestKey = {
   post: (id: string): string => `sched:${id}:post`,
@@ -401,7 +455,11 @@ export async function runDueSchedules(
       else if (step.kind === 'skip') outcome = { kind: 'change', change: { kind: 'skip', line: step.line, reason: step.reason }, recovered: false }
       else outcome = await runCommentStep(db, row, step, now, writers)
 
-      if (outcome.kind === 'retry') { report.retried += 1; break }
+      if (outcome.kind === 'retry') {
+        const dueAt = step.kind === 'post' ? row.publishAt.getTime() : Date.parse(row.script[step.line]!.at)
+        if (now.getTime() - dueAt <= SCHEDULE_STEP_STALE_MS) { report.retried += 1; break }
+        outcome = { kind: 'change', change: { kind: 'fail', error: `STEP_STALE: 걸음 때가 지난 지 60분 넘게 쓰지 못했습니다(${step.kind === 'post' ? '글' : `${step.line}번 줄`}).` }, recovered: false }
+      }
       if (outcome.kind === 'deferred') { report.deferred += 1; break }
       steps += 1
       const saved = await persist(db, row, outcome.change)

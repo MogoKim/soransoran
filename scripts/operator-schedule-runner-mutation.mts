@@ -61,6 +61,15 @@ const MUTATIONS: Mutation[] = [
   { id: 'Z3', name: '답글 부모 id 를 안 넘김', from: '    ...(parentId !== null ? { parentId } : {}),', to: '' },
   { id: 'Z4', name: '태그를 안 넘김', from: '    tagSlugs: row.tagSlugs,', to: '' },
   { id: 'Z5', name: '대본 모양 검사 제거(답글 대상)', from: '    if (!(replyTo === null || (typeof replyTo === \'number\' && Number.isInteger(replyTo) && replyTo >= 0 && replyTo < i))) return null\n', to: '' },
+  // 오래 이어진 일시 오류 · 저장 시각 · 취소 뒤 복구
+  { id: 'T1', name: '🔴 일시 오류 무한 재시도(오래돼도 FAILED 안 함)', from: '        if (now.getTime() - dueAt <= SCHEDULE_STEP_STALE_MS) { report.retried += 1; break }', to: '        if (true) { report.retried += 1; break }' },
+  { id: 'T2', name: '오래됨 기준을 하루로', from: 'export const SCHEDULE_STEP_STALE_MS = 60 * 60_000', to: 'export const SCHEDULE_STEP_STALE_MS = 24 * 60 * 60_000' },
+  { id: 'T3', name: '오래됨 기준을 걸음 때가 아닌 다른 시각으로', from: "const dueAt = step.kind === 'post' ? row.publishAt.getTime() : Date.parse(row.script[step.line]!.at)", to: 'const dueAt = Date.now()' },
+  { id: 'P1', name: '🔴 지난 글 시각 저장 허용', from: '  if (!(publishAt.getTime() > opts.now.getTime())) {', to: '  if (false) {' },
+  { id: 'P2', name: '글 시각 = 지금 허용(경계)', from: '  if (!(publishAt.getTime() > opts.now.getTime())) {', to: '  if (publishAt.getTime() < opts.now.getTime()) {' },
+  { id: 'P3', name: '시각 지남 거절이 앞 행을 안 찾음', from: "    if (prev !== null) return { kind: 'duplicate', id: prev.id }\n    return { kind: 'error', message: SCHEDULE_SAVE_MESSAGE.publishAtPassed", to: "    return { kind: 'error', message: SCHEDULE_SAVE_MESSAGE.publishAtPassed" },
+  { id: 'X1', name: '🔴 취소 뒤 복구 안 함', from: '  await backfillWrittenSteps(db, id)\n', to: '' },
+  { id: 'X2', name: '취소 복구가 지워진 글로 postId 를 채움', from: "    if (logged !== null && (await db.post.findUnique({ where: { id: logged }, select: { id: true } })) !== null) {", to: '    if (logged !== null) {' },
   { id: 'Z6', name: '끝난 행을 DONE 으로 안 넘김', from: "  return { status: next === null ? 'DONE' : 'SCHEDULED', postId, script, nextStepAt: next, error: null }", to: "  return { status: 'SCHEDULED', postId, script, nextStepAt: next, error: null }" },
 ]
 

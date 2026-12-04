@@ -13,7 +13,7 @@ CREATE TABLE "ScheduledThread" (
     -- 저장 때 고정한 글쓴이(S1). Post.personaId 가 아니다 — 이 표는 운영 레인 표다(O1)
     "authorPersonaId" TEXT NOT NULL,
     "publishAt" TIMESTAMP(3) NOT NULL,
-    -- 대본: [{ n, body, replyTo?: n, byAuthor?: bool, personaId, at, commentId?, skipped?: reason }]
+    -- 대본(PlannedLine[]): [{ body, replyTo: 앞 줄 번호|null, byAuthor: bool, personaId, pvCode, userId, nickname, at: ISO, commentId: id|null, skipped: 이유|null }]
     "script" JSONB NOT NULL,
     -- 🟣 다음에 쓸 줄의 시각(글 전이면 publishAt) — 실행기는 이 칸만 본다. 끝나면 NULL
     "nextStepAt" TIMESTAMP(3),

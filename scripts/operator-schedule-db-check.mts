@@ -31,7 +31,7 @@ import { WRITABLE_BOARD_TYPES } from '../src/lib/board-registry'
 
 /** 🔴 `OPERATOR_SCHEDULE_TX_MODULE` 로 실행기 사본을 바꿔 끼울 수 있다(격리 DB 변이 확인용) */
 const txPath = process.env.OPERATOR_SCHEDULE_TX_MODULE ?? new URL('../src/lib/operator-schedule-tx.ts', import.meta.url).pathname
-const { handleOperatorScheduleRequest, runDueSchedules, saveScheduledThread, scheduleRequestKey } = (await import(txPath)) as typeof TxModule
+const { cancelScheduledThread, handleOperatorScheduleRequest, runDueSchedules, saveScheduledThread, scheduleRequestKey } = (await import(txPath)) as typeof TxModule
 
 // ── 가드 ──────────────────────────────────────────────────────────────────
 const URL_ = process.env.DATABASE_URL ?? ''
@@ -310,6 +310,26 @@ async function main(): Promise<void> {
   const pr5 = await call(`Bearer ${SECRET}`, 'production')
   expect('production → 200 · 글 1 · 댓글 1 · DONE', [pr5.status, pr5.body?.posts, pr5.body?.comments, (await rowOf(s5.id)).status], [200, 1, 1, 'DONE'])
 
+  // ══ ④-b 저장 시각 · 취소 뒤 복구 ═════════════════════════════════════════
+  console.log('── ④-b 지난 글 시각 저장 거절 · 취소가 실행기와 부딪친 꼴')
+  const g7 = [await persona(), await persona(), await persona()]
+  const p7 = await plan(g7, 'seed-cancel', SCRIPT.slice(0, 2))
+  const stale7 = await saveScheduledThread(prisma, p7, { requestKey: 'save-7', createdById: admin.id, now: new Date(Date.parse(p7.publishAt) + 1000) })
+  expect('🔴 글 시각이 지난 미리보기 → 거절(PUBLISH_AT_PASSED) · 행 0', [stale7.kind, stale7.kind === 'error' ? stale7.code : null, await prisma.scheduledThread.count({ where: { requestKey: 'save-7' } })], ['error', 'PUBLISH_AT_PASSED', 0])
+  const s7 = await saveScheduledThread(prisma, p7, { requestKey: 'save-7', createdById: admin.id, now: new Date() })
+  if (s7.kind !== 'created') throw new Error('저장 실패')
+  await runDueSchedules(prisma, new Date(Date.parse(p7.lines[0]!.at) + 1000))
+  const done7 = await rowOf(s7.id)
+  // 실행기가 0번 줄까지 쓰고 대본에 적기 직전 취소가 낀 꼴 — 대본에서 글 · 0번 줄을 지운다(시험 전용 · 격리 DB)
+  await prisma.scheduledThread.update({ where: { id: s7.id }, data: { postId: null, script: done7.lines.map((l) => ({ ...l, commentId: null })) } })
+  const c7 = await counts()
+  const cancel7 = await cancelScheduledThread(prisma, s7.id)
+  const r7 = await rowOf(s7.id)
+  expect('🔴 취소 → CANCELLED · 나간 글 · 0번 줄을 기록에서 채움 · 1번 줄은 비움 · 쓰기 0',
+    [cancel7.kind, r7.status, r7.postId === done7.postId, r7.lines.map((l) => l.commentId === null ? null : l.commentId === done7.lines[0]!.commentId), r7.nextStepAt, await counts()],
+    ['cancelled', 'CANCELLED', true, [true, null], null, c7])
+  expect('취소된 행은 실행기가 안 집음', (await runDueSchedules(prisma, new Date(Date.parse(p7.lines[1]!.at) + HOUR))).rows, 0)
+
   // ══ ⑤ 겹친 실행 ═════════════════════════════════════════════════════════
   console.log('── ⑤ 겹친 실행 두 개')
   const g6 = [await persona(), await persona(), await persona(), await persona()]
@@ -326,7 +346,7 @@ async function main(): Promise<void> {
 
   // ══ ⑥ 증명 경계 ═════════════════════════════════════════════════════════
   console.log('── ⑥ 증명 경계 — 자동 레인 숫자 불변')
-  const allNow = [...allIds, ...g3, ...g4, ...g5, ...g6].map((x) => (typeof x === 'string' ? x : x.personaId))
+  const allNow = [...allIds, ...g3, ...g4, ...g5, ...g6, ...g7].map((x) => (typeof x === 'string' ? x : x.personaId))
   const proofAfter = await proofSnap(allIds)
   expect('🔴 단계 증거 판정 · 자동 상한 셈 · Persona 댓글/글 · 활동 기록 · 큐 · 운영자 이름 목록 그대로', proofAfter, proofBefore)
   expect('빈 시험 아님 — 이번에 쓴 운영 글 · 댓글이 실제로 있다', [
