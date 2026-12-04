@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import GoogleAnalytics from '@/components/analytics/GoogleAnalytics'
 import { SITE } from '@/lib/brand'
+import { RSS_PATH } from '@/lib/search-targets'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -67,6 +68,8 @@ export default function RootLayout({
           name="naver-site-verification"
           content="5fb6a5b550994c0658f1dd81543e86f5a211ce29"
         />
+        {/* RSS 자동 발견 — metadata.alternates 에 두면 자기 alternates 를 적는 글 상세 · 목록에서 사라진다(얕은 병합). 그래서 head 에 직접 둔다 */}
+        <link rel="alternate" type="application/rss+xml" title={SITE.name} href={RSS_PATH} />
         <script dangerouslySetInnerHTML={{ __html: FONT_SIZE_SCRIPT }} />
         {/* Pretendard — scaffold 단계에서는 CDN.
             self-host 전환 절차는 public/fonts/pretendard/README.md 참조. */}

@@ -13,7 +13,8 @@
  * 🔴 `/sitemap.xml` 은 언제나 목차다. robots.txt 와 검색 콘솔에 등록된 주소가 그것이라 주소를 바꾸지 않는다.
  *    (Next 14 의 generateSitemaps 는 `/sitemap/<id>.xml` 만 만들고 `/sitemap.xml` 을 없앤다 — 그래서 라우트 둘로 직접 낸다)
  *
- * 🔴 Micro Seed 제외 — SEARCH_INDEXABLE_WHERE 가 유일한 판정 지점이다 (C-2).
+ * 🔴 Micro Seed 제외 — SEARCH_INDEXABLE_WHERE 가 유일한 판정 지점이다 (C-2). 글 범위는 search-targets.ts 의
+ *    SEARCH_TARGET_POST_WHERE 하나를 RSS · IndexNow 와 같이 읽는다.
  *    여기서 status/isMicroSeed 를 직접 비교하지 마라. 우나어는 그렇게 해서
  *    제외 조건이 49곳/9파일로 흩어졌다.
  * 🔴 글의 lastmod 는 postLastModified(글 쓴 때 · 마지막 공개 댓글 때) — updatedAt 이 아니다(조회 · 공감이 움직인다).
@@ -23,10 +24,9 @@
  */
 import type { PrismaClient } from '@prisma/client'
 import { SITE } from '@/lib/brand'
-import { ALL_POSTS_OPEN, COMMUNITY_BOARD_TYPES, SHOW_TAGS, getBoardBySlug } from '@/lib/board-registry'
+import { ALL_POSTS_OPEN, SHOW_TAGS, getBoardBySlug } from '@/lib/board-registry'
 import { getAllMagazineArticles } from '@/lib/magazine'
-import { SEARCH_INDEXABLE_WHERE } from '@/lib/post-visibility'
-import { postHref } from '@/lib/post-href'
+import { SEARCH_TARGET_POST_WHERE, searchTargetPostUrl } from '@/lib/search-targets'
 import { PUBLIC_COMMENT_WHERE, postLastModified } from '@/lib/post-last-modified'
 import { INDEXABLE_LIST_BOARDS } from '@/lib/list-index'
 import { INDEXABLE_TAG_POST_WHERE, TAG_PAGE_INDEX_MIN_POSTS } from '@/lib/queries/tags'
@@ -44,11 +44,8 @@ export type SitemapEntry = {
   priority?: number
 }
 
-/** sitemap 에 싣는 글 — 커뮤니티 게시판의 색인 대상 글 */
-const SITEMAP_POST_WHERE = {
-  ...SEARCH_INDEXABLE_WHERE,
-  boardType: { in: [...COMMUNITY_BOARD_TYPES] },
-}
+/** sitemap 에 싣는 글 — RSS · IndexNow 와 같은 판정(search-targets.ts) */
+const SITEMAP_POST_WHERE = SEARCH_TARGET_POST_WHERE
 
 /** 파일 수 — 글이 없거나 DB 를 못 읽어도 1(홈 · 매거진 줄은 늘 나간다) */
 export async function countSitemapFiles(db: Db): Promise<number> {
@@ -76,9 +73,9 @@ async function postEntries(db: Db, id: number): Promise<SitemapEntry[]> {
     _max: { createdAt: true },
   })
   const lastCommentAt = new Map(lastComments.map((c) => [c.postId, c._max.createdAt]))
-  // 주소는 화면 · canonical 과 같은 postHref 하나에서 나온다
+  // 주소는 화면 · canonical 과 같은 postHref 하나에서 나온다(searchTargetPostUrl)
   return posts.map((post) => ({
-    url: `${SITE.url}${postHref(post)}`,
+    url: searchTargetPostUrl(post),
     lastModified: postLastModified(post.createdAt, lastCommentAt.get(post.id)),
     changeFrequency: 'weekly' as const,
     priority: 0.6,

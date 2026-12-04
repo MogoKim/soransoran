@@ -4,7 +4,7 @@
 > 성격: **판단 기준 문서**. 실행 절차서가 아니다.
 > 색인 표면(`robots.ts` · sitemap(`src/lib/sitemap-files.ts`) · `canonical` · `robots` metadata · 구조화 데이터 ·
 > `SORAN_ALLOW_INDEXING`)을 바꾸기 전에 이 문서를 먼저 읽는다.
-> 2026-12-04 코드와 맞춤(#937): 목록 1쪽 색인 · 목차형 sitemap · 글 상세 구조화 데이터.
+> 2026-12-04 코드와 맞춤(#937): 목록 1쪽 색인 · 목차형 sitemap · 글 상세 구조화 데이터. (S4) RSS · llms.txt · IndexNow.
 
 ---
 
@@ -141,6 +141,26 @@ Micro Seed 원문 발췌는 목록 카드에서 Micro Seed 글의 미리보기�
 `BreadcrumbList` 를 그린다(`src/lib/post-structured-data.ts`). 숫자는 실제 값이고 `dateModified` 는 sitemap `lastmod` 와 같은 값이다.
 상세 메타는 `og:site_name` · `og:locale` 를 다시 적고, `article:published_time` · `article:modified_time` 은 쓴 때 · 수정일과 같은 값이다.
 `npm run check:post-structured-data` 가 필수 칸 · `</script>` 이스케이프를 고정한다.
+
+**RSS · llms.txt · IndexNow (2026-12-04 · S4)**
+**IndexNow = 새 글 1회 알림 · 갱신은 sitemap.** 셋 다 새 판정을 만들지 않는다 — 글 범위는 sitemap 과 같은
+`src/lib/search-targets.ts` 의 `SEARCH_TARGET_POST_WHERE`(= `SEARCH_INDEXABLE_WHERE` + 커뮤니티 게시판) 하나이고,
+색인 스위치도 robots 와 같은 `isIndexingAllowed()`(`SORAN_ALLOW_INDEXING`) 하나다.
+
+```
+/rss.xml            색인 대상 글 최신 50편 · title · canonical link · pubDate(publishAt ?? createdAt) ·
+                    description = 상세 meta description 과 같은 120자 요약(postMetaDescription) · 본문 전문 0
+                    색인 스위치 꺼짐 = 글 0편 빈 채널 · 레이아웃 <link rel="alternate" type="application/rss+xml">
+/llms.txt           SITE.description 한 줄 · sitemap 이 싣는 목록 1쪽(게시판 · 모아보기 전체글) · 매거진 · sitemap · RSS 주소(고정 텍스트)
+/indexnow-key.txt   env INDEXNOW_KEY 그대로(text/plain) · 키가 없거나 꼴이 틀리면 404
+IndexNow            Vercel cron 10분마다 /api/internal/indexnow(CRON_SECRET Bearer — post-exposure-cleanup 과 같다)
+                    최근 12분 안에 공개된(publishAt ?? createdAt) 색인 대상 글만 · 최대 1000개 · 상태 저장 없음(같은 주소 많아야 2번)
+                    api.indexnow.org · searchadvisor.naver.com 두 곳에 JSON POST · 타임아웃 10초 · 실패는 상태 코드만 로그
+                    새 댓글(lastmod) · 수정 시각은 보지 않는다 — Persona 댓글마다 같은 주소를 다시 보내지 않는다(원칙 7 · §5)
+                    키 없음 · 색인 스위치 꺼짐 · 0개 → 요청 0
+```
+
+`npm run check:seo-s4` 가 위를 가짜 DB · 가짜 fetch 로 고정한다(CI 무조건 step).
 
 ---
 
