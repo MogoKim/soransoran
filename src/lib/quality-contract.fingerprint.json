@@ -1,12 +1,12 @@
 {
   "version": "quality-v34",
-  "digest": "a01b210912ebd01c7a4bb1d7e6e93bd642786c3f6f376cc42cdbba7ed5e4cedb",
+  "digest": "bdf1b90df999978b28d93a51862df6377b60fb996633eb415520ae7a39d891ad",
   "files": {
-    "src/lib/quality-contract.ts": "f4177d8eb43b403b9139a2cf142d036b7c22c6bea8803af29487c9e12296eb8f",
+    "src/lib/quality-contract.ts": "a45dc3567cf480b99b1926e9e4da15fde8b8642a2acf14c2bfa252a98d9eb1bd",
     "src/lib/semantic-summary-codes.ts": "50b05bd3570e2745c5538a31bf4d858e690bbcdcfc969e477c68c89badddbdcc",
     "src/lib/content-core/draft-life-gates.ts": "9932027e88ab0a9fc680847ff25d697704c59822133caa7bfb20fa9e086e7d0d",
     "src/lib/content-core/review.ts": "cfa6d53b5efe22189764d720327e4a1530357b05ae0b9369130dcf5061890f6a",
-    "src/lib/content-core/pipeline.ts": "93bd77559a312d395da7b9615a7c69c5527adf6642db0017dee89e55f1bfbab3",
+    "src/lib/content-core/pipeline.ts": "5bc1c11c723f483b5cc42fd3f3e49acfde13fb552822cf3f183a41f9edaebe77",
     "src/lib/content-core/evidence.ts": "64cbab6168372eb79f634f0a7e47d6a5892be71f903b440b00d4424bd1419a11",
     "src/lib/content-core/load-bearing.ts": "71f2c1bcb77faa5f560a23f320691a26af4533f5fa5b1722d2a070f8da02471e",
     "src/lib/micro-seed-auto-draft.ts": "28cc4da6a68ed424fda043aa11ccc9cf7acc15fed16ab2f9845d073c3230f678",
@@ -16,7 +16,7 @@
     "src/lib/persona-self-age.ts": "1949bdf3bfc6d4be5e2a82c7ec770ef8a9a3b699b371718918b0842a99652001",
     "src/lib/original-post-persona-match.ts": "df77975ccd1443325c64b9b85bfa4b44c7971c113299bee67819acadfc88f31d",
     "scripts/lib/content-core-run.mts": "a9b7dacbbf4a7b4bed2a6774db044d51d23533d7a4192bf6c3b3e559430b8540",
-    "scripts/lib/content-core-prompts.mts": "2b33d6a6e0bb25d0d36983d823de5d98a67a756c24125959404cf9b08ecb1c5b",
+    "scripts/lib/content-core-prompts.mts": "b6df7565f95a9cba206607b49c1f303e367ba87e68bf68bf221f233f645b14e0",
     "src/lib/auto-ready-quality-cohort.ts": "80ca4176a4c40e54119235ec807c0b3cf5407f081f1e88bea8936951cfd8a75c",
     "src/lib/auto-ready-repo.ts": "4c12db6eddbf20efa168eff6f274aee48b005d097e35332c52312feb22d3eafd",
     "src/lib/auto-ready-evidence.ts": "769d34a93acc9631ef6f4f4f3491cf882d19ac9638a0a19540c5764654385b5f",
@@ -37,10 +37,11 @@
   },
   "acknowledgement": {
     "kind": "revise",
-    "reason": "quality-v34 digest 1893d4204b55… → a01b210912eb… · absent(품질 계약 이전 행)은 막는다 · 신뢰 경계를 digest 에 싣는다 — 메인 판정 12-03 · 운영 v34 행 0 · 배포 전",
+    "reason": "quality-v34 digest a01b210912eb… → bdf1b90df999… · quality-v34 digest a01b210912eb… → 새 값 · 초안 지시문 p18→p19: 병원 문장 예시 '강남 쪽 피부과'를 '다니던 병원'으로(지역·진료과가 원문에 없는 사실로 옮겨질 위험 · Fable 판정 12-04) · 운영 v34 행 0 · 배포 전",
     "changedFiles": [
       "src/lib/quality-contract.ts",
-      "src/lib/auto-ready-repo.ts"
+      "src/lib/content-core/pipeline.ts",
+      "scripts/lib/content-core-prompts.mts"
     ]
   }
 }

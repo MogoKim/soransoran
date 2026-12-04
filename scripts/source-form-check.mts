@@ -115,7 +115,7 @@ const DELETED_LINES = [
 ]
 /** 🔴 (v2-draft-p18) 지시문 세 줄 — 대상 · 문단 · 병원 이름 */
 const PARAGRAPH_LINE = '  · 원문의 줄바꿈을 따라 하지 말고, 휴대폰으로 쓰는 커뮤니티 글처럼 한 문단 1~3문장으로 씁니다(문단 사이만 빈 줄).'
-const HOSPITAL_LINE = "🔴 병원 · 의원 · 의사의 이름은 쓰지 않고 '강남 쪽 피부과'처럼 일반 표현으로 씁니다."
+const HOSPITAL_LINE = "🔴 병원 · 의원 · 의사의 이름은 쓰지 않습니다. 원문에 나온 만큼만 '다니던 병원'처럼 일반 표현으로 씁니다."
 const AUDIENCE = '30대부터 50대까지 여성들이 모인 커뮤니티'
 {
   for (const [stance, closing] of [['SELF_EXPERIENCE', 'ask'], ['QUESTION', 'none'], ['REFLECTION', 'vent']] as const) {

@@ -89,8 +89,12 @@ export const SPEAKER_PLAN_PROMPT_VERSION = 'speaker-plan-p8'
  * 🔴 **v2-draft-p18 (quality-v34)** — 커뮤니티 대상 한 줄(30대부터 50대까지) · 병원 · 의원 · 의사 이름은 일반 표현으로 한 문장 ·
  * 줄 수를 원문에 맞추라던 지시를 "원문의 줄바꿈을 따라 하지 말고 한 문단 1~3문장(문단 사이만 빈 줄)" 한 줄로 바꿨다.
  * 막는 검사는 더하지 않았다.
+ *
+ * 🔴 **v2-draft-p19 (quality-v34 · 배포 전 같은 판 고침)** — 병원 문장의 예시가 '강남 쪽 피부과'였다. 지역 · 진료과가 박힌 예시를
+ * 모델이 그대로 옮기면 원문에 없는 더 구체적인 사실이 된다(실질 변경 계약 · Fable 12-04). 예시를 '다니던 병원'으로 바꾸고
+ * "원문에 나온 만큼만" 을 붙였다. 다른 문장은 p18 그대로다. 막는 검사는 더하지 않았다.
  */
-export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p18'
+export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p19'
 /**
  * 🔴 **v2-review-p8 (2026-10-13 · quality-v8 보정)** — 생활사 모순에 구체적 가족 사실(자녀 수 · 자기 자녀 성별 · 나이대) 줄을 더했다
  *    (`REVIEW_FAMILY_SPECIFICS_LINES`). 다른 축 기준은 그대로다.

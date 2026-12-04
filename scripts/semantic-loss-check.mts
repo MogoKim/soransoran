@@ -161,7 +161,7 @@ console.log('\n② 재생 — 고치기 전 근거 묶음(evidence-v1)과 고친
 console.log('\n③ 생성 입력 — 🔴 보존할 사실은 구조로 · 안전한 창작만 허용한다')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 초안 프롬프트 판 = v2-draft-p18', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p18' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p18'))
+  check('🔴 초안 프롬프트 판 = v2-draft-p19', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p19' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p19'))
   for (const id of ['A', 'B', 'C']) {
     const c = CASE(id); const packet = packetOf(c); const plan = planOf(c)
     const keep = sourceKeepOf(plan, packet)
