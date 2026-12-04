@@ -40,7 +40,7 @@ import {
   M3_ANALYSIS_MODEL, M3_SIGNAL_KEYS, M3_TASK_VERSION, M3_PROMPT_VERSION, M3_OUTPUT_SCHEMA_VERSION,
 } from './lib/voice-m3-contract.mjs'
 import { commentBodiesForLearning } from './lib/voice-unao-readonly.mjs'
-import { stripWithLength } from './lib/voice-notice-strip.mjs'
+import { noticeLinesOf, stripNoticeLines } from './lib/cafe-notice-lines.mjs'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 import { toCsv } from './lib/voice-m3-csv.mjs'
 import {
@@ -241,10 +241,24 @@ async function main(): Promise<void> {
           [part.map((c) => c.sourceRef)],
         )
         const post = new Map(q.rows.map((r) => [r.id, r]))
+        /**
+         * 🔴 공지 줄은 **같은 카페의 본문 묶음**에서 찾는다(`cafe-notice-lines` — 30% 이상 되풀이되는 줄).
+         *    이 묶음 = 이 CHUNK 안 같은 사이트의 본문이다.
+         */
+        const siteOf = (ref: string): string => meta.get(ref)?.sourceSite ?? 'unknown'
+        const noticeBySite = new Map<string, Set<string>>()
+        for (const site of new Set(part.map((c) => siteOf(c.sourceRef)))) {
+          noticeBySite.set(site, noticeLinesOf(part.filter((c) => siteOf(c.sourceRef) === site)
+            .map((c) => ({ id: c.sourceRef, body: String(post.get(c.sourceRef)?.content ?? '') }))))
+        }
         for (const c of part) {
           const p = post.get(c.sourceRef)
           // 🔴 원문은 이 블록 안에서만 산다. 길이·개수만 남기고 버린다
-          const strip = stripWithLength(String(p?.content ?? ''))
+          const content = String(p?.content ?? '')
+          const stripped = stripNoticeLines(content, noticeBySite.get(siteOf(c.sourceRef)) ?? new Set())
+          const strip = {
+            originalLength: content.length, cleanedLength: stripped.text.length, hadNotice: stripped.removed > 0,
+          }
           const bodies = commentBodiesForLearning(p?.topComments)
           const replies = Array.isArray(p?.topComments)
             ? (p.topComments as unknown[]).reduce<number>((a, it) => {

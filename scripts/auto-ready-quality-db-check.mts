@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     author = (await prisma.user.create({ data: { nickname: '작성자' }, select: { id: true } })).id
   }
   /** 🔴 적재기가 만드는 모양 — 결정 전(machine:*) · APPROVED · 생성 순서는 createdAt */
-  const seed = async (o: { legacy?: boolean; holds?: string[]; semanticReview?: typeof GOOD_SR; status?: 'APPROVED' | 'EXPIRED'; persona?: { id: string; code: string } } = {}) => {
+  const seed = async (o: { legacy?: boolean; mark?: Record<string, unknown>; holds?: string[]; semanticReview?: typeof GOOD_SR; status?: 'APPROVED' | 'EXPIRED'; persona?: { id: string; code: string } } = {}) => {
     seq += 1
     const k = seq
     const raw = await prisma.microSeedRawContent.create({
@@ -108,7 +108,7 @@ async function main(): Promise<void> {
             draftRuleVersion: af.MACHINE_PROFILE.envelopeRuleVersion,
             ...(o.persona === undefined ? {} : { voice: { personaCode: o.persona.code, bundleDigest: `bd-${o.persona.code}`, comments: 3 } }),
           },
-          ...(o.legacy === true ? {} : { [QUALITY_CONTRACT_KEY]: currentQualityContract() }),
+          ...(o.mark !== undefined ? { [QUALITY_CONTRACT_KEY]: o.mark } : o.legacy === true ? {} : { [QUALITY_CONTRACT_KEY]: currentQualityContract() }),
         } as never,
       },
       select: { id: true, draftTitle: true, draftBody: true },
@@ -173,29 +173,51 @@ async function main(): Promise<void> {
   }
 
   // ─────────────────────────────────────────────────────────
-  console.log('\n④ 🔴 열림이어도 legacy 는 자동으로 나가지 않는다 · 지금 계약 행은 찍힌다')
+  console.log('\n④ 🔴 판은 기록이다 — 열림이면 알려진 옛 판도 찍히고 나간다 · 칸 없음 · 모르는 판은 도장 0 · 재검증 차단 (승인 #10)')
   // ─────────────────────────────────────────────────────────
   {
     const pu = await prisma.user.create({ data: { nickname: 'P자동' }, select: { id: true } })
     const persona = await prisma.persona.create({ data: { code: 'F901', userId: pu.id, status: 'active' }, select: { id: true, code: true } })
     const pu2 = await prisma.user.create({ data: { nickname: 'P자동2' }, select: { id: true } })
     const persona2 = await prisma.persona.create({ data: { code: 'F902', userId: pu2.id, status: 'active' }, select: { id: true, code: true } })
+    const pu3 = await prisma.user.create({ data: { nickname: 'P자동3' }, select: { id: true } })
+    const persona3 = await prisma.persona.create({ data: { code: 'F903', userId: pu3.id, status: 'active' }, select: { id: true, code: true } })
     const legacyPending = await seed({ legacy: true, persona })
     const curPending = await seed({ persona: persona2 })
+    const oldPending = await seed({ mark: { version: 'quality-v33', digest: digestOf('직전 판') } })
+    const unknownPending = await seed({ mark: { version: 'quality-v99', digest: digestOf('미래 판') }, persona: persona3 })
     const tally = await stampRound(prisma, { env: ON, now: NOW })
     const lp = await snap(legacyPending.id)
     const cp = await snap(curPending.id)
-    check('🔴 🔴 **#13 열림 · legacy 결정 전 행 → 도장 0 (skip)**', lp.decidedBy === af.MACHINE_DECIDED_BY && (tally.get('skip') ?? 0) >= 1, [...tally].map(([k, x]) => `${k} ${x}`).join(' '))
+    const op = await snap(oldPending.id)
+    const up = await snap(unknownPending.id)
+    check('🔴 🔴 **#10 열림 · 직전 판(quality-v33) 결정 전 행 → 도장이 찍힌다**',
+      op.decidedBy === AUTO_DECIDER, [...tally].map(([k, x]) => `${k} ${x}`).join(' '))
+    check('🔴 🔴 **열림 · 칸 없음(품질 계약 이전) · 모르는 판(quality-v99) 결정 전 행 → 도장 0 (skip · 칸 없음은 앞판 그대로)**',
+      lp.decidedBy === af.MACHINE_DECIDED_BY && up.decidedBy === af.MACHINE_DECIDED_BY && (tally.get('skip') ?? 0) >= 2,
+      [...tally].map(([k, x]) => `${k} ${x}`).join(' '))
     check('🟢 대조 — 지금 계약 결정 전 행(창 밖)은 도장이 찍힌다', cp.decidedBy === AUTO_DECIDER)
-    // 우회 — 도장을 직접 찍은 legacy 행
+    // 우회 — 도장을 직접 찍은 모르는 판 행
+    await prisma.originalPostApprovalQueue.update({
+      where: { id: unknownPending.id },
+      data: { decidedBy: AUTO_DECIDER, editDiff: { [AUTO_READY_RECORD_KEY]: makeStamp(up.draftTitle, up.draftBody, NOW) } as never },
+    })
+    const posts0 = await prisma.post.count()
+    const p = await publishOriginalPostTx(prisma, { queueId: unknownPending.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON })
+    check('🔴 🔴 **#10 우회 도장 모르는 판 행 → 발행 재검증이 막는다 · Post 0**',
+      p.kind === 'blocked' && p.code === 'AUTO_READY_RECHECK' && p.detail.includes('unknown') && (await prisma.post.count()) === posts0, JSON.stringify(p))
+    // 우회 — 도장을 직접 찍은 칸 없음 행도 재검증이 막는다(앞판 그대로)
     await prisma.originalPostApprovalQueue.update({
       where: { id: legacyPending.id },
       data: { decidedBy: AUTO_DECIDER, editDiff: { [AUTO_READY_RECORD_KEY]: makeStamp(lp.draftTitle, lp.draftBody, NOW) } as never },
     })
-    const posts0 = await prisma.post.count()
-    const p = await publishOriginalPostTx(prisma, { queueId: legacyPending.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON })
-    check('🔴 🔴 **#13 우회 도장 legacy 행 → 발행 재검증이 막는다 · Post 0**',
-      p.kind === 'blocked' && p.code === 'AUTO_READY_RECHECK' && p.detail.includes('legacy') && (await prisma.post.count()) === posts0, JSON.stringify(p))
+    const posts1 = await prisma.post.count()
+    const pl = await publishOriginalPostTx(prisma, { queueId: legacyPending.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON })
+    check('🔴 🔴 **우회 도장 칸 없음 행 → 발행 재검증이 막는다 · Post 0** (앞판 그대로)',
+      pl.kind === 'blocked' && pl.code === 'AUTO_READY_RECHECK' && pl.detail.includes('absent') && (await prisma.post.count()) === posts1, JSON.stringify(pl))
+    const po = await publishOriginalPostTx(prisma, { queueId: oldPending.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON })
+    check('🟢 🔴 **#10 직전 판 도장 행은 발행 재검증을 통과한다** (AUTO_READY_RECHECK 아님 — 다른 사유는 발행 규칙이 정한다)',
+      !(po.kind === 'blocked' && po.code === 'AUTO_READY_RECHECK'), JSON.stringify(po))
     const pc = await publishOriginalPostTx(prisma, { queueId: curPending.id, publishedToday: 0, mode: { kind: 'manual-live', dailyCap: 100 }, autoReadyEnv: ON })
     check('🟢 대조 — 지금 계약 도장 행은 발행 재검증을 통과한다 (AUTO_READY_RECHECK 아님)', !(pc.kind === 'blocked' && pc.code === 'AUTO_READY_RECHECK'), JSON.stringify(pc))
 

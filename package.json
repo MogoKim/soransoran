@@ -379,6 +379,7 @@
     "auto-ready:evidence-http-check": "tsx scripts/auto-ready-evidence-http-check.mts",
     "auto-ready:evidence-ui-check": "tsx scripts/auto-ready-evidence-ui-check.mts",
     "check:quality-contract": "tsx scripts/quality-contract-check.mts",
+    "check:quality-contract-boundary-mutation": "tsx scripts/quality-contract-boundary-mutation.mts",
     "auto-ready:quality-check": "tsx scripts/auto-ready-quality-check.mts",
     "check:founder-gold": "tsx scripts/founder-gold-check.mts",
     "auto-ready:switch": "tsx scripts/auto-ready-switch.mts",

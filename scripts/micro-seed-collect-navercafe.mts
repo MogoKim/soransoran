@@ -49,12 +49,14 @@ import {
 import { classifyDetail } from './lib/micro-seed-detail-classify.mjs'
 import { safetyReasonCodes } from './lib/micro-seed-safety-filter.mjs'
 import { maskSensitive, BODY_HEAD_CHARS } from './lib/micro-seed-raw-originality.mjs'
+import { stripCafeNoticeLines } from './lib/cafe-notice-lines.mjs'
 import { violatesStorage } from '../src/lib/micro-seed-82cook-thin'
 import { keepAfterClassify, outPathOf, thinRowFromCollected } from '../src/lib/micro-seed-navercafe-thin'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import {
   sourceSiteOf, buildCollected, assertNaverCandidate, ARTICLE_BODY_SELECTORS, pickArticleBody,
+  pickArticleImageCount, ARTICLE_IMAGE_SELECTOR, ARTICLE_STICKER_SCOPE,
   judgeSession, randomDelay, parseArticleId, judgeStorageStateShape,
   ARTICLE_URL, DELAY_LIST_MS, DELAY_ARTICLE_MS,
   LOCK_PATH, LOCK_MAX_AGE_MS, RUN_TIMEOUT_MS,
@@ -525,6 +527,8 @@ async function main() {
   console.log(`     목록 ${OUT_LIST}\n`)
   const started = Date.now()
   const collected: CollectedCandidate[] = []
+  /** 🔴 본문 칸의 사진 수 — 글 id 별(모르면 null). 분류 · 얇은 행이 같은 값을 받는다 */
+  const imagesById = new Map<string, number | null>()
   const evidenceSalt = readEvidenceSalt(process.env)
   const evidence: VoiceEvidenceRow[] = []
   let evidenceSeen = 0
@@ -698,6 +702,7 @@ async function main() {
        *    **원장에는 있고 산출물은 없는** 영구 유실이 된다. 분류 뒤(`dropped`)와 저장 뒤(`kept`)에 나눠 적는다.
        */
       collected.push(row)
+      imagesById.set(id, read.imageCount)
       if (evidenceSalt.ok) {
         const readComments = await readArticleComments(page)
         const captured = captureVoiceEvidence({
@@ -747,10 +752,19 @@ async function main() {
     let droppedThin = 0
     /** 버린 사유별 건수 — 사유 없이 사라지는 글을 만들지 않는다 */
     const dropReasons = new Map<string, number>()
-    for (const r of collected) {
-      const masked = maskSensitive(String(r.rawBody ?? ''))
+    /**
+     * 🔴 **카페 공지 줄을 먼저 걷는다** (12-03 · 모든 카페) — 이 회차에 읽은 이 카페의 본문 가운데 30% 이상 ·
+     *    두 편 이상에 똑같이 나온 줄(`cafe-notice-lines`). 자르기 · 마스킹 · 분류 전에 걷어야 앞 글자를 공지가 차지하지 않는다.
+     *    로그에는 수만 남긴다 — 줄 글자는 남기지 않는다.
+     */
+    const noticeStrip = stripCafeNoticeLines(collected.map((r) => ({ id: String(r.sourceArticleId ?? ''), body: String(r.rawBody ?? '') })))
+    console.log(`  ▸ 카페 공지 줄 ${noticeStrip.noticeLineKinds}종 · 지운 줄 ${noticeStrip.removedLines}개 (본문 ${collected.length}편 기준)`)
+    for (const [at, r] of collected.entries()) {
+      const masked = maskSensitive(noticeStrip.bodies[at] ?? '')
+      const imageCount = imagesById.get(String(r.sourceArticleId ?? '')) ?? null
       const v = classifyDetail({
-        title: String(r.originalTitle ?? ''), body: masked, comments: [], imageCount: 0,
+        // 🔴 사진 수는 본문 칸에서 센 값이다(앞판 0 고정) — 모르면 0 이 아니라 "센 사진 없음" 으로만 분류에 넘긴다
+        title: String(r.originalTitle ?? ''), body: masked, comments: [], imageCount: imageCount ?? 0,
         boardName: String(r.sourceBoardName ?? '') || '자유게시판',
         qualityFlags: Array.isArray(r.qualityFlags) ? r.qualityFlags.map(String) : [],
         access: 'ok',
@@ -786,7 +800,7 @@ async function main() {
        */
       const row = thinRowFromCollected({
         collected: r,
-        maskedBody: masked, bodyHeadChars: BODY_HEAD_CHARS,
+        maskedBody: masked, bodyHeadChars: BODY_HEAD_CHARS, imageCount,
         // 🔴 정본 code 만 — `String(사유 객체)` 는 "[object Object]" 였다(2026-10-10)
         axis, safetyVerdict, safetyReasons: safetyReasonCodes(v.safety.reasons),
         reason: String(v.reason), runId: RUN_ID, fetchedAt: new Date().toISOString(),
@@ -1101,7 +1115,7 @@ async function readList(
 }
 
 /**
- * 🔴 이미지·댓글을 읽지 않는다. 본문 텍스트만 가져온다.
+ * 🔴 (readArticleBody) 이미지 파일을 내려받지 않는다 — 본문 텍스트와 본문 칸 안의 사진 수만 읽는다. 댓글은 `readArticleComments` 가 따로 읽는다.
  *
  * 🔴 **여기도 실패를 삼키지 않는다** (PR-S2-b-5). readList 와 같은 결함이 한 단계 뒤에 있었다 —
  *    콜백이 터져도 "본문을 읽지 못했다" 한 줄만 나와서, 셀렉터가 안 맞는 것인지
@@ -1123,23 +1137,28 @@ async function readPageText(page: NaverPage): Promise<string> {
   return text
 }
 
-async function readArticleBody(page: NaverPage): Promise<{ body: string | null; errors: string[] }> {
+async function readArticleBody(page: NaverPage): Promise<{ body: string | null; imageCount: number | null; errors: string[] }> {
   const frames = page.frames().filter((f) => f.url().includes('cafe.naver.com'))
   const errors: string[] = []
   for (const f of [page, ...frames]) {
     try {
       // 🔴 칸마다 가장 앞 순위 번호를 함께 읽는다 — 바깥 칸이 안쪽 칸을 감싸 두 벌이 되던 결함(`pickArticleBody`)
-      const hits = await f.$$eval<[number, string][], readonly string[]>(ARTICLE_BODY_SELECTORS.join(', '), (els, sels) =>
-        els.map((el) => [sels.findIndex((sel) => el.matches(sel)), (el as HTMLElement).innerText ?? ''] as [number, string]),
-      ARTICLE_BODY_SELECTORS)
+      //    같은 칸 안의 사진 수(스티커 제외)도 함께 센다 — 본문 · 사진 수가 같은 칸을 본다(`pickArticleImageCount`)
+      const hits = await f.$$eval<[number, string, number][], readonly [readonly string[], string, string]>(
+        ARTICLE_BODY_SELECTORS.join(', '), (els, [sels, img, sticker]) =>
+          els.map((el) => [
+            sels.findIndex((sel) => el.matches(sel)), (el as HTMLElement).innerText ?? '',
+            [...el.querySelectorAll(img)].filter((x) => x.closest(sticker) === null).length,
+          ] as [number, string, number]),
+        [ARTICLE_BODY_SELECTORS, ARTICLE_IMAGE_SELECTOR, ARTICLE_STICKER_SCOPE])
       const body = pickArticleBody(hits)
-      if (body !== null) return { body, errors }
+      if (body !== null) return { body, imageCount: pickArticleImageCount(hits), errors }
     } catch (e) {
       // 🔴 message 만 남긴다 — 본문 HTML 을 로그로 흘리지 않는다
       errors.push(e instanceof Error ? e.message : String(e))
     }
   }
-  return { body: null, errors }
+  return { body: null, imageCount: null, errors }
 }
 
 /** 이미 열린 상세 화면에서 공개 댓글의 작성자 표시와 본문 문자열만 읽는다. */

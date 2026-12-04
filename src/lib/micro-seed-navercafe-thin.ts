@@ -81,6 +81,8 @@ export function thinRowFromCollected(input: {
   /** 마스킹까지 끝난 본문 */
   maskedBody: string
   bodyHeadChars: number
+  /** 🔴 본문 칸의 사진 수(`pickArticleImageCount`) — 운영 수집기가 넘긴다. 세지 않은 경로(옛 수집물 변환)는 생략 = null */
+  imageCount?: number | null
   axis: string
   safetyVerdict: string
   safetyReasons: readonly string[]
@@ -92,7 +94,7 @@ export function thinRowFromCollected(input: {
   return toThinRow({
     id: S(c.sourceArticleId), url: S(c.sourceUrl), title: S(c.originalTitle),
     commentCount: Number(c.sourceCommentCount ?? 0), score: 0,
-    maskedBody: input.maskedBody, bodyHeadChars: input.bodyHeadChars,
+    maskedBody: input.maskedBody, bodyHeadChars: input.bodyHeadChars, imageCount: input.imageCount,
     axis: input.axis, safetyVerdict: input.safetyVerdict, safetyReasons: input.safetyReasons,
     reason: input.reason, runId: input.runId, fetchedAt: input.fetchedAt,
     sourceSite: S(c.sourceSite),

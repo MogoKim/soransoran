@@ -58,7 +58,7 @@ const D = qualityContractDigest()
 const INDEPENDENT = createHash('sha256').update(stableJson(qualityContractComponents()), 'utf8').digest('hex')
 check('digest 는 sha256 hex 64', /^[0-9a-f]{64}$/.test(D))
 check('🔴 🔴 **#9 env 에 가짜 digest·판을 넣어도 digest 는 코드 상수 그대로 (독립 재계산과 같다)**',
-  D === INDEPENDENT && D !== FORGED && QUALITY_CONTRACT_VERSION === 'quality-v33', `${D.slice(0, 12)} vs ${INDEPENDENT.slice(0, 12)}`)
+  D === INDEPENDENT && D !== FORGED && QUALITY_CONTRACT_VERSION === 'quality-v34', `${D.slice(0, 12)} vs ${INDEPENDENT.slice(0, 12)}`)
 const comps = qualityContractComponents()
 check('🔴 digest 구성 — 게이트·검수·판정 판이 들어 있다',
   ['version', 'pipelineVersion', 'promptVersion', 'reviewVersion', 'draftRuleVersion', 'draftGateVersion', 'draftGateCodes', 'judgeContractDigest', 'semanticHoldCodes']
@@ -323,10 +323,17 @@ console.log('\nE. 🔴 배선 — 판정 시점 재검증 · 생성 캐시 key')
 {
   const repo = readFileSync('src/lib/auto-ready-repo.ts', 'utf8')
   const stampRow = repo.split('async function stampRowInTx(')[1]?.split('export const STAMP_BATCH_SIZE')[0] ?? ''
-  check('🔴 🔴 **#13 도장은 지금 품질 계약 행만 (코드 상수로 재검증)**',
-    /isCurrentQualityContract\(row\.gateResults\)/.test(stampRow) && stampRow.indexOf('isCurrentQualityContract') < stampRow.indexOf('updateMany('))
+  // 🔴 (12-03 · 승인 #10) 판은 기록이다 — 도장 · 재검증 · 선택은 신뢰 경계 넷(`qualityContractReleasable`)만 본다.
+  //    "지금 판만" 으로 되돌리면(`isCurrentQualityContract`) 판을 올린 순간 재고가 묶인다 — 그 회귀도 여기서 잡는다
+  check('🔴 🔴 **#13 도장은 믿을 수 있는 계약 표식 행만 (쓰기 전에 신뢰 경계)**',
+    /qualityContractReleasable\(row\.gateResults\)/.test(stampRow) && stampRow.indexOf('qualityContractReleasable') < stampRow.indexOf('updateMany(')
+      && !/isCurrentQualityContract\(/.test(stampRow))
   const recheck = repo.split('export async function recheckAutoReadyInTx(')[1]?.split('export async function selectAudits')[0] ?? ''
-  check('🔴 🔴 **#13 발행 재검증도 지금 품질 계약 행만**', /isCurrentQualityContract\(i\.gateResults\)/.test(recheck))
+  check('🔴 🔴 **#13 발행 재검증도 같은 신뢰 경계**',
+    /qualityContractReleasable\(i\.gateResults\)/.test(recheck) && !/isCurrentQualityContract\(/.test(recheck))
+  const sel = readFileSync('src/lib/original-post-auto-publish.ts', 'utf8')
+  check('🔴 🔴 **#13 발행 선택도 같은 신뢰 경계** (지금 판 비교로 거르지 않는다)',
+    /if \(!qualityContractReleasable\(r\.gateResults\)\) \{ push\(r\.id, 'QUALITY_CONTRACT_MISMATCH'\)/.test(sel) && !/isCurrentQualityContract/.test(sel))
   const ev = repo.split('export async function evidenceFromDb(')[1]?.split('export async function authoritativeGate')[0] ?? ''
   // 🔴 (quality-v4) cohort 는 여전히 정본 qualityCohortOf 하나로 세고, 열림 근거는 순수 applyFounderGoldBasis 하나가 적용한다
   check('🔴 증거는 정본 qualityCohortOf 하나 · 열림 근거는 applyFounderGoldBasis 하나',

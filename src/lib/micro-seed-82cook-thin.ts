@@ -36,6 +36,11 @@ export const THIN_COLUMNS: readonly string[] = [
    *    자리를 이 행 · 상세 행 · 생성 봉투로 세 번 복사했고, 네이버의 "댓글 수 못 읽음" 이 여기서 0 으로 굳었다.
    */
   'sourcePostedAt', 'sourceListedAt', 'sourceCapturedAt',
+  /**
+   * 🔴 (12-03 지문 밤) 본문 칸의 사진 수 — 수집기가 센 값(모르면 null). 초안 게이트의 "사진을 봐 달라" 판정
+   *    (`mediaDependentDraft`)이 읽는다. 앞판은 이 칸이 없어 하류가 늘 "미상" 이었다.
+   */
+  'imageCount',
 ] as const
 
 /**
@@ -220,6 +225,8 @@ export type ThinRow = {
   reason: string
   runId: string
   fetchedAt: string
+  /** 본문 칸의 사진 수 — 세지 않은 소스(82cook 얇은 변환)는 null(모른다) */
+  imageCount: number | null
 } & SourceTimes
 
 /**
@@ -247,6 +254,8 @@ export function toThinRow(input: {
    *    (2026-09-30 Lane B) 82cook 목록 줄도 이제 게시 · 목록 시각을 싣는다(`buildListRow`) — 러너가 넘긴다.
    */
   times?: Partial<SourceTimes>
+  /** 🔴 수집기가 본문 칸에서 센 사진 수. 안 넘기면 null(모른다) — 0 으로 메우지 않는다 */
+  imageCount?: number | null
 }): ThinRow {
   const t = input.times ?? {}
   return {
@@ -268,6 +277,8 @@ export function toThinRow(input: {
     reason: input.reason,
     runId: input.runId,
     fetchedAt: input.fetchedAt,
+    imageCount: typeof input.imageCount === 'number' && Number.isInteger(input.imageCount) && input.imageCount >= 0
+      ? input.imageCount : null,
   }
 }
 

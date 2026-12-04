@@ -260,8 +260,16 @@ import {
  * `quality-v33` (2026-11-22 창업자 결정) = **질문 없는 하소연도 게시판 글이다.** 초안 게이트 `thinVentDraft` 를 지웠다
  * (`draft-gates-v15` · `content-core-v2.6`). 그 규칙 하나로 막히던 창업자 gold #1 은 v1 기록(폐기 · 사유)을 남긴 채 기대만
  * 통과로 다시 분류했다(`founder-gold-v2`). 나머지 29건의 기대는 그대로다. 막는 검사는 더하지 않았다.
+ *
+ * `quality-v34` (2026-12-03 지문 밤) = **판은 기록이다 · 글 지시문 넷.** ① 판이 올라도 이미 만든 글은 나간다(11-19 승인 #10) —
+ * 자동 도장 · 발행 선택 · 발행 재검증 · 재고 셈이 신뢰 경계 넷(`qualityContractStateOf`)을 부르고, 지금 판 · 알려진 옛 판만 낸다
+ * (칸 없음 · 모르는 · 깨진 표식은 막는다 — 칸 없음은 앞판 그대로).
+ * 표본(cohort) · 결함 재해소는 그대로 지금 판에 묶인다. ② 커뮤니티 대상 한 줄 "30대부터 50대까지"(화자 계획 `speaker-plan-p8` ·
+ * 초안 `v2-draft-p19` · 검수 `v2-review-p15` · 사후 감사 `semantic-audit-prompt-v9`). ③ 초안: 병원 · 의원 · 의사 이름은 일반 표현으로 한 문장 ·
+ * 줄 수를 원문에 맞추라던 지시를 "한 문단 1~3문장" 한 줄로 바꿨다. ④ 발행 배정의 "자기 말투 우선"(운영 결과 영향 0)을 지웠다.
+ * 막는 검사는 더하지 않았다.
  */
-export const QUALITY_CONTRACT_VERSION = 'quality-v33'
+export const QUALITY_CONTRACT_VERSION = 'quality-v34'
 
 /**
  * 🔴 **열림 근거** (quality-v4) — `founderGold`: 창업자 gold 재생(`founder-gold.ts`)이 30/30 이고 지금 계약 행에
@@ -317,6 +325,8 @@ export function qualityContractComponents(): Record<string, unknown> {
     materialContract: { version: MATERIAL_CONTRACT_VERSION, lines: MATERIAL_CONTRACT_LINES },
     // 🔴 (v6 보정 2026-10-01) 결함 축 정본 — "지금 계약에서 해소되지 않은 확정 결함" 의 기록 판.
     //    해소 기록은 이 digest 에 묶인다 — 판정 규칙(기록 판)이 바뀌면 digest 가 바뀌어 옛 기록은 아무것도 해소하지 못한다
+    // 🔴 (quality-v34) 발행 여부의 신뢰 경계 — 판은 기록이다(승인 #10). 나가는 상태 · 알려진 옛 판을 조용히 넓히지 못하게
+    releaseBoundary: QUALITY_CONTRACT_RELEASE_BOUNDARY,
     defectResolution: {
       recordVersion: DEFECT_RESOLUTION_RECORD_VERSION,
       semanticRecordVersion: SEMANTIC_DEFECT_RESOLUTION_RECORD_VERSION,
@@ -352,9 +362,58 @@ export function readQualityContract(gateResults: unknown): QualityContractMark |
 
 /**
  * 🔴 **이 행이 지금 품질 계약으로 만들어졌는가** — 판정할 때마다 **지금 코드 상수**와 다시 견준다.
- *    표식이 없거나(legacy) 다른 판이면 false 다.
+ *    표식이 없거나(legacy) 다른 판이면 false 다. 🔴 **표본(cohort) · 결함 재해소의 축이다 — 발행 여부를 정하지 않는다.**
+ *    발행 여부는 `qualityContractReleasable`(신뢰 경계 넷) 하나다.
  */
 export function isCurrentQualityContract(gateResults: unknown): boolean {
   const m = readQualityContract(gateResults)
   return m !== null && m.version === QUALITY_CONTRACT_VERSION && m.digest === qualityContractDigest()
 }
+
+/**
+ * 🔴 **운영에 실제로 돌았던 옛 판 이름** — 지문 기록(`quality-contract.fingerprint.json`)의 git 이력에 남은 판만이다
+ *    (`quality-v2` · `quality-v21` 은 운영 행 없이 대체돼 기록이 없다). 과거 상수 기록이지 미래로 열지 않는다 —
+ *    판을 올릴 때 직전 판 이름 하나를 여기에 더한다.
+ */
+export const KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS: readonly string[] = Object.freeze([
+  'quality-v1', 'quality-v3', 'quality-v4', 'quality-v5', 'quality-v6', 'quality-v7', 'quality-v8', 'quality-v9',
+  'quality-v10', 'quality-v11', 'quality-v12', 'quality-v13', 'quality-v14', 'quality-v15', 'quality-v16', 'quality-v17',
+  'quality-v18', 'quality-v19', 'quality-v20', 'quality-v22', 'quality-v23', 'quality-v24', 'quality-v25', 'quality-v26',
+  'quality-v27', 'quality-v28', 'quality-v29', 'quality-v30', 'quality-v31', 'quality-v32', 'quality-v33',
+])
+
+/** 🔴 품질 계약 표식의 상태 — 호출부가 조건을 다시 쓰지 않게 넷으로 명시한다 */
+export type QualityContractState = 'current' | 'known-legacy' | 'absent' | 'unknown'
+
+/**
+ * 🔴 **신뢰 경계 넷** (11-19 승인 #10 · 12-03 J5 가) — 판은 "어떤 규칙으로 만든 글인가" 의 **기록**이다.
+ *    - `current`       지금 판 · 지금 digest
+ *    - `known-legacy`  알려진 옛 판 이름 + 모양이 온전한 digest
+ *    - `absent`        표식 칸 자체가 없다 — 품질 계약 이전 행이다. 그 계약의 증거를 거친 적이 없다 → 막는다(앞판 그대로)
+ *    - `unknown`       칸은 있는데 모양이 깨졌다 · 모르는(미래) 판 · 지금 판 이름인데 digest 가 다르다
+ *    🔴 "지금이 아니면 전부 옛 판" 이 아니다 — 신뢰 경계를 넘은 적 없는 표식은 `unknown` 이다.
+ */
+export function qualityContractStateOf(gateResults: unknown): QualityContractState {
+  if (gateResults === null || typeof gateResults !== 'object' || Array.isArray(gateResults)) return 'absent'
+  if (!Object.prototype.hasOwnProperty.call(gateResults, QUALITY_CONTRACT_KEY)) return 'absent'
+  const m = readQualityContract(gateResults)
+  if (m === null) return 'unknown'
+  if (m.version === QUALITY_CONTRACT_VERSION) return m.digest === qualityContractDigest() ? 'current' : 'unknown'
+  return KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS.includes(m.version) ? 'known-legacy' : 'unknown'
+}
+
+/**
+ * 🔴 **판이 발행을 막는가** — 나가는 것은 지금 판(`current`)과 표식이 있는 알려진 옛 판(`known-legacy`) 둘뿐이다
+ *    (승인 #10 "판이 올라도 이미 만든 글" = 표식이 있는 옛 판). 칸 없음(`absent` · 품질 계약 이전 행)과 `unknown` 은 막는다.
+ *    자동 도장 · 발행 선택 · 발행 재검증 · 재고 셈이 이 함수 하나를 부른다.
+ */
+export function qualityContractReleasable(gateResults: unknown): boolean {
+  const s = qualityContractStateOf(gateResults)
+  return s === 'current' || s === 'known-legacy'
+}
+
+/** 🔴 digest 에 싣는 신뢰 경계 — 나가는 상태 · 알려진 옛 판 목록을 바꾸면 digest 가 바뀐다(`qualityContractComponents`) */
+export const QUALITY_CONTRACT_RELEASE_BOUNDARY = Object.freeze({
+  releasable: Object.freeze(['current', 'known-legacy'] as const),
+  knownLegacy: KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS,
+})
