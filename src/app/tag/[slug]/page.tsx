@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import BoardListScreen from '@/components/features/BoardListScreen'
-import { COMMUNITY_BOARD_TYPES, SHOW_TAGS } from '@/lib/board-registry'
+import { COMMUNITY_BOARD_TYPES, OPEN_BOARD_SORTS, SHOW_TAGS } from '@/lib/board-registry'
 import { getPostsByBoard } from '@/lib/queries/posts'
 import { listRobots } from '@/lib/list-index'
 import { TAG_PAGE_INDEX_MIN_POSTS, countIndexableTagPosts, getActiveTag } from '@/lib/queries/tags'
@@ -37,7 +37,7 @@ export async function generateMetadata({
   const tag = await getActiveTag(params.slug)
   if (!tag) return {}
   const indexable = (await countIndexableTagPosts(tag.slug)) >= TAG_PAGE_INDEX_MIN_POSTS
-  const view = { page: parsePageParam(searchParams.page), sort: parseBoardSort(searchParams.sort) }
+  const view = { page: parsePageParam(searchParams.page), sort: parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS) }
   return {
     title: tagTitle(tag.label),
     alternates: { canonical: buildBoardListHref(tagHref(tag.slug), view) },
@@ -57,7 +57,7 @@ export default async function TagPage({
   const tag = await getActiveTag(params.slug)
   if (!tag) notFound()
 
-  const sort = parseBoardSort(searchParams.sort)
+  const sort = parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS)
   const page = parsePageParam(searchParams.page)
   const { posts, total } = await getPostsByBoard([...COMMUNITY_BOARD_TYPES], sort, page, tag.slug)
   if (isPageOutOfRange(page, total)) notFound()

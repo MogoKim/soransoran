@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import BoardListScreen from '@/components/features/BoardListScreen'
 import ListHeader from '@/components/ui/list-header'
-import { ALL_POSTS_OPEN, COMMUNITY_BOARDS, SHOW_TAGS, getBoardBySlug } from '@/lib/board-registry'
+import { ALL_POSTS_OPEN, COMMUNITY_BOARDS, OPEN_BOARD_SORTS, SHOW_TAGS, getBoardBySlug } from '@/lib/board-registry'
 import { getPostsByBoard } from '@/lib/queries/posts'
 import { listRobots } from '@/lib/list-index'
 import { getActiveTag, getTopTags } from '@/lib/queries/tags'
@@ -37,7 +37,7 @@ export function generateMetadata({ searchParams }: { searchParams: AllSearchPara
   if (!board) return {}
   const view = {
     page: parsePageParam(searchParams.page),
-    sort: parseBoardSort(searchParams.sort),
+    sort: parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS),
     tag: parseTagParam(searchParams.tag),
   }
   return {
@@ -52,7 +52,7 @@ export default async function AllPostsPage({ searchParams }: { searchParams: All
   const board = allBoard()
   if (!board) notFound()
 
-  const sort = parseBoardSort(searchParams.sort)
+  const sort = parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS)
   const page = parsePageParam(searchParams.page)
   const boardTypes = COMMUNITY_BOARDS.map((b) => b.type as BoardType)
 

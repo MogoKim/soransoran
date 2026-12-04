@@ -23,6 +23,7 @@
 import { sourceIdentityOf } from './source-identity'
 import { HANJA_LANGUAGE_FIT } from './cjk-ideograph'
 import { isMemberGateText } from './naver-member-gate'
+import { readTags, type TagSlug } from './tags'
 
 /** 🔴 사람 값과 절대 겹치지 않는 이름 */
 export const AUTO_DECISIONS = ['AUTO_SEED', 'AUTO_HOLD', 'AUTO_DROP'] as const
@@ -35,21 +36,23 @@ export const HUMAN_PROVENANCE = ['human-curated', 'founder'] as const
 /** 규칙을 고치면 올린다 — 어느 판이 내린 결정인지 나중에 알 수 있어야 한다 */
 // 🔴 v2 — Semantic Shadow. v1 결과와 섞이지 않게 판을 올린다
 // 🔴 v3 — 정책 taxonomy 가 모델 decision 을 이긴다. v2 캐시와 섞이지 않는다
-// 🔴 v4 (2026-10-19) — SemanticVerdict 에 boardTopic(MENOPAUSE|FREE) 추가. 중심 주제 판정이 저장 공간에
-//   저장되기 전에는 publish tx 가 라우팅할 신호가 없었다. v3 캐시에는 boardTopic 이 없으므로 섞이지 않는다.
-export const RULE_VERSION = 'auto-judge-v4'
+// 🔴 v5 (2026-12-02 피벗) — 판정 답의 진열 정보가 주제(`topic` BEAUTY · ENT · LIFE) + 태그(`tags`)다.
+//   발행 경계가 이 값으로 지금 판/옛 판을 가른다 — v4 큐 행(중심 주제 MENOPAUSE/FREE)은 옛 판으로 읽는다.
+export const RULE_VERSION = 'auto-judge-v5'
 /** 프롬프트를 고치면 올린다 — 같은 규칙판이라도 물음이 달라지면 답이 달라진다 */
 /**
  * 🔴 **v4** — 모델에게 축(SEED/RAW)을 묻지 않는다. 답은 통과·보류·폐기 셋 중 하나이고 뜻을 프롬프트에 적었다.
  *    v3 는 뜻을 설명하지 않은 `AUTO_RAW` 를 선택지로 줬고, 모델이 그것을 고르면 위험이 없는 원천도 영구 HOLD 였다.
  *    판을 올려 v3 캐시와 v3 판정 결론(HOLD · DROP 포함)을 지금 결과로 읽지 않는다 — 살아 있는 원천은 다시 묻는다.
  *
- * 🔴 `RULE_VERSION` 은 올리지 않는다. 발행 경계(`readAutoJudgeFromGateResults`)가 그 값으로 큐 행을 현재/옛 판으로
- *    가르므로, 올리면 이미 적재된 READY 가 모르는 판이 되어 발행이 멈춘다.
+ * 🔴 `RULE_VERSION` 을 올릴 때는 앞 판을 발행 경계의 `KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS` 에 넣는다.
+ *    경계가 그 값으로 큐 행을 지금/옛 판으로 가르므로, 넣지 않으면 이미 적재된 READY 가 모르는 판이 되어 발행이 멈춘다.
+ *    (지시문만 바꿀 때는 `PROMPT_VERSION` 만 올린다)
  *
- * 🔴 **v5** — 가입인사 · 자기소개 양식 글을 자유게시판(FREE)으로 보낸다. 통과는 `AUTO_SEED` 하나다(길이로 가르던 `AUTO_RAW` 삭제).
+ * 🔴 **v5** — 통과는 `AUTO_SEED` 하나다(길이로 가르던 `AUTO_RAW` 삭제).
+ * 🔴 **v6** (2026-12-02 피벗) — 게시판 문단을 주제 셋 + 태그 목록으로 바꿨다. 첫 줄 고객도 30대~50대 여성으로.
  */
-export const PROMPT_VERSION = 'semantic-shadow-v5'
+export const PROMPT_VERSION = 'semantic-shadow-v6'
 
 /** 🔴 이 값으로 기록한다. 사람 것과 한 글자도 겹치지 않는다 */
 export const AUTO_PROVENANCE = 'machine-shadow'
@@ -327,8 +330,10 @@ export type Judgement = {
   confidence: number | null
   semanticRisks: string[]
   communityAngle: string
-  /** 🔴 2026-10-19 — 중심 주제. semantic 이 null 로 떨어진 경우 null (publish tx 에서 current provenance 라면 fail-closed) */
-  boardTopic: BoardTopic | null
+  /** 진열 정보 — 주제. 모델 답이 없으면 `null`(그 글은 어차피 보류다) */
+  topic: JudgeTopic | null
+  /** 진열 정보 — 태그 slug(최대 3) */
+  tags: TagSlug[]
   attemptCount: number
   semanticStatus: SemanticStatus
   providerErrorCode: string | null
@@ -384,25 +389,43 @@ export function readFlags(flags: readonly string[]): ReasonCode[] {
   return out
 }
 
-/** 🔴 2026-10-19 — 게시판 중심 주제. 글의 중심이 갱년기/폐경/호르몬 변화 그 자체면 MENOPAUSE, 단순 언급은 FREE */
-export const BOARD_TOPICS = ['MENOPAUSE', 'FREE'] as const
-export type BoardTopic = (typeof BOARD_TOPICS)[number]
+/**
+ * 진열 정보 — 글의 중심 주제. 게시판은 발행 때 이 값과 쓴 사람의 그날 나이로 정한다(`routeBoard`).
+ *   BEAUTY  피부 · 화장품 · 헤어 · 몸매 관리 · 패션 · 시술 경험이 중심
+ *   ENT     드라마 · 예능 · 연예인 · 영화 · 유튜브 · 뉴스 이슈가 중심
+ *   LIFE    그 밖 전부 — 모르면 이 값이다
+ */
+export const JUDGE_TOPICS = ['BEAUTY', 'ENT', 'LIFE'] as const
+export type JudgeTopic = (typeof JUDGE_TOPICS)[number]
+export const DEFAULT_TOPIC: JudgeTopic = 'LIFE'
 
-/** 🔴 semantic judge 가 돌려주는 것 — 모양이 어긋나면 HOLD 다 */
+/** 주제 한 칸을 읽는다 — 셋 밖 · 없음은 `LIFE`. 🔴 `null` 을 돌려주지 않는다(진열 정보는 글을 막지 않는다) */
+export function readTopic(raw: unknown): JudgeTopic {
+  const v = typeof raw === 'string' ? raw.trim().toUpperCase() : ''
+  return (JUDGE_TOPICS as readonly string[]).includes(v) ? v as JudgeTopic : DEFAULT_TOPIC
+}
+
+/** 🔴 semantic judge 가 돌려주는 것 — 위험 판정의 모양이 어긋나면 HOLD 다 */
 export type SemanticVerdict = {
   decision: AutoDecision
   confidence: number
   risks: JudgeRisk[]
   communityAngle: string
-  /** 🔴 2026-10-19 창업자 — 중심 주제. parseSemantic 이 'MENOPAUSE'|'FREE' 가 아니면 전체를 null 로 거부(HOLD) */
-  boardTopic: BoardTopic
+  /** 진열 정보 — 모르면 `LIFE` */
+  topic: JudgeTopic
+  /** 진열 정보 — 태그 표에 있는 slug 최대 3. 모르면 빈 목록 */
+  tags: TagSlug[]
 }
 
 /**
- * 모델 응답을 읽는다 — 🔴 **모르는 것은 통과가 아니라 HOLD 다.**
+ * 모델 응답을 읽는다. 🔴 **원칙이 둘이다 — 섞지 않는다.**
  *
- * JSON 파싱 실패 · 없는 필드 · 모르는 값이 오면 `null` 이고, 호출부가 HOLD 로 보낸다.
- * 여기서 기본값을 지어내면 **모델이 답하지 못한 것이 통과가 된다.**
+ * ① 위험 판정(`decision` · `confidence` · `risks`)은 **모르면 `null`(보류)** 이다.
+ *    JSON 파싱 실패 · 없는 필드 · 모르는 값 · 배열이 아닌 `risks` 면 `null` 이고, 호출부가 HOLD 로 보낸다.
+ *    여기서 기본값을 지어내면 **모델이 답하지 못한 것이 통과가 된다.**
+ * ② 진열 정보(`topic` · `tags`)는 **모르면 기본값**이다 — 주제가 셋 밖이면 `LIFE`, 표에 없는 태그는 버리고
+ *    3개가 넘으면 앞 3개. 🔴 이것 때문에 `null` 을 돌려주지 않는다 — 진열 정보가 깨졌다고 글을 세우면
+ *    하루 글 전부가 분류기 한 줄에 달린다.
  */
 export function parseSemantic(rawText: string): SemanticVerdict | null {
   let j: Record<string, unknown>
@@ -410,22 +433,22 @@ export function parseSemantic(rawText: string): SemanticVerdict | null {
     const t = rawText.trim()
     j = JSON.parse(t.startsWith('{') ? t : `{${t}`) as Record<string, unknown>
   } catch { return null }
+  if (j === null || typeof j !== 'object' || Array.isArray(j)) return null
+  // ── ① 위험 판정 — 모르면 보류 ──
   const d = String(j.decision ?? '')
   if (!(AUTO_DECISIONS as readonly string[]).includes(d)) return null
   const conf = Number(j.confidence ?? NaN)
   if (!Number.isFinite(conf) || conf < 0 || conf > 1) return null
-  const rawRisks = Array.isArray(j.risks) ? j.risks.map(String)
-    : Array.isArray(j.reasonCodes) ? j.reasonCodes.map(String) : []
+  if (!Array.isArray(j.risks)) return null
   // 🔴 막는 위험은 `JUDGE_RISKS` 넷뿐이다 — 그 밖의 이름은 막는 사유가 아니라서 읽지 않는다
-  const risks = rawRisks.filter((r): r is JudgeRisk => (JUDGE_RISKS as readonly string[]).includes(r))
-  // 🔴 2026-10-19 — boardTopic 은 필수 enum. 누락·unknown 은 null (호출부가 HOLD 로 보낸다).
-  const bt = String(j.boardTopic ?? '')
-  if (!(BOARD_TOPICS as readonly string[]).includes(bt)) return null
+  const risks = j.risks.map(String).filter((r): r is JudgeRisk => (JUDGE_RISKS as readonly string[]).includes(r))
+  // ── ② 진열 정보 — 모르면 기본값 ──
   return {
     decision: d as AutoDecision, confidence: conf,
     risks: [...new Set(risks)],
     communityAngle: String(j.communityAngle ?? '').slice(0, 120),
-    boardTopic: bt as BoardTopic,
+    topic: readTopic(j.topic),
+    tags: readTags(j.tags),
   }
 }
 
@@ -515,7 +538,8 @@ export function judgeOne(
     confidence: semantic === null ? null : semantic.confidence,
     semanticRisks: semantic === null ? [] : [...semantic.risks],
     communityAngle: semantic === null ? '' : semantic.communityAngle,
-    boardTopic: semantic === null ? null : semantic.boardTopic,
+    topic: semantic === null ? null : semantic.topic,
+    tags: semantic === null ? [] : [...semantic.tags],
     attemptCount: outcome.attemptCount,
     semanticStatus: outcome.status,
     providerErrorCode: outcome.providerErrorCode,

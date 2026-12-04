@@ -170,7 +170,7 @@ console.log('\n④ → 생성 → 후보 파일 — 🔴 가짜 provider · 임�
     // 🔴 (P0-B) 판정기는 원천 사이트를 함께 적는다 — fixture 도 지금 판정 기록 모양이다
     sourceSite: 'navercafe:wgang', sourceArticleId: 'T9', decision: 'AUTO_SEED', semanticRisks: [],
     ruleVersion: AUTO_JUDGE_RULE_VERSION, promptVersion: AUTO_JUDGE_PROMPT_VERSION,
-    model: 'm', inputHash: 'h', provenance: 'machine-shadow', boardTopic: 'FREE',
+    model: 'm', inputHash: 'h', provenance: 'machine-shadow', topic: 'LIFE', tags: [],
     // 🔴 (2026-09-30) 참여 동력 — 앞판은 loadMeta 가 채우고 아무도 읽지 않았다(죽은 값)
     communityAngle: '합성 참여 동력',
   })}\n`, 'utf-8')

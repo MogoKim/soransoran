@@ -20,7 +20,7 @@ import { pathToFileURL } from 'node:url'
 import {
   CARRY_OVER_LOOKBACK_MS, CARRY_OVER_MAX_FILES, FILL_REPORT_PREFIX, FILL_RETRY_POLICY,
   buildFillRecord, classifyFillAttempt, completedCandidateFiles, fillInputsOf, parseFillReport,
-  resolveFillArgs, runFillWithRetry, selectCarryOver,
+  carriedForSlots, carryLoadableAt, resolveFillArgs, runFillWithRetry, selectCarryOver,
   type CarryCandidateFile, type CarryRunRecord, type FillAttemptResult, type FillReport,
 } from '../src/lib/supply-fill-retry'
 import { planBoundedCommonPhase, planCarryOverFill, runFileName, type Pending } from '../src/lib/supply-process'
@@ -217,6 +217,26 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
     check('[FR] 🔴 이월 셋 중 하나가 수집 뒤 6시간을 넘겼다 → 이월 2', one(mixed, runCut(3)) === 2, String(one(mixed, runCut(3))))
     check('[FR] 🔴 적재 보고가 없으면(적재 실패) 이월 0 — 모르면 덜 사지 않는다',
       one(fresh, { runId: id, stages: st('failed'), fill: { ok: false, inputs: [], report: null } }) === 0)
+    // 🔴 2026-12-03 04:15 사고 재현 — 22:35 수집 이월 3건을 회차 시각(5.7h)으로 세어 「덮는다」 → 04:30 틱에 만료 · 05:00~06:40 재고 0
+    {
+      const at = (hhmm: string): number => Date.parse(`2026-12-03T${hhmm}:00+09:00`)
+      const now0415 = at('04:15')
+      const capIso = new Date(Date.parse('2026-12-02T22:35:00+09:00')).toISOString()
+      const pick = { cut: 3, sources: [0, 1, 2].map((i) => ({ sourceSite: 'navercafe:remonterrace', sourceArticleId: `x${i}`, capturedAt: capIso })) }
+      const slots = [at('05:00'), at('05:50'), at('06:40')].map((t) => new Date(t))
+      check('[FR] 🔴 12-03 04:15 재현 — 지금 기준으로는 3(옛 셈 · 이 숫자로 새로 사지 않았다)', carryLoadableAt(pick, now0415, now0415) === 3)
+      const r = carriedForSlots([pick], slots, now0415)
+      check('[FR] 🔴 🔴 12-03 04:15 재현 — 마지막 빈 자리(06:40) 기준 이월 0 → 수요 3 을 새로 산다',
+        r.carried === 0 && r.atMs === at('06:40'), JSON.stringify(r))
+      const fresh0100 = { cut: 3, sources: [0, 1, 2].map((i) => ({ sourceSite: 'navercafe:miznett', sourceArticleId: `y${i}`, capturedAt: new Date(at('01:02')).toISOString() })) }
+      check('[FR] 🔴 01:02 수집 이월은 06:40 자리까지 6h 안 → 그대로 3(덜 사는 길은 남는다)', carriedForSlots([fresh0100], slots, now0415).carried === 3)
+      check('[FR] 🔴 경계 — 자리 시각 − 수집 = 정확히 6h 면 만료(발행 러너 `< 6h` 와 같은 식)',
+        carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'e', capturedAt: new Date(at('00:40')).toISOString() }] }, now0415, at('06:40')) === 0
+        && carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'e', capturedAt: new Date(at('00:40') + 1000).toISOString() }] }, now0415, at('06:40')) === 1)
+      check('[FR] 🔴 빈 자리가 없으면 지금 기준(모의 · 수요 없음)', carriedForSlots([pick], [], now0415).atMs === now0415)
+      check('[FR] 🔴 수집 시각이 지금보다 뒤면 세지 않는다(자리 시각이 더 뒤여도)',
+        carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'f', capturedAt: new Date(now0415 + 60_000).toISOString() }] }, now0415, at('06:40')) === 0)
+    }
   }
   const capped = selectCarryOver({ files, runs, currentRunId: cur, nowMs: NOW_MS })
   check(`[FR] 🔴 한 회차 이월은 ${CARRY_OVER_MAX_FILES}개까지 — 넘친 것은 OVER_MAX(다음 회차)`,
@@ -343,8 +363,9 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
   check('[FR] 🔴 러너가 이월 파일을 묶음 계획에 넘긴다', /carryOverPaths: carryPaths/.test(runner))
   check('[FR] 🔴 러너가 묶음 없는 회차 · 이월이 수요를 덮은 회차(모델 단계 없음)에 이월 fill 을 세운다',
     /worksetEmpty \|\| !policy\.llm \? planCarryOverFill\(policy, carryPaths, WORKSET_LIMIT\)/.test(runner))
-  check('[FR] 🔴 러너가 이월 후보 수를 수요식에 넘긴다(이월은 수요 앞에서 정해진다)',
-    /const carried = carry\.picked\.reduce\(\(n, x\) => n \+ x\.loadable, 0\)/.test(runner)
+  check('[FR] 🔴 러너가 이월 후보 수를 **빈 자리 시각에서 세어** 수요식에 넘긴다(이월은 수요 앞에서 정해진다)',
+    /const carryAt = carriedForSlots\(carry\.picked, SIM === null \? \(before\?\.jit\?\.fillable \?\? \[\]\) : \[\], now\.getTime\(\)\)/.test(runner)
+    && /const carried = carryAt\.carried\n/.test(runner)
     && (runner.match(/, carried \}/g) ?? []).length === 2
     && runner.indexOf('const carry = planCarryOver(') < runner.indexOf('const basePolicy = judgeJitDemand(jitIn)'))
   check('[FR] 🔴 러너가 기록을 공용 함수로 만든다', /record\.fill = buildFillRecord\(/.test(runner))
