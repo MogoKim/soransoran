@@ -106,7 +106,8 @@ console.log('\n⑤ 소스 계약')
   expect('🔴 L2 — PV 작성자 판정의 hasPersona 는 실제 값', /hasPersona: writer\.user\.persona !== null/.test(helper), true)
   const at = (needle: string) => cfn.indexOf(needle)
   const ensure = at('ensurePersonaVoiceWriter(')
-  expect('🔴 PV 확보는 모든 판정 뒤 · 댓글 저장 앞', ensure > 0 && at('judgeKstQuietWindow(') < ensure && at('judgePersonaVoiceSpeaker(') < ensure
+  expect('🔴 쉼 창 없음(L5) — 시각으로 막는 판정이 tx 에 없다', /judgeKstQuietWindow|QUIET_WINDOW/.test(tx), false)
+  expect('🔴 PV 확보는 모든 판정 뒤 · 댓글 저장 앞', ensure > 0 && at('judgePersonaVoiceSpeaker(') < ensure
     && at('judgePersonaVoiceTarget(') < ensure && at('userBlock.count(') < ensure && at('holdReplyTarget(') < ensure && ensure < at('comment.create('), true)
   const body = cfn.slice(at('db.$transaction('), at('} catch (err)'))
   expect('🔴 거절은 throw 로만(콜백 안 blocked return 0 — return 하면 앞의 PV 행이 커밋된다)', /return \{ kind: 'blocked'/.test(body), false)

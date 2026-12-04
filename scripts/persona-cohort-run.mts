@@ -431,15 +431,30 @@ if (STEP === 'activate') {
   ok(`${M.codes.length}명 전부 draft · 닉네임 · seed 완료 · Account 0`)
 }
 
-// ── 🔴 건드리지 않기로 한 것 ──
-const snapshot = async (): Promise<Record<string, number>> => ({
-  posts: await prisma.post.count(),
-  comments: await prisma.comment.count(),
-  queue: await prisma.originalPostApprovalQueue.count(),
-  activity: await prisma.personaActivityLog.count(),
-  raw: await prisma.microSeedRawContent.count(),
-  ...(STEP === 'create' ? {} : { users: await prisma.user.count(), personas: await prisma.persona.count() }),
-})
+// ── 🔴 건드리지 않기로 한 것 — **이 cohort 의 행만** 센다(L5 · 12-03 D5) ──
+// 전역 수(글 · 댓글 · 회원 전체)는 같은 시각의 남의 쓰기(발행 러너 · 회원 · 운영 레인)에 깨질 뿐, 이 도구의 잘못을 더 잘 잡지 않는다.
+// 이 도구가 만들 수 있는 사고는 「이 cohort 의 User · Persona 에 글 · 댓글 · 큐 배정 · 활동 기록이 생긴다」이므로 그것만 대조한다.
+// 원문 표(MicroSeedRawContent)는 이 도구에 쓰는 호출이 없다 — 정적 검사(scale-foundation-check)가 지킨다.
+const snapshot = async (): Promise<Record<string, number>> => {
+  const members = await prisma.persona.findMany({ where: { code: { in: [...M.codes] } }, select: { id: true, userId: true } })
+  const personaIds = members.map((m) => m.id)
+  const userIds = members.map((m) => m.userId)
+  // 🔴 그 User 가 가진 글 · 댓글은 User 쪽 관계 수(_count)로 센다 — 「이 글이 Persona 의 것인가」 판정이 아니라
+  //    이 cohort 계정에 행이 생겼는지의 앞뒤 대조다(Persona 목소리 · 운영 쓰기도 여기 잡힌다). personaId 행은 따로 센다.
+  const owned = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { _count: { select: { posts: true, comments: true } } } })
+  const byPersona = { personaId: { in: personaIds } }
+  return {
+    personas: members.length,
+    users: owned.length,
+    userPosts: owned.reduce((n, u) => n + u._count.posts, 0),
+    userComments: owned.reduce((n, u) => n + u._count.comments, 0),
+    personaPosts: await prisma.post.count({ where: byPersona }),
+    personaComments: await prisma.comment.count({ where: byPersona }),
+    queue: await prisma.originalPostApprovalQueue.count({ where: { matchedPersonaId: { in: personaIds } } }),
+    commentQueue: await prisma.personaApprovalQueue.count({ where: { personaId: { in: personaIds } } }),
+    activity: await prisma.personaActivityLog.count({ where: { personaId: { in: personaIds } } }),
+  }
+}
 const before = await snapshot()
 
 console.log('\n══ 적용 예정 ══')
@@ -608,12 +623,16 @@ ok(`${STEP} 완료 (Serializable 트랜잭션 커밋)`)
 
 // ── 🔴 사후 대조 — 건드리지 않기로 한 것이 그대로인가 ──
 const after = await snapshot()
-const drift = Object.entries(after).filter(([k, v]) => v !== before[k])
+// create 만 이 cohort 의 User · Persona 를 만든다 — 인원 그대로 생겼는지 본다. 나머지 단계는 전부 앞뒤가 같아야 한다
+const expected: Record<string, number> = STEP === 'create'
+  ? { ...before, personas: M.codes.length, users: M.codes.length }
+  : before
+const drift = Object.entries(after).filter(([k, v]) => v !== expected[k])
 if (drift.length > 0) {
   await prisma.$disconnect()
-  fail(`🔴 건드리지 않기로 한 것이 변했습니다: ${drift.map(([k, v]) => `${k} ${before[k]}→${v}`).join(' · ')}`)
+  fail(`🔴 건드리지 않기로 한 것이 변했습니다(이 cohort 행): ${drift.map(([k, v]) => `${k} ${expected[k]}→${v}`).join(' · ')}`)
 }
-ok('Post · Comment · Queue · ActivityLog · MicroSeedRawContent 불변')
+ok(`이 cohort 의 Post · Comment · 큐 배정 · ActivityLog 불변 · User · Persona ${after.personas}명`)
 
 for (const s of toStates(await readDbRows(prisma, M.codes))) {
   console.log(`   ${s.code} ${stageOf(s)} status=${s.status}`)
