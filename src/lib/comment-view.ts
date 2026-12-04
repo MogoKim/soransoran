@@ -6,7 +6,7 @@
  *    그래서 넘기기 전에 없앤다. 남는 것은 id · 상태 · 시각 · 대상 관계뿐이다.
  * 🔴 "글쓴이" 는 게시글 작성자의 **살아 있는** 댓글에만 붙는다.
  */
-import { displayName } from '@/lib/display-name'
+import { displayName, type DisplayNameSource } from '@/lib/display-name'
 import type { CommentThread, EntryState, ThreadEntry, ThreadRow } from '@/lib/comment-thread'
 
 /** 댓글 한 개의 문서 안 주소 — 대상 이동 · 등록 직후 포커스 · 댓글 링크(#comment-<id>)가 같은 이름을 쓴다 */
@@ -47,7 +47,8 @@ export type ThreadView = {
   lastReply: { name: string; createdAt: Date } | null
 }
 
-function nameOf(row: CommentSourceRow): string {
+/** 댓글 쓴 이를 부르는 이름 — 회원은 displayName · 비회원은 직접 적은 이름. 상세 스레드와 종 알림 목록이 같이 쓴다 */
+export function commentAuthorName(row: { author: DisplayNameSource | null; guestNickname: string | null }): string {
   return row.author ? displayName(row.author) : (row.guestNickname ?? '비회원')
 }
 
@@ -59,7 +60,7 @@ function toView(e: ThreadEntry<CommentSourceRow>, postAuthorId: string): Comment
     // comment-thread 는 살아 있는 대상에만 row 를 준다 — row 가 없으면 이름을 만들 재료도 없다
     const t = e.replyTo.row
     replyTo = t
-      ? { id: t.id, state: 'live', name: nameOf(t), isPostAuthor: t.authorId === postAuthorId, isGuest: t.author === null }
+      ? { id: t.id, state: 'live', name: commentAuthorName(t), isPostAuthor: t.authorId === postAuthorId, isGuest: t.author === null }
       : { id: e.replyTo.id, state: e.replyTo.state === 'blocked' ? 'blocked' : 'deleted' }
   }
   return {
@@ -67,7 +68,7 @@ function toView(e: ThreadEntry<CommentSourceRow>, postAuthorId: string): Comment
     state: e.state,
     createdAt: row.createdAt,
     content: live ? row.content : '',
-    name: live ? nameOf(row) : null,
+    name: live ? commentAuthorName(row) : null,
     authorId: live ? row.authorId : null,
     isGuest: live && row.author === null,
     isPostAuthor: live && row.authorId !== null && row.authorId === postAuthorId,
@@ -80,7 +81,7 @@ export function toThreadViews(threads: CommentThread<CommentSourceRow>[], postAu
   return threads.map((t) => ({
     root: toView(t.root, postAuthorId),
     replies: t.replies.map((e) => toView(e, postAuthorId)),
-    lastReply: t.lastReply ? { name: nameOf(t.lastReply.row), createdAt: t.lastReply.row.createdAt } : null,
+    lastReply: t.lastReply ? { name: commentAuthorName(t.lastReply.row), createdAt: t.lastReply.row.createdAt } : null,
   }))
 }
 
