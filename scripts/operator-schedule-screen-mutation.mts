@@ -43,7 +43,8 @@ const MUTATIONS: Mutation[] = [
   { id: 'V3', target: 'body', name: '서명이 발급 시각에 안 묶임', from: '\\u0000${actorUserId}\\u0000${issuedAt}\\u0000${planJson}', to: '\\u0000${actorUserId}\\u0000${planJson}' },
   { id: 'V4', target: 'body', name: '30분 수명 제거', from: 'nowMs - issuedMs > SCHEDULE_PREVIEW_TTL_MS', to: 'false' },
   { id: 'V5', target: 'body', name: '앞날 발급 시각 통과', from: 'issuedMs > nowMs || ', to: '' },
-  { id: 'V6', target: 'body', name: '지난 글 시각 저장', from: '  if (!(Date.parse(plan.publishAt) > nowMs)) return { error: SCHEDULE_PUBLISH_PASSED }\n', to: '' },
+  { id: 'V6', target: 'body', name: '지난 글 시각 거절(PUBLISH_AT_PASSED)을 화면 말로 안 옮김', from: "res.code === 'PUBLISH_AT_PASSED' ? SCHEDULE_PUBLISH_PASSED : res.message", to: 'res.message' },
+  { id: 'V6b', target: 'body', name: '저장 함수 앞에서 지난 시각을 먼저 막음(저장된 재전송이 「지났다」 로)', from: '  return { plan }\n', to: '  if (!(Date.parse(plan.publishAt) > nowMs)) return { error: SCHEDULE_PUBLISH_PASSED }\n  return { plan }\n' },
   { id: 'V7', target: 'body', name: '저장 때 꺼진 태그 통과', from: '  if (v.plan.input.tagSlugs.some((t) => !activeTags.has(t))) return { ok: false, error: SCHEDULE_TAG_UNKNOWN }\n', to: '' },
   { id: 'V8', target: 'body', name: '미리보기 때 없는 태그 통과', from: 'const unknownTags = input.tagSlugs.filter((t) => !activeTags.has(t))', to: 'const unknownTags: string[] = []' },
   { id: 'V9', target: 'body', name: '요청 키 없이 저장', from: "  if (requestKey === '') return { ok: false, error: '다시 시도해 주세요.' }\n", to: '' },
@@ -51,7 +52,7 @@ const MUTATIONS: Mutation[] = [
   { id: 'S1a', target: 'body', name: '저장 때 후보를 다시 읽음', from: '  const activeTags = await deps.readActiveTagSlugs()\n  if (v.plan', to: '  await deps.readCandidates()\n  const activeTags = await deps.readActiveTagSlugs()\n  if (v.plan' },
   { id: 'S1b', target: 'body', name: '저장 함수에 plan 을 고쳐 넘김(대본 비움)', from: 'deps.insertSchedule(v.plan,', to: 'deps.insertSchedule({ ...v.plan, lines: [] },' },
   { id: 'S1c', target: 'body', name: '만든 사람을 글쓴이로', from: 'createdById: actor.actorUserId, now', to: 'createdById: v.plan.author.userId, now' },
-  { id: 'S1d', target: 'body', name: '저장 실패를 성공으로', from: "  if (res.kind === 'error') return { ok: false, error: res.message }\n", to: '' },
+  { id: 'S1d', target: 'body', name: '저장 실패를 성공으로', from: "  if (res.kind === 'error') return { ok: false, error: res.code === 'PUBLISH_AT_PASSED' ? SCHEDULE_PUBLISH_PASSED : res.message }\n", to: '' },
   { id: 'S1g', target: 'body', name: '씨앗을 늘 새로(다시 고르기 아닌데 사람이 바뀜)', from: 'const seed = SEED_RE.test(askedSeed) ? askedSeed : randomUUID()', to: 'const seed = randomUUID()' },
   // 취소 전이
   { id: 'C1', target: 'body', name: '끝난 예약도 취소 시도', from: "  if (!canTransitionSchedule(status, 'CANCELLED')) return { ok: false, error: '이미 끝났거나 취소된 예약입니다.' }\n", to: '' },

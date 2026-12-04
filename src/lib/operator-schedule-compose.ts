@@ -33,6 +33,7 @@ import {
   type ScriptLineInput,
   type TriState,
 } from '@/lib/operator-schedule'
+import type { SaveScheduleResult } from '@/lib/operator-schedule-tx'
 import { isHtmlContent, postContentToText, sanitizePostHtml } from '@/lib/post-html'
 
 // ─────────────────────────────────────────────────────────
@@ -116,10 +117,10 @@ export type ScheduleComposeDeps = {
   /**
    * 🔴 S1 — 서명이 맞는 plan 을 **그대로** 표에 고정한다(운영 경로 = B 의 `saveScheduledThread` 하나).
    *    requestKey 가 이미 있으면 duplicate(O2 — 이중 클릭 · 재전송).
+   *    🔴 글 시각이 이미 지났으면 error(code PUBLISH_AT_PASSED) — 같은 키 행이 있으면 그보다 duplicate 가 먼저다.
+   *       이 판정의 주인은 저장 함수 하나다. 여기서 먼저 막지 않는다(먼저 막으면 이미 저장된 재전송이 「지났다」 로 바뀐다).
    */
-  insertSchedule: (plan: SchedulePlan, opts: { requestKey: string; createdById: string; now: Date }) => Promise<
-    { kind: 'created'; id: string } | { kind: 'duplicate'; id: string | null } | { kind: 'error'; message: string }
-  >
+  insertSchedule: (plan: SchedulePlan, opts: { requestKey: string; createdById: string; now: Date }) => Promise<SaveScheduleResult>
   readScheduleStatus: (id: string) => Promise<ScheduleStatus | null>
   /** 🔴 비교 후 바꾸기 — SCHEDULED 인 행만 CANCELLED 로(운영 경로 = `cancelScheduledThread`). 바꿨으면 true */
   markCancelled: (id: string) => Promise<boolean>
@@ -130,7 +131,8 @@ export type ScheduleActor = { actorUserId: string } | null
 export const SCHEDULE_DENIED = '권한이 없습니다.'
 export const SCHEDULE_NEED_PREVIEW = '미리보기를 먼저 해 주세요. 미리보기에 보인 그대로 예약됩니다.'
 export const SCHEDULE_PREVIEW_STALE = '미리보기가 오래됐습니다. 다시 미리보기를 눌러 주세요.'
-export const SCHEDULE_PUBLISH_PASSED = '미리보기의 글 시각이 이미 지났습니다. 다시 미리보기를 눌러 주세요.'
+/** 저장 함수의 PUBLISH_AT_PASSED 를 화면 말로 — 고칠 길(다시 미리보기)을 같이 말한다 */
+export const SCHEDULE_PUBLISH_PASSED = '글 시각이 이미 지났어요. 다시 미리보기를 눌러 새 시각을 받은 뒤 저장해 주세요.'
 export const SCHEDULE_TAG_UNKNOWN = '붙일 수 없는 태그가 있어요. 다시 골라 주세요.'
 export const SCHEDULE_NO_SECRET = '서버 설정이 빠져 예약을 만들 수 없습니다(AUTH_SECRET).'
 /** 미리보기 서명이 살아 있는 시간 — 그 뒤 저장은 다시 미리보기 */
@@ -342,7 +344,6 @@ export function verifiedPlanOf(
   if (!Number.isFinite(issuedMs) || issuedMs > nowMs || nowMs - issuedMs > SCHEDULE_PREVIEW_TTL_MS) return { error: SCHEDULE_PREVIEW_STALE }
   let plan: SchedulePlan
   try { plan = JSON.parse(planJson) as SchedulePlan } catch { return { error: SCHEDULE_NEED_PREVIEW } }
-  if (!(Date.parse(plan.publishAt) > nowMs)) return { error: SCHEDULE_PUBLISH_PASSED }
   return { plan }
 }
 
@@ -359,7 +360,7 @@ export async function saveScheduleAction(deps: ScheduleComposeDeps, actor: Sched
 
   // 🔴 S1 — 고르지도 계산하지도 않는다. 서명을 맞춘 plan 그대로 넘긴다
   const res = await deps.insertSchedule(v.plan, { requestKey, createdById: actor.actorUserId, now })
-  if (res.kind === 'error') return { ok: false, error: res.message }
+  if (res.kind === 'error') return { ok: false, error: res.code === 'PUBLISH_AT_PASSED' ? SCHEDULE_PUBLISH_PASSED : res.message }
   // 🔴 같은 요청 키 = 이미 저장된 그 요청(이중 클릭 · 재전송) — 두 번째 행을 만들지 않고 성공으로 답한다
   return { ok: true, doneKey: requestKey, view: { step: 'saved', id: res.id ?? '', publishAtLabel: formatKst(new Date(v.plan.publishAt)) } }
 }

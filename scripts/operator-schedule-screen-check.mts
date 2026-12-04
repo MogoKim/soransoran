@@ -70,6 +70,8 @@ type Fake = {
   rows: SavedCall[]
   status: Map<string, ScheduleStatus>
 }
+/** 저장 함수가 돌려주는 말 — 화면 말(SCHEDULE_PUBLISH_PASSED)과 일부러 다르게 둔다(옮겨 말했는지 가린다) */
+const PASSED_MESSAGE_FROM_TX = '저장 함수의 지난 시각 거절'
 function fake(over: Partial<ComposeModule.ScheduleComposeDeps> = {}, opts: { now?: Date; candidates?: ScheduleCandidate[]; casWins?: boolean } = {}): Fake {
   const calls: Record<string, number> = {}
   const hit = (k: string): void => { calls[k] = (calls[k] ?? 0) + 1 }
@@ -82,9 +84,15 @@ function fake(over: Partial<ComposeModule.ScheduleComposeDeps> = {}, opts: { now
     readAutoPostedOn: async () => { hit('readAutoPostedOn'); return new Set<string>() },
     readBlocksByUser: async () => { hit('readBlocksByUser'); return new Map() },
     readActiveTagSlugs: async () => { hit('readActiveTagSlugs'); return new Set(['menopause', 'sleep']) },
+    // 🔴 B 의 saveScheduledThread 와 같은 순서 — 지난 글 시각이면 같은 키 행이 먼저(duplicate), 없으면 PUBLISH_AT_PASSED
     insertSchedule: async (plan, o) => {
       hit('insertSchedule')
-      if (rows.some((r) => r.requestKey === o.requestKey)) return { kind: 'duplicate', id: null }
+      const prev = rows.find((r) => r.requestKey === o.requestKey)
+      if (!(Date.parse(plan.publishAt) > o.now.getTime())) {
+        if (prev) return { kind: 'duplicate', id: null }
+        return { kind: 'error', message: PASSED_MESSAGE_FROM_TX, code: 'PUBLISH_AT_PASSED' }
+      }
+      if (prev) return { kind: 'duplicate', id: null }
       rows.push({ plan, ...o })
       return { kind: 'created', id: `st-${rows.length}` }
     },
@@ -243,8 +251,16 @@ await block(async () => {
     const later = new Date(Date.parse(goodPlan.publishAt) + MIN)
     const issuedAt = new Date(later.getTime() - MIN).toISOString()
     const forged = { planJson: good.planJson, issuedAt, token: C.signSchedulePlan(SECRET, ACTOR.actorUserId, issuedAt, good.planJson) }
-    const r = await C.saveScheduleAction(fake({}, { now: later }).deps, ACTOR, saveForm(forged))
-    expect('글 시각이 이미 지남 → 다시 미리보기', r.ok ? null : r.error, C.SCHEDULE_PUBLISH_PASSED)
+    const f = fake({}, { now: later })
+    const r = await C.saveScheduleAction(f.deps, ACTOR, saveForm(forged))
+    expect('글 시각이 이미 지남(저장 함수 PUBLISH_AT_PASSED) → 화면 말 「다시 미리보기」 · 저장 0', [r.ok ? null : r.error, f.rows.length], [C.SCHEDULE_PUBLISH_PASSED, 0])
+    expect('화면 말이 고칠 길(다시 미리보기)을 말한다', /다시 미리보기/.test(C.SCHEDULE_PUBLISH_PASSED), true)
+    // 🔴 같은 요청 키로 이미 저장된 뒤 시각이 지나 다시 온 재전송 — 「지났다」 가 아니라 이미 저장된 그 요청(성공)
+    const g = fake({}, { now: later })
+    const early = new Date(Date.parse(goodPlan.publishAt) - 10 * MIN).toISOString()
+    g.rows.push({ plan: goodPlan, requestKey: 'rk-late', createdById: ACTOR.actorUserId, now: new Date(early) })
+    const again = await C.saveScheduleAction(g.deps, ACTOR, saveForm(forged, 'rk-late'))
+    expect('🔴 저장된 뒤 시각이 지난 재전송 → 성공(이미 저장됨) · 행 하나', [again.ok, g.rows.length], [true, 1])
   }
   {
     const f = fake({ readActiveTagSlugs: async () => new Set<string>() })
