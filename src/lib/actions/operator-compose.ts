@@ -35,6 +35,16 @@ import {
   type ComposeResult,
 } from '@/lib/operator-compose-tx'
 import { createOperatorReplyTx } from '@/lib/operator-reply-tx'
+import {
+  cancelScheduleAction,
+  previewScheduleAction,
+  saveScheduleAction,
+  scheduleSecretOf,
+  type ScheduleActionResult,
+  type ScheduleActionView,
+  type ScheduleComposeDeps,
+} from '@/lib/operator-schedule-compose'
+import { getAutoPostedOn, getBlocksByUser, getScheduleCandidates } from '@/lib/queries/operator-schedule'
 
 /**
  * 운영자 직접 작성 — 🔴 **이 파일이 유일한 진입점이다**
@@ -86,7 +96,9 @@ export type ComposeActionState = {
    *    서버가 어느 쪽이었는지 말해 주고, 화면은 지금 모드와 같을 때만 보여 준다.
    *    화면이 짐작하지 않는다 — 짐작하면 보내고 나서 모드를 바꾼 경우에 틀린다.
    */
-  kind?: 'post' | 'comment' | 'reply' | 'persona-voice'
+  kind?: 'post' | 'comment' | 'reply' | 'persona-voice' | 'schedule' | 'schedule-cancel'
+  /** 예약 글 — 미리보기 결과 · 저장 · 취소 (mode=schedule · schedule-cancel 일 때만) */
+  schedule?: ScheduleActionView
   /** 입력을 잃지 않도록 화면이 되돌려 받는 값 */
   kept?: { writerId: string; boardType: string; title: string; content: string }
 }
@@ -195,6 +207,8 @@ export async function createOperatorContent(
   if (mode === 'comment') return createOperatorComment(prev, formData)
   if (mode === 'reply') return createOperatorReply(prev, formData)
   if (mode === 'persona-voice') return createPersonaVoiceComment(prev, formData)
+  if (mode === 'schedule') return scheduleOperatorThread(prev, formData)
+  if (mode === 'schedule-cancel') return cancelOperatorSchedule(prev, formData)
   // 🔴 모르면 쓰지 않는다. 짐작해서 한쪽으로 보내면 엉뚱한 곳에 글이 올라간다
   return { error: '무엇을 쓸지 고르지 못했습니다. 새로고침 후 다시 시도해 주세요.' }
 }
@@ -454,4 +468,54 @@ export async function deleteOperatorComment(commentId: string): Promise<ComposeA
   if (actor === null) return DENIED
   if (commentId.trim() === '') return { error: '댓글을 찾지 못했습니다.' }
   return toState(await deleteOperatorCommentTx(prisma, { commentId, actorUserId: actor.actorUserId }))
+}
+
+// ─────────────────────────────────────────────────────────
+// ⑤ 예약 글 — 미리보기 · 저장 · 취소 (정책 정본 docs/operations/OPERATOR-LANE-POLICY.md · S1)
+// ─────────────────────────────────────────────────────────
+
+/**
+ * 🔴 몸은 src/lib/operator-schedule-compose.ts 에 있다(시험이 가짜 DB 로 같은 몸을 돌린다).
+ *    여기서는 관리자 확인(requireActor) 결과와 실제 읽기 · 쓰기만 넘긴다 — 조작자가 null 이면 몸이 한 줄도 읽지 않는다.
+ * 🔴 mode=schedule 의 intent 는 preview · save 둘뿐이다. 모르면 쓰지 않는다.
+ */
+function scheduleDeps(): ScheduleComposeDeps {
+  return {
+    now: () => new Date(),
+    secret: scheduleSecretOf(process.env),
+    readCandidates: getScheduleCandidates,
+    readAutoPostedOn: getAutoPostedOn,
+    readBlocksByUser: getBlocksByUser,
+    readActiveTagSlugs: async () => new Set((await prisma.tag.findMany({ where: { active: true }, select: { slug: true } })).map((t) => t.slug)),
+    insertSchedule: async () => { throw new Error('SCHEDULED_THREAD_TABLE_MISSING') },
+    readScheduleStatus: async () => null,
+    markCancelled: async () => false,
+  }
+}
+
+function scheduleState(res: ScheduleActionResult, kind: 'schedule' | 'schedule-cancel'): ComposeActionState {
+  if (!res.ok) return { error: res.error, kind, ...(res.view ? { schedule: res.view } : {}) }
+  if (res.view.step === 'saved' || res.view.step === 'cancelled') revalidatePath('/admin/compose')
+  return { ok: true, kind, schedule: res.view, ...(res.doneKey ? { doneKey: res.doneKey } : {}) }
+}
+
+async function scheduleOperatorThread(
+  _prev: ComposeActionState,
+  formData: FormData,
+): Promise<ComposeActionState> {
+  const actor = await requireActor()
+  if (actor === null) return { ...DENIED, kind: 'schedule' }
+  const intent = String(formData.get('intent') ?? '').trim()
+  if (intent === 'preview') return scheduleState(await previewScheduleAction(scheduleDeps(), actor, formData), 'schedule')
+  if (intent === 'save') return scheduleState(await saveScheduleAction(scheduleDeps(), actor, formData), 'schedule')
+  return { error: '무엇을 할지 고르지 못했습니다. 새로고침 후 다시 시도해 주세요.', kind: 'schedule' }
+}
+
+async function cancelOperatorSchedule(
+  _prev: ComposeActionState,
+  formData: FormData,
+): Promise<ComposeActionState> {
+  const actor = await requireActor()
+  if (actor === null) return { ...DENIED, kind: 'schedule-cancel' }
+  return scheduleState(await cancelScheduleAction(scheduleDeps(), actor, formData), 'schedule-cancel')
 }
