@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import PostDetailScreen from '@/components/features/PostDetailScreen'
+import PostStructuredData from '@/components/features/PostStructuredData'
 import { openPostRoute, postDetailMetadata } from '@/lib/post-detail-route'
 
 export const dynamic = 'force-dynamic'
@@ -28,5 +29,10 @@ export default async function BoardPostDetailPage({
   params: { boardSlug: string; postId: string }
 }) {
   const { detail, board } = await openPostRoute({ boardSlug: params.boardSlug }, params.postId)
-  return <PostDetailScreen detail={detail} board={board} />
+  return (
+    <>
+      <PostStructuredData detail={detail} board={board} />
+      <PostDetailScreen detail={detail} board={board} />
+    </>
+  )
 }

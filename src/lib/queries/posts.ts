@@ -5,7 +5,9 @@ import { COMMUNITY_BOARDS } from '@/lib/board-registry'
 import {
   COMMUNITY_VISIBLE_WHERE,
   DISCOVERY_ELIGIBLE_WHERE,
+  LIST_PREVIEW_SELECT,
   POST_VISIBILITY_SELECT,
+  withListPreview,
 } from '@/lib/post-visibility'
 import { EXCLUDE_GREETING } from '@/lib/greeting-policy'
 import { BOARD_PAGE_SIZE, isPageOutOfRange, type BoardSort } from '@/lib/list-query'
@@ -69,8 +71,9 @@ const POST_LIST_SELECT = {
   title: true,
   // 글 주소(postHref)가 게시판으로 갈린다 — 옛 게시판 글은 게시판 주소 · 그 밖은 /post.
   boardType: true,
-  // 목록 미리보기용. 전체를 실어 나르지 않도록 화면에서 잘라 쓴다.
+  // 목록 미리보기용. 전체를 실어 나르지 않도록 화면에서 잘라 쓴다. Micro Seed 는 withListPreview 가 비운다.
   content: true,
+  ...LIST_PREVIEW_SELECT,
   createdAt: true,
   viewCount: true,
   // displayName 이 nickname → name 순으로 읽는다. 목록은 그 둘만 있으면 된다.
@@ -168,7 +171,7 @@ export async function getPostsByBoard(
   const total = await prisma.post.count({ where })
   if (isPageOutOfRange(page, total)) return { posts: [], total }
 
-  const posts = await prisma.post.findMany({
+  const rows = await prisma.post.findMany({
     where,
     select: POST_LIST_SELECT,
     orderBy,
@@ -176,7 +179,8 @@ export async function getPostsByBoard(
     take: BOARD_PAGE_SIZE,
   })
 
-  return { posts, total }
+  // 목록 1쪽은 색인된다 — Micro Seed 카드는 미리보기 없이 제목만(post-visibility withListPreview)
+  return { posts: rows.map(withListPreview), total }
 }
 
 /**

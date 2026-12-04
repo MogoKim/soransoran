@@ -4,6 +4,7 @@ import BoardListScreen from '@/components/features/BoardListScreen'
 import ListHeader from '@/components/ui/list-header'
 import { OPEN_BOARD_SORTS, SHOW_TAGS, getBoardBySlug, isWritableBoardSlug } from '@/lib/board-registry'
 import { getPostsByBoard } from '@/lib/queries/posts'
+import { isIndexableListBoard, listRobots } from '@/lib/list-index'
 import { getActiveTag, getTopTags } from '@/lib/queries/tags'
 import {
   buildBoardListHref,
@@ -20,20 +21,11 @@ export const dynamic = 'force-dynamic'
 type BoardSearchParams = { sort?: string; page?: string | string[]; tag?: string | string[] }
 
 /**
- * 🔴 M0 안정성 우선 — 커뮤니티 board list 는 noindex, follow 다.
- *
- * Micro Seed 는 이 목록에 "보여야" 한다(정본 §7-A). 그런데 목록 페이지가 색인되면
- * Micro Seed 제목·본문 일부가 목록 카드를 통해 검색에 잡힌다.
- * 글 단위 noindex 만으로는 목록 페이지에 실린 발췌를 막지 못한다.
- *
- * follow 는 유지한다 — 색인 대상인 개별 글로 크롤러가 이동하는 경로는 남긴다.
- *
- * ⚠️ M0 의 보수적 기본값이다. 목록에서 Micro Seed 를 분리해 렌더할 수 있게 되면
- *    재검토한다(정본 TODO-17). 매거진 목록은 이 정책의 대상이 아니다.
+ * 🔴 색인은 list-index.ts 가 정한다 — 글 쓰는 게시판의 1쪽만 index, 2쪽부터 · 정렬 · `?tag=` 는 noindex, follow.
+ *    옛 두 게시판은 모든 쪽 noindex. follow 는 늘 유지한다 — 색인 대상인 개별 글로 가는 길이다.
  *
  * 🔴 canonical 은 **지금 보고 있는 쪽**을 가리킨다. 2쪽의 정본을 1쪽으로 적지 않는다.
- *    지금은 noindex 라 크롤러가 이 값을 읽지 않지만, 색인을 여는 날
- *    2쪽 이후가 통째로 1쪽의 복제로 처리되어 깊은 글이 색인에서 사라진다.
+ *    그렇게 적으면 2쪽 이후가 통째로 1쪽의 복제로 처리되어 깊은 글이 색인에서 사라진다.
  *    (우나어가 그 상태다 — `?page=2` 의 canonical 이 `/community/stories` 다. 2026-09-21 실측)
  */
 export function generateMetadata({
@@ -45,16 +37,15 @@ export function generateMetadata({
 }): Metadata {
   const board = getBoardBySlug(params.boardSlug)
   if (!board) return {}
+  const view = {
+    page: parsePageParam(searchParams.page),
+    sort: parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS),
+    tag: parseTagParam(searchParams.tag),
+  }
   return {
     title: board.label,
-    alternates: {
-      canonical: buildBoardListHref(board.href, {
-        page: parsePageParam(searchParams.page),
-        sort: parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS),
-        tag: parseTagParam(searchParams.tag),
-      }),
-    },
-    robots: { index: false, follow: true },
+    alternates: { canonical: buildBoardListHref(board.href, view) },
+    robots: listRobots(isIndexableListBoard(board), view),
   }
 }
 

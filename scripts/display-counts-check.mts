@@ -301,8 +301,16 @@ const FORBIDDEN_SAMPLES = [
   'src/lib/north-star.ts',
   'src/lib/stage-controller.ts',
   'src/lib/stage-ladder.ts',
-  'src/app/sitemap.ts',
   'src/app/magazine/[slug]/page.tsx',
+  // 검색 · 구조화 데이터(지시서 11) — 실제 값만
+  'src/lib/sitemap-files.ts',
+  'src/app/sitemap.xml/route.ts',
+  'src/app/sitemap/[file]/route.ts',
+  'src/lib/post-structured-data.ts',
+  'src/components/features/PostStructuredData.tsx',
+  'src/lib/post-detail-route.ts',
+  'src/lib/post-last-modified.ts',
+  'src/lib/list-index.ts',
 ]
 const IMPORT_RE = /(?:from\s*|import\s*\(\s*|require\s*\(\s*)['"][^'"]*\/display-counts(?:\.[cm]?[jt]sx?)?['"]/
 

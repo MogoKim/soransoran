@@ -2,8 +2,9 @@
 
 > 작성일: 2026-08-23 · 기준 커밋: `3cbd842`
 > 성격: **판단 기준 문서**. 실행 절차서가 아니다.
-> 색인 표면(`robots.ts` · `sitemap.ts` · `canonical` · `robots` metadata · `SORAN_ALLOW_INDEXING`)을
-> 바꾸기 전에 이 문서를 먼저 읽는다.
+> 색인 표면(`robots.ts` · sitemap(`src/lib/sitemap-files.ts`) · `canonical` · `robots` metadata · 구조화 데이터 ·
+> `SORAN_ALLOW_INDEXING`)을 바꾸기 전에 이 문서를 먼저 읽는다.
+> 2026-12-04 코드와 맞춤(#937): 목록 1쪽 색인 · 목차형 sitemap · 글 상세 구조화 데이터.
 
 ---
 
@@ -75,7 +76,10 @@ soft delete 즉시 sitemap에서 빠지고 상세는 404가 된다.
 | route | robots | canonical | sitemap | robots.txt | 이유 |
 |---|---|---|---|---|---|
 | `/` | index | `/` | ✅ | — | 브랜드 대표 문서 |
-| `/community/[boardSlug]` (게시판 목록) | **noindex, follow** | 지금 보는 쪽 | ❌ | — | 목록 발췌 노출을 막는다(`community/[boardSlug]/page.tsx`) · 목록 색인은 검색 작업(11)이 정한다 |
+| `/community/[boardSlug]` (글 쓰는 게시판 목록) | **1쪽만 index** · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽 | — | 1쪽 = 최신순 · 태그 거르기 없음 · 1쪽. 2쪽부터 · `?tag=` 는 noindex, follow(`src/lib/list-index.ts`). 스위치 꺼짐이면 글 쓰는 새 게시판이 없어 전부 noindex |
+| `/community/menopause` · `/community/free` (옛 게시판 목록) | **noindex, follow** (모든 쪽) | 지금 보는 쪽 | ❌ | — | 쓰기가 닫힌 게시판이다 |
+| `/community/all` (전체글) | **1쪽만 index** · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽 | — | 메뉴에 전체글 칸이 있을 때만 연다(꺼짐 404) |
+| `/tag/[slug]` (태그) | 색인 대상 글 **10편 이상**이면 1쪽만 index · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽(10편 이상) | — | 10편 = 색인 대상 글(`INDEXABLE_TAG_POST_WHERE`)로 센다 · 얇은 쪽을 내지 않는다. 꺼 둔 태그 · 스위치 꺼짐은 404 |
 | `/post/[postId]` (새 글) | index | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 피벗 뒤 새 글의 유일한 주소 — 게시판이 주소에 없다 |
 | `/community/*/[postId]` (옛 글) | index | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 옛 갱년기톡 · 자유게시판 글 — 주소 · canonical 그대로 · 이동 0 |
 | `/terms` · `/privacy` | index | 자기 경로 | ❌ | — | 신뢰 신호. sitemap 필수는 아님 |
@@ -114,6 +118,29 @@ noindex가 붙으면 canonical 값은 크롤러가 무시한다.
 범위를 넘긴 쪽은 빈 200 이 아니라 **404** 다(soft-404 방지).
 규칙 정본은 `buildMagazineListHref()` 하나이고 `npm run check:pagination` 이 고정한다.
 목록 정책 전체는 [매거진 전략서](./2026-08-23-soransoran-magazine-strategy.md) §6 D7.
+
+**커뮤니티 목록 1쪽 색인 (2026-12-04 · #937)**
+목록 화면의 robots 와 sitemap 의 목록 줄은 `src/lib/list-index.ts` 하나를 읽는다 — 둘이 갈리면 sitemap 에 noindex 쪽이 실린다.
+Micro Seed 원문 발췌는 목록 카드에서 Micro Seed 글의 미리보기를 그리지 않는 것으로 막는다(`post-visibility` `withListPreview`).
+그래서 목록을 noindex 로 둘 이유가 없어졌고, 1쪽만 낸다.
+
+**sitemap — 목차형 (2026-12-04 · #937)**
+
+```
+/sitemap.xml         목차(sitemapindex) — robots.txt · 검색 콘솔이 들고 있는 주소 그대로
+/sitemap/<n>.xml     파일 하나에 글 5,000 편까지 · 오래된 글부터 채운다(넘어도 말없이 빠지지 않는다 — F5)
+                     0 번 파일 = 홈 · /magazine · 공개 매거진 글 · 목록 1쪽 줄 + 글
+                     목차에 없는 번호 · 꼴이 아닌 주소는 404
+```
+
+글의 `lastmod` = max(글 쓴 때, 마지막 공개 댓글 때)(`src/lib/post-last-modified.ts`). `updatedAt` 을 쓰지 않는다 —
+조회 · 공감에도 움직여 읽기만 한 글이 "바뀐 글" 로 다시 제출된다. 게시판 · 전체글 줄의 `lastmod` 는 그 목록의 가장 새 글 때다(태그 줄은 `lastmod` 없음).
+
+**글 상세 구조화 데이터 (2026-12-04 · #937)**
+색인 대상 글(`isSearchIndexable`)에만 `DiscussionForumPosting`(제목 · 요약 · 쓴 때 · 수정일 · 닉네임 · 실제 댓글 수 · 위 댓글 10개)과
+`BreadcrumbList` 를 그린다(`src/lib/post-structured-data.ts`). 숫자는 실제 값이고 `dateModified` 는 sitemap `lastmod` 와 같은 값이다.
+상세 메타는 `og:site_name` · `og:locale` 를 다시 적고, `article:published_time` · `article:modified_time` 은 쓴 때 · 수정일과 같은 값이다.
+`npm run check:post-structured-data` 가 필수 칸 · `</script>` 이스케이프를 고정한다.
 
 ---
 
@@ -237,7 +264,10 @@ sitemap 에서 뺐는데 상세가 200 이면 크롤러가 링크를 타고 들�
 ```
 1. /                    robots meta 없음 (홈 index 유지 — 가장 중요)
                         canonical = https://soransoran.com
-2. /community/*         noindex, follow · canonical 지금 보는 쪽
+2. /community/<글 쓰는 게시판> · /community/all
+                        1쪽 robots meta 없음 · 2쪽 · ?tag= 는 noindex, follow · canonical 지금 보는 쪽
+   /community/menopause · /community/free   noindex, follow
+   /tag/<slug>          색인 대상 글 10편 이상이면 1쪽만 index · 아니면 noindex, follow
 3. /post/[id]           robots meta 없음 · canonical 자기 경로 (새 글)
    /community/*/[id]    robots meta 없음 · canonical 자기 경로 (옛 글 — 넘김 0)
 4. /magazine            robots meta 없음 · canonical 자기 경로(쪽·분류 포함) · HTTP 200
@@ -245,8 +275,9 @@ sitemap 에서 뺐는데 상세가 200 이면 크롤러가 링크를 타고 들�
    /best                noindex, follow · canonical 유지 · HTTP 200
 5. /write · /login      noindex, nofollow · HTTP 200
 6. /robots.txt          Allow: / · Disallow: /api/ · /admin/ · 전체 Disallow: / 0건
-7. /sitemap.xml         홈 + /magazine 목록 + 공개 매거진 글 + 공개 커뮤니티 글
-                        /best · /write · /login · /admin/reports 0건
+7. /sitemap.xml         목차 — /sitemap/<n>.xml 파일 목록
+   /sitemap/<n>.xml     홈 + /magazine 목록 + 공개 매거진 글 + 목록 1쪽 줄 + 공개 커뮤니티 글
+                        /best · /write · /login · /admin/reports · 옛 게시판 목록 0건
 8. 전 route             vercel.app 0건
 ```
 

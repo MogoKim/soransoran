@@ -110,7 +110,8 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
             <p className="mt-3 flex flex-wrap items-center gap-x-2 text-meta text-content-muted">
               <span className="font-bold text-brand-strong">{displayName(post.author)}</span>
               <span aria-hidden>·</span>
-              <span>{formatRelativeTime(post.createdAt)}</span>
+              {/* 기계가 읽는 날짜 — 화면 글자는 "3시간 전" 이어도 dateTime 은 정확한 시각이다 */}
+              <time dateTime={post.createdAt.toISOString()}>{formatRelativeTime(post.createdAt)}</time>
               {/* 🔴 조회 0 은 감춘다(창업자 11-24) — 보이는 값으로 판정한다. 구분점도 같이 빠진다 */}
               {shown.views > 0 ? (
                 <>

@@ -78,6 +78,8 @@ npm run operator:compose-db-check
 npm run member-response:db-check
 # 종 알림 — 내 글의 댓글 · 내 댓글의 답글 · 본인/차단/삭제 제외 · 본 뒤 0 · parentId/authorId 색인(2026-12-03)
 npm run notifications:db-check
+# sitemap — 수정일(글 · 마지막 공개 댓글) · 목록 1쪽 줄 · 5,000 편마다 파일 나눔(2026-12-03)
+npm run sitemap:db-check
 npm run persona:comment-loop-db-check
 npm run persona:followup-db-check
 npm run persona:autogen-db-check

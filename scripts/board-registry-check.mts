@@ -157,7 +157,7 @@ console.log('⑤ 표에 가짜 게시판 한 줄을 더하면 파생 목록이 �
   }
   // 글이 사는 곳을 읽는 자리 — 표에서 파생하는가(손 목록이면 가짜가 따라오지 못한다)
   const derives: [string, RegExp][] = [
-    ['src/app/sitemap.ts', /COMMUNITY_BOARDS|COMMUNITY_BOARD_TYPES/],
+    ['src/lib/sitemap-files.ts', /COMMUNITY_BOARDS|COMMUNITY_BOARD_TYPES/],
     ['src/lib/queries/posts.ts', /COMMUNITY_BOARDS|COMMUNITY_BOARD_TYPES/],
     ['src/lib/best-ranking-db.ts', /COMMUNITY_BOARDS|COMMUNITY_BOARD_TYPES/],
     ['src/lib/home-popular-views.ts', /COMMUNITY_BOARD_TYPES/],
@@ -170,8 +170,9 @@ console.log('⑤ 표에 가짜 게시판 한 줄을 더하면 파생 목록이 �
 
 console.log('⑥ 스위치를 읽는 곳은 한 곳')
 {
-  // 검사 둘은 읽는 곳이 아니라 자식 프로세스에 스위치를 **넣는** 곳이다(꺼짐 · 켬 상태를 만들어 본다). 그 밖의 파일은 0 이어야 한다.
-  const setters = new Set([REG, 'scripts/board-registry-check.mts', 'scripts/display-counts-check.mts'])
+  // 검사 셋은 읽는 곳이 아니라 스위치를 **넣는** 곳이다(꺼짐 · 켬 상태를 만들어 본다). 그 밖의 파일은 0 이어야 한다.
+  // sitemap-db-check 는 표가 아니라 sitemap 모듈의 켬 · 꺼짐 동작을 재야 해서 --dump-as 로 대신할 수 없다(#937 · 격리 DB 전용).
+  const setters = new Set([REG, 'scripts/board-registry-check.mts', 'scripts/display-counts-check.mts', 'scripts/sitemap-db-check.mts'])
   const hits = execFileSync('git', ['grep', '-l', 'NEXT_PUBLIC_PIVOT_IA', '--', 'src', 'scripts'], { encoding: 'utf8' })
     .trim().split('\n').filter(Boolean).filter((f) => !setters.has(f))
   check('board-registry.ts 밖에서 NEXT_PUBLIC_PIVOT_IA 를 읽지 않는다', hits.length === 0, hits.join(','))

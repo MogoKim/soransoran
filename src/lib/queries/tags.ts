@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma'
-import { COMMUNITY_VISIBLE_WHERE } from '@/lib/post-visibility'
+import { COMMUNITY_VISIBLE_WHERE, SEARCH_INDEXABLE_WHERE } from '@/lib/post-visibility'
+import { COMMUNITY_BOARD_TYPES } from '@/lib/board-registry'
 import { EXCLUDE_GREETING } from '@/lib/greeting-policy'
-import type { BoardType } from '@prisma/client'
+import type { BoardType, Prisma } from '@prisma/client'
 
 /**
  * 태그 읽기 — 화면(게시판 목록의 칩 · 태그 페이지 · 글쓰기)이 쓴다.
@@ -68,4 +69,25 @@ export async function getTopTags(
     .sort((a, b) => (countOf.get(b.id) ?? 0) - (countOf.get(a.id) ?? 0) || a.sortOrder - b.sortOrder)
     .slice(0, TOP_TAGS_TAKE)
     .map(({ slug, label }) => ({ slug, label }))
+}
+
+/** 태그 페이지를 검색에 내는 하한 — 이보다 적으면 얇은 쪽이라 noindex 다 */
+export const TAG_PAGE_INDEX_MIN_POSTS = 10
+
+/**
+ * 태그 페이지 색인 판정에 세는 글 — **색인 대상 글**(3축 SEARCH_INDEXABLE_WHERE)만.
+ * 🔴 목록에 보이는 글 수로 세지 않는다. 색인되지 않는 글(Micro Seed · 영구 noindex)로 10편을 채운 쪽은
+ *    검색이 보기에 여전히 얇은 쪽이다. 보는 사람과 무관한 값이라 차단 필터를 걸지 않는다.
+ * 🔴 태그 페이지의 robots 와 sitemap 의 태그 줄이 이 조건 하나를 센다 — 둘이 갈리면 sitemap 에 noindex 쪽이 실린다.
+ */
+export const INDEXABLE_TAG_POST_WHERE = {
+  boardType: { in: [...COMMUNITY_BOARD_TYPES] },
+  ...SEARCH_INDEXABLE_WHERE,
+  AND: [EXCLUDE_GREETING],
+} satisfies Prisma.PostWhereInput
+
+export async function countIndexableTagPosts(slug: string): Promise<number> {
+  return prisma.post.count({
+    where: { ...INDEXABLE_TAG_POST_WHERE, tags: { some: { tag: { slug, active: true } } } },
+  })
 }

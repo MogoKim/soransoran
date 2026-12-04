@@ -1,0 +1,165 @@
+#!/usr/bin/env tsx
+/**
+ * sitemap — **실제 Postgres** 에서 수정일 · 줄 · 파일 나눔을 확인한다(지시서 11 통과 기준).
+ *
+ *   · 조회수만 오른 글의 lastmod 는 그대로(updatedAt 이 움직여도) · 공개 댓글이 달리면 그 때로 · 지운 댓글은 아니다
+ *   · 글 주소는 postHref(옛 글 = 게시판 주소 · 새 글 = /post) · 색인 대상이 아닌 글은 없다
+ *   · 목록 줄: 전체글 · 글 쓰는 게시판 · 색인 대상 글 10편 이상 태그 — 옛 게시판 목록 · 9편 태그는 없다
+ *   · 5,000 편 = 파일 하나 · 5,001 편 = 파일 둘(목차도 둘)
+ *
+ * 🔴 격리 DB 사슬(work/pg/run-chain.sh · scripts/ci-d100-db-check.sh)에서 돈다. 운영 DB 에 절대 붙이지 않는다 —
+ *    주소 가드 + SORAN_ISOLATED_DB=yes-throwaway 둘 다 있어야 한 줄이라도 쓴다.
+ * 🔴 전환 스위치를 켠 판(NEXT_PUBLIC_PIVOT_IA=on)으로 본다 — 목록 줄은 켬에서만 나온다. 꺼짐 판의 목록 줄 0 도 따로 본다.
+ *
+ *   DATABASE_URL=… DIRECT_URL=… SORAN_ISOLATED_DB=yes-throwaway npm run sitemap:db-check
+ */
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { PrismaClient } from '@prisma/client'
+
+const URL = process.env.DATABASE_URL ?? ''
+if (!/^postgresql:\/\/[^@/]*@(127\.0\.0\.1|localhost):\d+\/soran_test(\?|$)/.test(URL) || (process.env.SORAN_ISOLATED_DB ?? '').trim() !== 'yes-throwaway') {
+  console.error('🔴 격리 DB 가 아니다(주소 · SORAN_ISOLATED_DB=yes-throwaway). 멈춘다.')
+  process.exit(2)
+}
+
+// 스위치 꺼짐 판 — 자식 프로세스로 목록 줄만 센다(스위치는 모듈을 읽을 때 정해진다)
+if (process.argv[2] === '--switch-off-lists') {
+  const m = await import('../src/lib/sitemap-files')
+  const prisma = new PrismaClient()
+  const lines = (await m.sitemapFileEntries(prisma, 0)).map((e) => e.url).filter((u) => /\/community\/|\/tag\//.test(u) && !/\/community\/[^/]+\/[^/]+$/.test(u))
+  console.log(JSON.stringify(lines))
+  await prisma.$disconnect()
+  process.exit(0)
+}
+
+process.env.NEXT_PUBLIC_PIVOT_IA = 'on'
+const { SITE } = await import('../src/lib/brand')
+const S = await import('../src/lib/sitemap-files')
+const LI = await import('../src/lib/list-index')
+const { getBoardBySlug } = await import('../src/lib/board-registry')
+
+let pass = 0
+let fail = 0
+const expect = (label: string, actual: unknown, want: unknown): void => {
+  const ok = JSON.stringify(actual) === JSON.stringify(want)
+  ok ? (pass += 1) : (fail += 1)
+  console.log(`  ${ok ? '✅' : '🔴'} ${label}`)
+  if (!ok) console.log(`       기대 ${JSON.stringify(want)} · 실제 ${JSON.stringify(actual)}`)
+}
+
+const prisma = new PrismaClient()
+const D = 24 * 3_600_000
+const now = new Date()
+
+async function wipe(): Promise<void> {
+  await prisma.comment.deleteMany({ where: { parentId: { not: null } } })
+  await prisma.comment.deleteMany({})
+  await prisma.postTag.deleteMany({})
+  await prisma.tag.deleteMany({})
+  await prisma.post.deleteMany({})
+  await prisma.persona.deleteMany({})
+  await prisma.operatorWriter.deleteMany({})
+  await prisma.userBlock.deleteMany({})
+  await prisma.account.deleteMany({})
+  await prisma.user.deleteMany({})
+}
+
+const entriesOf = async (id = 0) => S.sitemapFileEntries(prisma, id, now)
+const lastmodOf = async (path: string) => (await entriesOf()).find((e) => e.url === `${SITE.url}${path}`)?.lastModified?.toISOString() ?? null
+
+async function main(): Promise<void> {
+  await wipe()
+  const u = await prisma.user.create({ data: { nickname: '쓴이' }, select: { id: true } })
+  const at = new Date(now.getTime() - 10 * D)
+  const mk = (data: Record<string, unknown>) =>
+    prisma.post.create({ data: { title: '글', content: '본문', authorId: u.id, createdAt: at, boardType: 'THIRTIES', ...data }, select: { id: true } }).then((p) => p.id)
+
+  console.log('\n① 수정일 — 조회 · 공감으로 움직이지 않는다')
+  const newPost = await mk({})
+  const oldPost = await mk({ boardType: 'FREE' })
+  expect('처음 lastmod = 글 쓴 때', await lastmodOf(`/post/${newPost}`), at.toISOString())
+  await prisma.post.update({ where: { id: newPost }, data: { viewCount: { increment: 7 }, likeCount: { increment: 2 } } })
+  const moved = await prisma.post.findUniqueOrThrow({ where: { id: newPost }, select: { updatedAt: true } })
+  expect('조회 · 공감 쓰기가 updatedAt 을 움직였다(전제)', moved.updatedAt.getTime() > at.getTime(), true)
+  expect('그래도 lastmod 는 그대로', await lastmodOf(`/post/${newPost}`), at.toISOString())
+  const c1 = new Date(now.getTime() - 2 * D)
+  await prisma.comment.create({ data: { postId: newPost, authorId: u.id, content: '댓글', createdAt: c1 } })
+  expect('공개 댓글이 달리면 lastmod = 그 댓글 때', await lastmodOf(`/post/${newPost}`), c1.toISOString())
+  await prisma.comment.create({ data: { postId: newPost, authorId: u.id, content: '지움', createdAt: new Date(now.getTime() - D), isDeleted: true } })
+  expect('지운 댓글은 lastmod 를 움직이지 않는다', await lastmodOf(`/post/${newPost}`), c1.toISOString())
+
+  console.log('\n② 글 줄 — 주소 · 색인 대상')
+  const hidden = await mk({ status: 'HIDDEN' })
+  const urls = (await entriesOf()).map((e) => e.url)
+  expect('옛 글 = 게시판 주소 그대로', urls.includes(`${SITE.url}/community/free/${oldPost}`), true)
+  expect('새 글 = /post/글번호', urls.includes(`${SITE.url}/post/${newPost}`), true)
+  expect('숨김 글은 없다', urls.some((x) => x.endsWith(hidden)), false)
+
+  console.log('\n③ 목록 줄 — 1쪽만 · 화면 robots 와 같은 판정')
+  const tag10 = await prisma.tag.create({ data: { slug: 'ten', label: '열' }, select: { id: true } })
+  const tag9 = await prisma.tag.create({ data: { slug: 'nine', label: '아홉' }, select: { id: true } })
+  for (let i = 0; i < 10; i += 1) {
+    const p = await mk({})
+    await prisma.postTag.create({ data: { postId: p, tagId: tag10.id, source: 'AUTO' } })
+    if (i < 9) await prisma.postTag.create({ data: { postId: p, tagId: tag9.id, source: 'AUTO' } })
+  }
+  // 색인 대상이 아닌 글로 9 → 10 을 채워도 9 편 태그다
+  await prisma.postTag.create({ data: { postId: hidden, tagId: tag9.id, source: 'AUTO' } })
+  const lists = (await entriesOf()).map((e) => e.url.replace(SITE.url, '')).filter((x) => /^\/community\/[^/]+$|^\/tag\//.test(x))
+  expect('전체글 · 새 게시판 다섯 · 10편 태그 · 옛 게시판 목록 없음 · 9편 태그 없음', lists.sort(), ['/community/30s', '/community/40s', '/community/50plus', '/community/all', '/community/beauty', '/community/ent', '/tag/ten'].sort())
+  expect('게시판 목록 lastmod = 그 게시판의 가장 새 글 때', await lastmodOf('/community/30s'), at.toISOString())
+  const board = (slug: string) => getBoardBySlug(slug)!
+  expect('목록 robots — 새 게시판 1쪽만 index · 2쪽 · 조회순 · ?tag= · 옛 게시판은 noindex · follow 는 늘',
+    [
+      LI.listRobots(LI.isIndexableListBoard(board('30s')), { page: 1, sort: 'latest' }),
+      LI.listRobots(LI.isIndexableListBoard(board('30s')), { page: 2, sort: 'latest' }),
+      LI.listRobots(LI.isIndexableListBoard(board('30s')), { page: 1, sort: 'views' }),
+      LI.listRobots(LI.isIndexableListBoard(board('30s')), { page: 1, sort: 'latest', tag: 'ten' }),
+      LI.listRobots(LI.isIndexableListBoard(board('free')), { page: 1, sort: 'latest' }),
+      LI.listRobots(LI.isIndexableListBoard(board('menopause')), { page: 1, sort: 'latest' }),
+    ].map((r) => `${r.index ? 'index' : 'noindex'},${r.follow ? 'follow' : 'nofollow'}`),
+    ['index,follow', 'noindex,follow', 'noindex,follow', 'noindex,follow', 'noindex,follow', 'noindex,follow'])
+  const offLists = JSON.parse(
+    execFileSync('node_modules/.bin/tsx', ['--tsconfig', 'tsconfig.ops.json', fileURLToPath(import.meta.url), '--switch-off-lists'], {
+      env: { ...process.env, NEXT_PUBLIC_PIVOT_IA: '' },
+      encoding: 'utf8',
+    }).trim().split('\n').at(-1) ?? '[]',
+  ) as string[]
+  expect('스위치 꺼짐 — 목록 줄 0(옛 게시판 목록도 없다)', offLists, [])
+
+  console.log('\n④ 파일 나눔 — 5,000 편 = 하나 · 5,001 편 = 둘')
+  await wipe()
+  const w = await prisma.user.create({ data: { nickname: '많이' }, select: { id: true } })
+  const rows = Array.from({ length: S.SITEMAP_POSTS_PER_FILE }, (_, i) => ({
+    title: `글${i}`,
+    content: '본문',
+    authorId: w.id,
+    boardType: 'FORTIES' as const,
+    createdAt: new Date(now.getTime() - (S.SITEMAP_POSTS_PER_FILE - i) * 60_000),
+  }))
+  await prisma.post.createMany({ data: rows })
+  expect('5,000 편 → 파일 1', await S.countSitemapFiles(prisma), 1)
+  await prisma.post.create({ data: { title: '하나 더', content: '본문', authorId: w.id, boardType: 'FORTIES', createdAt: now } })
+  expect('5,001 편 → 파일 2', await S.countSitemapFiles(prisma), 2)
+  const f0 = (await entriesOf(0)).filter((e) => /\/post\//.test(e.url))
+  const f1 = (await entriesOf(1)).filter((e) => /\/post\//.test(e.url))
+  expect('0 번 파일 글 5,000 · 1 번 파일 글 1(가장 새 글)', [f0.length, f1.length, f1[0]?.lastModified?.toISOString()], [5000, 1, now.toISOString()])
+  expect('1 번 파일에는 홈 · 매거진 · 목록 줄이 없다', (await entriesOf(1)).length, 1)
+  const index = S.renderSitemapIndex(await S.countSitemapFiles(prisma))
+  expect('목차에 파일 둘', [...index.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), [`${SITE.url}/sitemap/0.xml`, `${SITE.url}/sitemap/1.xml`])
+  expect('파일 번호 꼴 — 0.xml · 1.xml 만 · 01.xml · 1 · x.xml 은 아니다', ['0.xml', '1.xml', '01.xml', '1', 'x.xml'].map(S.parseSitemapFileParam), [0, 1, null, null, null])
+  const xml = S.renderUrlset(await entriesOf(1))
+  expect('urlset XML 꼴', /^<\?xml version="1.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(xml) && /<lastmod>\d{4}-\d{2}-\d{2}T/.test(xml), true)
+
+  await wipe()
+  console.log(`\nsitemap 격리 DB 검사 — pass=${pass} fail=${fail}`)
+  if (fail > 0) process.exit(1)
+}
+
+main()
+  .catch((error) => {
+    console.error(error)
+    process.exit(1)
+  })
+  .finally(() => prisma.$disconnect())

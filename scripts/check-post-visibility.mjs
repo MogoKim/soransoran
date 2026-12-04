@@ -26,9 +26,9 @@ const GATE_EXEMPT = new Set([GATE])
 /** 각 표면이 반드시 참조해야 하는 심볼. 없으면 게이트를 우회한 것이다. */
 const REQUIRED = [
   {
-    file: 'src/app/sitemap.ts',
-    needs: ['SEARCH_INDEXABLE_WHERE'],
-    why: 'sitemap 은 색인 대상만 담는다 (§7-B)',
+    file: 'src/lib/sitemap-files.ts',
+    needs: ['SEARCH_INDEXABLE_WHERE', 'postLastModified', 'INDEXABLE_LIST_BOARDS', 'INDEXABLE_TAG_POST_WHERE'],
+    why: 'sitemap 은 색인 대상만 담는다 (§7-B) · 수정일은 글 쓴 때와 마지막 공개 댓글 때 · 목록 줄은 화면 robots 와 같은 판정',
   },
   {
     // 상세 두 라우트(옛 글 게시판 주소 · 새 글 /post)가 metadata 를 이 파일 하나에서 받는다
@@ -58,23 +58,23 @@ const REQUIRED = [
   },
   {
     file: 'src/app/community/[boardSlug]/page.tsx',
-    needs: ['robots: { index: false, follow: true }'],
-    why: 'board list 는 목록 카드에 Micro Seed 발췌가 실리므로 noindex 다',
+    needs: ['robots: listRobots(isIndexableListBoard(board), view)'],
+    why: '게시판 목록의 색인은 list-index 하나가 정한다 — 글 쓰는 게시판 1쪽만 index · 옛 게시판은 noindex',
   },
   {
     file: 'src/app/community/all/page.tsx',
-    needs: ['robots: { index: false, follow: true }', 'getPostsByBoard'],
-    why: '전체글도 게시판 목록과 같은 noindex 목록이고 같은 쿼리(차단 필터 · 3축 노출)를 쓴다',
+    needs: ['robots: listRobots(', 'getPostsByBoard'],
+    why: '전체글도 게시판 목록과 같은 색인 판정(1쪽만)이고 같은 쿼리(차단 필터 · 3축 노출 · 미리보기)를 쓴다',
   },
   {
     file: 'src/app/tag/[slug]/page.tsx',
-    needs: ['robots: { index: false, follow: true }', 'getPostsByBoard'],
-    why: '태그 페이지도 게시판 목록과 같은 noindex 목록이고 같은 쿼리(차단 필터 · 3축 노출)를 쓴다',
+    needs: ['robots: listRobots(indexable, view)', 'getPostsByBoard', 'countIndexableTagPosts'],
+    why: '태그 페이지 글 목록은 게시판 목록과 같은 쿼리다 · 색인은 색인 대상 글 수(10편)와 1쪽 판정으로 한다',
   },
   {
     file: 'src/lib/queries/tags.ts',
-    needs: ['COMMUNITY_VISIBLE_WHERE'],
-    why: '칩 집계는 목록에 보이는 글만 센다',
+    needs: ['SEARCH_INDEXABLE_WHERE', 'COMMUNITY_VISIBLE_WHERE'],
+    why: '태그 페이지 색인 셈은 색인 대상 글만(§7-B) · 칩 집계는 목록에 보이는 글만 센다',
   },
   {
     file: 'src/app/neighbors/page.tsx',
@@ -97,6 +97,22 @@ const BLOCK_FILTERED = [
   { file: 'src/lib/queries/greeting.ts', fn: 'greetingWhere', needs: /authorId:\s*\{\s*notIn:\s*\[\.\.\.blockedIds\]\s*\}/ },
   { file: 'src/lib/queries/greeting.ts', fn: 'getRecentGreetings', needs: /greetingWhere\(blockedIds\)/ },
   { file: 'src/lib/queries/greeting.ts', fn: 'getGreetingsPage', needs: /greetingWhere\(blockedIds\)/ },
+]
+
+/**
+ * 🔴 Micro Seed 카드는 미리보기가 없다 — 목록 1쪽이 색인되므로(list-index.ts) 원문 발췌가 목록 카드로 새지 않게 한다.
+ *    목록 쿼리 본문이 판정 칸을 select 하고(LIST_PREVIEW_SELECT) 화면에 넘기기 전에 withListPreview 를 거치는가.
+ *    게이트 쪽 함수가 Micro Seed 의 본문을 실제로 비우는가.
+ */
+const LIST_PREVIEW_GUARDED = [
+  { file: 'src/lib/queries/posts.ts', fn: 'getPostsByBoard', needs: /rows\.map\(withListPreview\)/ },
+]
+const LIST_PREVIEW_SELECTED = { file: 'src/lib/queries/posts.ts', needs: /\.\.\.LIST_PREVIEW_SELECT\b/ }
+const LIST_PREVIEW_GATE = /isMicroSeed\s*\?\s*\{\s*\.\.\.rest,\s*content:\s*''\s*\}\s*:\s*rest/
+
+/** 이 파일에 이 글자가 있으면 안 된다 — 파일이 사라져도 실패한다 */
+const MUST_NOT = [
+  { file: 'src/lib/sitemap-files.ts', token: /\bupdatedAt\b/, why: 'sitemap 수정일에 updatedAt 을 쓰지 않는다 — 조회수 · 공감 수 쓰기에도 움직인다(postLastModified 를 쓴다)' },
 ]
 
 /** 차단 목록을 인자로 받는 쿼리 — 부르는 자리가 보는 회원의 차단 목록을 실제로 넘기는가(빈 배열로 부르면 필터가 죽는다) */
@@ -446,6 +462,36 @@ for (const { file, fn, needs } of BLOCK_FILTERED) {
   if (!needs.test(body)) {
     errors.push(`${file} ${fn} 의 where 에 차단 필터(UserBlock)가 없다 — 차단을 저장만 하고 거르지 않으면 미구현보다 나쁘다`)
   }
+}
+
+for (const { file, fn, needs } of LIST_PREVIEW_GUARDED) {
+  const abs = join(ROOT, file)
+  const code = existsSync(abs) ? stripComments(readFileSync(abs, 'utf-8')) : ''
+  const decl = new RegExp(`^(?:export )?(?:async )?function ${fn}\\(`, 'm').exec(code)
+  const tail = decl ? /\n\}[ \t]*(?:\n|$)/.exec(code.slice(decl.index)) : null
+  const body = decl ? code.slice(decl.index, tail ? decl.index + tail.index : code.length) : ''
+  if (!needs.test(body)) {
+    errors.push(`${file} ${fn} 가 목록 카드를 withListPreview 로 거르지 않는다 — Micro Seed 원문 발췌가 색인되는 목록 카드에 실린다`)
+  }
+}
+{
+  const abs = join(ROOT, LIST_PREVIEW_SELECTED.file)
+  if (!LIST_PREVIEW_SELECTED.needs.test(existsSync(abs) ? stripComments(readFileSync(abs, 'utf-8')) : '')) {
+    errors.push(`${LIST_PREVIEW_SELECTED.file} 의 목록 select 에 LIST_PREVIEW_SELECT 가 없다 — 미리보기 판정 입력이 비어 Micro Seed 를 가리지 못한다`)
+  }
+  const gate = existsSync(join(ROOT, GATE)) ? stripComments(readFileSync(join(ROOT, GATE), 'utf-8')) : ''
+  if (!/export function withListPreview\b/.test(gate) || !LIST_PREVIEW_GATE.test(gate)) {
+    errors.push(`${GATE} 의 withListPreview 가 Micro Seed 본문을 비우지 않는다 — 목록 카드에 원문 발췌가 실린다`)
+  }
+}
+
+for (const { file, token, why } of MUST_NOT) {
+  const abs = join(ROOT, file)
+  if (!existsSync(abs)) {
+    errors.push(`${file} 가 없다 — 볼 파일이 사라졌다`)
+    continue
+  }
+  if (token.test(stripComments(readFileSync(abs, 'utf-8')))) errors.push(`${file}: ${why}`)
 }
 
 for (const { file, needs } of BLOCK_PASSED) {

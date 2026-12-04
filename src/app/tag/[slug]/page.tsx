@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation'
 import BoardListScreen from '@/components/features/BoardListScreen'
 import { COMMUNITY_BOARD_TYPES, OPEN_BOARD_SORTS, SHOW_TAGS } from '@/lib/board-registry'
 import { getPostsByBoard } from '@/lib/queries/posts'
-import { getActiveTag } from '@/lib/queries/tags'
+import { listRobots } from '@/lib/list-index'
+import { TAG_PAGE_INDEX_MIN_POSTS, countIndexableTagPosts, getActiveTag } from '@/lib/queries/tags'
 import { buildBoardListHref, isPageOutOfRange, parseBoardSort, parsePageParam, tagHref } from '@/lib/list-query'
 
 export const dynamic = 'force-dynamic'
@@ -20,9 +21,8 @@ function tagTitle(label: string): string {
  *
  * 🔴 글 목록은 게시판 목록과 같은 쿼리 · 화면이다(getPostsByBoard · BoardListScreen) —
  *    차단 필터 · 가입 인사 제외 · 쪽 나눔이 한 규칙이다.
- * 🔴 색인: 게시판 목록과 같이 noindex, follow 다(창업자 12-02). 목록 카드에 Micro Seed 발췌가 실려
- *    글 단위 noindex 로는 막지 못한다 — 게시판 목록(`/community/[boardSlug]`)의 robots 주석과 같은 이유다.
- *    follow 는 남긴다 — 색인 대상인 개별 글로 가는 길이다. sitemap 에도 넣지 않는다.
+ * 🔴 색인: 색인 대상 글이 10편 미만이면 모든 쪽 noindex(얇은 쪽을 검색에 내지 않는다).
+ *    10편 이상이면 1쪽(최신순)만 index · 2쪽부터 noindex, follow(list-index.ts).
  *    표에 없거나 꺼 둔 태그는 404. 스위치 꺼짐이면 모든 태그 페이지가 404.
  * 🔴 소개 두세 줄은 태그 정본(tags.ts · 05)에 칸이 생기면 제목 아래에 붙는다 — 비어 있으면 그리지 않는다.
  */
@@ -36,15 +36,12 @@ export async function generateMetadata({
   if (!SHOW_TAGS) return {}
   const tag = await getActiveTag(params.slug)
   if (!tag) return {}
+  const indexable = (await countIndexableTagPosts(tag.slug)) >= TAG_PAGE_INDEX_MIN_POSTS
+  const view = { page: parsePageParam(searchParams.page), sort: parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS) }
   return {
     title: tagTitle(tag.label),
-    alternates: {
-      canonical: buildBoardListHref(tagHref(tag.slug), {
-        page: parsePageParam(searchParams.page),
-        sort: parseBoardSort(searchParams.sort, OPEN_BOARD_SORTS),
-      }),
-    },
-    robots: { index: false, follow: true },
+    alternates: { canonical: buildBoardListHref(tagHref(tag.slug), view) },
+    robots: listRobots(indexable, view),
   }
 }
 
