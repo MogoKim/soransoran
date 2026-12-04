@@ -333,6 +333,8 @@ const EXPECTED_D100_DB_COMMANDS = [
   // 2026-10-21 작성자 대댓글 — 운영 직접 작성 DB 검사를 같은 격리 DB 한 번에서 잰다(새 job·container·step 없음)
   'operator:compose-db-check',
   'member-response:db-check',
+  // 2026-12-03 검색 · GEO(#937) — sitemap 수정일 · 목록 1쪽 줄 · 파일 나눔을 같은 격리 DB 한 번에서 잰다(새 job·step 없음)
+  'sitemap:db-check',
   'persona:comment-loop-db-check',
   'persona:followup-db-check',
   'persona:autogen-db-check',
