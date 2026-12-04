@@ -23,7 +23,6 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 
 import { validateNicknameFormat } from '../../src/lib/nickname'
 import { verifyNamePolicy } from '../../src/lib/persona-nickname-candidates'
-import { OPERATOR_ROSTER_QUIET_WINDOW, judgeKstQuietWindow } from '../../src/lib/kst-write-quiet-window'
 import { checkNameCollision, type NameCollisionSets } from './persona-gate-name-collision.mjs'
 import { loadNameCollisionSets } from './persona-name-collision-sets.mjs'
 import { readEnvKeys } from './ops-signals.mjs'
@@ -676,14 +675,6 @@ export function decideMode(argv: readonly string[], shellDbUrl: string): Mode {
   return has('--production')
     ? { kind: 'apply-production', target: target!, approvedPlanDigest: expectRaw, reason }
     : { kind: 'apply-isolated', approvedPlanDigest: expectRaw, reason }
-}
-
-/**
- * 운영 적용 시간 가드(P11) — 06:00~09:00 KST 에는 거절.
- * 미리보기·격리 적용은 호출하지 않는다(시간에 무관).
- */
-export function decideProductionTime(now: Date): { ok: true } | { ok: false; reason: string } {
-  return judgeKstQuietWindow(now, OPERATOR_ROSTER_QUIET_WINDOW)
 }
 
 // ─────────────────────────────────────────────────────────

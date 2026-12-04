@@ -41,7 +41,7 @@ const lib = (await import(pathToFileURL(libModulePath).href)) as Lib
 
 const {
   validateRoster, judgeRoster, judgeNewName, planDigestOf, rosterDigest,
-  decideMode, decideProductionTime, judgeProduction, isIsolatedUrl, isOpCode,
+  decideMode, judgeProduction, isIsolatedUrl, isOpCode,
   BRAND_FORBIDDEN,
 } = lib
 
@@ -459,20 +459,12 @@ expect('격리 URL 판정', [isIsolatedUrl(ISO_URL), isIsolatedUrl(PROD_URL), is
 expect('오타 인자 → refuse', decideMode(['--aply'], PROD_URL).kind, 'refuse')
 
 // ─────────────────────────────────────────────────────────
-// ⑧ 시간 가드 decideProductionTime (P11)
+// ⑧ 시간 가드는 없다(L5 · 12-03 D5) — 근거였던 cohort 도구 전역 비교를 그 cohort 행 대조로 바꿨다
 // ─────────────────────────────────────────────────────────
-console.log('\n⑧ 시간 가드 (P11) — 06:00~09:00 KST')
-// KST = UTC+9. UTC로 테스트:
-// KST 06:00 = UTC 21:00(전날). KST 05:59 = UTC 20:59(전날).
-
-// 거절 케이스: KST 06:00(UTC 21:00), 08:59:59(UTC 23:59:59)
-expect('KST 06:00:00 거절', decideProductionTime(new Date('2026-11-16T21:00:00Z')).ok, false)
-expect('KST 08:59:59 거절', decideProductionTime(new Date('2026-11-16T23:59:59Z')).ok, false)
-// 허용 케이스: KST 05:59:59(UTC 20:59:59), KST 09:00:00(UTC 00:00:00)
-expect('KST 05:59:59 허용', decideProductionTime(new Date('2026-11-16T20:59:59Z')).ok, true)
-expect('KST 09:00:00 허용', decideProductionTime(new Date('2026-11-17T00:00:00Z')).ok, true)
-// 한낮 허용
-expect('KST 12:00 허용', decideProductionTime(new Date('2026-11-17T03:00:00Z')).ok, true)
+console.log('\n⑧ 시간 가드 없음 (L5)')
+expect('🔴 명단 도구가 시각으로 운영 적용을 막지 않는다(시간 가드 함수 · 쉼 창 import 0)',
+  [typeof (lib as Record<string, unknown>).decideProductionTime, /kst-write-quiet-window|QUIET_WINDOW/.test(readFileSync(new URL('./lib/operator-writer-roster.mts', import.meta.url), 'utf8') + readFileSync(new URL('./operator-writer-roster.mts', import.meta.url), 'utf8'))],
+  ['undefined', false])
 
 // ─────────────────────────────────────────────────────────
 // ⑨ 운영 가드 judgeProduction

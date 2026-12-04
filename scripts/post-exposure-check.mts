@@ -196,6 +196,14 @@ check('runtime fixture는 additive 원장만 허용하고 기존 Prisma 계약 �
   assert.equal(schemaCompatibleForBorrowedClient(schema, schema.replace('model User {', 'model User {\n  addedRel Post? @relation(fields: [addedRelId], references: [id])')), false)
   assert.equal(schemaCompatibleForBorrowedClient(schema, schema.replace(/(model Comment \{[\s\S]*?)\n\}/, '$1\n  @@unique([content])\n}')), false)
   assert.equal(schemaCompatibleForBorrowedClient(appendEnum, schema), false)
+  // 새 model 로 향하는 1:1 역관계 한 칸(0034 ScheduledThread.postId @unique → Post 쪽 `scheduledThread ScheduledThread?`)은 빌릴 수 있다
+  const newModel = `${schema}\nmodel AddedOne {\n  id String @id\n  postId String? @unique\n  post Post? @relation(fields: [postId], references: [id])\n}\n`
+  const withBackRef = newModel.replace('model Post {', 'model Post {\n  addedOne AddedOne?')
+  assert.notEqual(withBackRef, newModel)
+  assert.equal(schemaCompatibleForBorrowedClient(schema, withBackRef), true)
+  // 반례 — 새 model 이라도 이쪽에 fields: 가 있으면 관계 칸이다 · 기존 model 로 향하는 한 칸도 막는다
+  assert.equal(schemaCompatibleForBorrowedClient(schema, newModel.replace('model Post {', 'model Post {\n  addedOne AddedOne? @relation(fields: [addedOneId], references: [id])')), false)
+  assert.equal(schemaCompatibleForBorrowedClient(schema, schema.replace('model Post {', 'model Post {\n  addedUser User?')), false)
 })
 
 console.log(`\nPASS ${pass} · FAIL 0`)
