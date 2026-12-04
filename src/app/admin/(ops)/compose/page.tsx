@@ -12,8 +12,13 @@ import {
 import OperatorComposeForm from '@/components/admin/OperatorComposeForm'
 import OperatorComposedItemControls from '@/components/admin/OperatorComposedItemControls'
 import PersonaVoiceComposeForm from '@/components/admin/PersonaVoiceComposeForm'
+import OperatorScheduleForm from '@/components/admin/OperatorScheduleForm'
+import OperatorScheduleList from '@/components/admin/OperatorScheduleList'
+import { effectiveCriteria, SCHEDULE_AGE_BANDS, SCHEDULE_MAX_TAGS, TIME_BANDS } from '@/lib/operator-schedule'
+import { getWritableTags } from '@/lib/queries/tags'
+import { getScheduledThreads, SCHEDULE_LIST_TAKE } from '@/lib/queries/operator-schedule'
 import { getPersonaVoiceSpeakers, getPersonaVoiceTargets } from '@/lib/queries/operator-persona-voice'
-import { PERSONA_VOICE_CODE_PREFIX } from '@/lib/operator-writer'
+import { OPERATOR_POST_BOARDS, PERSONA_VOICE_CODE_PREFIX } from '@/lib/operator-writer'
 import {
   getComposedItems,
   getComposeTargetPost,
@@ -62,14 +67,24 @@ export default async function AdminComposePage({
   // 🔴 리터럴 비교만 — 「Persona 목소리로 답 쓰기」 로 왔으면 그 칸에 글을 미리 고른다
   const voiceMode = mode === 'persona-voice'
   const now = new Date()
-  const [writers, recentTargets, replyTargets, items, speakers, voiceTargets] = await Promise.all([
+  const [writers, recentTargets, replyTargets, items, speakers, voiceTargets, scheduleTags, scheduleRows] = await Promise.all([
     getOperatorWriters(),
     getComposeTargetPosts(),
     getReplyTargetPosts(),
     getComposedItems(),
     getPersonaVoiceSpeakers(),
     getPersonaVoiceTargets({ now, ...(voiceMode && wantedPostId ? { includePostId: wantedPostId } : {}) }),
+    getWritableTags(),
+    getScheduledThreads(),
   ])
+  // 🔴 예약 칸의 값은 서버가 넘긴다 — 핵심 모듈(operator-schedule)은 서버 전용이다.
+  //    나이 게시판의 나이대도 핵심의 정본(effectiveCriteria)에서 얻는다 — 화면이 게시판 이름으로 짐작하지 않는다.
+  const scheduleBoards = OPERATOR_POST_BOARDS.map((b) => ({
+    type: b.type,
+    label: b.label,
+    ageBand: effectiveCriteria(b.type, { ageBands: [], children: 'any', work: 'any' }).ageBands[0] ?? null,
+  }))
+  const todayKst = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
   // 최근 쓴 운영자 이름 — 고르는 화면 맨 위(작성자 id 가 필요해 목록 조회 뒤에 부른다)
   const recentIds = await getRecentWriterIds(writers.map((w) => w.id))
   // 최근 목록 밖의 글이면 그 한 편만 따로 싣고 맨 앞에 둔다
@@ -120,6 +135,26 @@ export default async function AdminComposePage({
             targets={voiceTargets}
             {...(voiceMode && wantedPostId ? { initialPostId: wantedPostId } : {})}
           />
+        </AdminSection>
+      </section>
+
+      {/* 🔴 예약 글 — 정책 정본 docs/operations/OPERATOR-LANE-POLICY.md. 미리보기에 보인 그대로 저장된다(S1) */}
+      <section id="schedule">
+        <AdminSection
+          title="예약 글"
+          description="날과 시간대를 정하면 Persona 이름으로 글과 댓글 대본이 차례로 올라갑니다. 사람과 시각은 미리보기에서 정해집니다."
+          className="mt-10"
+        >
+          <OperatorScheduleForm
+            boards={scheduleBoards}
+            ageBands={SCHEDULE_AGE_BANDS}
+            timeBands={TIME_BANDS}
+            tags={scheduleTags}
+            maxTags={SCHEDULE_MAX_TAGS}
+            todayKst={todayKst}
+          />
+          <h3 className="m-0 mt-8 text-base font-bold text-content-primary">예약 목록</h3>
+          <OperatorScheduleList rows={scheduleRows} take={SCHEDULE_LIST_TAKE} />
         </AdminSection>
       </section>
 
