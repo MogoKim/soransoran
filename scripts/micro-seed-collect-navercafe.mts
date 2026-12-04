@@ -89,6 +89,7 @@ import {
 import { buildMessage, send } from './lib/slack-notify.mjs'
 import { acquireLock, releaseLock, type LockHandle } from './lib/collect-lock.mjs'
 import { writeJsonlAtomic } from './lib/atomic-jsonl.mjs'
+import { purgeWorkingSource, writeWorkingSource, type WorkingSourceRow } from './lib/working-source.mjs'
 import {
   captureVoiceEvidence, evidenceRowProblems, readEvidenceSalt, voiceEvidenceDataDir, voiceEvidencePathOf,
   type CapturedComment, type VoiceEvidenceRow,
@@ -313,7 +314,7 @@ async function main() {
   console.log(`  회원 확인 ${memberPlan.check ? '이번 회차에 한다' : '건너뛴다'} — ${memberPlan.reason} (${cafe!.memberCheck})`)
   console.log(`  세션   ${SESSION_PATH_ENV} ${sessionPath === null ? '🔴 없음' : '설정됨'}`)
   console.log('')
-  console.log('  🔴 DB write 없음 · Sheet 접근 없음 · Candidate 없음 · Post 없음 · Queue 없음 · 전문 저장 없음(앞 300자)')
+  console.log('  🔴 DB write 없음 · Sheet 접근 없음 · Candidate 없음 · Post 없음 · Queue 없음 · 보관 앞 300자(작업 본문은 마스킹본 · 수집 뒤 6시간)')
   {
     const salt = readEvidenceSalt(process.env)
     console.log(salt.ok
@@ -334,6 +335,16 @@ async function main() {
   }
 
   // ── 여기서부터 live ─────────────────────────────────
+  /**
+   * 🔴 **수명이 다한 작업 본문을 먼저 지운다** (quality-v35 · 수집 뒤 6시간). dry-run 은 위에서 끝났다(파일 쓰기 0).
+   *    실패는 로그 한 줄 — 회차를 막지 않는다.
+   */
+  try {
+    const p = purgeWorkingSource(new Date(), { dataDir: DATA_DIR })
+    console.log(`  작업 본문 정리 — 지움 ${p.removed} · 남김 ${p.kept} (수집 뒤 6시간)`)
+  } catch (e) {
+    console.log(`  ⚠️ 작업 본문 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
+  }
   /**
    * 🔴 **회차 기록을 여기서 연다** (2026-09-10 정정).
    *
@@ -745,10 +756,16 @@ async function main() {
   }
 
   if (collected.length > 0) {
-    // 🔴 **전문을 쓰지 않는다.** 메모리에서 곧바로 얇은 행을 만든다.
-    //    crash 나 부분 실패로 중간에 죽어도 전문 파일은 애초에 생기지 않는다 —
-    //    수집 루프는 메모리에만 쌓고, 파일 write 는 이 지점 한 번뿐이기 때문이다.
+    // 🔴 **얇은 행에 전문을 쓰지 않는다.** 메모리에서 곧바로 얇은 행을 만든다.
+    //    crash 나 부분 실패로 중간에 죽어도 날것 전문 파일은 애초에 생기지 않는다 —
+    //    수집 루프는 메모리에만 쌓고, 파일 write 는 이 아래 한 자리뿐이기 때문이다.
+    //    (quality-v35) 마스킹본 전문은 얇은 행 저장 뒤 작업 본문(별도 폴더 · 수집 뒤 6시간)으로만 남는다.
     const thinRows: Record<string, unknown>[] = []
+    /**
+     * 🔴 **작업 본문** (quality-v35) — 얇은 행이 된 글의 `masked`(공지 줄 걷기 → `maskSensitive` 뒤)만 담는다.
+     *    전문을 얇은 행에 넣지 않는다 — 별도 폴더 · 수집 뒤 6시간 · 초안 입력 전용(`working-source.mts`).
+     */
+    const workingRows: WorkingSourceRow[] = []
     let droppedThin = 0
     /** 버린 사유별 건수 — 사유 없이 사라지는 글을 만들지 않는다 */
     const dropReasons = new Map<string, number>()
@@ -808,6 +825,10 @@ async function main() {
       const bad = violatesStorage(row, BODY_HEAD_CHARS)
       if (bad.length > 0) throw new Error(`저장 계약 위반: ${bad.join(' · ')}`)
       thinRows.push(row)
+      workingRows.push({
+        sourceSite: String(row.sourceSite ?? ''), sourceArticleId: String(row.sourceArticleId ?? ''),
+        capturedAt: String(row.sourceCapturedAt ?? ''), body: masked,
+      })
     }
     const thinPath = outPathOf(OUT_DIR, CAFE_ID, RUN_ID)
     /**
@@ -839,6 +860,16 @@ async function main() {
     if (!existsSync(thinPath)) {
       fail(`THIN_WRITE_FAILED — 산출물을 저장하지 못했다 (${thinPath})\n`
         + '   🔴 kept 를 확정하지 않았다. 다음 회차가 그 글을 다시 연다.', 'OTHER')
+    }
+    /**
+     * 🔴 **얇은 행 저장이 끝난 뒤에 작업 본문을 쓴다** (quality-v35). 실패해도 회차는 그대로다 —
+     *    작업 본문이 없으면 초안은 지금 길(저장된 머리)로 간다.
+     */
+    try {
+      const w = writeWorkingSource(workingRows, { cafeId: CAFE_ID, runId: RUN_ID }, { dataDir: DATA_DIR })
+      console.log(`  작업 본문 ${w.rows}행${w.path === null ? '' : ` → ${w.path}`} (마스킹본 · 수집 뒤 6시간 · 초안 입력 전용)`)
+    } catch (e) {
+      console.log(`  ⚠️ 작업 본문을 쓰지 못했다 — ${e instanceof Error ? e.message : String(e)} (초안은 저장된 머리로 간다)`)
     }
     if (evidenceSalt.ok) {
       const keptIds = new Set(thinRows.map((r) => String(r.sourceArticleId ?? r.id ?? '')))
@@ -877,7 +908,7 @@ async function main() {
     markRun({ thinRows: thinRows.length, newUniqueThinRows: newUnique, repeatedRows: repeated })
     console.log(`  신규 고유 ${newUnique}행 · 반복 ${repeated}행 (🔴 공급은 신규 고유 행이다)`)
     console.log(`\n  → ${thinPath} (${thinRows.length}건 · run ${RUN_ID})`)
-    console.log(`  🔴 전문을 저장하지 않았다 — 마스킹 후 앞 ${BODY_HEAD_CHARS}자만 남겼다`)
+    console.log(`  🔴 보관은 마스킹 후 앞 ${BODY_HEAD_CHARS}자 — 작업 본문은 수집 뒤 6시간만 따로 둔다`)
     if (droppedThin > 0) {
       console.log(`  ▸ 버림 ${droppedThin}건 — 얇은 사본도 만들지 않았다 · 사유 ${[...dropReasons].map(([c, n]) => `${c} ${n}`).join(' · ')}`)
     }

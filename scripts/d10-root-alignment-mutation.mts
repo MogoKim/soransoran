@@ -92,7 +92,7 @@ const MUTATIONS: Mutation[] = [
     "lastChars(l.replace(/\\s+/g, ''), LINE_END_CHARS)", 'lastChars(l, LINE_END_CHARS)'),
   // ── 수집 때 잘린 원문은 끝맺은 자리까지 걷는다 (quality-v31 · content-core-v2.4 · draft-gates-v14) ──
   M('runContentCore 가 걷지 않은 본문으로 근거 묶음을 만듦', 'scripts/lib/content-core-run.mts', CORE_CHECK,
-    'const sourceBody = closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)', 'const sourceBody = input.maskedBody'),
+    '    : closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)\n', '    : input.maskedBody\n'),
   M('closedCutBody 가 자르지 않음', EVID, FORM_CHECK,
     '  return end > 0 ? t.slice(0, end).trim() : t\n', '  return t\n'),
   M('잘림 판정이 원래 길이를 버림', EVID, FORM_CHECK,
@@ -103,7 +103,7 @@ const MUTATIONS: Mutation[] = [
   M('잘린 원문 게이트가 원래 길이를 버림', 'src/lib/content-core/draft-life-gates.ts', LIFE_CHECK,
     '  const tail = openTailOf(src.body, src.bodyLength)', '  const tail = openTailOf(src.body, null)'),
   M('캐시 채택 게이트 원천이 걷지 않은 본문', 'scripts/micro-seed-auto-draft.mts', LIFE_CHECK,
-    'body: closedCutBody(meta.bodyHead, meta.bodyLength), ...gateSourceMetaOf(meta)', 'body: meta.bodyHead, ...gateSourceMetaOf(meta)'),
+    'const gateHead = closedCutBody(meta.bodyHead, meta.bodyLength)', 'const gateHead = meta.bodyHead'),
   M('원천 메타에 원래 길이를 싣지 않음', 'scripts/micro-seed-auto-draft.mts', FORM_CHECK,
     'imageCount: m.imageCount, bodyLength: m.bodyLength,', 'imageCount: m.imageCount, bodyLength: null,'),
   // ── 초안 생성 생각 수준 low (quality-v32 · content-core-v2.5) ──
