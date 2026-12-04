@@ -13,7 +13,6 @@
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
 
-import { judgeKstQuietWindow, PERSONA_VOICE_QUIET_WINDOW } from './kst-write-quiet-window'
 import { judgePersonaVoiceSpeaker, judgePersonaVoiceTarget } from './operator-persona-voice'
 import {
   assertOperatorCommentData, assertOperatorReplyData, buildOperatorCommentData, buildOperatorReplyData, judgeOperatorWriter,
@@ -31,7 +30,7 @@ export type CreatePersonaVoiceCommentInput = {
   /** 🔴 서버 세션의 관리자 User.id. 클라이언트 입력이 아니다 */
   actorUserId: string
   requestKey: string
-  /** 판정 시각 — 시간 창과 25시간 경계가 같은 시각을 본다 */
+  /** 판정 시각 — Persona 자동 글 25시간 경계(O6)를 이 시각으로 본다 */
   now: Date
   /**
    * 답글이면 그 댓글 id(예약 글 대본의 답글 줄 · 글쓴이 답글 줄). 없으면 최상위 댓글.
@@ -97,10 +96,6 @@ export async function createPersonaVoiceCommentTx(
 ): Promise<ComposeResult> {
   try {
     return await db.$transaction(async (tx: Prisma.TransactionClient): Promise<ComposeResult> => {
-      // ① 시간 창 (임시)
-      const quiet = judgeKstQuietWindow(input.now, PERSONA_VOICE_QUIET_WINDOW)
-      if (!quiet.ok) throw new Refused(quiet.reason)
-
       // ② 말하는 Persona — 상태 · 처리 대기 신고(그 계정의 댓글·글)
       const persona = await tx.persona.findUnique({
         where: { id: input.personaId },

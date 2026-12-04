@@ -13,6 +13,7 @@
  *   ④ 끝점 — 비밀 없음 401 · preview 무동작 · production 실행(실제 DB)
  *   ⑤ 겹친 실행 두 개 → 글 1 · 줄마다 댓글 1
  *   ⑥ 🔴 증명 경계 — 단계 증거 판정 · 자동 상한 셈 · Persona 댓글/글 · 활동 기록 · 큐 · 운영자 이름 목록 불변
+ *   ⑦ 아침 보고(operator:schedule-status) — 실제 표에서 읽은 셈 · 읽기만(쓰기 0)
  *
  * 🔴 운영 DB 에 절대 붙이지 않는다 — 가드가 주소와 플래그를 확인한다. 끝나면(실패해도) 예약 행을 지운다 —
  *    다른 DB 검사의 wipe 가 Persona · User 를 지울 때 Restrict 에 걸리지 않게.
@@ -28,6 +29,7 @@ import { judgeStageEvidence } from '../src/lib/stage-evidence'
 import { UNATTENDED_PUBLISH_DECIDED_BY } from '../src/lib/original-post-publish-tx'
 import { OPERATOR_NAME_WRITER_WHERE } from '../src/lib/queries/operator-compose'
 import { WRITABLE_BOARD_TYPES } from '../src/lib/board-registry'
+import { readScheduleStatus } from './lib/operator-schedule-status.mjs'
 
 /** 🔴 `OPERATOR_SCHEDULE_TX_MODULE` 로 실행기 사본을 바꿔 끼울 수 있다(격리 DB 변이 확인용) */
 const txPath = process.env.OPERATOR_SCHEDULE_TX_MODULE ?? new URL('../src/lib/operator-schedule-tx.ts', import.meta.url).pathname
@@ -95,7 +97,7 @@ async function persona(): Promise<Seeded> {
   }
 }
 
-/** 내일(KST) 오후 — 쉼 창(06:30~08:30) 밖 · 지금보다 뒤 */
+/** 내일(KST) 오후 — 지금보다 뒤 */
 function tomorrowKst(): string {
   return new Date(Date.now() + 9 * HOUR + 24 * HOUR).toISOString().slice(0, 10)
 }
@@ -356,6 +358,30 @@ async function main(): Promise<void> {
   expect('🔴 PV 행은 운영자 이름 목록(OP)에 새지 않음', (await prisma.operatorWriter.findMany({ where: OPERATOR_NAME_WRITER_WHERE, select: { code: true } })).map((w) => w.code), ['OP01'])
   const capAll = await countCapUsage(prisma, allNow, new Date(), { withOpenQueue: true })
   expect('예약 Persona 전원 자동 상한 사용량 0', [...capAll.entries()].filter(([pid]) => pid !== auto.personaId).every(([, c]) => c.usedToday === 0 && c.usedWeek === 0), true)
+
+  // ══ ⑦ 아침 보고 ═════════════════════════════════════════════════════════
+  console.log('── ⑦ 아침 보고 — 실제 표에서 읽기만')
+  const g8 = [await persona(), await persona()]
+  const p8 = await plan(g8, 'seed-status', SCRIPT.slice(0, 1))
+  const s8 = await saveScheduledThread(prisma, p8, { requestKey: 'save-8', createdById: admin.id, now: new Date() })
+  if (s8.kind !== 'created') throw new Error('저장 실패')
+  const nowS = new Date()
+  const c8 = await counts()
+  const stamps = JSON.stringify(await prisma.scheduledThread.findMany({ select: { id: true, updatedAt: true }, orderBy: { id: 'asc' } }))
+  const st = await readScheduleStatus(prisma, nowS)
+  const pub8 = Date.parse(p8.publishAt)
+  expect('🔴 셈 = 앞 시험이 남긴 행 그대로(예정 1 · 완료 5 · 실패 1 · 취소 1 · 건너뜀 3줄 · 밀림 0 · 못 읽음 0)',
+    [st.scheduled, st.done, st.failed, st.cancelled, st.skippedLines, st.late, st.unreadable],
+    [1, 5, 1, 1, 3, 0, 0])
+  expect('다음 24시간 글 = 그 글 시각이 24시간 안일 때만', st.postsNext24h, pub8 - nowS.getTime() <= 24 * HOUR ? 1 : 0)
+  expect('실패 세부 = 글쓴이 자격(S2) 행 · 건너뜀 세부 = 댓글러 상실 행의 0 · 1 · 2번 줄',
+    [st.failures.map((f) => [f.id, f.error.startsWith('글쓴이 자격(S2)')]), st.skips.map((k) => [k.id, k.line])],
+    [[[s3.id, true]], [[s4.id, 0], [s4.id, 1], [s4.id, 2]]])
+  const late8 = await readScheduleStatus(prisma, new Date(pub8 + 11 * MIN))
+  expect('🔴 실행기가 안 돌면 — 글 시각 11분 뒤 밀림 1', [late8.late, late8.scheduled], [1, 1])
+  const later = await readScheduleStatus(prisma, new Date(nowS.getTime() + 25 * HOUR))
+  expect('25시간 뒤 → 지난 24시간 셈은 0 · 예정은 그대로', [later.done, later.failed, later.cancelled, later.skippedLines, later.scheduled], [0, 0, 0, 0, 1])
+  expect('🔴 읽기만 — 글 · 댓글 · 기록 · 예약 행 시각 그대로', [await counts(), JSON.stringify(await prisma.scheduledThread.findMany({ select: { id: true, updatedAt: true }, orderBy: { id: 'asc' } }))], [c8, stamps])
 }
 
 try {

@@ -36,6 +36,7 @@ import {
 } from './operator-writer'
 import { syncBestEligibility } from './best-ranking-db'
 import { MAX_POST_TAGS } from './tags'
+import { isCommunityBoardType } from './board-registry'
 
 /** 🔴 판정 쿼리가 여럿이라 기본 5초로는 부하가 있을 때 판정 도중 잘린다 */
 export const TX_MAX_WAIT_MS = 10_000
@@ -237,7 +238,7 @@ export async function createOperatorCommentTx(
       if (post === null || post.status !== 'PUBLISHED') {
         return { kind: 'blocked', message: '대상 글을 찾을 수 없습니다.' }
       }
-      if (post.boardType === 'MAGAZINE') {
+      if (!isCommunityBoardType(post.boardType)) {
         return { kind: 'blocked', message: '매거진에는 댓글을 달지 않습니다.' }
       }
 

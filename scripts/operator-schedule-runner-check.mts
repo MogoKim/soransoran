@@ -162,7 +162,7 @@ console.log('\n① 끝점 — 비밀 · 환경(S4) · 실행')
   let runs = 0
   const run = async (): Promise<TxModule.ScheduleRunReport> => {
     runs += 1
-    return { rows: 0, posts: 0, comments: 0, recovered: 0, skipped: 0, failed: 0, retried: 0, deferred: 0, conflicts: 0, done: 0 }
+    return { rows: 0, posts: 0, comments: 0, recovered: 0, skipped: 0, failed: 0, retried: 0, conflicts: 0, done: 0 }
   }
   const call = (authorization: string | null, secret: string | undefined, vercelEnv: string | undefined) =>
     T.handleOperatorScheduleRequest({ authorization, secret, vercelEnv, run })
@@ -302,7 +302,7 @@ console.log('\n⑥ 🔴 유실 복구 — duplicate 를 받으면 작성 기록�
   expect('기록의 글이 지워짐 → FAILED(postId 를 없는 글로 채우지 않음)', [gone[0]!.status, gone[0]!.postId], ['FAILED', null])
 }
 
-console.log('\n⑦ 일시 오류 · 쉼 창 · 겹친 실행')
+console.log('\n⑦ 일시 오류 · 새벽 시간대 · 겹친 실행')
 {
   const rows = [row({ script: SCRIPT3() })]
   const before = clone(rows[0]!)
@@ -310,15 +310,14 @@ console.log('\n⑦ 일시 오류 · 쉼 창 · 겹친 실행')
   const r = await T.runDueSchedules(f.db, NOW, { writers: makeWriters({ post: () => ({ kind: 'error', message: 'x' }) }).writers })
   expect('🔴 일시 오류 → 행 그대로(다음 실행이 다시) · 갱신 0', [r.retried, f.updates(), rows[0]!.status, rows[0]!.updatedAt.getTime()], [1, 0, 'SCHEDULED', before.updatedAt.getTime()])
 
-  // 07:00 KST — Persona 목소리 쉼 창(06:30~08:30) 안
+  // 07:00 KST — 옛 쉼 창(06:30~08:30) 자리. L5 로 지웠다 — 정한 시각에 그대로 쓴다(시간대 충실)
   const QUIET = new Date(Date.UTC(2026, 11, 3, 22, 0))
   const qrows = [row({ publishAt: new Date(QUIET.getTime() - 20 * MIN), nextStepAt: new Date(QUIET.getTime() - 20 * MIN),
     script: [line({ at: new Date(QUIET.getTime() - 5 * MIN).toISOString() })] })]
   const wq = makeWriters()
   const rq = await T.runDueSchedules(makeDb(qrows).db, QUIET, { writers: wq.writers })
-  expect('🔴 쉼 창 — 글은 쓰고 댓글은 미룸(건너뛰지 않음)', [wq.posts.length, wq.comments.length, rq.deferred, (qrows[0]!.script as PlannedLine[])[0]!.skipped], [1, 0, 1, null])
-  const rq2 = await T.runDueSchedules(makeDb(qrows).db, new Date(QUIET.getTime() + 95 * MIN), { writers: wq.writers })
-  expect('창이 끝나면 그 줄을 씀', [rq2.comments, wq.comments.length], [1, 1])
+  expect('🔴 07:00 KST — 글 · 댓글 둘 다 그 시각에 씀(미루지 않음)', [wq.posts.length, wq.comments.length, rq.comments, qrows[0]!.status], [1, 1, 1, 'DONE'])
+  expect('실행기 보고에 미룸 칸이 없다', 'deferred' in rq, false)
 
   // 겹친 실행 — 읽은 뒤 다른 실행이 먼저 행을 고쳤다
   const crows = [row({ script: SCRIPT3() })]

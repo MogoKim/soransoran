@@ -19,7 +19,6 @@ import { isWritableBoardType } from './board-registry'
 import { sourceNameHitsIn } from './collect-sources'
 import { MAX_COMMENT_LENGTH, MIN_COMMENT_LENGTH } from './comment-policy'
 import { checkContent } from './content-guard'
-import { judgeKstQuietWindow, PERSONA_VOICE_QUIET_WINDOW } from './kst-write-quiet-window'
 import type { ComposeResult } from './operator-compose-tx'
 import { createPersonaVoiceCommentTx, createPersonaVoicePostTx } from './operator-persona-voice-tx'
 import {
@@ -239,9 +238,8 @@ export type ScheduleRunReport = {
   skipped: number
   /** FAILED 로 멈춘 행 */
   failed: number
-  /** 다음 실행으로 미룬 행 — 일시 오류 · 쉼 창 */
+  /** 다음 실행으로 미룬 행 — 일시 오류(때 + 60분까지) */
   retried: number
-  deferred: number
   /** 비교 후 쓰기가 0 행 — 겹친 실행 · 취소 */
   conflicts: number
   /** 끝난 행(DONE) */
@@ -249,7 +247,7 @@ export type ScheduleRunReport = {
 }
 
 const emptyReport = (): ScheduleRunReport => ({
-  rows: 0, posts: 0, comments: 0, recovered: 0, skipped: 0, failed: 0, retried: 0, deferred: 0, conflicts: 0, done: 0,
+  rows: 0, posts: 0, comments: 0, recovered: 0, skipped: 0, failed: 0, retried: 0, conflicts: 0, done: 0,
 })
 
 /**
@@ -295,7 +293,6 @@ type Change =
 type StepOutcome =
   | { kind: 'change'; change: Change; recovered: boolean }
   | { kind: 'retry' }
-  | { kind: 'deferred' }
 
 const factsOf = (r: Pick<Row, 'status' | 'publishAt' | 'postId' | 'script'>): ScheduleRowFacts => ({
   status: r.status, publishAt: r.publishAt, postId: r.postId, script: r.script,
@@ -358,8 +355,6 @@ async function runCommentStep(
   now: Date,
   writers: ScheduleWriters,
 ): Promise<StepOutcome> {
-  // 🔴 Persona 목소리 쉼 창(임시 · B3 에서 지움) — 건너뛰지 않고 미룬다. 창이 끝나면 다음 실행이 쓴다
-  if (!judgeKstQuietWindow(now, PERSONA_VOICE_QUIET_WINDOW).ok) return { kind: 'deferred' }
   const line = row.script[step.line]!
   const bad = recheckScheduleLine(line.body)
   if (bad !== null) return { kind: 'change', change: { kind: 'skip', line: step.line, reason: `S2 줄 재검사: ${bad}` }, recovered: false }
@@ -460,7 +455,6 @@ export async function runDueSchedules(
         if (now.getTime() - dueAt <= SCHEDULE_STEP_STALE_MS) { report.retried += 1; break }
         outcome = { kind: 'change', change: { kind: 'fail', error: `STEP_STALE: 걸음 때가 지난 지 60분 넘게 쓰지 못했습니다(${step.kind === 'post' ? '글' : `${step.line}번 줄`}).` }, recovered: false }
       }
-      if (outcome.kind === 'deferred') { report.deferred += 1; break }
       steps += 1
       const saved = await persist(db, row, outcome.change)
       if (saved === null) { report.conflicts += 1; break }
