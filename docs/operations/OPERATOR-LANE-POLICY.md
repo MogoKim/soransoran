@@ -14,8 +14,8 @@ D100 자동 레인(공급 → 자동 READY → 발행 러너 → 자동 댓글)�
 
 | 번호 | 규칙 | 막는 사고 · 근거 | 코드 위치 |
 |---|---|---|---|
-| O1 | 운영 쓰기는 **운영 작성자 행(OP 또는 PV) + 출처 OPERATOR + personaId 없음**으로만 저장한다. PersonaActivityLog · 자동 큐를 쓰지 않는다 | 단계 증거가 깨진다(DUP_QUEUE · PUBLISH_LOG_ORPHAN · PUBLISH_OVER) · personaId 와 운영 작성자가 같이 채워지면 30% 비율 집계가 멈춘다 | `src/lib/operator-writer.ts:175` · `:233` · `:293` · `:304` · `:341`(저장 모양 · personaId 자리 없음) · `src/lib/operator-compose-tx.ts:125`(운영 글 저장 한 곳) · `src/lib/operator-schedule-tx.ts:274`(예약도 같은 tx) |
-| O2 | 같은 요청은 한 번만 쓴다 — `requestKey` unique | 이중 클릭 · 재전송 중복(실측 결함) | `prisma/schema.prisma:2039` · `:2211`(예약 저장) · `src/lib/operator-compose-tx.ts:47` · `src/lib/operator-schedule-tx.ts:172`(`sched:<행>:post` · `:c<줄>`) · `:291` · `:330`(이미 쓴 줄은 기록에서 이어 감) |
+| O1 | 운영 쓰기는 **운영 작성자 행(OP 또는 PV) + 출처 OPERATOR + personaId 없음**으로만 저장한다. PersonaActivityLog · 자동 큐를 쓰지 않는다 | 단계 증거가 깨진다(DUP_QUEUE · PUBLISH_LOG_ORPHAN · PUBLISH_OVER) · personaId 와 운영 작성자가 같이 채워지면 30% 비율 집계가 멈춘다 | `src/lib/operator-writer.ts:175` · `:233` · `:293` · `:304` · `:341`(저장 모양 · personaId 자리 없음) · `src/lib/operator-compose-tx.ts:125`(운영 글 저장 한 곳) · `src/lib/operator-schedule-tx.ts:328`(예약도 같은 tx) |
+| O2 | 같은 요청은 한 번만 쓴다 — `requestKey` unique | 이중 클릭 · 재전송 중복(실측 결함) | `prisma/schema.prisma:2039` · `:2211`(예약 저장) · `src/lib/operator-compose-tx.ts:47` · `src/lib/operator-schedule-tx.ts:226`(`sched:<행>:post` · `:c<줄>`) · `:345` · `:384`(이미 쓴 줄은 기록에서 이어 감) |
 | O3 | 운영 글에는 자동 댓글이 붙지 않는다 | 자동 상한 · 예산을 운영 글이 깎는다. 섞기는 별도 결정 전까지 하지 않는다(12-03 D3) | `src/lib/persona-comment-planner.ts:244` |
 | O4 | Persona 이름 쓰기는 **활성 · 실회원 아님 · 신고 대기 없음**인 Persona 만 | 실회원 이름 도용 · 검토 중인 계정의 노출을 키우지 않는다 | `src/lib/operator-persona-voice.ts:111` · `src/lib/operator-schedule.ts:445` · `src/lib/operator-persona-voice-tx.ts:67`(PV 작성자 판정 · Persona 연결은 실제 값) |
 | O5 | 댓글은 글쓴이가 그 Persona 를 차단했으면 쓰지 않는다 | 글쓴이에게 안 보이는 댓글은 대화가 아니다 | `src/lib/operator-persona-voice-tx.ts:156` · `src/lib/operator-schedule.ts:533` |
@@ -30,10 +30,10 @@ D100 자동 레인(공급 → 자동 READY → 발행 러너 → 자동 댓글)�
 
 | 번호 | 규칙 | 막는 사고 | 코드 위치 |
 |---|---|---|---|
-| S1 | 미리보기에 보인 글쓴이 · 댓글러 · 시각이 **저장 때 고정**되어 그대로 나간다 | 창업자가 본 것과 나간 것이 달라진다 | `src/lib/operator-schedule.ts:589`(미리보기 = 저장값) · `src/lib/operator-schedule-tx.ts:85`(그대로 저장) |
-| S2 | 쓰기 직전 다시 본다(O4 · O5 · 금지어 · 출처 카페 이름 · 본문 정리). 글쓴이가 자격을 잃으면 그 예약은 멈춘다(FAILED · 아침 보고) — 다른 사람으로 몰래 바꾸지 않는다. 댓글러가 잃으면 그 줄만 건너뛰고 보고 | 저장~발행 사이 상태 변화 | `src/lib/operator-schedule-tx.ts:135` · `:155`(본문 재검사) · `:274`(글쓴이 → FAILED) · 댓글러 → 그 줄 skipped(같은 파일 `runCommentStep`) |
+| S1 | 미리보기에 보인 글쓴이 · 댓글러 · 시각이 **저장 때 고정**되어 그대로 나간다 | 창업자가 본 것과 나간 것이 달라진다 | `src/lib/operator-schedule.ts:589`(미리보기 = 저장값) · `src/lib/operator-schedule-tx.ts:89`(그대로 저장) |
+| S2 | 쓰기 직전 다시 본다(O4 · O5 · 금지어 · 출처 카페 이름 · 본문 정리). 글쓴이가 자격을 잃으면 그 예약은 멈춘다(FAILED · 아침 보고) — 다른 사람으로 몰래 바꾸지 않는다. 댓글러가 잃으면 그 줄만 건너뛰고 보고 | 저장~발행 사이 상태 변화 | `src/lib/operator-schedule-tx.ts:183` · `:203`(본문 재검사) · `:328`(글쓴이 → FAILED) · 댓글러 → 그 줄 skipped(같은 파일 `runCommentStep`) |
 | S3 | 댓글 시각은 자동 댓글과 같은 함수(첫 줄 3~9분 · 다음 줄 `gapsOf` · 답글은 원댓글 뒤). 새 간격 규칙을 만들지 않는다 | 사람 손 글만 다른 리듬이 된다 | `src/lib/operator-schedule.ts:567` · `:637`(때가 된 걸음) |
-| S4 | 실행은 production 에서만 | Preview 가 운영 DB 를 같이 쓴다 | `src/lib/operator-schedule-tx.ts:432` · `src/app/api/internal/operator-schedule/route.ts` · `vercel.json`(1분) |
+| S4 | 실행은 production 에서만 | Preview 가 운영 DB 를 같이 쓴다 | `src/lib/operator-schedule-tx.ts:490` · `src/app/api/internal/operator-schedule/route.ts` · `vercel.json`(1분) |
 
 ## 지운 규칙과 이유
 
@@ -47,7 +47,7 @@ D100 자동 레인(공급 → 자동 READY → 발행 러너 → 자동 댓글)�
 ## 예약이 쓰는 것
 
 - 표 `ScheduledThread`(DB 0034 · 더하기만): 상태(SCHEDULED · DONE · CANCELLED · FAILED) · 게시판 · 제목 · 본문 · 태그(최대 3) · 글쓴이 조건 · 고정된 글쓴이 · 글 시각 · 대본(JSON) · 다음 걸음 시각 · 저장 requestKey · 사진 권리 확인 시각 · 글 id · 오류.
-- 실행기: Vercel cron 1분(`/api/internal/operator-schedule` · `CRON_SECRET`) — 다음 걸음 시각이 된 행만 · 한 번에 20 걸음(`src/lib/operator-schedule-tx.ts:170` · `:363`). 대본 갱신은 비교 후 쓰기(`:341`).
+- 실행기: Vercel cron 1분(`/api/internal/operator-schedule` · `CRON_SECRET`) — 다음 걸음 시각이 된 행만 · 한 번에 20 걸음(`src/lib/operator-schedule-tx.ts:218` · `:417`). 대본 갱신은 비교 후 쓰기(`:395`). 걸음 때가 지난 지 60분이 넘도록 일시 오류면 그 예약은 FAILED(`:224` — 끝없는 재시도 · 시간대를 벗어난 늦은 글을 막는다). 글 시각이 지난 미리보기는 저장하지 않는다(`:89`). 취소하면 이미 나간 글 · 줄을 작성 기록에서 대본에 채운다(`:135`).
 - 쓰기: 즉시 쓰기와 같은 트랜잭션 함수를 다시 쓴다. 쓰기와 대본 갱신이 한 트랜잭션이 아니므로, 이미 쓴 줄은 `OperatorWriteLog`(requestKey)에서 결과를 찾아 대본을 채우고 다음 줄로 간다.
 - 보고: 실패 · 건너뜀은 아침 점검 한 줄(`operator-schedule-status`). 알림이 아니다.
 
