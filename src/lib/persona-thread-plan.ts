@@ -103,8 +103,9 @@ function kindCounts(size: number): Record<PlanSeatKind, number> {
  * 🔴 **간격 — 마감에서 역산한다.** 마감에서 자리마다 러너 틱 하나씩을 먼저 떼고, 남은 시간을 크기로 나눈 것이 평균 간격이다.
  *    자리마다 0.5~1.5배로 흩되 합은 흩기 전과 같게 맞춘다 — 큰 대화일수록 빨리 돌고, 어느 글이든 마감 안에 끝난다.
  *    (옛 식은 뒤 자리일수록 길어 큰 대화일수록 느렸다)
+ * 🔴 운영 레인 예약 글(`operator-schedule` · 정책 S3)이 같은 함수를 부른다 — 새 간격 규칙을 만들지 않으려고 export 만 한다.
  */
-function gapsOf(postId: string, size: number): number[] {
+export function gapsOf(postId: string, size: number): number[] {
   const n = size - 1
   const base = Math.max(0, THREAD_DEADLINE_MS - size * PLAN_RUNNER_TICK_MS) / size
   const w = Array.from({ length: n }, (_, i) => 0.5 + unitOf('plan-gap', postId, String(i + 2)))
