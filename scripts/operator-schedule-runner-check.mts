@@ -162,7 +162,7 @@ console.log('\n① 끝점 — 비밀 · 환경(S4) · 실행')
   let runs = 0
   const run = async (): Promise<TxModule.ScheduleRunReport> => {
     runs += 1
-    return { rows: 0, posts: 0, comments: 0, recovered: 0, skipped: 0, failed: 0, retried: 0, deferred: 0, conflicts: 0, done: 0 }
+    return { rows: 0, posts: 0, comments: 0, recovered: 0, skipped: 0, failed: 0, retried: 0, conflicts: 0, done: 0 }
   }
   const call = (authorization: string | null, secret: string | undefined, vercelEnv: string | undefined) =>
     T.handleOperatorScheduleRequest({ authorization, secret, vercelEnv, run })
