@@ -894,9 +894,13 @@ export function isLoginWallUrl(url: string): boolean {
 // 게시판 목록 주소
 // ─────────────────────────────────────────────────────────
 
-/** 🔴 신형 URL — menuId 를 경로로 받는다. 카페 · 게시판은 `collect-sources` 의 한 줄이다 */
-export function boardListUrl(t: Pick<CollectSourceRow, 'cafeNo' | 'menuId'>, page: number): string {
-  return `https://cafe.naver.com/f-e/cafes/${t.cafeNo}/menus/${t.menuId}?viewType=L&page=${page}`
+/**
+ * 🔴 신형 URL — menuId 를 경로로 받는다. 카페 · 게시판은 `collect-sources` 의 한 줄이다(길은 `laneOf`).
+ *    `pageSize` 를 주면 같은 목록 화면에 `&size=` 를 붙인다(`early-comments` 50줄 · 12-04 실측). 없으면 옛 주소 그대로(15줄).
+ */
+export function boardListUrl(t: Pick<CollectSourceRow, 'cafeNo' | 'menuId'> & { pageSize?: number | null }, page: number): string {
+  const size = typeof t.pageSize === 'number' && t.pageSize > 0 ? `&size=${t.pageSize}` : ''
+  return `https://cafe.naver.com/f-e/cafes/${t.cafeNo}/menus/${t.menuId}?viewType=L&page=${page}${size}`
 }
 
 // ─────────────────────────────────────────────────────────
