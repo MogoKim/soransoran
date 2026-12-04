@@ -153,6 +153,7 @@ console.log('\nD 회차 입력 조립이 대상 댓글을 쓴 사람을 가른�
   const base = {
     post: { id: 'p1', title: '검정 옷', content: '동료가 칙칙하다고 하네요', boardType: 'FREE' },
     liveComments: live, contentOf, persona: { ageBand: null, region: null, identity: null }, authorPersonaId: 'pAuthor', ownPostTitles: [],
+    firstPostOrdinal: null,
   }
   const toAuthor = R.followupInputPostOf({ ...base, seat: { ordinal: 4, target: { kind: 'reply', commentId: 'c2', hook: 'other', threadRootId: 'c1' }, speaker: { kind: 'returning', personaId: 'pB' } } })
   const toOther = R.followupInputPostOf({ ...base, seat: { ordinal: 4, target: { kind: 'reply', commentId: 'c3', hook: 'other', threadRootId: 'c1' }, speaker: { kind: 'other' } } })

@@ -1062,6 +1062,8 @@ jobs:
           # 🔴 ③ 말하는 사람(2026-11-29) — 글쓴이 답글 말끝 = 본문 · 답글 입력에 대상 댓글 쓴 사람 · 그 변이(임시 사본만). 새 step 이 아니다
           npm run check:persona-comment-speaker
           npm run check:persona-comment-speaker-mutation
+          # 🔴 댓글 ②(2026-12-05) — [지금] 줄 · 앞 댓글 6개×120자 · 물음 답 자리 · 부드러운 다른 의견 · 계획 소급 0 과 그 변이(임시 사본만). 새 step 이 아니다
+          npm run check:comment2 && npm run check:comment2-mutation
 
       # 🔴 **선언이 아니라 나갈 문자열을 본다** (2026-09-10, P0-1 사고 이후).
       #    회차 20260910-153254 은 닉네임 약 454건을 프롬프트에 실어 보냈다.

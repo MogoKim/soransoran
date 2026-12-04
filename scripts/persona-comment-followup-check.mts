@@ -915,8 +915,9 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   check('⑪ 🔴 글쓴이가 세 번 답한 뒤에는 글쓴이 자리가 없다(계획이 글쓴이 답글이어도 다른 자리로)',
     seatsAt(authorAtMax, 8).length > 0 && !seatsAt(authorAtMax, 8).some((x) => x.speaker.kind === 'author'), shown(authorAtMax, 8))
   const third = seatsAt(fxFacts([first]), 3)[0]!
-  check('⑪ 역할 — 계획의 모양(3번: 경험으로 답)이 맨 앞이고, 입력이 안 서면 넘어갈 역할이 뒤에 있다',
-    third.target.kind === 'post' && third.roles[0] === 'experience' && new Set(third.roles).size === 4, third.roles.join(','))
+  // 🔴 댓글 ②(12-05) — 모양 표에 부드러운 다른 의견이 들어와 이 자리(같은 씨앗)의 모양이 경험 → 반박으로 옮겼다(크기 · 종류 · 간격은 그대로)
+  check('⑪ 역할 — 계획의 모양(3번: 부드러운 다른 의견)이 맨 앞이고, 입력이 안 서면 넘어갈 역할(반박 없이 넷)이 뒤에 있다',
+    third.target.kind === 'post' && third.roles[0] === 'rebuttal' && new Set(third.roles).size === 5 && !third.roles.slice(1).includes('rebuttal'), third.roles.join(','))
 
   // 6 · 총량 상한 — 글쓴이 답글도 글당 10건에 센다
   const full = fxFacts([
@@ -1227,7 +1228,8 @@ const normalizeDiffers = (a: string, b: string): boolean => {
     plans.every((p) => p.size < 3 || p.slots.slice(0, 2).some((x) => x.kind === 'post')))
   const all = plans.flatMap((p) => p.slots)
   // 🔴 모양 — 자리 종류가 허용하는 역할 안에서 실제 몫(`REAL_REACTION_SHARE`)으로 뽑는다. 첫 "글에 답"을 경험으로 몰지 않는다
-  const allowed: Record<string, readonly ReactionType[]> = { post: ['other', 'empathy', 'question', 'experience'], author: ['other', 'experience', 'question'], reply: ['other', 'empathy', 'question'] }
+  // 🔴 부드러운 다른 의견은 글에 답 · 답글 자리에만(댓글 ② · 글쓴이 자리 제외)
+  const allowed: Record<string, readonly ReactionType[]> = { post: ['other', 'empathy', 'question', 'experience', 'rebuttal'], author: ['other', 'experience', 'question'], reply: ['other', 'empathy', 'question', 'rebuttal'] }
   const shapeOff = Object.entries(allowed).flatMap(([kind, roles]) => {
     const xs = all.filter((x) => x.kind === kind)
     const total = roles.reduce((a, r) => a + (REAL_REACTION_SHARE[r] ?? 0), 0)
@@ -1241,8 +1243,8 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   const firstPostExp = plans.filter((p) => p.slots.find((x) => x.kind === 'post')?.shape === 'experience').length / plans.filter((p) => p.slots.some((x) => x.kind === 'post')).length
   check('⑭ 🔴 첫 "글에 답"을 경험으로 몰지 않는다 — 다른 자리와 같은 몫', firstPostExp < 0.03, `${(firstPostExp * 100).toFixed(1)}%`)
   check('⑭ 🔴 자리에 길이 칸이 없다 — 길이는 꼴(뽑은 실제 댓글의 길이)이 정한다', all.every((x) => !('length' in x)))
-  check('⑭ 모양은 배정 가능한 역할뿐 · 자리 종류는 셋뿐',
-    all.every((x) => ['other', 'empathy', 'question', 'experience'].includes(x.shape) && ['post', 'author', 'reply'].includes(x.kind)))
+  check('⑭ 모양은 추가 댓글이 설 수 있는 역할뿐(FOLLOWUP_REACTION_ROLES) · 자리 종류는 셋뿐',
+    all.every((x) => ['other', 'empathy', 'question', 'experience', 'rebuttal'].includes(x.shape) && ['post', 'author', 'reply'].includes(x.kind)))
   // 🔴 이미 댓글이 달린 글 — 살아 있는 Persona 댓글을 채운 자리로 세어 남은 자리만 잇는다(배포 전 글에도 같다)
   // 🔴 시나리오 글은 T0(첫 줄)에 공개됐다 — 계획도 그 시각으로 센다
   const small = ids.find((id) => threadPlanOf(id, T0, false).size === 2)!

@@ -37,8 +37,13 @@ export type CallShape = {
  *
  *    system(페르소나 설정 + 말투 근거) + user(글 요약 + 기존 댓글 문맥) 를 합친 값이다.
  *    실제 호출에서 usage 가 돌아오면 그 값으로 대체한다 — 추정은 추정이라고 적는다.
+ *
+ * 🔴 **1,400 → 1,510 (댓글 ② · 2026-12-05)** — 늘어난 만큼만 더했다: [지금] 줄(글 칸 +23자) · 지시 셋(system +196자 —
+ *    지금 · 앞 댓글 · 물음 답이 다 붙는 자리) ≈ +110 토큰(`comment2-check` ⑨ · 계수는 11-29 재생성 350회 usage 회귀 —
+ *    글 칸 0.671 · system 0.481 토큰/자). 앞 댓글 발췌(최근 6개 · 120자)는 11-25~27 실제 댓글로 재면 평균 −11자라 더하지 않았다.
+ *    하루 예산 · 천장 값은 바꾸지 않는다.
  */
-export const COMMENT_CALL_SHAPE: CallShape = { inputTokens: 1_400, outputTokens: 220 }
+export const COMMENT_CALL_SHAPE: CallShape = { inputTokens: 1_510, outputTokens: 220 }
 
 export type CostEstimate = {
   model: string

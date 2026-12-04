@@ -23,6 +23,7 @@ import {
 } from './persona-prompt'
 
 import { memoryLine, type CommentInput } from '../../src/lib/persona-comment-input'
+import { asksQuestion, kstNowLine } from '../../src/lib/persona-comment-context'
 import type { CandidateInput } from './persona-comment-candidate.mjs'
 import type { judgeGateInputs } from '../../src/lib/persona-comment-gate-report'
 
@@ -57,10 +58,13 @@ const REPLY_WRITER_NOTE: Readonly<Record<'author' | 'other' | 'unknown', string>
  * 🔴 본문 자리에 **요약과 기존 댓글 문맥**을 함께 싣는다. 원문 전문은 싣지 않는다 —
  *    `CommentInputPost.bodyDigest` 가 이미 요약이고, 이 파일은 그것을 늘리지 않는다.
  * 🔴 Memory 는 **없으면 없다고** 적어 보낸다. 빈자리를 두면 모델이 과거를 지어낸다.
+ * 🔴 `nowMs` — 회차의 지금 시각(댓글 ②). 있으면 글 칸 맨 위에 「[지금] 12월 4일 금요일 오후 2시쯤」 한 줄. 여기서 시계를 읽지 않는다 —
+ *    없으면 옛 판과 바이트가 같다(발행 없는 도구 · 시험).
  */
-export function toPromptPost(input: CommentInput): PromptTargetPost {
+export function toPromptPost(input: CommentInput, nowMs?: number): PromptTargetPost {
   const ctx = input.post.existingCommentDigests
   const lines = [
+    ...(nowMs === undefined ? [] : [kstNowLine(nowMs)]),
     input.post.bodyDigest,
     '',
     ctx.length === 0
@@ -130,13 +134,19 @@ export function buildPromptFromInput(
   /**
    * 🔴 `formPool` — 꼴 풀(`bundlesForPersonas().formPool`). 자리(글 · 순번 — 첫 댓글은 1)마다 꼴 하나를 결정적으로 뽑는다(본문은 넘기지 않는다).
    *    풀이 비면 꼴이 없고, 근거를 강제하는 경로에서는 `buildPrompt` 가 `FORM_MISSING` 으로 막는다.
+   *
+   * 🔴 `nowMs` — 회차의 `now`(댓글 ②). 운영 회차(`scripts/persona-comment-loop.mts`)는 첫 댓글 · 추가 댓글 모두 넘긴다.
+   *    없으면 [지금] 줄과 그 지시가 없다(옛 판 바이트 그대로).
    */
-  opts: { requireReference?: boolean; formPool?: readonly string[] } = {},
+  opts: { requireReference?: boolean; formPool?: readonly string[]; nowMs?: number } = {},
 ): PromptPlan {
   const form = formForInput(input, opts.formPool ?? [])
+  // 🔴 자리의 사실 — 있는 것만 지시 한 줄씩(`buildPrompt` 의 cues). 물음 답 자리는 계획의 첫 "글에 답" 자리에서만(첫 댓글 자리는 threadSeat 가 없다)
+  const answerQuestion = input.post.threadSeat?.firstPostSeat === true && asksQuestion(input.post.title, input.post.bodyDigest)
+  const cues = { now: opts.nowMs !== undefined, priorComments: input.post.existingCommentDigests.length > 0, answerQuestion }
   return buildPrompt({
     persona: toPromptPersona(input),
-    post: toPromptPost(input),
+    post: toPromptPost(input, opts.nowMs),
     reactionType: input.reactionRole,
     recentMarks: toRecentMarks(recentTexts),
     reference,
@@ -148,6 +158,7 @@ export function buildPromptFromInput(
     ...(input.post.threadSeat === undefined
       ? {}
       : { seat: { ...input.post.threadSeat, reply: input.post.replyToDigest !== undefined, ownPost: input.post.authorReply === true } }),
+    ...(cues.now || cues.priorComments || cues.answerQuestion ? { cues } : {}),
   })
 }
 

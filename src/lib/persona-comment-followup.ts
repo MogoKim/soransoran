@@ -43,7 +43,7 @@ import { requestShapeRejected, transientProviderError } from './content-core/gen
 import { AUTO_PERSONA_COMMENTS_PER_POST_MAX } from './persona-comment-auto-lane'
 import { kstDayStart } from './persona-cap'
 import { MEMBER_COMMENT_LIMIT_ON_PUBLISH } from './persona-comment-queue'
-import { COMMENT_REACTION_ROLES, type ReactionType } from './persona-reaction-roles'
+import { FOLLOWUP_REACTION_ROLES, type ReactionType } from './persona-reaction-roles'
 import {
   PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX,
   PERSONA_COMMENTS_PER_POST_MAX,
@@ -393,10 +393,14 @@ function replyTargetOpen(f: FollowupPostFacts, c: FollowupCommentRow, consumed: 
   return { ok: true, threadRootId: ctx.threadRootId }
 }
 
-/** 앞에서부터 입력이 서는 첫 역할을 쓴다 — 계획의 모양이 먼저고, 못 서면 한마디 · 되묻기 · 공감 · 경험 순이다 */
+/**
+ * 앞에서부터 입력이 서는 첫 역할을 쓴다 — 계획의 모양이 먼저고, 못 서면 한마디 · 되묻기 · 공감 · 경험 순이다.
+ * 🔴 계획이 뽑은 부드러운 다른 의견(`rebuttal`)은 추가 댓글 자리에서 선다(`FOLLOWUP_REACTION_ROLES` · 댓글 ②).
+ *    그 Persona 가 반박을 맡지 않으면(`forbiddenReactionRoles`) 입력이 서지 않아 다음 역할로 간다 — 대체 순서에 반박은 없다.
+ */
 const rolesOf = (shape: ReactionType): ReactionType[] =>
   [shape, ...(['other', 'question', 'empathy', 'experience'] as const).filter((r) => r !== shape)]
-    .filter((r) => COMMENT_REACTION_ROLES.includes(r))
+    .filter((r) => FOLLOWUP_REACTION_ROLES.includes(r))
 
 /**
  * 🔴 **이 순번에서 지금 설 수 있는 자리 — 계획이 정한 종류가 먼저, 그 뒤는 새 사람의 자리(글에 답 · 남의 댓글에 답)다.**
@@ -1046,7 +1050,7 @@ export function verifyStamp(raw: unknown, expect: { postId: string; dedupKey: st
   if (s.parentCommentId !== null && (typeof s.parentCommentId !== 'string' || s.parentCommentId === '')) {
     return { ok: false, reason: '답글 대상이 모양이 아니다' }
   }
-  if (typeof s.hook !== 'string' || !COMMENT_REACTION_ROLES.includes(s.hook as ReactionType)) return { ok: false, reason: '도장의 자리 모양이 정본 역할이 아니다' }
+  if (typeof s.hook !== 'string' || !FOLLOWUP_REACTION_ROLES.includes(s.hook as ReactionType)) return { ok: false, reason: '도장의 자리 모양이 정본 역할이 아니다' }
   return { ok: true, stamp: s as FollowupStamp }
 }
 
