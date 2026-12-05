@@ -75,6 +75,10 @@ const MUTATIONS: Mutation[] = [
   M('③ 태그 3개 상한이 풀림', TAGS, JUDGE_CHECK, '    if (out.length === MAX_POST_TAGS) break\n', ''),
   M('③ 트랜잭션이 태그를 쓰지 않음', TX, PUB_CHECK,
     "        await tx.postTag.createMany({ data: tagRows.map((t) => ({ postId: post.id, tagId: t.id, source: 'AUTO' as const })) })\n", ''),
+  // ── ④ 되돌림 — v6 READY 재고 ──
+  M('④ v6 을 옛 판에서 뺌(v6 READY 재고 발행 0)', PUB, PUB_CHECK, "  'auto-judge-v4',\n  'auto-judge-v6',\n", "  'auto-judge-v4',\n"),
+  M('④ v6 을 진열 같은 옛 판에서 뺌(v6 뷰티 · 연예 재고가 LIFE 로 샘)', PUB, PUB_CHECK,
+    "export const SAME_DISPLAY_LEGACY_RULE_VERSIONS: readonly string[] = [\n  'auto-judge-v6',\n]", 'export const SAME_DISPLAY_LEGACY_RULE_VERSIONS: readonly string[] = []'),
 ]
 
 /** 판정 FAIL 줄 — 판정 검사는 ❌ · 발행 검사는 `N PASS · M FAIL`(M ≥ 1) */
