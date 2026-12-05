@@ -1011,12 +1011,26 @@ async function listProbe(): Promise<void> {
     process.exit(1)
   }
   lockHandle = lock.handle
-  const chromium = await loadChromium()
-  const browser = await chromium.launch(browserLaunchOptions({ channel: process.env[BROWSER_CHANNEL_ENV], headless: true }))
+  /**
+   * 🔴 실패해도 Slack 세션 알림 · 회차 기록을 남기지 않는다 — 수집기 catch 로 던지지 않는다.
+   *    알림은 하루 한 번 키라, 확인 실행이 보내면 그날 정기 회차의 진짜 차단 알림이 묻힌다.
+   */
+  const browser = await (async () => {
+    try {
+      const chromium = await loadChromium()
+      return await chromium.launch(browserLaunchOptions({ channel: process.env[BROWSER_CHANNEL_ENV], headless: true }))
+    } catch (e) {
+      console.error(`\n🛑 목록 꼴 확인 — 브라우저를 못 띄웠다: ${e instanceof Error ? e.message : String(e)}\n`)
+      process.exitCode = 1
+      return null
+    }
+  })()
+  if (browser === null) return
   const listedAt = new Date()
   try {
     const page = await openAnonymousPage(browser)
-    console.log(`  🔎 목록 꼴 확인 — 로그인 없는 창 · ${LIST_GUARD_SOURCE} · 1~${maxPages}쪽 · 계정 요청 0 · 본문 0 · 파일 쓰기 0`)
+    console.log(`  🔎 목록 꼴 확인 — 로그인 없는 창 · ${LIST_GUARD_SOURCE} · 1~${maxPages}쪽 · 계정 요청 0 · 본문 0`
+      + ` · 목록 파일 · 회차 기록 · 알림 0 (보호장치 장부 ${LIST_GUARD_SOURCE} 에 쪽마다 1건이 더해진다)`)
     const items: NaverListItem[] = []
     for (let p = 1; p <= maxPages; p += 1) {
       if (p > 1) await sleep(randomDelay(DELAY_LIST_MS))
@@ -1026,6 +1040,7 @@ async function listProbe(): Promise<void> {
       } catch (e) {
         if (!(e instanceof LoginWallStop)) throw e
         console.log(`  ${p}p 🔴 로그인 화면으로 넘어갔다 — 이 카페는 로그인 없는 목록을 못 읽는다(배포하면 회차마다 newest 로 대체된다)`)
+        process.exitCode = 1
         return
       }
       await sleep(randomDelay(DELAY_LIST_MS))
@@ -1051,6 +1066,11 @@ async function listProbe(): Promise<void> {
     console.log(`  ▸ 합 ${items.length}줄 · 후보 창(${new Date(window.fromMs).toISOString()} 뒤 · 쓴 지 1h 이상) 후보 ${cands.length}`
       + ` · 댓글 읽은 후보 ${items.filter((i) => i.sourceCommentCountRead && timed.some((t) => t.sourceArticleId === i.sourceArticleId && earlyCandidateOf(t, window) !== null)).length}`)
     console.log('  🔴 계정 창 0 · 회원 확인 0 · 본문 0 · 목록 파일 · 회차 기록 쓰기 0')
+  } catch (e) {
+    const how = e instanceof GuardedNavigationError ? ` [${e.blockedBy} · ${e.phase}]` : ''
+    console.error(`\n🛑 목록 꼴 확인 실패${how} — ${e instanceof Error ? e.message : String(e)}`
+      + '\n   (알림 · 회차 기록 0 — 이 카페는 로그인 없는 목록을 못 읽을 수 있다. 막혔으면 그 카페만 newest 로 배포)\n')
+    process.exitCode = 1
   } finally {
     await browser.close().catch(() => {})
   }

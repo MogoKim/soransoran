@@ -275,6 +275,12 @@ const makeBrowser = () => {
   check('🔴 --list-probe 는 로그인 없는 창 목록만 — 계정 창 · 회원 확인 · 본문 · 파일 쓰기 0',
     probe.length > 0 && /openAnonymousPage\(browser\)/.test(probe) && /open\(page, url, LIST_GUARD_SOURCE\)/.test(probe)
       && !/openLanePages|storageState|sessionPath|ARTICLE_URL|CAFE_HOME_URL|\bGUARD_SOURCE\b|writeJsonl|appendRunRecord|appendDetailLedger|markRun/.test(probe.replace(/LIST_GUARD_SOURCE/g, 'L')))
+  check('🔴 --list-probe 실패는 알림 · 회차 기록 없이 exit 1 — 하루 한 번 알림 키를 확인 실행이 쓰지 않는다',
+    !/notifySessionAlert|finishRun|fail\(/.test(probe) && (() => {
+      // 바깥 catch(마지막 catch ~ finally) 가 던지지 않고 exit 1 로 끝내야 한다
+      const outer = probe.slice(probe.lastIndexOf('} catch (e) {'), probe.lastIndexOf('} finally {'))
+      return outer.length > 0 && /process\.exitCode = 1/.test(outer) && !/\bthrow\b/.test(outer)
+    })())
   check('--list-probe 는 live 갈래 맨 앞에서 끝난다(회차 기록 · 세션 판정 앞)',
     COLLECTOR.indexOf('if (LIST_PROBE) {') > 0 && COLLECTOR.indexOf('if (LIST_PROBE) {') < COLLECTOR.indexOf('runId: runIdOf(OPEN_ISO)')
       && COLLECTOR.indexOf('if (LIST_PROBE) {') < COLLECTOR.indexOf('const sv = judgeSession('))

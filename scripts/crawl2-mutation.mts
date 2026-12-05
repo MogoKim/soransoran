@@ -34,6 +34,7 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '고르기 — 여는 순서 정순', edits: [{ file: F.supply, find: "openOrder: opts.order === 'early-comments' ? [...picked].reverse() : [...picked]", replace: 'openOrder: [...picked]' }] },
   { name: '고르기 — 쓴 지 1h 하한 끔', edits: [{ file: F.table, find: '    if (age < EARLY_MIN_AGE_MS || posted < w.fromMs) return null', replace: '    if (posted < w.fromMs) return null' }] },
   { name: '고르기 — 댓글 미상을 0 으로(뒤로 보내지 않음)', edits: [{ file: F.supply, find: '  if ((ca === null) !== (cb === null)) return ca === null ? 1 : -1\n', replace: '' }] },
+  { name: '확인 실행 — 실패를 수집기 catch(알림)로 던진다', edits: [{ file: F.collector, find: "    process.exitCode = 1\n  } finally {\n    await browser.close().catch(() => {})", replace: "    throw e\n  } finally {\n    await browser.close().catch(() => {})" }] },
   { name: '고르기 — 수집기가 순위 순서로 본문을 연다', edits: [{ file: F.collector, find: 'for (const [idx, id] of plan.openOrder.entries())', replace: 'for (const [idx, id] of plan.picked.entries())' }] },
   // ③ 몫
   { name: '몫 — 목록을 계정에 다시 셈', edits: [{ file: F.table, find: '  return (lane.listOnAccount ? lane.maxListPages : 0) + ', replace: '  return lane.maxListPages + ' }] },
