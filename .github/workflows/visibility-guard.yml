@@ -721,6 +721,8 @@ jobs:
         run: |
           npm run micro-seed:navercafe-check
           npm run persona:voice-evidence-check
+          # 12-05 수집 재설계 — 로그인 없는 목록 창 · 쪽 규칙 · 시간당 댓글 순 · 장부 분리 · 되돌림 한 칸 (새 step 아님)
+          npm run check:crawl2
           npm run persona:reference-supplement-check
           npm run persona:voice-consumer-check
           # 새 묶음 voiceBand 상한 — 말투 배정이 판정과 같은 식으로 고르는가 + 변이(2026-11-23)

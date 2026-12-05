@@ -287,7 +287,8 @@ console.log('\n④ 수집 보호장치 (예산 · backoff · 차단기) — 바�
 
   const store = codeOf('scripts/lib/collect-guard-store.mts')
   check('🔴 저장 계층이 예산·차단기를 먼저 본다 (잠금 안에서)',
-    /const gate = canRequest\(state, now\.getTime\(\), \{ accountUsedToday:/.test(store))
+    // 12-05: 계정 하루 합은 계정 창 source 만 · 같은 카페 다른 창(로그인 없는 목록)의 403 · 429 차단기도 같이 본다
+    /const gate = canRequest\(state, now\.getTime\(\), \{\s*\.\.\.\(isSourceId\(source\) \? \{ accountUsedToday: accountUsedToday\(now, \{ \[source\]: state \}\) \} : \{\}\),\s*sibling,/.test(store))
   check('🔴 막히면 요청을 보내지 않고 던진다', /수집 보호장치가 막았다/.test(store))
   check('🔴 판정부는 순수 함수다 — 파일·네트워크를 모른다', (() => {
     const lib = codeOf('src/lib/collect-guard.ts')
@@ -930,9 +931,12 @@ console.log('\n⑮ Naver 수집기도 같은 보호장치를 지난다')
 {
   const nav = codeOf('scripts/micro-seed-collect-navercafe.mts')
   const store = codeOf('scripts/lib/collect-guard-store.mts')
-  // 🔴 보호 지점 3곳 — 카페 홈 회원 확인(2026-10-07) · 목록 · 상세. 늘면 여기서 드러난다
+  // 🔴 보호 지점 — 카페 홈 회원 확인(2026-10-07) · 상세 · 목록 꼴 확인(`--list-probe`)이 `await open(` 3곳,
+  //    정기 목록은 목록 단계(`navercafe-list-lane`)에 같은 open() 을 넘긴다(12-05). 늘면 여기서 드러난다
+  const laneLib = codeOf('scripts/lib/navercafe-list-lane.mts')
   check('🔴 회원 확인·목록·상세 이동이 guardedNavigate 를 지나는 open() 하나를 쓴다',
-    (nav.match(/guardedNavigate\(\{/g) ?? []).length === 1 && (nav.match(/await open\(/g) ?? []).length === 3)
+    (nav.match(/guardedNavigate\(\{/g) ?? []).length === 1 && (nav.match(/await open\(/g) ?? []).length === 3
+      && /navigate: open,/.test(nav) && !/goto\(|guardedNavigate/.test(laneLib) && (laneLib.match(/await d\.navigate\(/g) ?? []).length === 1)
   /**
    * 🔴 **모든 `page.goto` 가 `guardedNavigate` 의 콜백 안에 있어야 한다.**
    *    하나라도 밖에 있으면 그 요청만 보호장치를 우회한다 — 그 상태로 "구현 완료" 라고 적으면
@@ -990,7 +994,7 @@ console.log('\n⑮ Naver 수집기도 같은 보호장치를 지난다')
   })())
   // 🔴 문서가 "구현 완료" 라고 적으려면 세 소스가 전부 연결돼 있어야 한다
   check('🔴 수집기의 모든 이동이 보호장치를 지난다',
-    (nav.match(/guardedNavigate\(\{/g) ?? []).length === 1 && (nav.match(/await open\(/g) ?? []).length === 3)
+    (nav.match(/guardedNavigate\(\{/g) ?? []).length === 1 && (nav.match(/await open\(/g) ?? []).length === 3 && /navigate: open,/.test(nav))
   check('🔴 NAVER_GUARD_NOT_IMPLEMENTED 를 남겨 두지 않았다 — 실제로 연결했다',
     !/NAVER_GUARD_NOT_IMPLEMENTED/.test(codeOf('src/lib/scale-supply-plan.ts'))
     && !read(RUNBOOK).includes('NAVER_GUARD_NOT_IMPLEMENTED'))
