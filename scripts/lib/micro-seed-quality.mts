@@ -59,8 +59,9 @@ export type QualityFlag =
  *
  * 🔴 `medicalOrAdLikely` 는 여기 없다. 제목에서도 드러나기 때문이다 —
  *    `눈썹거상은 얼마정도 할까요?` 는 제목만으로 충분하다. **있는 텍스트만 보는 것**은 억지 계산이 아니다.
- * 🔴 인용 · 미디어(`quotedOrMediaLikely`) · 링크 과다(`linkHeavyBody`) 플래그와 상업 유도 낱말은 지웠다(2026-12-06 · REDESIGN-1206 §3-D) —
- *    계산만 하고 어느 판정 · 순서에도 쓰이지 않았다(수집 순서는 시간당 댓글 · 최신이고, 얇은 행 점수는 0 이다).
+ * 🔴 인용 · 미디어(`quotedOrMediaLikely`) · 링크 과다(`linkHeavyBody`) 플래그는 지웠다(2026-12-06 · REDESIGN-1206 §3-D) —
+ *    계산만 하고 어느 판정 · 순서에도 쓰이지 않았다(`planAutoFetch` 는 점수를 순서·관문에 쓰지 않는다).
+ *    상업 유도 낱말은 남긴다 — `medicalOrAdLikely` 로 수집 보류 · 82쿡 건너뛰기에 쓰인다.
  */
 export const DETAIL_ONLY_FLAGS: readonly QualityFlag[] = [
   'imageLikelyBody', 'personalExperienceLikely', 'practicalConcernLikely',
@@ -150,7 +151,7 @@ const PRACTICAL_CONCERN =
 // ─────────────────────────────────────────────────────────
 // 본문 위험 신호 (Q-1 보강)
 //
-// 🔴 이것도 **거부하지 않는다.** 4232047 이 계기다 —
+// 🔴 이 둘도 **거부하지 않는다.** 4232047 이 계기다 —
 //    제목만으로는 깨끗해 보여 score 75 로 상위권이었는데,
 //    본문 첫 줄이 "장영란이 눈썹거상했다면서요" 였고 피부과와 가격 문의가 이어졌다.
 //    사람이 본문을 읽어야만 걸러졌다. 그 판단을 플래그로 앞당긴다.
@@ -166,6 +167,11 @@ const MEDICAL_PROCEDURE =
 
 /** 가격을 묻거나 밝히는 표현 */
 const PRICE_ASK = /(얼마|비용|가격|견적|시술비|수술비|\d[\d,]*\s*만원)/g
+
+/**
+ * 상업 유도. 🔴 이건 **단독으로도** 신호다 — 가격 질문 없이도 광고에 가깝다.
+ */
+const COMMERCIAL_PROMO = /(할인|쿠폰|공구|협찬|프로모션|이벤트\s*참여|구매\s*링크|주문\s*링크|체험단)/g
 
 
 /** 정규식 전역 매칭 결과를 중복 없이 모은다 */
@@ -237,14 +243,15 @@ export function assessCandidate(input: QualityInput): QualityAssessment {
   // 🔴 시설·시술만으로는 붙이지 않는다.
   //    `턱관절치과 다녀온후…` 는 실제로 발행한 좋은 후보였다 — 그런 글까지 위험으로 칠하면
   //    플래그가 소음이 되고, 소음이 되면 사람이 안 본다.
-  //    가격을 묻는 순간 성격이 달라진다(4232047). 광고 · 판매 여부는 판정 모델(`promotion`)이 본다.
+  //    가격을 묻는 순간 성격이 달라진다(4232047). 상업 유도는 그 자체로 신호다.
   const facility = collect(MEDICAL_FACILITY, both)
   const procedure = collect(MEDICAL_PROCEDURE, both)
   const price = collect(PRICE_ASK, both)
+  const promo = collect(COMMERCIAL_PROMO, both)
   const medicalWithPrice = (facility.length > 0 || procedure.length > 0) && price.length > 0
-  if (medicalWithPrice) {
+  if (medicalWithPrice || promo.length) {
     flags.push('medicalOrAdLikely')
-    note('medicalOrAdLikely', [...facility, ...procedure, ...price].slice(0, 6))
+    note('medicalOrAdLikely', [...facility, ...procedure, ...price, ...promo].slice(0, 6))
   }
 
   // ── 댓글수 ──────────────────────────────────────────

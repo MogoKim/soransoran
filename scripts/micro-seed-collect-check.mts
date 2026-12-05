@@ -79,7 +79,7 @@ const bad = (name: string, kind: string, detail: string) => {
   // 🔴 (quality-v30) 짧은 글은 감점하지 않는다 — 두 줄짜리 글도 게시판 글이다. 길이만 다른 두 원천은 점수가 같다
   const bodyOk = selectionScore(at(3, '가'.repeat(60))) === selectionScore(at(3, filler))
   const titleOk = selectionScore(at(3, filler, '가가')) === selectionScore(at(3, filler, '가'.repeat(30)))
-  // 🔴 (12-06 · REDESIGN-1206 §3-D) 링크 과다 · 인용 · 상업 유도 플래그는 지웠다 — 계산만 하고 어디서도 쓰이지 않았다
+  // 🔴 (12-06 · REDESIGN-1206 §3-D) 링크 과다 · 인용 플래그는 지웠다 — 계산만 하고 어디서도 쓰이지 않았다
   const url = `https://example.com/${'a'.repeat(20)}`
   const noLinkFlag = !(at(3, `${url}${'가'.repeat(100 - url.length)}`).flags as string[]).includes('linkHeavyBody')
 
@@ -268,15 +268,15 @@ const bad = (name: string, kind: string, detail: string) => {
 
 // ── ㉘ medicalOrAdLikely 는 조합을 요구한다 ─────────────
 //    시설·시술 어휘만으로 붙이면 "무릎 수술 후기" 같은 진짜 생활 고민까지 위험으로 칠한다.
-//    가격을 묻는 순간 성격이 달라진다. 🔴 (12-06) 상업 유도 낱말은 지웠다 — 광고 · 판매는 판정 모델(`promotion`)이 본다.
+//    가격을 묻는 순간 성격이 달라진다. 상업 유도는 그 자체로 신호다.
 {
   const at = (t: string, b: string) => assessCandidate({ originalTitle: t, sourceCommentCount: 3, rawBody: b })
   const facilityOnly = !at('치과 다녀왔어요', '치과에서 스케일링 받고 왔어요. 증상이 나아졌으면 좋겠네요').flags.includes('medicalOrAdLikely')
   const withPrice = at('치과 스케일링', '치과에서 스케일링 얼마인가요?').flags.includes('medicalOrAdLikely')
-  const promoAlone = !at('영양제 공구해요', '이번에 공구 진행합니다. 참여하실 분 계신가요').flags.includes('medicalOrAdLikely')
+  const promoAlone = at('영양제 공구해요', '이번에 공구 진행합니다. 참여하실 분 계신가요').flags.includes('medicalOrAdLikely')
   const priceAlone = !at('장 볼 때 얼마나 쓰세요', '요즘 장보면 얼마나 나오세요? 반찬값이 부담이에요').flags.includes('medicalOrAdLikely')
   if (facilityOnly && withPrice && promoAlone && priceAlone) {
-    ok('medicalOrAdLikely 는 조합을 요구한다', 'policy', '시설만 ✕ · 시설+가격 ○ · 상업유도 단독 ✕(지움) · 가격만 ✕')
+    ok('medicalOrAdLikely 는 조합을 요구한다', 'policy', '시설만 ✕ · 시설+가격 ○ · 상업유도 단독 ○ · 가격만 ✕')
   } else {
     bad('medicalOrAdLikely 는 조합을 요구한다', 'policy',
       `시설만=${facilityOnly} 시설+가격=${withPrice} 유도단독=${promoAlone} 가격만=${priceAlone}`)
