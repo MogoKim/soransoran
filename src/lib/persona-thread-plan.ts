@@ -34,7 +34,7 @@ export type PlanSlot = {
   /** 이 글의 몇 번째 Persona 댓글인가(2부터) */
   ordinal: number
   kind: PlanSeatKind
-  /** 이 자리의 모양 — 한마디(other) · 공감 · 되묻기 · 경험으로 답 */
+  /** 이 자리의 모양 — 한마디(other) · 공감 · 되묻기 · 경험으로 답 · 부드러운 다른 의견(글에 답 · 답글 자리만) */
   shape: ReactionType
   /** 앞 Persona 댓글에서 이만큼 지난 뒤에 선다 */
   gapMs: number
@@ -67,10 +67,15 @@ function binomialSizeCdf(min: number, n: number, p: number): readonly (readonly 
   })
 }
 /** 자리 종류가 허용하는 모양 — 그 안에서 실제 몫(`REAL_REACTION_SHARE`)으로 뽑는다 */
+/**
+ * 🔴 **부드러운 다른 의견(`rebuttal`)은 글에 답 · 답글 자리에만**(댓글 ② · 창업자 11-28 결정 2 — 실제 카페만큼 · 첫 댓글 제외).
+ *    글쓴이 자리에는 없다 — 글쓴이가 자기 글에 반박하지 않는다. 첫 댓글(1번 자리)은 이 표 밖이다(`COMMENT_REACTION_ROLES` 에 없다).
+ *    🔴 모양만 바뀐다 — 크기 · 자리 종류 · 순서 · 간격은 다른 씨앗이라 열린 글의 계획이 그대로다(`comment2-check` ⑧).
+ */
 const SHAPES: Readonly<Record<PlanSeatKind, readonly ReactionType[]>> = {
-  post: ['other', 'empathy', 'question', 'experience'],
+  post: ['other', 'empathy', 'question', 'experience', 'rebuttal'],
   author: ['other', 'experience', 'question'],
-  reply: ['other', 'empathy', 'question'],
+  reply: ['other', 'empathy', 'question', 'rebuttal'],
 }
 /** 자리 종류의 몫 — 새 사람의 글에 답 절반 · 글쓴이 답글 4분의 1(상한 `PLAN_AUTHOR_SEATS_MAX`) · 나머지 답글 */
 const POST_SHARE = 0.5
@@ -136,6 +141,14 @@ export function threadPlanOf(postId: string, publishedAtMs: number | null, hot: 
     return { ordinal, kind, shape: pick(SHAPE_CDF[kind], unitOf('plan-shape', postId, String(ordinal))), gapMs: gaps[i]! }
   })
   return { size, slots }
+}
+
+/**
+ * 🔴 **계획의 첫 "글에 답" 자리의 순번**(댓글 ②) — 글이 묻는다면 그 물음에 답하는 자리다. 없으면 null(크기 2 · 3 의 일부 계획).
+ *    위에서 첫 "글에 답"을 세 번째 댓글 안으로 당겨 두었으므로 2 또는 3 이다.
+ */
+export function firstPostOrdinalOf(plan: ThreadPlan): number | null {
+  return plan.slots.find((s) => s.kind === 'post')?.ordinal ?? null
 }
 
 /**

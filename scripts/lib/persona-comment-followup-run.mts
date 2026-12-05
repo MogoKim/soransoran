@@ -36,6 +36,8 @@ import { judgePostAuthor, type ModelSelection } from '../../src/lib/persona-comm
 import type { ModelCanon } from '../../src/lib/persona-comment-provenance'
 import { buildCommentInput, postPersonaMarksOf, selfFactsOf, voiceEvidenceFromAssets, type CommentInput, type CommentInputPost } from '../../src/lib/persona-comment-input'
 import { hasMenopauseExperience, hasSpouseStrain } from '../../src/lib/persona-life-facts'
+import { priorCommentDigestsOf } from '../../src/lib/persona-comment-context'
+import { firstPostOrdinalOf, threadPlanOf } from '../../src/lib/persona-thread-plan'
 import { isAdviceForbidden } from '../../src/lib/persona-reaction-roles'
 import { judgeSourceContext } from '../../src/lib/persona-comment-source-context'
 import { judgeRealMember } from '../../src/lib/real-member-gate'
@@ -83,12 +85,11 @@ export const FOLLOWUP_SWEEP_MAX = 20
 /** 프롬프트에 싣는 답글 대상 요약 길이 — 🔴 원문 전문은 나가지 않는다 */
 export const FOLLOWUP_REPLY_DIGEST_CHARS = 120
 const DIGEST_CHARS = 600
-const COMMENT_DIGEST_CHARS = 60
 
 /** 추가 댓글 한 자리의 입력 글 칸을 만드는 사실 — 회차가 읽은 그대로 넘긴다 */
 export type FollowupPostInputFacts = {
   post: { id: string; title: string; content: string; boardType: string }
-  /** 이 글의 살아 있는 댓글(지운 것 제외) — 회차가 읽은 순서 그대로 */
+  /** 이 글의 살아 있는 댓글(지운 것 제외) — 🔴 오래된 것부터 시각순(앞 댓글 발췌가 최근 6개를 고른다) */
   liveComments: readonly Pick<FollowupCommentRow, 'id' | 'commentOrigin' | 'personaId'>[]
   /** 댓글 본문 — 답글 대상 · 앞 댓글 요약에 쓴다 */
   contentOf: ReadonlyMap<string, string>
@@ -98,6 +99,11 @@ export type FollowupPostInputFacts = {
   authorPersonaId: string | null
   /** 이 Persona 가 쓴 다른 글의 제목 — 자기 이야기로 말해도 되는 사실(`selfFactsOf`) */
   ownPostTitles: readonly string[]
+  /**
+   * 🔴 이 글 대화 계획의 첫 "글에 답" 자리 순번(`firstPostOrdinalOf(threadPlanOf(…))` · 댓글 ②) — 없으면 null.
+   *    이 순번의 "글에 답" 자리에서만 글의 물음에 답하라는 한 줄이 붙을 수 있다. 회차와 재생성 도구가 같은 계획 함수로 센다.
+   */
+  firstPostOrdinal: number | null
 }
 
 /**
@@ -122,10 +128,13 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
     menopauseExperienced: hasMenopauseExperience(
       pe.identity !== null && typeof pe.identity === 'object' ? (pe.identity as { menopauseStatus?: string | null }).menopauseStatus : null),
     spouseStrain: hasSpouseStrain(pe.identity),
+    // 🔴 계획의 첫 "글에 답" 자리만 — 둘째 "글에 답" · 글쓴이 · 답글 자리 · 대신 선 자리는 아니다(댓글 ②)
+    ...(seatGo.target.kind === 'post' && seatGo.ordinal === f.firstPostOrdinal ? { firstPostSeat: true as const } : {}),
   }
   return {
     id: post.id, title: post.title, bodyDigest: post.content.slice(0, DIGEST_CHARS), boardLabel: post.boardType,
-    existingCommentDigests: liveComments.map((c) => (contentOf.get(c.id) ?? '').slice(0, COMMENT_DIGEST_CHARS)),
+    // 🔴 앞 댓글 — 최근 6개까지 각 120자(첫 댓글과 같은 상수 · 댓글 ②)
+    existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => contentOf.get(c.id) ?? '')),
     ...(replyToDigest === undefined ? {} : { replyToDigest }),
     ...(replyToWriter === undefined ? {} : { replyToWriter }),
     ...(seatGo.speaker.kind === 'author' ? { authorReply: true as const } : {}),
@@ -436,6 +445,8 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const postIds = posts.map((p) => p.id)
   const comments = postIds.length === 0 ? [] : await prisma.comment.findMany({
     where: { postId: { in: postIds } },
+    // 🔴 시각순 — 앞 댓글 발췌(최근 6개)와 앞 Persona 표지(최근 8개)가 "최근"을 이 순서로 센다(댓글 ②)
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: {
       id: true, postId: true, parentId: true, createdAt: true, isDeleted: true, authorId: true,
       commentOrigin: true, personaId: true, operatorWriterId: true, content: true,
@@ -685,6 +696,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
           liveComments, contentOf, seat: seatGo,
           persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: facts.authorPersonaId ?? null,
           ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),
+          firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(postId, facts.publishedAtMs, facts.hot)),
         })
         let built: ReturnType<typeof buildCommentInput> | null = null
         for (const role of roles) {

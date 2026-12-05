@@ -38,7 +38,8 @@ export const FORBIDDEN_REACTION_ROLES: readonly string[] = ['advice', 'caution']
  *    생성기가 거부한다. `persona-comment-engine-check` 가 부분집합임을 행동으로 잠근다.
  *
  *    `rebuttal`(반박)·`information`(정보)는 넣지 않는다.
- *    반박은 첫 댓글로 붙을 자리가 아니고, 정보 제공은 조언 금지선에 너무 가깝다.
+ *    반박은 첫 댓글로 붙을 자리가 아니고(창업자 11-28 결정 2 — 첫 댓글 제외), 정보 제공은 조언 금지선에 너무 가깝다.
+ *    🔴 이 목록은 첫 댓글 planner 가 쓴다 — 반박을 여기 넣으면 첫 댓글에 반박이 붙는다. 추가 댓글은 `FOLLOWUP_REACTION_ROLES`.
  *
  * 🔴 **`other` 를 넣었다** (2026-09-10, 창업자 판정 A).
  *
@@ -60,15 +61,24 @@ export const COMMENT_REACTION_ROLES: readonly ReactionType[] = [
 ]
 
 /**
+ * 🔴 **추가 댓글 자리가 설 수 있는 모양** (댓글 ② · 2026-12-05) — 첫 댓글 역할에 부드러운 다른 의견(`rebuttal`) 하나를 더한다.
+ *    대화 계획(`persona-thread-plan`)이 글에 답 · 답글 자리에 실제 몫으로만 뽑고, 자리 · 도장 검증(`persona-comment-followup`)이 이 목록을 본다.
+ *    🔴 대체 순서(못 서면 한마디 · 되묻기 · 공감 · 경험)에는 반박이 없다 — 반박은 계획이 뽑은 자리에서만 선다.
+ *    안내문은 이미 있다(`REACTION_GUIDE.rebuttal` — 조심스러운 다른 생각 · 가르치지 않고 "저는 이랬어요").
+ */
+export const FOLLOWUP_REACTION_ROLES: readonly ReactionType[] = [...COMMENT_REACTION_ROLES, 'rebuttal']
+
+/**
  * 🔴 **실제 댓글의 역할 몫 — 역할을 고를 때 쓰는 단 한 곳** (2026-11-21).
  *
  *    위 실측과 같은 측정이다 — 정본 참고 댓글 자산 879건을 `classifyReaction`(scripts/lib/voice-comment-signals.mts)으로
- *    잰 값: other 715 · question 101 · empathy 47 · experience 6 (rebuttal 7 · information 3 은 배정하지 않는 역할이라 몫이 없다).
+ *    잰 값: other 715 · question 101 · empathy 47 · rebuttal 7 · experience 6 (information 3 은 배정하지 않는 역할이라 몫이 없다).
  *    대화 계획(`persona-thread-plan`)은 자리가 허용하는 역할 안에서 이 몫으로 뽑고,
  *    planner(`persona-comment-planner`)는 몫에 비해 덜 쓰인 역할부터 고른다. 고르게 돌리지 않는다.
+ *    🔴 `rebuttal` 몫(7/879 · 댓글 ②)은 추가 댓글 계획만 쓴다 — 첫 댓글 planner 는 `COMMENT_REACTION_ROLES` 안에서만 고르므로 반박을 뽑지 않는다.
  */
 export const REAL_REACTION_SHARE: Readonly<Partial<Record<ReactionType, number>>> = {
-  other: 0.813, question: 0.115, empathy: 0.053, experience: 0.007,
+  other: 0.813, question: 0.115, empathy: 0.053, experience: 0.007, rebuttal: 7 / 879,
 }
 
 /**

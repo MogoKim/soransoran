@@ -337,6 +337,8 @@
     "check:persona-followup-reselect-mutation": "tsx --tsconfig tsconfig.ops.json scripts/persona-comment-followup-reselect-mutation.mts",
     "check:persona-comment-speaker": "tsx --tsconfig tsconfig.ops.json scripts/persona-comment-speaker-check.mts",
     "check:persona-comment-speaker-mutation": "tsx --tsconfig tsconfig.ops.json scripts/persona-comment-speaker-mutation.mts",
+    "check:comment2": "tsx --tsconfig tsconfig.ops.json scripts/comment2-check.mts",
+    "check:comment2-mutation": "tsx --tsconfig tsconfig.ops.json scripts/comment2-mutation.mts",
     "persona:followup-db-check": "tsx scripts/persona-comment-followup-db-check.mts",
     "persona:birth-anchors": "tsx scripts/persona-birth-anchor-table.mts",
     "stage:db-check": "tsx scripts/stage-decision-db-check.mts",

@@ -30,6 +30,7 @@ import {
   planCommentDistribution, type PlannerPersona, type PlannerPost,
 } from '../../src/lib/persona-comment-planner'
 import { COMMENT_REACTION_ROLES, isAdviceForbidden } from '../../src/lib/persona-reaction-roles'
+import { PRIOR_COMMENT_DIGEST_CHARS, PRIOR_COMMENT_DIGEST_MAX } from '../../src/lib/persona-comment-context'
 import { judgeSourceContext } from '../../src/lib/persona-comment-source-context'
 import { dedupKeyOf } from '../../src/lib/persona-comment-queue'
 import { judgeRealMember } from '../../src/lib/real-member-gate'
@@ -272,6 +273,7 @@ export async function materializeTargets(args: {
   windowMs: number
   /** 본문 요약 길이 — 🔴 원문 전문은 나가지 않는다 */
   digestChars?: number
+  /** 앞 댓글 발췌 길이 — 생략하면 추가 댓글과 같은 상수(`PRIOR_COMMENT_DIGEST_CHARS` · 120자 · 댓글 ②) */
   commentDigestChars?: number
   /**
    * 🔴 **이미 provider 로 보낸 정확한 조합**(`dedupKeyOf`) — 첫 댓글 lane 만 넘긴다. 생략하면 옛 동작 그대로다.
@@ -289,7 +291,7 @@ export async function materializeTargets(args: {
   recentFailedAttempts?: ReadonlyMap<string, number>
 }): Promise<MaterializeResult> {
   const digestChars = args.digestChars ?? 600
-  const commentDigestChars = args.commentDigestChars ?? 60
+  const commentDigestChars = args.commentDigestChars ?? PRIOR_COMMENT_DIGEST_CHARS
   const windowStartMs = args.nowMs - args.windowMs
 
   const [posts, personas, openKeys, recentRoleCounts, knownNames, capStates] = await Promise.all([
@@ -442,7 +444,8 @@ export async function materializeTargets(args: {
        *    운영 댓글은 `personaId` 가 null 이라 그 관계에 **구조적으로 들어갈 수 없다** —
        *    막는 필터가 아니라 표의 모양이 답한다.
        */
-      existingCommentDigests: pr.comments.map((c) => c.content.slice(0, commentDigestChars)),
+      // 🔴 최근 6개까지(`PRIOR_COMMENT_DIGEST_MAX` · 오래된 것부터 자른다) — 원천이 시각순으로 읽는다(`persona-comment-source-db`)
+      existingCommentDigests: pr.comments.slice(-PRIOR_COMMENT_DIGEST_MAX).map((c) => c.content.slice(0, commentDigestChars)),
     },
     reactionRole,
     voice: voiceEvidenceFromAssets({

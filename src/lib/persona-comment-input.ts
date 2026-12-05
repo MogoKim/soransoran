@@ -111,6 +111,11 @@ export type ThreadSeat = {
   menopauseExperienced: boolean
   /** 부부 사이가 틀어졌거나 갈라섰는가(`hasSpouseStrain`) — 아니면 부부 불화를 자기 일로 말하지 않는다 */
   spouseStrain: boolean
+  /**
+   * 🔴 이 자리가 대화 계획의 **첫 "글에 답" 자리**인가(댓글 ② · `firstPostOrdinalOf`). 그때만 글의 물음에 답하라는 한 줄이 붙을 수 있다.
+   *    아니면 칸이 없다 — 없으면 프롬프트가 한 글자도 바뀌지 않는다.
+   */
+  firstPostSeat?: true
 }
 
 /** 한 글에서 넘기는 앞 Persona 댓글 표지의 상한(시작 · 끝 각각) */
