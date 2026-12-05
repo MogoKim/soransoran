@@ -161,7 +161,7 @@ console.log('\n② 재생 — 고치기 전 근거 묶음(evidence-v1)과 고친
 console.log('\n③ 생성 입력 — 🔴 보존할 사실은 구조로 · 안전한 창작만 허용한다')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 초안 프롬프트 판 = v2-draft-p19', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p19' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p19'))
+  check('🔴 초안 프롬프트 판 = v2-draft-p20', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p20' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p20'))
   for (const id of ['A', 'B', 'C']) {
     const c = CASE(id); const packet = packetOf(c); const plan = planOf(c)
     const keep = sourceKeepOf(plan, packet)
@@ -423,7 +423,7 @@ console.log('\n⑥ 러너 배선 — 🔴 실제 `runContentCore` 가 고친 묶
 async function runOf(c: Case, ask: Ask) {
   return runContentCore({
     artifactId: randomUUID().replace(/-/g, ''), sourceSite: 'navercafe:fixture', sourceArticleId: c.id,
-    title: c.title, maskedBody: c.rawBody,
+    title: c.title, maskedBody: c.rawBody, workingBody: null,
     sourceMeta: { site: 'navercafe:fixture', postedAt: NOW, capturedAt: NOW, imageCount: null, bodyLength: null },
     personas: PERSONAS, personaPoolSize: PERSONAS.length, voiceSourceDigest: 'asset000000000',
     contract: {

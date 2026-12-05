@@ -268,8 +268,17 @@ import {
  * 초안 `v2-draft-p19` · 검수 `v2-review-p15` · 사후 감사 `semantic-audit-prompt-v9`). ③ 초안: 병원 · 의원 · 의사 이름은 일반 표현으로 한 문장 ·
  * 줄 수를 원문에 맞추라던 지시를 "한 문단 1~3문장" 한 줄로 바꿨다. ④ 발행 배정의 "자기 말투 우선"(운영 결과 영향 0)을 지웠다.
  * 막는 검사는 더하지 않았다.
+ *
+ * `quality-v35` (2026-12-06 지문 밤 2) = **보관은 300 · 작업은 전문 · 제목 한 줄.** ① 수집기가 마스킹 · 공지 줄 걷기 뒤의 본문을
+ * 수집 뒤 6시간만 작업 본문으로 둔다(`scripts/lib/working-source.mts` · 수명은 `CAPTURE_AGE_LIMIT_HOURS`). 있으면 계획 · 초안 · 검수 ·
+ * 복제 검사 · 초안 게이트가 작업 묶음(본문 `WORKING_SOURCE_CHARS` 1,500)을 읽고, 산출물에는 300자 기록 묶음(머리+진짜 꼬리)만 남는다
+ * (`human-review-v10` · `workingScope` · `workingChars`). 없으면 앞판 그대로다. ② 흩어진 300 넷이 보관 상수 하나(`RETAINED_SOURCE_CHARS`)를 읽는다.
+ * ③ 전문을 읽은 초안을 저장된 머리로 다시 판정할 때 그 머리를 「잘린 원문」으로 읽지 않는다(`gateBodyLengthOf`).
+ * ④ 초안 제목 줄: 드러내지 못하는 제목만 본문의 이름 · 물음 하나 · 30자까지(`v2-draft-p20`). 막는 검사는 더하지 않았다.
+ * 🔴 v35 보정(12-06 · 운영 v35 행 0 · 배포 전 · 판 이름 그대로 digest `--revise`) — 두 벌 걷기가 「상한에서 잘렸다」를 원래 길이로 본다
+ * (`content-core-v2.7`). 작업 본문(전문)의 끝 줄이 첫 줄을 되풀이하면 그 끝이 잘리던 것을 고쳤다. 새 규칙은 없다.
  */
-export const QUALITY_CONTRACT_VERSION = 'quality-v34'
+export const QUALITY_CONTRACT_VERSION = 'quality-v35'
 
 /**
  * 🔴 **열림 근거** (quality-v4) — `founderGold`: 창업자 gold 재생(`founder-gold.ts`)이 30/30 이고 지금 계약 행에
@@ -379,7 +388,7 @@ export const KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS: readonly string[] = Object.
   'quality-v1', 'quality-v3', 'quality-v4', 'quality-v5', 'quality-v6', 'quality-v7', 'quality-v8', 'quality-v9',
   'quality-v10', 'quality-v11', 'quality-v12', 'quality-v13', 'quality-v14', 'quality-v15', 'quality-v16', 'quality-v17',
   'quality-v18', 'quality-v19', 'quality-v20', 'quality-v22', 'quality-v23', 'quality-v24', 'quality-v25', 'quality-v26',
-  'quality-v27', 'quality-v28', 'quality-v29', 'quality-v30', 'quality-v31', 'quality-v32', 'quality-v33',
+  'quality-v27', 'quality-v28', 'quality-v29', 'quality-v30', 'quality-v31', 'quality-v32', 'quality-v33', 'quality-v34',
 ])
 
 /** 🔴 품질 계약 표식의 상태 — 호출부가 조건을 다시 쓰지 않게 넷으로 명시한다 */
