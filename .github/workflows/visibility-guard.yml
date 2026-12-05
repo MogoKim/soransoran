@@ -818,7 +818,10 @@ jobs:
       #    공식 `count_tokens` 도 추정이고, 이미 보낸 요청의 과금은 취소되지 않는다.
       - name: 공급 AI 비용 장부 (요청 전 차단 · 미정산 예약 · 동시성 · 날짜 경계)
         if: needs.scope.outputs.heavy == 'true'
-        run: npm run supply:ledger-check
+        run: |
+          npm run supply:ledger-check
+          # 🔴 배포 전 재생성 실측(2026-12-06 §3-F) — 같은 장부 판정 · 따로 둔 자리 · 하루 천장 $0.30 과 그 변이. 새 step 이 아니다
+          npm run check:regen-probe && npm run check:regen-probe-mutation
       # 🔴 정기 공급 회차 몫 보호 (2026-09-29) — 2026-09-28 손 실행 17회가 하루 예산을 먼저 써서
       #    정기 4회차가 초안 0건이었다. 손 실행은 남은 정기 슬롯 몫을 남기고 쓴다.
       #    네트워크 0 · 실제 provider 0 · 운영 env·장부 0 (임시 디렉터리 · 임시 HOME).
