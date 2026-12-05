@@ -134,7 +134,7 @@ console.log('\n① 🔴 수집기가 두 번 이어 붙인 본문만 걷어낸�
 console.log('\n② 재생 — 고치기 전 근거 묶음(evidence-v1)과 고친 뒤(evidence-v2)')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 근거 묶음 판 = evidence-v3', EVIDENCE_PACKET_VERSION === 'evidence-v3')
+  check('🔴 근거 묶음 판 = evidence-v4', EVIDENCE_PACKET_VERSION === 'evidence-v4')
   const A = CASE('A'); const B = CASE('B'); const C = CASE('C')
   const pa = packetOf(A); const pb = packetOf(B); const pc = packetOf(C)
   const headOf = (p: SourceEvidencePacket) => p.spans.find((s) => s.kind === 'head')?.text ?? ''
@@ -161,7 +161,7 @@ console.log('\n② 재생 — 고치기 전 근거 묶음(evidence-v1)과 고친
 console.log('\n③ 생성 입력 — 🔴 보존할 사실은 구조로 · 안전한 창작만 허용한다')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 초안 프롬프트 판 = v2-draft-p20', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p20' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p20'))
+  check('🔴 초안 프롬프트 판 = v2-draft-p21', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p21' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p21'))
   for (const id of ['A', 'B', 'C']) {
     const c = CASE(id); const packet = packetOf(c); const plan = planOf(c)
     const keep = sourceKeepOf(plan, packet)
@@ -237,7 +237,7 @@ console.log('\n③ 생성 입력 — 🔴 보존할 사실은 구조로 · 안�
 console.log('\n④ 🔴 검수는 안전한 창작과 위험 사실·핵심 손실을 구분한다')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 검수 판 review-v11 · 검수 프롬프트 p15', V2_REVIEW_PROMPT_VERSION === 'v2-review-p15' && REVIEW_VERSION === 'review-v11')
+  check('🔴 검수 판 review-v11 · 검수 프롬프트 p16', V2_REVIEW_PROMPT_VERSION === 'v2-review-p16' && REVIEW_VERSION === 'review-v11')
   check('🔴 의미 경고 코드 그대로', JSON.stringify(SEMANTIC_HOLD_CODES) === JSON.stringify({
     unsupportedAdditions: 'SEMANTIC_UNSUPPORTED_ADDITION', lifeContradictions: 'SEMANTIC_LIFE_CONTRADICTION',
     droppedFromSource: 'SEMANTIC_DROPPED_FROM_SOURCE', incomplete: 'SEMANTIC_REVIEW_INCOMPLETE',
@@ -465,7 +465,7 @@ async function runOf(c: Case, ask: Ask) {
     && MATERIAL_CONTRACT_LINES.every((l) => r.system.includes(l))
     && REVIEW_SEVERITY_LINES.every((l) => r.system.includes(l))
     && REVIEW_FAMILY_SPECIFICS_LINES.every((l) => r.system.includes(l)))
-  check('🔴 artifact 근거 판 = evidence-v3 · 길이는 한 벌', a.evidence.packetVersion === 'evidence-v3' && a.evidence.bodyLength === packet.bodyLength && packet.bodyLength < c.v1BodyLength)
+  check('🔴 artifact 근거 판 = evidence-v4 · 길이는 한 벌', a.evidence.packetVersion === 'evidence-v4' && a.evidence.bodyLength === packet.bodyLength && packet.bodyLength < c.v1BodyLength)
 
   // 🔴 등급이 러너까지 이어졌는가 — 같은 지적을 참고로 답하면 한 번에 채택, 등급 없이 답하면 지금까지처럼 HOLD
   const line = c.draft.body.split('\n').find((x) => x.trim().length >= 6)!.trim()

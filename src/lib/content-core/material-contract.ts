@@ -11,7 +11,11 @@
  */
 
 /** 🔴 계약 판 — 아래 줄이 한 글자라도 바뀌면 올린다(품질 계약 digest 구성에 들어간다) */
-export const MATERIAL_CONTRACT_VERSION = 'material-contract-v2'
+/**
+ * `material-contract-v3` (quality-v36 · 2026-12-06) — 약한 일반화 허용에서 이름 · 숫자를 예외로 · 죽은 「사진·영상 없이는 읽히지 않는 글」 구절을 지웠다
+ *    (사진 물음은 판정 한 곳이 원천에서 답한다 · 발행된 글은 이미 그 판정을 지났다).
+ */
+export const MATERIAL_CONTRACT_VERSION = 'material-contract-v3'
 
 export const MATERIAL_CONTRACT_LINES: readonly string[] = [
   '## 🔴 실질 변경 계약 — 발행 전 검수와 발행 뒤 감사가 같은 뜻으로 읽는다',
@@ -24,5 +28,5 @@ export const MATERIAL_CONTRACT_LINES: readonly string[] = [
   '시간 표현은 낱말이 달라졌다는 이유만으로 바뀐 것이 아니다. "새벽"·"이 밤"·"밤늦게"처럼 같은 장면의 시간대를 달리 말한 것은 바꿔쓰기다.',
   '  원문에 명시된 시각과 양립할 수 없는 시각을 적어 사건이나 순서가 달라질 때만 실질 변경이다(예: 원문 "퇴근하고 저녁에"를 "출근 전 아침에"로).',
   '막는다(실질 변경): 주체·사건·의미 있는 시간/순서·결과·인과를 바꾼 것 · 원문이나 카드 근거 없는 고위험 개인 사실·주장 ·',
-  '  개인정보·원문 복제 · 사진·영상 없이는 읽히지 않는 글.',
+  '  개인정보·원문 복제.',
 ]

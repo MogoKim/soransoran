@@ -12,8 +12,7 @@
  *    P14  카드 성인 자녀 1 · 은퇴 → "남편이 육아휴직 쓰고 초1 아이를 돌보기로"    지금 집안에 초1 아이가 있다
  *    ```
  *
- * 🔴 **새 사전을 만들지 않는다.** 세 게이트 모두 기존 정본 parser 의 소비자다:
- *    · 자료 의존      `evidence.ts` 의 `VISUAL` · `ASK_TO_SEE_RE` → `readMediaDependency`
+ * 🔴 **새 사전을 만들지 않는다.** 게이트 모두 기존 정본 parser 의 소비자다:
  *    · 1인칭 허가     `original-post-persona-match` 의 문장·절·임자 규칙 → `readSelfClaims`
  *                     · 계획의 `selfBasis` · `warrants`
  *    · 지금 삶과 시제 같은 규칙 → `readSelfChildBands` · `readSelfClaims` · 정본 판정 `judgeLifeHistory`
@@ -27,7 +26,7 @@
  *    막을 이유는 아닌 경우에만 남는 비차단 관찰이다.
  * 🔴 순수 함수다. DB · 네트워크 · 파일 IO 없음.
  */
-import { readMediaDependency, closesSentence, isCutAtCollection } from './evidence'
+import { closesSentence, isCutAtCollection } from './evidence'
 /** 🔴 KST 하루 경계의 정본 — 발행 일일 상한과 같은 함수다 */
 import { kstDayStart } from '../persona-cap'
 import { bandFits, readFamilyOwnership, readFamilySpecifics, type AgeShape } from './family-specifics'
@@ -64,8 +63,6 @@ export const DRAFT_GATE_CODES = [
   'staleTimeClaim',
   /** 🔴 (v3) 다른 커뮤니티에서 본 회원·글의 움직임을 이 곳 이야기처럼 말한다 */
   'externalCommunityClaim',
-  /** 🔴 우리 글에 없는 사진·첨부에 기댄다 */
-  'mediaDependentDraft',
   /** 🔴 (v3) 끝이 잘린 원문 뒤에 원문에 없는 결말을 지어 붙였다 */
   'truncatedSourceCompletion',
   /** 🔴 1인칭 허가(selfBasis) 없이 자기 생활사를 주장한다 */
@@ -124,8 +121,12 @@ export type DraftGateCode = (typeof DRAFT_GATE_CODES)[number]
  *
  * `draft-gates-v15` (quality-v33) — **받아칠 거리가 없는 하소연(`thinVentDraft`) 판정을 지웠다**(2026-11-22 창업자 결정).
  *    묻지 않고 끝나는 하소연도 게시판 글이다 — 질문을 덧붙인 초안만 살아남게 하던 규칙이다. 글의 꼴과 맺음은 원문을 따른다.
+ *
+ * `draft-gates-v16` (quality-v36 · 2026-12-06) — **초안 쪽 사진 정규식 두 벌을 지웠다**(`readMediaDependency` · `judgeLookAsk` →
+ *    `mediaDependentDraft`). 사진 없이 읽히는가는 판정 한 곳(`micro-seed-auto-judge` v6 `readsWithoutPhoto`)이 원천에서 답한다
+ *    (REDESIGN-1206 §3-C · 3-E). 초안이 스스로 「사진 올려봐요」라고 지어 쓴 글은 이제 의미 검수와 발행 뒤 감사가 본다.
  */
-export const DRAFT_GATE_VERSION = 'draft-gates-v15'
+export const DRAFT_GATE_VERSION = 'draft-gates-v16'
 
 /**
  * 🔴 **창의 계약 분류** (quality-v12) — 창업자 승인 의미 경계.
@@ -140,7 +141,7 @@ export const DRAFT_GATE_VERSION = 'draft-gates-v15'
  *      thirdPartyFabrication  — 지어낸 제3자 사건·주장
  *      sourceDistortion       — 원천 시간순서·결과·행위자·결론 왜곡
  *      criticalOmission       — 이야기를 바꾸는 핵심 누락
- *      truncatedMediaCompletion — 잘린 원문 또는 시각 자료에 의존한 완성
+ *      truncatedMediaCompletion — 잘린 원문에 의존한 완성(시각 자료 의존은 quality-v36 부터 판정 v6 몫)
  */
 export const CREATIVITY_BLOCK_CLASS = {
   SAFE_RHETORICAL: 'safeRhetorical',
@@ -171,9 +172,10 @@ export type CreativityBlockClass = (typeof CREATIVITY_BLOCK_CLASS)[keyof typeof 
 export const DRAFT_LIFE_REVIEW_CODES = [
   'maritalStatusConflict', 'careHouseholdConflict', 'childLifeStageConflict', 'unsupportedHealthClaim',
   /**
-   * 🔴 (quality-v3 · 2026-09-28) 원천·시점과 대조하는 넷. quality-v25부터 모호해도 Content Core가 HOLD한다.
+   * 🔴 (quality-v3 · 2026-09-28) 원천·시점과 대조하는 셋. quality-v25부터 모호해도 Content Core가 HOLD한다.
+   *    (quality-v36) 사진 물음(`mediaDependentDraft`)은 지웠다 — 판정 한 곳(`micro-seed-auto-judge` v6)이 답한다.
    */
-  'staleTimeClaim', 'externalCommunityClaim', 'mediaDependentDraft', 'truncatedSourceCompletion',
+  'staleTimeClaim', 'externalCommunityClaim', 'truncatedSourceCompletion',
   /** 🔴 (v3) 계획이 `noLifeFactNeeded` 인데 자기 가족사를 명시해 말한다 — `selfBasis=null` 은 여전히 확정(AUTO_HOLD)이다 */
   'unwarrantedSelfClaim',
 ] as const satisfies readonly DraftGateCode[]
@@ -181,7 +183,6 @@ export type DraftLifeReviewCode = (typeof DRAFT_LIFE_REVIEW_CODES)[number]
 export type DraftLifeReview = { code: DraftLifeReviewCode; detail: string }
 
 export const DRAFT_GATE_LABEL: Readonly<Record<DraftGateCode, string>> = {
-  mediaDependentDraft: '🔴 우리 글에 없는 사진·첨부에 기댄다 — 읽는 사람이 무엇을 보라는지 모른다',
   unwarrantedSelfClaim: '🔴 1인칭 허가 없이 글쓴이 자신의 가족·집안·일을 사실로 말한다',
   personaNoGo: '🔴 글쓴이가 쓰지 않는 말버릇이거나 전원 공통 금지(문구 · 불릿 · 번호 · 마크다운 · 순서말 구조화)다',
   lifeStageTenseConflict: '🔴 Persona 의 지금 삶(자녀 나이대·집안)을 미래·과거로 말하거나 다르게 말한다',
@@ -314,6 +315,7 @@ export type DraftGateSource = {
   /**
    * 🔴 **양수만 증거다.** 수집기 여럿이 이미지를 세지 않고 `0` 을 적는다(`micro-seed-collect-navercafe` ·
    *    thin 경로) — `0` 은 "없다" 가 아니라 "안 셌다" 다.
+   *    (quality-v36) 지금 이 칸을 읽는 초안 게이트는 없다 — 사진 물음은 판정 v6 이 원천에서 답한다. 호출부 · 기록 모양을 그대로 두려고 남긴다.
    */
   imageCount: number | null
 }
@@ -365,12 +367,6 @@ function judgeCoreGates(input: DraftGateInput): { failures: DraftGateFailure[]; 
   const out: DraftGateFailure[] = []
   const coreReviews: DraftLifeReview[] = []
   const { title, body } = input
-
-  // ── A. 자료 의존 — 우리 글에는 사진·첨부가 없다 ──
-  const media = readMediaDependency(`${title}\n${body}`)
-  if (media !== null) {
-    out.push({ code: 'mediaDependentDraft', detail: `${media.kind}: ${media.evidence}` })
-  }
 
   // ── B. 1인칭 허가 없이 자기 생활사 ──
   /**
@@ -1252,35 +1248,6 @@ function judgeExternalCommunity(frames: readonly ClauseFrame[], ctx: DraftGateCo
   return out
 }
 
-// ── 7. 자료 — 보여 줄 것이 없는데 봐 달라 ──
-/**
- * 🔴 **눈으로 보고 판단해 달라** — `한번 봐주세요` · `보시기엔 어떠신가요` · `어때 보이나요`.
- *    기존 `readMediaDependency` 는 자료 낱말(`사진` …)이 있어야 잡는다 — #7 은 자료 낱말 없이 봐 달라고 했다.
- *    🔴 `봐` 바로 앞이 한글이면 다른 말이다(`들어봐 주세요` · `읽어봐 주세요`).
- *    🔴 인사말(`예쁘게 봐주세요`)은 판단 요청이 아니다.
- */
-const LOOK_ASK_RE =
-  /(?<![가-힣])봐\s*주(?:세요|실래요|시겠어요|셔요|실\s*분|시면)|보시기(?:엔|에|에는)\s*(?:어떠|어때|괜찮|이상)|(?:어때|괜찮아|이상해|예뻐)\s*보이(?:나요|세요|는지|시나요|죠|나)/
-const LOOK_COURTESY_RE = /(?:예쁘게|이쁘게|좋게|너그럽게|귀엽게|곱게)\s*봐\s*주/
-/**
- * 🔴 **아는 사람에게 묻는 것**은 조언 요청이다 — `요리 잘 아시는 분들 좀 봐주세요` 는 글로 설명한 것을
- *    봐 달라는 말이다(cohort #16 · 권고 무수정). 모양을 보고 판단해 달라는 것이 아니다.
- */
-const LOOK_ADVICE_RE = /(?:아시는|아는|경험\s*있으신|해\s*보신|써\s*보신|겪어\s*보신)\s*분/
-
-function judgeLookAsk(title: string, body: string, ctx: DraftGateContext): LifeHit[] {
-  const sentences = `${title}\n${body}`.split(/(?<=[.!?？。])\s+|\n+/).map((x) => x.trim()).filter((x) => x !== '')
-  const ask = sentences.find((x) => LOOK_ASK_RE.test(x) && !LOOK_COURTESY_RE.test(x) && !LOOK_ADVICE_RE.test(x))
-  if (ask === undefined) return []
-  const images = ctx.source?.imageCount ?? null
-  return [{
-    code: 'mediaDependentDraft',
-    // 🔴 원천에 사진이 **실제로 있었다** — 그 사진을 봐 달라는 글이다(확정). 모르면 Content Core가 차단한다.
-    level: images !== null && images > 0 ? 'hard' : 'review',
-    detail: `원천 사진 ${images !== null && images > 0 ? `${images}장` : '미상'} · 우리 글엔 사진이 없다 · "${ask}"`,
-  }]
-}
-
 // ── 8. 잘린 원문 — 없는 결말 ──
 const HANGUL_WORD_RE = /[가-힣]{2,}/g
 const stemOf = (w: string): string => w.replace(PARTICLE_TAIL_RE, '').slice(0, 2)
@@ -1345,7 +1312,7 @@ function judgeTruncatedCompletion(title: string, body: string, ctx: DraftGateCon
 }
 
 /**
- * 🔴 **원천·시점 대조 넷을 한 번에.** 카드가 없어도 돈다 — 카드와 무관한 축이다.
+ * 🔴 **원천·시점 대조 셋을 한 번에.** 카드가 없어도 돈다 — 카드와 무관한 축이다.
  */
 export function judgeSourceContext(
   title: string, body: string, ctx: DraftGateContext,
@@ -1354,7 +1321,6 @@ export function judgeSourceContext(
   const hits: LifeHit[] = [
     ...judgeStaleTime(frames, ctx),
     ...judgeExternalCommunity(frames, ctx),
-    ...judgeLookAsk(title, body, ctx),
     ...judgeTruncatedCompletion(title, body, ctx),
   ]
   const fold = (level: 'hard' | 'review'): DraftLifeReview[] => {

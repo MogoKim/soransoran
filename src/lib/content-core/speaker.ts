@@ -72,7 +72,11 @@ export type SpeakerRelativeEntry = {
  *    정본 카드와 정확히 맞아야 허가한다(`family-specifics`). 앞판은 `children=있음` 만 대조해 자녀 1명 카드가 `아들 둘` 을 말했다.
  *    카드에 자녀 성별 칸이 없으므로 성별을 담은 근거로는 1인칭을 허가하지 않는다 → `requiredValueUnmet`.
  */
-export const SPEAKER_PLAN_VERSION = 'speaker-plan-v8'
+/**
+ * 🔴 **v9 (2026-12-06 · quality-v36 · REDESIGN-1206 §3-E)** — 1인칭이 아닌 자리도 같은 자격 대조를 **선호로** 쓴다
+ *    (판독이 적은 처지를 카드가 채우는 사람이 먼저 · 없으면 순서상 첫 사람 · HOLD 0 증가). `OBSERVATION` 자리를 지웠다.
+ */
+export const SPEAKER_PLAN_VERSION = 'speaker-plan-v9'
 
 /**
  * 🔴 **아는 값만 통과시킨다** (2026-09-23). 카드에 적힐 수 있는 값을 **열거**한다 —

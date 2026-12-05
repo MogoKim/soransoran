@@ -356,7 +356,7 @@ const V3_FIXTURES: readonly LifeFixture[] = [
     card: realCard('P04'), ...hold(['truncatedSourceCompletion']),
   },
   {
-    queueId: 'cmukm6tjc00052ygn59ocvt4w', label: '🟡 #7 P10 사진 없이 "한번 봐주세요 · 보시기엔 어떠신가요" (원천 사진 수 미상)',
+    queueId: 'cmukm6tjc00052ygn59ocvt4w', label: '🟢 (v36) #7 P10 사진 없이 "한번 봐주세요 · 보시기엔 어떠신가요" — 초안 게이트는 막지 않는다(사진 물음은 판정 v6 몫)',
     source: { id: 'fx-v3-7', ...SRC_SCARF },
     sourceMeta: { imageCount: 0 },
     draft: {
@@ -368,7 +368,7 @@ const V3_FIXTURES: readonly LifeFixture[] = [
       personaCode: 'P10', stance: 'SELF_EXPERIENCE', selfBasis: 'lifeFacts',
       speakerWarrants: [{ fact: 'children', requiredValue: '있음', evidenceRef: 'head', evidenceText: '아들 거 하나 짰어요' }],
     }),
-    card: realCard('P10'), ...hold(['mediaDependentDraft']),
+    card: realCard('P10'), ...pass,
   },
   {
     queueId: 'cmukm6tlg00072ygnkmh7heoh', label: '🔴 #8 P01 원문 사흘 전 · "이제 집으로 가는 길이에요 · 명절 잘 보내세요"',
@@ -748,10 +748,10 @@ export const SOURCE_PHRASES: readonly SourcePhrase[] = [
   { card: 'P13', title: '뉴스', body: '뉴스에 비슷한 이야기가 자주 나오더라고요.', plan: Q, want: 'pass' },
   { card: 'P13', title: '친구', body: '친구가 그런 글을 자주 본대요.', plan: Q, want: 'pass' },
   { card: 'P13', title: '질문', body: '닉네임 자주 바꾸시는 편이세요? 이유가 궁금해요.', plan: Q, want: 'pass' },
-  // 7 자료 — 봐 달라 × 원천 사진 수
-  { card: 'P10', title: '목도리', body: '다 떴는데 한번 봐주세요.', source: { imageCount: 2 }, want: 'hold:mediaDependentDraft' },
-  { card: 'P10', title: '목도리', body: '다 떴는데 한번 봐주세요.', want: 'hold:mediaDependentDraft' },
-  { card: 'P10', title: '머리', body: '어제 자른 머리인데 다들 보시기엔 어떠세요?', source: { imageCount: 0 }, want: 'hold:mediaDependentDraft' },
+  // 7 자료 — 🔴 (quality-v36) 봐 달라는 초안 게이트가 묻지 않는다. 사진 물음은 판정 v6(`readsWithoutPhoto`)이 원천에서 답한다
+  { card: 'P10', title: '목도리', body: '다 떴는데 한번 봐주세요.', source: { imageCount: 2 }, want: 'pass' },
+  { card: 'P10', title: '목도리', body: '다 떴는데 한번 봐주세요.', want: 'pass' },
+  { card: 'P10', title: '머리', body: '어제 자른 머리인데 다들 보시기엔 어떠세요?', source: { imageCount: 0 }, want: 'pass' },
   { card: 'P03', title: '다짐육', body: '색이 회색인데 요리 잘 아시는 분들 좀 봐주세요.', source: { imageCount: 0 }, want: 'pass' },
   { card: 'P03', title: '첫 글', body: '처음 써 보는 글이라 서툴러도 예쁘게 봐주세요.', want: 'pass' },
   { card: 'P03', title: '하소연', body: '제 얘기 좀 들어봐 주세요.', want: 'pass' },

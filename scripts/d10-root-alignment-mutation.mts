@@ -88,8 +88,10 @@ const MUTATIONS: Mutation[] = [
     '    ...DRAFT_FORM_LINES,\n',
     "    ...DRAFT_FORM_LINES,\n    '- 원문 핵심을 바꾸지 않는 범위에서 **감상 · 질문 · 비유 · 연결 문장 · 일반적인 관찰**로 새 글을 만듭니다.',\n"),
   M('초안 지시문이 꼴 절을 싣지 않음', PROMPTS, FORM_CHECK, '    ...DRAFT_FORM_LINES,\n', ''),
-  M('줄 끝 모양을 공백째 잼', 'src/lib/content-core/source-form.ts', FORM_CHECK,
-    "lastChars(l.replace(/\\s+/g, ''), LINE_END_CHARS)", 'lastChars(l, LINE_END_CHARS)'),
+  // (quality-v36) 줄마다 끝 모양 배열을 지웠다 — 되살리면 꼴 검사가 잡아야 한다
+  M('지운 줄마다 끝 모양 배열 부활', 'src/lib/content-core/source-form.ts', FORM_CHECK,
+    "    끝맺음: lines.length === 0 ? '' : lastChars(lines[lines.length - 1]!, CLOSING_CHARS),\n",
+    "    줄끝모양: lines.map((l) => lastChars(l, 4)),\n    끝맺음: lines.length === 0 ? '' : lastChars(lines[lines.length - 1]!, CLOSING_CHARS),\n"),
   // ── 수집 때 잘린 원문은 끝맺은 자리까지 걷는다 (quality-v31 · content-core-v2.4 · draft-gates-v14) ──
   M('runContentCore 가 걷지 않은 본문으로 근거 묶음을 만듦', 'scripts/lib/content-core-run.mts', CORE_CHECK,
     '    : closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)\n', '    : input.maskedBody\n'),
