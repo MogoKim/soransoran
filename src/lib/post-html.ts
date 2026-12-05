@@ -4,7 +4,7 @@ import { isOwnPublicUrl } from '@/lib/r2-public'
 import { safeHttpsUrl } from '@/lib/url-policy'
 import { isHtmlContent, plainTextToHtml } from '@/lib/post-content-format'
 
-export { isHtmlContent, plainTextToHtml, toEditorHtml } from '@/lib/post-content-format'
+export { hasPostPhoto, isHtmlContent, plainTextToHtml, toEditorHtml } from '@/lib/post-content-format'
 
 /**
  * 글 본문 HTML — 저장·렌더 양쪽이 보는 유일한 규칙.
