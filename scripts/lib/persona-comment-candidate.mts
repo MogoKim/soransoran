@@ -236,7 +236,10 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   // ── ⑦ Persona Consistency — 🔴 설정 모순 + 금지 역할이 한 관문이다 ──
   //    실패 기준은 모순 1건이다(§3-⑦). 근거가 둘이어도 ⑤ 와 같이 관문은 하나다.
   const reactionType = classifyReaction(text)
-  const roleHit = (input.forbiddenRoles ?? []).includes(reactionType)
+  // 🔴 분류기의 `information` 은 금지 역할 대조에서 뺀다(댓글 ③ · 2026-12-06). 그 갈래는 답하는 말투(「방법은 · 하시면 돼요 · 참고로」)이고,
+  //    운영 카드는 모두 `information` 을 금지 역할로 적는다(`AUTOGEN_FORBIDDEN_ROLES`) — ⑤ 에서 지운 같은 막음이 여기서 답을 다시 버렸다.
+  //    역할 배정은 그대로 막힌다(계획은 information 을 배정하지 않고 `buildPrompt` 는 지침 없는 역할을 받지 않는다). 의학 · 단정은 ⑤ 가 본다.
+  const roleHit = reactionType !== 'information' && (input.forbiddenRoles ?? []).includes(reactionType)
   const seven = checkPersonaConsistency(text, {
     ...(input.identity !== undefined ? { identity: input.identity } : {}),
     ...(input.noGoTopics !== undefined ? { noGoTopics: input.noGoTopics } : {}),

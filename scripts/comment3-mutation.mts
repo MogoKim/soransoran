@@ -79,6 +79,8 @@ const MUTATIONS: Mutation[] = [
     from: 'if (assertive || ADVICE_MARKS.test(text)) {', to: "if (assertive || ADVICE_MARKS.test(text) || reactionType === 'information') {" },
   { name: '🔴 ⑤ 의학 표지를 지운다(그대로 둘 것)', file: 'candidate',
     from: 'if (assertive || ADVICE_MARKS.test(text)) {', to: 'if (assertive) {' },
+  { name: '🔴 ⑦ information 금지 역할로 답을 버린다', file: 'candidate',
+    from: "const roleHit = reactionType !== 'information' && ", to: 'const roleHit = ' },
   { name: '🔴 ③ 2개 결합 review 를 되살린다', file: 'ident',
     from: "n >= 3 ? 'regenerate' : 'pass'", to: "n >= 3 ? 'regenerate' : n === 2 ? ('review' as IdentStatus) : 'pass'" },
   { name: '🔴 ③ 3개 결합도 통과(그대로 둘 것)', file: 'ident',

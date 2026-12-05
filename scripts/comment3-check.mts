@@ -9,7 +9,7 @@
  *   ① 지움 — 방법 · 판단 · 곁에 있는 자리 · 제품 이름 · other 한 줄 · 2~4줄 · 반 토막 허용 · [기억] · 40~60대 · 글쓴이 세 줄
  *   ② 합침 — 조언 한계 두 줄이 네 자리 모두 같다 · 물음 답 줄이 첫 댓글에도 · 일상 경험 허용이 첫 댓글에도 · 글쓴이 한 줄
  *   ③ 사실 — 사진 없음 한 줄 · 35세 이상 · 게시판 사람 말(발행 재확인 값은 그대로)
- *   ④ 관문 — ⑤ 답하는 말투 통과(의학 review · 단정 regenerate 그대로) ·
+ *   ④ 관문 — ⑤ 답하는 말투 통과(의학 review · 단정 regenerate 그대로) · ⑦ information 금지 역할로 답을 버리지 않는다 ·
  *            ③ 2개 통과 3개 regenerate · 첫 댓글 ⑦ 일상 경험 통과 · 의료 자기 주장은 막음
  *   ⑤ 그대로 두는 것 — 진단 · 처방 · 약 · 용량 줄 · 출처 이름 · 브랜드 금지어 · 원문 옮겨 적기 금지
  *
@@ -181,6 +181,7 @@ console.log('\n④ 관문 — 답을 버리지 않는다 · 단정 · 의학 · 
   const out = (text: string, g: string, input?: CommentInput): string | undefined => gate(text, input).gates.find((x) => x.gate === g)?.outcome
   const ANSWER = '방법은 간단해요 소금물에 여덟 시간 정도 절이시면 돼요'
   check('🔴 ⑤ 답하는 말투(방법은 · 하시면 돼요) → pass', out(ANSWER, '⑤') === 'pass', String(out(ANSWER, '⑤')))
+  check('🔴 ⑦ 운영 카드가 information 을 금지 역할로 적어도 답을 버리지 않는다', out(ANSWER, '⑦') === 'pass', String(out(ANSWER, '⑦')))
   check('⑤ 의학 표지(병원 가 · 검사 받) → review 그대로', out('병원 가서 검사 한번 받아 보세요', '⑤') === 'review')
   check('⑤ 단정형(하셔야 해요) → regenerate 그대로', out('이건 꼭 하셔야 해요', '⑤') === 'regenerate')
   check('🔴 ③ 2개 결합(병원 · 금액) → pass', checkIdentifyingDetail('한의원에서 3만원 냈어요').status === 'pass')

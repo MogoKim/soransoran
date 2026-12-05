@@ -441,6 +441,12 @@ const SOURCE = ['시어머니 모시는 게 이렇게 힘든 줄 몰랐어요 �
   if (med !== 'review') offenders.push(`의학 표지=${med}`)
   const assertive = five('그건 꼭 하셔야 해요')
   if (assertive !== 'regenerate') offenders.push(`단정형=${assertive}`)
+  // 🔴 ⑦ 도 같은 답을 버리지 않는다 — 운영 카드는 모두 information 을 금지 역할로 적는다(AUTOGEN_FORBIDDEN_ROLES)
+  const seven = checkCommentCandidate({
+    personaCode: 'P05', text: '방법은 간단해요 겉절이용은 소금물에 두 시간 절이시면 돼요', sourceTexts: SOURCE,
+    adviceForbidden: true, forbiddenRoles: ['advice', 'caution', 'information'], identity: { childrenCount: 2 },
+  }).gates.find((x) => x.gate === '⑦')?.outcome
+  if (seven !== 'pass') offenders.push(`⑦ 금지 역할 information=${seven}`)
   if (offenders.length) bad('⑤ 답 허용 · 단정/의학 유지', 'case', `🔴 ${offenders.join(' / ')}`)
   else ok('⑤ 답 허용 · 단정/의학 유지', 'case', '답 pass · 참고로 pass · 의학 review · 단정 regenerate')
 }
