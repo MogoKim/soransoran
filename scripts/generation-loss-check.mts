@@ -236,6 +236,9 @@ console.log('\n① 🔴 Persona 는 유료 초안 전에 코드가 정한다 —
   check('🔴 (v36) 모르는 축의 처지 줄은 아무도 채우지 못한다 — 순서상 첫 사람', badFact.plan.decision === 'ok' && badFact.plan.personaCode === 'P02')
   const blank = decidePersona({ need: qNeed([{ ...WORK_PT, evidenceText: '' }]), personas: order, spans: packet.spans })
   check('🔴 (v36) 근거 글자가 빈 처지 줄은 버린다 — 순서상 첫 사람', blank.plan.decision === 'ok' && blank.plan.personaCode === 'P02')
+  // 🔴 (v36) OBSERVATION 자리를 지웠다 — 판독이 적어 오면 우리 자리 이름이 아니다(HOLD · unknownStance)
+  const obs = decidePersona({ need: parseSourceNeed(JSON.stringify({ ...QUESTION_PLAN, stance: 'OBSERVATION' }), packet).need, personas: order, spans: packet.spans })
+  check('🔴 (v36) OBSERVATION 은 더 이상 자리가 아니다 — unknownStance', obs.plan.decision === 'hold' && obs.plan.rejection === 'unknownStance', JSON.stringify(obs.plan.rejection))
   const empty = decidePersona({ need: qNeed([]), personas: order, spans: packet.spans })
   check('🔴 (v36) 처지가 비면 앞판 그대로 순서상 첫 사람', empty.plan.personaCode === 'P02' && empty.decision.eligible.join(',') === 'P02,P04,P01')
 

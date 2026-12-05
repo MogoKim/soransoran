@@ -110,7 +110,7 @@ console.log('\n── 실제 생성·검수 프롬프트 경계 ──')
   // 🔴 (quality-v30) 초안은 원문의 내용과 꼴을 따른다 — 원문에 없는 감상·질문으로 새 글을 만들라는 줄은 지웠다
   check('초안이 원문에 없는 감상·당부·질문을 더하지 않고 꼴을 원문에서 따른다',
     draftPrompt.includes('원문에 없는 사정 · 감상 · 당부 · 질문을 더하지 않습니다')
-    && draftPrompt.includes('## 🔴 낱말은 새로, 꼴은 원문 그대로')
+    && draftPrompt.includes('## 🔴 처음 이야기하듯 다시 말하고, 꼴은 원문 그대로')
     && !draftPrompt.includes('감상 · 질문 · 비유 · 연결 문장 · 일반적인 관찰'))
   check('초안이 고위험 생활 사실과 제3자 사건·결과를 금지',
     draftPrompt.includes('배우자 · 자녀 · 부모 · 건강 · 치료 · 돈')

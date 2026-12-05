@@ -1344,8 +1344,8 @@ console.log('\n⑯ 🔴 🔴 단계별 출력 상한 · 말투는 체크리스�
     mappings: [],
     life: partTime,
   })
-  check('🔴 🔴 **"낱말은 새로, 꼴은 원문 그대로" 절이 있다**',
-    sys.includes('## 🔴 낱말은 새로, 꼴은 원문 그대로') && DRAFT_FORM_LINES.every((l) => sys.includes(l)))
+  check('🔴 🔴 **"처음 이야기하듯 다시 말하고, 꼴은 원문 그대로" 절이 있다** (v2-draft-p21)',
+    sys.includes('## 🔴 처음 이야기하듯 다시 말하고, 꼴은 원문 그대로') && DRAFT_FORM_LINES.every((l) => sys.includes(l)))
   check('🔴 🔴 **없는 오타를 일부러 만들지는 않는다고 적혀 있다** — 느슨함은 원문 수준까지',
     sys.includes('없는 오타를 일부러 만들지는 않습니다'))
   check('🔴 🔴 **Persona 말투 절이 없다** — 리듬만 빌린다 · 참고 · 경향 문장이 남지 않는다',
@@ -2099,7 +2099,7 @@ console.log('\n🔴 🔴 **P02 실제 E2E — 원문 "곧 44" 가 초안 프롬�
   // ⑤ 제3자 나이는 손대지 않는다
   const thirdPacket = { spans: [{ kind: 'head' as const, text: '아는 분이 44인데 그렇대요', fromRatio: 0, toRatio: 1 }] }
   const thirdPlan = parseSpeakerPlan(JSON.stringify({
-    decision: 'ok', personaCode: 'P02', stance: 'OBSERVATION',
+    decision: 'ok', personaCode: 'P02', stance: 'REFLECTION',
     selfBasis: null, universalReason: '', speakerWarrants: [], closingIntent: 'ask', contentRoles: [],
     protectedFacts: [{ kind: 'number', text: '44', evidenceRef: 'head' }],
   }), thirdPacket as never, [card] as never).plan

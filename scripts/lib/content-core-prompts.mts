@@ -22,7 +22,6 @@ import {
   LIFE_CONTRADICTION_FACTS, SEMANTIC_AXES, SEMANTIC_AXIS_PROMPT,
 } from '../../src/lib/content-core/review'
 import { MATERIAL_CONTRACT_LINES } from '../../src/lib/content-core/material-contract'
-import { COPY_RUN_CHARS, COPY_RUN_WORDS } from '../../src/lib/draft-originality'
 import { BANNED_WORDS } from '../../src/lib/micro-seed-auto-draft'
 import { sourceFormOf } from '../../src/lib/content-core/source-form'
 
@@ -131,16 +130,12 @@ export function buildSpeakerPlanSystemPrompt(): string {
     '🔴 **"잘 모르겠다" 는 이 값이 아니다.** 모르면 자리를 낮춘다.',
     '',
     '## 자리를 어떻게 고를까',
-    '- 관찰 · 생각 · 물음으로 말해도 이야기가 남으면 → 처음부터 OBSERVATION · REFLECTION · QUESTION',
+    '- 생각 · 물음으로 말해도 이야기가 남으면 → 처음부터 REFLECTION · QUESTION',
     '- 당사자 경험이 이 글의 알맹이라 바꾸면 사라지면 → SELF_EXPERIENCE 와 그 자격 근거',
     '- 우리 게시판에 옮길 수 없는 글이면 → `decision: "hold"`',
     // 🔴 (speaker-plan-p9) 1인칭이 아닌 자리도 쓸 법한 사람의 처지를 같은 칸에 적는다 — 코드가 그 처지의 사람을 먼저 고른다(선호 · HOLD 0)
     '- 1인칭이 아닌 자리여도 원문이 **어떤 처지의 사람이 쓸 법한 글**이면(신생아를 키운다 · 결혼 전이다 · 자녀가 중고등이다)',
     '  그 처지를 `speakerWarrants` 에 같은 모양으로 적는다. 1인칭 허가가 아니다 — 코드가 그 처지에 맞는 사람을 먼저 고를 뿐이고 `selfBasis` 는 비운다.',
-    // 🔴 가입인사 양식 글을 hold 로 멈추면 원천이 매번 유료 계획 호출만 태우고 사라진다 — 인사 글로 옮긴다
-    '- 🔴 **가입인사 · 자기소개 · 등업 양식 글은 hold 가 아니다.** 우리 게시판에 처음 인사하는 글로 옮길 수 있다.',
-    '  양식의 문항과 원문 글쓴이의 신상(사는 곳 · 가족 · 닉네임)은 그 사람 것이라 자격으로 요구하지 않는다 —',
-    '  SELF_EXPERIENCE · `selfBasis: "noLifeFactNeeded"` 로 적고 `speakerWarrants` 는 비운다(나이가 있으면 speakerRelative 에만 적는다).',
     '',
     /**
      * 🔴 **원문 화자 자신의 사실은 따로 적는다** (2026-09-23).
@@ -160,7 +155,7 @@ export function buildSpeakerPlanSystemPrompt(): string {
     '- 🔴 **원문 화자 자신의 값을 protectedFacts 에 적었다면 여기에도 반드시 적습니다.**',
     '  한 건이라도 빠지면 그 답은 **버려지고 다시 묻습니다** — 기본값으로 통과시키지 않습니다.',
     '- 🔴 materiality 가 loadBearing 이면 그 나이 조건을 만족하는 사람은 **코드가 찾습니다.**',
-    '  1인칭이 아니어도 뜻이 남는 글이면 처음부터 OBSERVATION · QUESTION 을 고르십시오.',
+    '  1인칭이 아니어도 뜻이 남는 글이면 처음부터 QUESTION · REFLECTION 을 고르십시오.',
     '',
     '## protectedFacts — 🔴 글자 자체를 지켜야 하는 **원자적 사실**만',
     '- kind: number(숫자+단위) · publicEntity(공개 프로그램·상품·장소 이름)',
@@ -178,7 +173,7 @@ export function buildSpeakerPlanSystemPrompt(): string {
     '',
     'JSON 만 답한다:',
     '{"decision":"ok|hold","holdReason":"hold 일 때 한 줄",',
-    ' "stance":"SELF_EXPERIENCE|OBSERVATION|REFLECTION|QUESTION",',
+    ' "stance":"SELF_EXPERIENCE|REFLECTION|QUESTION",',
     ' "selfBasis":"lifeFacts|noLifeFactNeeded (SELF_EXPERIENCE 일 때만)",',
     ' "speakerWarrants":[{"fact":"work","requiredValue":"파트타임",',
     '                     "evidenceRef":"title|head|tail","evidenceText":"원문에 있는 조각"}],',
@@ -197,7 +192,7 @@ export function buildSpeakerPlanSystemPrompt(): string {
  *
  * 🔴 **Persona 를 싣지 않는다** (2026-10-12 Batch B). 후보 줄 · 코드 · 말투 참고 댓글 없이
  *    자격 값 어휘(`requirementVocabulary`)만 싣는다 — 판독이 사람을 고를 재료가 없다.
- * 🔴 원문 내용·개인정보 범위는 늘리지 않는다 — 이미 마스킹되고 300자로 묶인 그 span 들이다.
+ * 🔴 원문 내용·개인정보 범위는 늘리지 않는다 — 이미 마스킹된 그 span 들이다(작업 묶음은 `WORKING_SOURCE_CHARS` · 저장은 300자 기록 묶음 · FP2).
  */
 export function buildSpeakerPlanPayload(input: {
   packet: SourceEvidencePacket
@@ -226,7 +221,7 @@ export function buildSpeakerPlanPayload(input: {
     ...(input.selfForbidden !== true ? {} : {
       금지: ['🔴 stance 를 SELF_EXPERIENCE 로 쓰지 마십시오 — '
         + '원문의 핵심 조건을 만족하는 사람이 없습니다. '
-        + 'OBSERVATION · QUESTION · REFLECTION 중에서 고르고 selfBasis 는 비웁니다.'],
+        + 'QUESTION · REFLECTION 중에서 고르고 selfBasis 는 비웁니다.'],
     }),
   })
 }
@@ -236,21 +231,24 @@ export function buildSpeakerPlanPayload(input: {
 // ─────────────────────────────────────────────────────────
 
 /**
- * 🔴 **낱말은 새로, 꼴은 원문 그대로** (v2-draft-p17 · quality-v30) — 내용과 꼴은 원문에서, 자격은 Persona 에서.
- *    운영 글이 원문보다 두 배 긴 줄 · 마침표 끝 80% · 같은 맺음말로 수렴한 원인은 "새로 · 감상 · 질문" 을 시킨 지시문이었다.
- *    [꼴]은 요청 페이로드에 코드가 잰 값으로 실린다(`sourceFormOf`). 원문 복제 기준(`COPY_RUN_*`)은 그대로다.
+ * 🔴 **처음 이야기하듯 다시 말하고, 꼴은 원문 그대로** (v2-draft-p21 · quality-v36) — 내용과 꼴은 원문에서, 자격은 Persona 에서.
+ *    운영 글이 원문보다 두 배 긴 줄 · 마침표 끝 80% · 같은 맺음말로 수렴한 원인은 "새로 · 감상 · 질문" 을 시킨 지시문이었다(p17).
+ *    (p21) 「낱말은 새로」와 끝의 자기점검(어절 · 글자 수 견주기)을 한 줄로 합쳤다 — 원문을 옆에 두고 줄마다 고쳐 쓰니
+ *    「줄마다 빈 줄」 꼴이 80% 였다(12-06 감사 W2). 이름 · 숫자 · 검색될 낱말만 원문 글자 그대로다.
+ *    🔴 원문 복제 **게이트**(`COPY_RUN_*` · 0.35)는 코드에 그대로 있다 — 지시문에서 숫자만 뺐다(p12 의 9% → 44% 를 F 재생성으로 잰다).
+ *    [꼴]은 요청 페이로드에 코드가 잰 값으로 실린다(`sourceFormOf`).
  */
 export const DRAFT_FORM_LINES: readonly string[] = [
-  '## 🔴 낱말은 새로, 꼴은 원문 그대로',
+  '## 🔴 처음 이야기하듯 다시 말하고, 꼴은 원문 그대로',
   '- 내용: 원문의 사정 · 감정 · 물음 · 숫자 · 고유명을 그대로 둡니다. 원문에 없는 사정 · 감상 · 당부 · 질문을 더하지 않습니다.',
-  '- 낱말: 원문 문장을 통째로 옮기지 않습니다. 흔한 낱말은 그대로 써도 됩니다 — 억지로 어려운 말이나 낯선 말로 바꾸지 않습니다.',
-  '  줄을 합치거나 나누거나 앞뒤를 바꿔도 됩니다. 같은 낱말이 6어절 넘게 이어지지만 않으면 됩니다.',
+  '- 말: 원문을 보며 줄마다 고치지 말고, 그 일을 처음 이야기하듯 당신의 문장으로 다시 말합니다. 이름 · 숫자 · 검색될 낱말은 원문 글자 그대로 씁니다.',
+  '  그 밖의 원문 문장은 옮기지 않습니다. 흔한 낱말은 그대로 써도 되고, 억지로 어려운 말이나 낯선 말로 바꾸지 않습니다.',
   '- 꼴: [꼴]에 적힌 값을 따릅니다.',
   '  · 글자 수는 [꼴].글자수의 0.8~1.2배입니다. 늘리지 않습니다.',
   // 🔴 (v2-draft-p18) 줄 수를 원문에 맞추라던 지시를 이 한 줄로 바꿨다 — 원문의 휴대폰 줄바꿈이 초안에 그대로 와 끊긴 글이 됐다(7일 348편 중 107)
   '  · 원문의 줄바꿈을 따라 하지 말고, 휴대폰으로 쓰는 커뮤니티 글처럼 한 문단 1~3문장으로 씁니다(문단 사이만 빈 줄).',
-  '  · 줄 끝은 [꼴].줄끝모양처럼 끝냅니다 — 원문이 마침표 없이 끝나면 마침표를 찍지 않고, "~는데" "~인듯" "~했음"처럼',
-  '    끊겨 있으면 끊긴 채로, ㅠㅠ · ㅋㅋ · .. · ?? 로 끝나면 그런 식으로 끝냅니다.',
+  '  · 문장 끝은 글 전체가 [꼴]의 비율을 닮게 씁니다 — 마침표로 끝나는 줄이 적으면 마침표를 덜 찍고, 끊긴 줄이 많으면 "~는데" "~인듯" "~했음"처럼 끊고,',
+  '    ㅠㅠ · ㅋㅋ · .. · ?? 가 있으면 그만큼 씁니다.',
   '  · 띄어쓰기와 문장부호의 느슨함도 원문 수준으로 둡니다. 반듯하게 다듬지 않습니다. 없는 오타를 일부러 만들지는 않습니다.',
   '- 끝: 원문이 끝나는 곳에서 끝냅니다. [꼴].끝맺음과 같은 식으로 끝냅니다.',
   '  "궁금하네요" · "아시는 분 계실까요" · "조심하세요" · "도움 될 것 같아요" 같은 맺음말을 붙이지 않습니다.',
@@ -321,7 +319,6 @@ export function buildV2DraftSystemPrompt(input: {
     // 🔴 (v2-draft-p15) 전달자를 세우는 길은 하나도 없다 — 검수(②-4)가 막는 것을 초안 지시가 시키지 않는다
     '- 🔴 원문 화자가 자기 일로 한 말을 **"아는 분이" · "어떤 분이" · "누가 그러는데" · "지인이" · "…라는 분이 계시더군요"** 같은 새 전달자의 일로 바꾸지 않습니다.',
     '  당신의 경험으로 쓸 수 없는 자리면 그 대목을 **빼고** 나머지를 원문의 꼴대로 씁니다. 빈자리를 감상이나 질문으로 채우지 않습니다.',
-    '  원문의 구체 사정은 "이런 방법도 쓴다던데" 정도의 일반적인 말까지만 씁니다.',
     '- 🔴 배우자 · 자녀 · 부모 · 건강 · 치료 · 돈 · 정확한 나이 · 거주지 같은 구체 생활 사실은 원문이나 아래 카드 근거 없이 만들지 않습니다.',
     '- 🟢 짧은 직장 경험 같은 저위험 일상 결은 원문 뜻과 충돌하지 않을 때만 자연스럽게 쓸 수 있습니다.',
     '- 🟢 "우리 집도 그래요"처럼 구체 사실이 없는 공감 표현은 쓸 수 있습니다.',
@@ -369,11 +366,7 @@ export function buildV2DraftSystemPrompt(input: {
     '- 원문의물음: 원문이 던진 **물음의 뜻**을 살립니다. 문장과 표현은 새로 씁니다',
     '- 제목낱말: 원문 제목의 낱말입니다. 이 가운데 검색어가 될 낱말을 **새 제목에** 남깁니다. 조사와 어미는 바꿔도 됩니다',
     '- 원문범위: "일부" 면 [원문]은 머리와 꼬리만 있습니다. 비어 있는 가운데와 뒤는 **모릅니다** — 지어 채우지 않습니다',
-    '- 꼴: 원문 본문(제목 제외)을 코드가 잰 값입니다 — 글자수 · 줄수 · 마침표로끝나는줄 · 어미없이끊긴줄 · 말줄임 · 울음웃음 · 물음표 · 느낌표 · 줄끝모양 · 끝맺음. 제목글자수는 원문 제목의 글자 수입니다',
-    '',
-    '## 🔴 원문과 겹치지 않게 마무리합니다',
-    '- [보존].그대로쓸말 밖의 문장과 표현은 원문에서 옮기지 말고 새로 씁니다.',
-    `- 답하기 전 [원문]과 다시 견주어, **연속 ${COPY_RUN_WORDS}어절** 또는 **공백을 빼고 ${COPY_RUN_CHARS}자** 이상 같은 부분이 있으면 그 문장을 다시 씁니다.`,
+    '- 꼴: 원문 본문(제목 제외)을 코드가 잰 값입니다 — 글자수 · 줄수 · 마침표로끝나는줄 · 어미없이끊긴줄 · 말줄임 · 울음웃음 · 물음표 · 느낌표 · 끝맺음. 제목글자수는 원문 제목의 글자 수입니다',
     '',
     '초안 **한 편**을 JSON 으로만 답합니다.',
     '{"title":"...","body":"..."}',

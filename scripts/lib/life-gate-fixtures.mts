@@ -182,7 +182,7 @@ const V2_FIXTURES: readonly LifeFixture[] = [
       body: '친구가 남편이랑 싸우다가 이혼 얘기까지 나왔대요.\n옆에서 듣기만 해도 마음이 무겁네요.\n'
         + '이럴 때 친구한테 뭐라고 해 주면 좋을까요?',
     },
-    plan: planOf({ personaCode: 'P05', stance: 'OBSERVATION', selfBasis: null }),
+    plan: planOf({ personaCode: 'P05', stance: 'QUESTION', selfBasis: null }),
     card: realCard('P05'), ...pass,
   },
   {
@@ -600,13 +600,13 @@ const V6_FIXTURES: readonly LifeFixture[] = [
     plan: PEER_PLAN, card: realCard('P04'), ...hold(['unwarrantedSelfClaim']),
   },
   {
-    queueId: 'counter-v6-peer-observation', label: '🔴 같은 원천 · OBSERVATION 이어도 "어제 60대 분을 만났는데" — 원천의 만남은 Persona 경험이 아니다',
+    queueId: 'counter-v6-peer-observation', label: '🔴 같은 원천 · REFLECTION 이어도 "어제 60대 분을 만났는데" — 원천의 만남은 Persona 경험이 아니다',
     source: { id: 'fx-v6-peer-o', ...SRC_PEER },
     draft: {
       title: '동년배 배우가 나오면 싫다는 분을 만났어요',
       body: '어제 60대 분을 만났는데 TV에 70.80 배우들 나와서 연기하는 게 보기 싫으시대요.\n\n왜 나이 들수록 동년배를 덜 좋아하게 되는 걸까요?',
     },
-    plan: planOf({ ...PEER_PLAN, stance: 'OBSERVATION' }), card: realCard('P04'), ...hold(['unwarrantedSelfClaim']),
+    plan: planOf({ ...PEER_PLAN, stance: 'REFLECTION' }), card: realCard('P04'), ...hold(['unwarrantedSelfClaim']),
   },
   {
     queueId: 'control-v6-peer-third-party', label: '🟢 같은 원천 · 제3자 사연을 제3자 주어로 · P04 QUESTION',

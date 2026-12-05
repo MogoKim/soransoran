@@ -288,7 +288,7 @@ const thirdParty = (id: string, who: string, title: string): GateFixture => ({
       + '저희 때랑은 참 많이 달라졌지요?',
   },
   plan: planOf({
-    personaCode: 'P14', stance: 'OBSERVATION', selfBasis: null,
+    personaCode: 'P14', stance: 'REFLECTION', selfBasis: null,
     protectedFacts: [{ kind: 'searchTerm', text: '초1', evidenceRef: 'head' }],
   }),
   card: P14, expect: [],

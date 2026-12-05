@@ -24,7 +24,7 @@
  *    ("우리 남편은…"). 비자기 경험 글이 맞다고 보면 **판독이 처음부터 그 자리를 골라야 한다.**
  *      · SELF + 자격 충족자 있음 → 그 사람으로 생성
  *      · SELF + 자격 충족자 없음 → **HOLD**
- *      · 처음부터 1인칭이 아닌 자리 → **같은 자격 대조를 선호로** 쓴다(speaker-plan-v9). 판독이 적은
+ *      · 처음부터 1인칭이 아닌 자리(QUESTION · REFLECTION) → **같은 자격 대조를 선호로** 쓴다(speaker-plan-v9). 판독이 적은
  *        "이 글을 쓸 법한 사람의 처지"(warrants)를 카드가 채우는 사람이 먼저이고, 없으면 순서상 첫 사람이다 — HOLD 는 늘지 않는다.
  *        1인칭 허가가 아니다 — 계획의 `warrants` 는 비운 채로 간다(초안 · 검수는 "원문이 부른 생활사 없음" 으로 읽는다)
  *
@@ -81,13 +81,16 @@ export const SPEAKER_PLAN_VERSION = 'speaker-plan-v8'
 const MARITAL_SINGLE: readonly string[] = ['미혼', '비혼', '이혼', '사별', '별거']
 const PARENT_CARE_YES: readonly string[] = ['간헐', '상시', '있음', '동거 간병']
 
-/** 화자가 서는 자리 */
-export const STANCES = ['SELF_EXPERIENCE', 'OBSERVATION', 'REFLECTION', 'QUESTION'] as const
+/**
+ * 화자가 서는 자리
+ * 🔴 (speaker-plan-v9 · quality-v36) `OBSERVATION`(곁에서 본 일)을 지웠다 — 내 일로도 남의 일로도 쓸 수 없는 자리였다
+ *    (내 일로 말하면 1인칭 허가 없음 · 남의 일로 전하면 새 전달자). 판독이 이 이름을 적어 오면 `unknownStance` 다.
+ */
+export const STANCES = ['SELF_EXPERIENCE', 'REFLECTION', 'QUESTION'] as const
 export type Stance = (typeof STANCES)[number]
 
 export const STANCE_LABEL: Readonly<Record<Stance, string>> = {
   SELF_EXPERIENCE: '내가 겪은 일로 쓴다',
-  OBSERVATION: '곁에서 본 일로 쓴다 — 내 일로 말하지 않는다',
   REFLECTION: '읽고 든 생각으로 쓴다 — 겪었다고 말하지 않는다',
   QUESTION: '궁금해서 묻는 글로 쓴다 — 겪었다고 말하지 않는다',
 }
