@@ -772,6 +772,11 @@ console.log('\n⑩ 🔴 (quality-v8 보정 · 14:40 감사 결함) 구체적 가
     && fam('딸기 샀어요').gender === null && fam('둘째가 아파요').count === null && fam('두 번 갔어요').count === null)
   check('판독 — "중2" · "유치원" · "대학생" → 정본 나이대', fam('중2 아이').bands[0]?.band === '중고등' && fam('유치원 다니는').bands[0]?.band === '영유아'
     && fam('대학생 딸').bands[0]?.band === '대학·취준')
+  // 🔴 (quality-v36 · family-specifics-v3) 가족 사전 한 벌 — 이 판독은 아이 말(`kid`)만 읽는다. 시기 말(`stage`)은 발행 배정만 읽는다
+  check('🔴 (v36) 판독 — "조리원" → 영유아(사전 합침으로 더해진 낱말)', fam('조리원 나와서 첫날').bands[0]?.band === '영유아')
+  check('🟢 (v36) 판독 — 시기 말("제가 스물 살 때" · "수능" · "시집")은 1인칭 판독이 읽지 않는다 — 글쓴이의 지난 일을 자녀로 읽지 않는다',
+    fam('제가 스무살 때 일이에요').bands.length === 0 && fam('수능이 코앞이라').bands.length === 0
+    && fam('시집 가기 전에').bands.length === 0)
   const P02 = realCard('P02')
   check('🔴 카드 대조 — P02(1명 · 초등): "아들 둘" 은 수 · 성별 둘 다 어긋난다', familyMismatches(fam('아들 둘 데리고'), P02).length === 2)
   check('🟢 카드 대조 — P02: "아이 하나" · "초등학생 아이" 는 맞는다', familyMismatches(fam('아이 하나 데리고'), P02).length === 0

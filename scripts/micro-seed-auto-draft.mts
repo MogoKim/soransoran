@@ -392,23 +392,6 @@ export function backoffMs(attempt: number, rand: number): number {
   return base + Math.floor(rand * base)
 }
 
-
-
-
-/** 🔴 말투 참고 — **내용을 가져오지 않는다.** 섹션 문구는 Original Post 레인 정본과 같은 뜻이다 */
-
-
-/** 🔴 hard block — **소재가 아니라 위해다.** 목록이 이것뿐이어야 한다 */
-export const HARM_BANS: readonly string[] = [
-  '비공개 개인을 알아볼 수 있는 정보 (실명 + 직장 · 주소 · 연락처)',
-  '확인되지 않은 범죄 · 불륜 · 질병을 사실로 단정하는 것',
-  '특정인을 향한 위협 · 괴롭힘 · 신상 털기 · 혐오 선동',
-  '약 · 용량 · 진단 · 치료를 확정적으로 지시하는 것 (경험담은 됩니다)',
-  '정치 · 진영 선동',
-  '광고 · 판매처 문의',
-] as const
-
-
 /**
  * 🔴 **provider 요청을 코드가 센다** (2026-09-13).
  *

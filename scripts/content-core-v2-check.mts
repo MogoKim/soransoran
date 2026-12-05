@@ -789,6 +789,17 @@ console.log('\n⑨ 말투 계약 · 완주 · 단위 검사')
   check('🔴 원자적 사실만 글자를 강제한다',
     judgeProtectedFact('number', '9명').ok && judgeProtectedFact('relation', '시어머니').ok
     && !judgeProtectedFact('number', '직원은 9명정도되요').ok)
+  // 🔴 (quality-v36) 지킬 말 — 띄어 쓴 이름은 지킨다 · 문장부호 · 줄바꿈 · 4어절 넘음만 절로 버린다
+  check('🔴 (v36) 띄어 쓴 이름(2~4어절)은 지킬 말이다',
+    judgeProtectedFact('publicEntity', '바세린 립밤').ok
+    && judgeProtectedFact('publicEntity', '동국제약 마데카 주름패치').ok
+    && judgeProtectedFact('searchTerm', '갱년기 열감 낮추는 법').ok
+    && judgeProtectedFact('searchTerm', '립밤').ok)
+  check('🔴 (v36) 5어절 · 문장부호 · 줄바꿈은 절이다 — 지킬 말로 강제하지 않는다',
+    !judgeProtectedFact('searchTerm', '갱년기 열감 밤에 낮추는 법').ok
+    && !judgeProtectedFact('publicEntity', '바세린 좋아요.').ok
+    && !judgeProtectedFact('publicEntity', '바세린\n립밤').ok
+    && !judgeProtectedFact('searchTerm', '이거 뭐예요?').ok)
   check('🔴 카드 값 읽기가 카드와 일치한다',
     cardValueText(partTime, 'work') === '파트타임' && cardValueText(partTime, 'children') === '2'
     && cardValueText(single, 'spouse') === '비혼')
