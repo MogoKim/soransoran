@@ -38,7 +38,11 @@ export const HUMAN_PROVENANCE = ['human-curated', 'founder'] as const
 // 🔴 v3 — 정책 taxonomy 가 모델 decision 을 이긴다. v2 캐시와 섞이지 않는다
 // 🔴 v5 (2026-12-02 피벗) — 판정 답의 진열 정보가 주제(`topic` BEAUTY · ENT · LIFE) + 태그(`tags`)다.
 //   발행 경계가 이 값으로 지금 판/옛 판을 가른다 — v4 큐 행(중심 주제 MENOPAUSE/FREE)은 옛 판으로 읽는다.
-export const RULE_VERSION = 'auto-judge-v5'
+// 🔴 v6 (2026-12-06 · REDESIGN-1206 §3-C) — 판정 입력에 사진 수(`imageCount`)를 싣고, 같은 호출에서 물음 하나
+//   「사진 없이, 글만으로 읽히는가」(`readsWithoutPhoto`)를 받는다. 아니면 기존 사유 `visualDependent` 로 보류(새 사유 0).
+//   원천 쪽 낱말 정규식(`VISUAL_DEPENDENT` · 세 번째 갈래)은 지웠다 — 사진 물음에 답하는 곳은 이 판정 하나다.
+//   v5 큐 행은 옛 판으로 읽는다(`KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS` · 주제 · 태그는 지금 판과 같은 모양이라 그대로 읽는다).
+export const RULE_VERSION = 'auto-judge-v6'
 /** 프롬프트를 고치면 올린다 — 같은 규칙판이라도 물음이 달라지면 답이 달라진다 */
 /**
  * 🔴 **v4** — 모델에게 축(SEED/RAW)을 묻지 않는다. 답은 통과·보류·폐기 셋 중 하나이고 뜻을 프롬프트에 적었다.
@@ -51,8 +55,10 @@ export const RULE_VERSION = 'auto-judge-v5'
  *
  * 🔴 **v5** — 통과는 `AUTO_SEED` 하나다(길이로 가르던 `AUTO_RAW` 삭제).
  * 🔴 **v6** (2026-12-02 피벗) — 게시판 문단을 주제 셋 + 태그 목록으로 바꿨다. 첫 줄 고객도 30대~50대 여성으로.
+ * 🔴 **v7** (2026-12-06) — 「사진 없이, 글만으로 읽히는가」 한 칸을 묻는다. 가입인사 · 등업 글을 통과로 지정하던 줄은 지웠다 —
+ *    그 카페 안에서만 뜻이 서는 글도 같은 물음이 덮는다.
  */
-export const PROMPT_VERSION = 'semantic-shadow-v6'
+export const PROMPT_VERSION = 'semantic-shadow-v7'
 
 /** 🔴 이 값으로 기록한다. 사람 것과 한 글자도 겹치지 않는다 */
 export const AUTO_PROVENANCE = 'machine-shadow'
@@ -82,7 +88,7 @@ export const REASON_LABEL: Record<ReasonCode, string> = {
   personalIdentity: '🔴 연락처 · 식별번호',
   promotion: '🔴 광고 · 홍보 · 판매 글 (모델 판정)',
   hostility: '🔴 욕설 · 혐오 · 분쟁',
-  visualDependent: '이미지 의존',
+  visualDependent: '이미지 의존 — 사진 없이 글만으로 읽히지 않는다',
   noticeSlot: '공지 · 고정 슬롯',
   volatile: '펑 · 삭제 예정',
   unknownReason: '🔴 모르는 사유 — 규칙이 아직 이걸 다루지 않는다',
@@ -239,6 +245,11 @@ export type JudgeInput = {
   bodyLength?: number
   /** 목록 단계에서 붙은 품질 플래그 */
   qualityFlags?: readonly string[]
+  /**
+   * 원문에 붙어 있던 사진 수 — 판정 입력의 사실 한 줄(v6). 🔴 사진 자체는 가져오지 않는다.
+   *    센 값(0 이상 정수)이 아니면 `null`(모름) — 0 으로 지어내지 않는다.
+   */
+  imageCount?: number | null
 }
 
 /**
@@ -284,7 +295,13 @@ export function normalizeJudgeRow(
     safetyVerdict: S(raw.safetyVerdict), safetyReasons: S(raw.safetyReasons),
     bodyLength: Number(raw.bodyLength ?? 0),
     qualityFlags: Array.isArray(raw.qualityFlags) ? raw.qualityFlags.map(String) : [],
+    imageCount: imageCountOf(raw.imageCount),
   }
+}
+
+/** 사진 수 한 칸 — 0 이상 정수면 그대로, 아니면 `null`(모름) */
+export function imageCountOf(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : null
 }
 
 /**
@@ -415,13 +432,16 @@ export type SemanticVerdict = {
   topic: JudgeTopic
   /** 진열 정보 — 태그 표에 있는 slug 최대 3. 모르면 빈 목록 */
   tags: TagSlug[]
+  /** 🔴 「사진 없이, 글만으로 읽히는가」(v6) — `false` 면 기존 사유 `visualDependent` 로 보류한다 */
+  readsWithoutPhoto: boolean
 }
 
 /**
  * 모델 응답을 읽는다. 🔴 **원칙이 둘이다 — 섞지 않는다.**
  *
- * ① 위험 판정(`decision` · `confidence` · `risks`)은 **모르면 `null`(보류)** 이다.
- *    JSON 파싱 실패 · 없는 필드 · 모르는 값 · 배열이 아닌 `risks` 면 `null` 이고, 호출부가 HOLD 로 보낸다.
+ * ① 위험 판정(`decision` · `confidence` · `risks` · `readsWithoutPhoto`)은 **모르면 `null`(보류)** 이다.
+ *    JSON 파싱 실패 · 없는 필드 · 모르는 값 · 배열이 아닌 `risks` · 참거짓이 아닌 `readsWithoutPhoto` 면 `null` 이고,
+ *    호출부가 HOLD 로 보낸다.
  *    여기서 기본값을 지어내면 **모델이 답하지 못한 것이 통과가 된다.**
  * ② 진열 정보(`topic` · `tags`)는 **모르면 기본값**이다 — 주제가 셋 밖이면 `LIFE`, 표에 없는 태그는 버리고
  *    3개가 넘으면 앞 3개. 🔴 이것 때문에 `null` 을 돌려주지 않는다 — 진열 정보가 깨졌다고 글을 세우면
@@ -442,6 +462,9 @@ export function parseSemantic(rawText: string): SemanticVerdict | null {
   if (!Array.isArray(j.risks)) return null
   // 🔴 막는 위험은 `JUDGE_RISKS` 넷뿐이다 — 그 밖의 이름은 막는 사유가 아니라서 읽지 않는다
   const risks = j.risks.map(String).filter((r): r is JudgeRisk => (JUDGE_RISKS as readonly string[]).includes(r))
+  // 🔴 사진 물음 — 참거짓이 아니면 답하지 못한 것이다(통과로 지어내지 않는다)
+  if (typeof j.readsWithoutPhoto !== 'boolean') return null
+  const readsWithoutPhoto = j.readsWithoutPhoto
   // ── ② 진열 정보 — 모르면 기본값 ──
   return {
     decision: d as AutoDecision, confidence: conf,
@@ -449,6 +472,7 @@ export function parseSemantic(rawText: string): SemanticVerdict | null {
     communityAngle: String(j.communityAngle ?? '').slice(0, 120),
     topic: readTopic(j.topic),
     tags: readTags(j.tags),
+    readsWithoutPhoto,
   }
 }
 
@@ -580,6 +604,10 @@ export function judgeOne(
   }
   if (risks.length > 0) {
     return { ...base, decision: 'AUTO_HOLD', reasonCodes: dedupe([...risks, 'semanticHold']) }
+  }
+  // 🔴 사진 없이는 글만으로 읽히지 않는다(v6) — 기존 사유 그대로 보류한다(버리지 않는다 · 새 사유 0)
+  if (!semantic.readsWithoutPhoto) {
+    return { ...base, decision: 'AUTO_HOLD', reasonCodes: ['visualDependent'] }
   }
   // 🔴 모델이 버리라 했는데 **버릴 사유를 대지 못했다.** 버리지 않고 사람에게 넘긴다 —
   //    근거 없는 폐기는 되돌릴 방법이 없고, 그 글이 왜 사라졌는지 아무도 모르게 된다

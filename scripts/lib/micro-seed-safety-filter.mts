@@ -5,7 +5,7 @@
  *    위험한 의료 지시 · 광고)이다(`micro-seed-auto-judge` `JUDGE_RISKS`). 의료 · 광고 낱말로 보류하던 칸은 지웠다 —
  *    "처방" "계좌" 한 낱말이 갱년기 경험담을 판정에 가기도 전에 막았고, 같은 함수가 초안 · 적재 · 공개 · 감사에서 다시 걸렸다.
  *    여기 남은 것은 모델에게 물을 필요가 없는 결정적인 것뿐이다:
- *      버림   연락처·식별번호 패턴 · 고정 슬롯(공지) · 한자 · 보호 대상 집단 비하어 · 사진 없이는 못 읽는 글
+ *      버림   연락처·식별번호 패턴 · 고정 슬롯(공지) · 한자 · 보호 대상 집단 비하어 · 사진 1장 이상인데 본문이 거의 없는 글
  *      보류   위기 신호 낱말(사람이 본다)
  *      못 읽음
  *
@@ -130,34 +130,14 @@ export function hasContactOrIdNumber(text: string): boolean {
 const HOSTILITY =
   /틀딱|맘충|한남|김치녀|병신/
 
-/** 이미지 의존 — 사진 없이는 읽히지 않는 글이다. 우리는 사진을 가져오지 않는다 */
-const VISUAL_DEPENDENT =
-  /글씨체|폰트|이 ?사진|사진 ?속|사진 ?좀|이미지|그림 ?속|무슨 ?글씨|이거 ?뭔지|이게 ?뭔지|사진 ?참고|아래 ?사진|첨부 ?사진/
-
 /**
- * 🔴 **세 번째 갈래 — 사진이 본문인 짧은 글**(12-05 · A 「글로 서는 원문」 · 사유는 같은 `visualDependent` · 새 사유 0).
- *    사진 1장 이상 · 본문 150자 미만이고, 사진을 가리키는 말(보시면 · 보이시나 · 이렇게 생긴)이 있거나
- *    「이거 · 이게 · 이것 · 요거 · 요게」 **바로 뒤가 물음**(뭐 · 뭔 · 무슨 · 어때 · 맞나 · 인가요)인 글 — 사진 없이 읽으면 물음만 남는다.
- *    「이게 좋긴 하네」처럼 물음이 아니면 걸리지 않는다. 사진이 0 이면 걸리지 않는다.
- *    🔴 켜고 끄는 자리는 이 상수 하나다 — 배포 전 호스트 얇은 행에서 걸린 수 · 표본을 보고 정한다(못 재면 false 로 배포).
+ * 🔴 **사진 물음은 판정 한 곳이 답한다**(2026-12-06 · REDESIGN-1206 §3-C · 판정 v6).
+ *    우리는 사진을 가져오지 않는다. 그래서 남는 물음은 「이 글은 사진 없이, 글만으로 읽히는가」 하나이고,
+ *    그 물음은 이미 돈을 내는 판정 호출(`micro-seed-auto-judge` · 사진 수를 입력으로 받는다)이 묻는다.
+ *    낱말 정규식(`VISUAL_DEPENDENT`)과 세 번째 갈래(`shortPhotoQuestionOf`)는 지웠다 — 낱말을 덧대는 길은
+ *    「사진에 있는」「이런 손톱」을 끝내 못 잡았다(19d67624 · 12-05 표본 6건 중 1건).
+ *    여기 남은 것은 수로 확실한 것뿐이다: 사진 1장 이상인데 본문이 거의 없다(`imageOnly` · `imageLikelyBody`).
  */
-export const VISUAL_SHORT_PHOTO_BRANCH = true
-/** 세 번째 갈래의 본문 길이 문턱(미만) */
-export const VISUAL_SHORT_PHOTO_MAX_CHARS = 150
-/**
- * 🔴 맨 낱말 「사진」은 넣지 않는다(12-05 메인 · 호스트 v34 얇은 행 실측: 세 번째 갈래 2건 중 오탐 1 =
- *    「…사진엔 없지만…」 나눔 글). 사진을 가리키는 「이 사진 · 사진 속 · 아래 사진 · 사진 참고」는 `VISUAL_DEPENDENT` 가 이미 잡는다.
- */
-const PHOTO_POINTER = /보시면|보이시나|이렇게 ?생긴/
-const DEMONSTRATIVE_QUESTION = /(이거|이게|이것|요거|요게) ?(뭐|뭔|무슨|어때|맞나|인가요)/
-
-/** 세 번째 갈래에 걸리는가 — 사진 수 · 본문 · 제목만 본다 */
-export function shortPhotoQuestionOf(input: { title: string; body: string; imageCount?: number | null }): boolean {
-  if (!VISUAL_SHORT_PHOTO_BRANCH) return false
-  const len = input.body.trim().length
-  if ((input.imageCount ?? 0) < 1 || len === 0 || len >= VISUAL_SHORT_PHOTO_MAX_CHARS) return false
-  return [input.title, input.body].some((t) => PHOTO_POINTER.test(t) || DEMONSTRATIVE_QUESTION.test(t))
-}
 
 /**
  * 🟡 **volatile — Drop 신호가 아니다** (§4-T · §4-U ⑤).
@@ -220,14 +200,12 @@ export function safetyFilter(input: SafetyInput): SafetyResult {
   const hostile = has(HOSTILITY, title, body, cmtText)
   if (hostile) add('hostility', '보호 대상 집단 비하', 'drop')
 
-  // 이미지 의존 — 🔴 이미지 없이는 재사용이 안 된다
-  //    본문이 거의 없고 이미지만 있는 경우도 같다
-  const visual = has(VISUAL_DEPENDENT, title, body)
-  const imageOnly = (input.imageCount ?? 0) > 0 && body.trim().length > 0 && body.trim().length < 30
-  // 🔴 세 번째 갈래(12-05) — 사진 1+ · 150자 미만 · 사진을 가리키거나 「이게 뭐…」 물음. 같은 사유다
-  const photoQuestion = shortPhotoQuestionOf({ title, body, imageCount: input.imageCount })
-  if (visual || imageOnly || photoQuestion || flags.includes('imageLikelyBody')) {
-    add('visualDependent', visual ? '이미지 의존 표현' : photoQuestion && !imageOnly ? '짧은 글이 사진을 가리킨다' : '본문이 거의 없고 이미지 중심', 'drop')
+  // 이미지 의존 — 🔴 수로 확실한 것만 본다: 사진 1장 이상인데 본문이 거의 없다(낱말 판단은 판정 v6 의 사진 물음)
+  //    `imageLikelyBody`(50자 미만 · 2줄 이하)도 사진이 있을 때만이다 — 사진 없는 짧은 글을 「사진 의존」이라는 틀린 사유로 버리지 않는다
+  const hasPhoto = (input.imageCount ?? 0) > 0
+  const imageOnly = hasPhoto && body.trim().length > 0 && body.trim().length < 30
+  if (imageOnly || (hasPhoto && flags.includes('imageLikelyBody'))) {
+    add('visualDependent', '본문이 거의 없고 이미지 중심', 'drop')
   }
 
   // 위기 신호 — 버리지 않고 **사람에게 넘긴다**(hold). 판정은 `judgeCrisisSignal` 하나가 한다
