@@ -13,7 +13,6 @@ import {
   type ThinRow,
 } from '../src/lib/micro-seed-82cook-thin-adapt'
 import { BODY_HEAD_CHARS } from './lib/micro-seed-raw-originality.mjs'
-import { RETAINED_SOURCE_CHARS } from '../src/lib/content-core/evidence'
 import { POST_CAP_PER_WEEK, MIN_DAYS_BETWEEN_POSTS } from '../src/lib/original-post-persona-match'
 import { DAILY_PUBLISH_CAP } from '../src/lib/original-post-publish'
 
@@ -174,10 +173,8 @@ console.log('\n⑥ 🔴 상수를 건드리지 않았다')
   check('POST_CAP_PER_WEEK = 1 그대로', POST_CAP_PER_WEEK === 1)
   check('MIN_DAYS_BETWEEN_POSTS = 5 그대로', MIN_DAYS_BETWEEN_POSTS === 5)
   check('DAILY_PUBLISH_CAP = 1 그대로', DAILY_PUBLISH_CAP === 1)
-  // 🔴 (quality-v35) 값의 출처가 보관 상수 하나(`RETAINED_SOURCE_CHARS`)로 옮겨졌다 — 소스 문자열이 아니라 값으로 묻는다(위와 같은 이유)
-  check(`BODY_HEAD_CHARS = ${BODY_HEAD_CHARS} 그대로 · 보관 상수에서 읽는다`,
-    BODY_HEAD_CHARS === 300 && RETAINED_SOURCE_CHARS === 300
-    && /export const BODY_HEAD_CHARS = RETAINED_SOURCE_CHARS\b/.test(readFileSync('scripts/lib/micro-seed-raw-originality.mts', 'utf-8')))
+  check(`BODY_HEAD_CHARS = ${BODY_HEAD_CHARS} 그대로`,
+    /export const BODY_HEAD_CHARS = 300\b/.test(readFileSync('scripts/lib/micro-seed-raw-originality.mts', 'utf-8')))
   check('🔴 thin 저장 계약을 바꾸지 않았다',
     /export const PACE_MIN_MS = 3000\b/.test(readFileSync('src/lib/micro-seed-82cook-thin.ts', 'utf-8')))
 }

@@ -12,43 +12,13 @@
  *    돈을 쓸지 정하는 값이지 이 글이 무슨 이야기인지와 무관하다.
  */
 
-const S = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
-
-/**
- * 🔴 **보관 상수 하나 — 남의 글을 얼마나 남기나** (quality-v35 · 2026-12-05).
- *    얇은 행의 `bodyHead`(`BODY_HEAD_CHARS` · `CAFE_BODY_HEAD_CHARS`) · 판정 입력 상한(`BODY_HEAD_MAX`) ·
- *    산출물에 남는 근거 묶음(`EVIDENCE_CHAR_BUDGET`)이 전부 이 값을 읽는다. 이름은 겨냥하는 검사가 많아 그대로 두고 값의 출처만 하나다.
- *    🔴 「AI 가 원문을 얼마나 읽나」는 이 값이 아니다 — 그것은 `WORKING_SOURCE_CHARS` 다(보관과 작업을 가른다).
- */
-export const RETAINED_SOURCE_CHARS = 300
-
-/**
- * 🔴 **작업 묶음의 본문 예산** (quality-v35) — 계획 · 초안 · 검수 · 복제 검사가 읽는 원문 본문의 상한(원문 길이 p99 위).
- *    작업 본문(마스킹본 · 수집 뒤 6시간 · `scripts/lib/working-source.mts`)이 있을 때만 쓴다. 넘는 글은 머리+꼬리 논리가 그대로 자른다.
- *    🔴 저장하는 양이 아니다 — 산출물 · 큐 · DB 에는 `RETAINED_SOURCE_CHARS` 기록 묶음만 남는다.
- */
-export const WORKING_SOURCE_CHARS = 1500
-
-/** 🔴 이 산출물의 초안이 원문을 어디까지 읽었나 — `full` 은 작업 본문(전문) · `head` 는 저장된 머리(앞판 그대로) */
-export type WorkingScope = 'full' | 'head'
-
-/**
- * 🔴 **전문을 읽은 산출물을 저장된 머리로 다시 판정할 때 넘길 원래 길이** (quality-v35).
- *    캐시 채택(`pickV2`) · 결함 재검증은 저장된 300자 머리로 초안 게이트를 다시 건다. 그 머리를 「수집 때 잘린 원문」으로 읽으면
- *    (`isCutAtCollection`) 초안이 원문 뒤쪽에서 가져온 말을 「없는 결말을 지었다」(`truncatedSourceCompletion`)로 오판한다.
- *    `full` 이면 넘겨준 본문 길이를 원래 길이로 넘긴다 — 잘리지 않은 것으로 본다. `head` 면 지금 값 그대로다.
- */
-export function gateBodyLengthOf(scope: WorkingScope | null | undefined, gateBody: string, bodyLength: number | null): number | null {
-  return scope === 'full' ? S(gateBody).length : bodyLength
-}
-
 /**
  * 🔴 **제목을 포함한 저장 원문 총량의 상한**이다 (기존 bodyHead 예산과 같은 300자).
  *
  *    앞판은 본문만 세어서 **제목 100자 + 본문 300자 = 400자**가 조용히 통과했다.
  *    상한은 "우리가 원문에서 들고 있는 글자 수" 전체에 걸린다.
  */
-export const EVIDENCE_CHAR_BUDGET = RETAINED_SOURCE_CHARS
+export const EVIDENCE_CHAR_BUDGET = 300
 /**
  * 🔴 **evidence-v2 (2026-10-13)** — 묶기 전에 수집기가 두 번 이어 붙인 본문을 걷어낸다(`collapseRepeatedBody`).
  *    옛 판은 같은 글이 두 번 든 300자를 다시 머리·꼬리로 잘라, 끝나지 않은 문장을 꼬리로 보냈다.
@@ -93,16 +63,14 @@ export function isCutAtCollection(body: string, originalLength: number | null = 
  *    · 두 번째 벌이 첫 벌의 첫머리와 글자 그대로 같고, 본문이 **수집 상한에 닿아** 거기서 잘렸다
  *    글 끝에 첫 줄을 다시 쓴 짧은 글 · 가운데 한 줄 되풀이 · 뒤가 달라지는 글 · `REPEAT_MIN_CHARS` 미만은 그대로 둔다.
  * 🔴 원문을 고치지 않는다 — 남기는 것은 수집된 첫 벌의 글자 그대로다.
- * 🔴 (quality-v35) 「상한에 닿아 잘렸다」도 `isCutAtCollection(본문, 원래 길이)` 하나로 본다. 원래 길이를 모르면(`null`) 앞판 그대로
- *    상한에 닿았는지만 본다. 전문(원래 길이 = 본문 길이)은 잘리지 않았으므로 끝 줄이 첫 줄을 되풀이해도 그 끝을 걷지 않는다.
  */
-export function collapseRepeatedBody(body: string, originalLength: number | null = null): { text: string; collapsed: boolean } {
+export function collapseRepeatedBody(body: string): { text: string; collapsed: boolean } {
   const t = body.trim()
   const flat = t.replace(/\s+/g, '')
   const keep = { text: t, collapsed: false }
   if (flat.length < REPEAT_MIN_CHARS * 2) return keep
   // 🔴 수집 상한은 근거 예산과 같은 300자다(`bodyHead`) — 두 값이 같은지는 생성 손실 검사가 본다
-  const cutAtCollection = isCutAtCollection(t, originalLength)
+  const cutAtCollection = isCutAtCollection(t)
   const key = flat.slice(0, REPEAT_MIN_CHARS)
   for (let at = flat.indexOf(key, REPEAT_MIN_CHARS); at > 0; at = flat.indexOf(key, at + 1)) {
     const first = flat.slice(0, at)
@@ -171,6 +139,8 @@ export type SourceEvidencePacket = {
   insufficientReasons: InsufficientReason[]
   packetVersion: string
 }
+
+const S = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
 /**
  * 🔴 **외부 자료 없이는 수행할 수 없음이 명백할 때만** 막는다.
@@ -293,7 +263,7 @@ const WORD_CLOSING_RE = /[가-힣](?:요|죠|니다)$/
  */
 export function closedCutBody(body: string, originalLength: number | null): string {
   const t = S(body)
-  if (!isCutAtCollection(t, originalLength) || collapseRepeatedBody(t, originalLength).collapsed) return t
+  if (!isCutAtCollection(t, originalLength) || collapseRepeatedBody(t).collapsed) return t
   let end = 0
   for (const m of t.matchAll(/\s+/g)) {
     const at = m.index ?? 0
@@ -316,13 +286,11 @@ export function buildEvidencePacket(input: {
   /** 🔴 이미 마스킹된 본문 */
   maskedBody: string
   budget?: number
-  /** 🔴 (quality-v35) 수집기가 자르기 전 길이 — 두 벌 걷기의 「상한에서 잘렸다」를 이것으로 본다. 모르면 `null` · 생략(앞판 그대로) */
-  originalLength?: number | null
 }): SourceEvidencePacket {
   const budget = input.budget ?? EVIDENCE_CHAR_BUDGET
   const title = S(input.title)
   // 🔴 (evidence-v2) 자르기 **전에** 이어 붙은 두 번째 벌을 걷어낸다 — 길이·머리·꼬리가 전부 한 벌 기준이다
-  const body = collapseRepeatedBody(S(input.maskedBody), input.originalLength ?? null).text
+  const body = collapseRepeatedBody(S(input.maskedBody)).text
   const spans: EvidenceSpan[] = []
   if (title !== '') spans.push({ kind: 'title', text: title, fromRatio: 0, toRatio: 0 })
 

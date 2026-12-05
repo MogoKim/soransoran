@@ -11,8 +11,6 @@ import {
   isNaverCafeRow, statsOf, verifyThinRun, dedupKeyOf, uniqueSourceCount, sourceTimesOf, type CafeRow,
 } from '../src/lib/micro-seed-navercafe-thin'
 import { THIN_COLUMNS, FORBIDDEN_COLUMNS, toThinRow, violatesStorage } from '../src/lib/micro-seed-82cook-thin'
-import { RETAINED_SOURCE_CHARS } from '../src/lib/content-core/evidence'
-import { BODY_HEAD_CHARS } from './lib/micro-seed-raw-originality.mjs'
 
 let pass = 0
 let failN = 0
@@ -132,13 +130,10 @@ check('🔴 전문을 끼워 넣으면 관문이 잡는다', (() => {
 })())
 
 // ── ⑤ 본문 길이 계약이 82cook 과 같다 ──
-// 🔴 (quality-v35) 둘 다 보관 상수 하나(`RETAINED_SOURCE_CHARS`)를 읽는다 — 값과 출처를 함께 본다
 check('🔴 CAFE_BODY_HEAD_CHARS 가 정본과 같다 — 한쪽만 늘어나면 여기서 걸린다', (() => {
   const src = readFileSync('scripts/lib/micro-seed-raw-originality.mts', 'utf-8')
-  const lib = readFileSync('src/lib/micro-seed-navercafe-thin.ts', 'utf-8')
-  return BODY_HEAD_CHARS === CAFE_BODY_HEAD_CHARS && CAFE_BODY_HEAD_CHARS === RETAINED_SOURCE_CHARS
-    && /export const BODY_HEAD_CHARS = RETAINED_SOURCE_CHARS\b/.test(src)
-    && /export const CAFE_BODY_HEAD_CHARS = RETAINED_SOURCE_CHARS\b/.test(lib)
+  const m = /export const BODY_HEAD_CHARS = (\d+)/.exec(src)
+  return m !== null && Number(m[1]) === CAFE_BODY_HEAD_CHARS
 })())
 
 // ── ⑥ 산출 경로 — 기존 adapt 가 집는 접미여야 한다 ──

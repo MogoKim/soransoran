@@ -7,7 +7,7 @@
  * 🔴 `machineOutcome` 은 **READY 가 아니다.** `humanDecision` 이 비어 있으면
  *    아직 아무도 이 글을 받아들이지 않은 것이다.
  */
-import { EVIDENCE_CHAR_BUDGET, type SourceEvidencePacket, type WorkingScope } from './evidence'
+import { EVIDENCE_CHAR_BUDGET, type SourceEvidencePacket } from './evidence'
 import type { ClosingIntent, ContentRole, DropReason, ProtectedFact } from './source-facts'
 import type { PersonaDecision, SelfBasis, SpeakerWarrant, Stance, WarrantRejection } from './speaker'
 import type { GenerationContract } from './pipeline'
@@ -18,11 +18,7 @@ import type {
   SemanticVerdict, UnsupportedAddition,
 } from './review'
 
-/**
- * 🔴 **human-review-v10 (quality-v35)** — 근거 칸이 기록 묶음(300자 · 머리+꼬리)이고, 초안이 원문을 어디까지 읽었나
- *    (`workingScope` · `workingChars`)를 함께 싣는다. 머리로 만든 옛 결과를 전문 회차가 재사용하지 않게 판을 올린다.
- */
-export const ARTIFACT_VERSION = 'human-review-v10'
+export const ARTIFACT_VERSION = 'human-review-v9'
 
 /** 🔴 사람만 적을 수 있다 — 기계가 채우면 사칭이다 */
 export const HUMAN_VERDICTS = ['READY', 'EDIT_REQUIRED', 'HOLD'] as const
@@ -106,13 +102,6 @@ export type HumanReviewArtifact = {
     contextSufficiency: SourceEvidencePacket['contextSufficiency']
     insufficientReasons: SourceEvidencePacket['insufficientReasons']
     packetVersion: string
-    /**
-     * 🔴 **이 초안이 원문을 어디까지 읽었나** (quality-v35 · human-review-v10) — `full` 은 작업 본문(수집 뒤 6시간 마스킹본)으로
-     *    만든 초안이다. 위 칸은 그래도 300자 기록 묶음이다. 나중 재판정이 이 표식으로 저장된 머리를 「잘린 원문」으로 읽지 않는다.
-     *    `workingChars` 는 작업 묶음에 담긴 본문 글자 수(길이만)다. 이 판 전 artifact 에는 없다 — 읽는 쪽이 `head` 로 본다.
-     */
-    workingChars?: number
-    workingScope?: WorkingScope
   }
 
   /** 🔴 근거를 지목하지 못해 버린 것 — 조용히 사라지지 않게 남긴다 */

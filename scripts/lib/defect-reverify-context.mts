@@ -17,7 +17,6 @@ import { restoreRow } from '../../src/lib/auto-ready-evidence'
 import { readReviewArtifact, sourceEvidenceOf } from '../../src/lib/original-post-machine-review'
 import { parsePoolDoc, type PoolCard } from '../../src/lib/persona-pool-card'
 import type { ContextLoader } from '../../src/lib/auto-ready-defect-resolution-store'
-import { gateBodyLengthOf } from '../../src/lib/content-core/evidence'
 import { DEFAULT_ARTIFACT_DIR, loadArtifactIndex } from './microseed-artifacts.mjs'
 import { AUDIT_POOL_DOC } from './auto-ready-audit-context.mjs'
 
@@ -82,11 +81,8 @@ export function makeReverifyContextLoader(opts: { artifactDir?: string; poolDocP
         },
         card,
         source: {
-          // 🔴 artifact 원문 근거는 300자 기록 묶음이다 — 원래 길이는 남지 않는다.
-          //    (quality-v35) 전문을 읽은 초안(`workingScope: 'full'`)이면 그 근거를 「수집 때 잘린 원문」으로 읽지 않는다(`gateBodyLengthOf`)
-          title: src.rawTitle, body: src.rawBody,
-          bodyLength: gateBodyLengthOf(rec(raw.evidence).workingScope === 'full' ? 'full' : 'head', src.rawBody, null),
-          site: S(cand.sourceSite),
+          // 🔴 artifact 원문 근거는 모델이 본 그 글자다 — 원래 길이는 남지 않는다
+          title: src.rawTitle, body: src.rawBody, bodyLength: null, site: S(cand.sourceSite),
           postedAt: dateOrNull(cand.sourcePostedAt), capturedAt: dateOrNull(cand.sourceCapturedAt), imageCount: null,
         },
         at,

@@ -1,13 +1,13 @@
 {
-  "version": "quality-v35",
-  "digest": "e5c5c56a8889e8d84ab6b94f668c9deb1022570e125653638bf528bb56b211a1",
+  "version": "quality-v34",
+  "digest": "bdf1b90df999978b28d93a51862df6377b60fb996633eb415520ae7a39d891ad",
   "files": {
-    "src/lib/quality-contract.ts": "a152810edbfa26a4abef63c019a8fd04e53ea239a3c011fcf15efad330c2b54a",
+    "src/lib/quality-contract.ts": "a45dc3567cf480b99b1926e9e4da15fde8b8642a2acf14c2bfa252a98d9eb1bd",
     "src/lib/semantic-summary-codes.ts": "50b05bd3570e2745c5538a31bf4d858e690bbcdcfc969e477c68c89badddbdcc",
     "src/lib/content-core/draft-life-gates.ts": "9932027e88ab0a9fc680847ff25d697704c59822133caa7bfb20fa9e086e7d0d",
     "src/lib/content-core/review.ts": "cfa6d53b5efe22189764d720327e4a1530357b05ae0b9369130dcf5061890f6a",
-    "src/lib/content-core/pipeline.ts": "08a887c559f7eba50436e1df93a2c49c08a09857929b57ccc0e8a81ce3bee3bd",
-    "src/lib/content-core/evidence.ts": "e5cbb0ba61a524d9de9293f6978d04cab754b344274390d916efc1caf2cb09c3",
+    "src/lib/content-core/pipeline.ts": "5bc1c11c723f483b5cc42fd3f3e49acfde13fb552822cf3f183a41f9edaebe77",
+    "src/lib/content-core/evidence.ts": "64cbab6168372eb79f634f0a7e47d6a5892be71f903b440b00d4424bd1419a11",
     "src/lib/content-core/load-bearing.ts": "71f2c1bcb77faa5f560a23f320691a26af4533f5fa5b1722d2a070f8da02471e",
     "src/lib/micro-seed-auto-draft.ts": "28cc4da6a68ed424fda043aa11ccc9cf7acc15fed16ab2f9845d073c3230f678",
     "src/lib/auto-ready-v2.ts": "bdb3e1901bb2f89ea377904f852b8a38e1bee71fc8db9782c8b930db4d03fc68",
@@ -15,8 +15,8 @@
     "src/lib/draft-originality.ts": "9242a0d004b58641595ed11648c7b85be4c14f19b5d3d6582d4982701a182fa6",
     "src/lib/persona-self-age.ts": "1949bdf3bfc6d4be5e2a82c7ec770ef8a9a3b699b371718918b0842a99652001",
     "src/lib/original-post-persona-match.ts": "df77975ccd1443325c64b9b85bfa4b44c7971c113299bee67819acadfc88f31d",
-    "scripts/lib/content-core-run.mts": "1c7ac3482a95bf6d55ca220974fd22d1f6bb247cd675431a9073180ce34aaf15",
-    "scripts/lib/content-core-prompts.mts": "f9d7bdf6234b45e3ecd5eb2a809cc00b6c0282edb5d62a74bf81e2ea74a4660c",
+    "scripts/lib/content-core-run.mts": "a9b7dacbbf4a7b4bed2a6774db044d51d23533d7a4192bf6c3b3e559430b8540",
+    "scripts/lib/content-core-prompts.mts": "b6df7565f95a9cba206607b49c1f303e367ba87e68bf68bf221f233f645b14e0",
     "src/lib/auto-ready-quality-cohort.ts": "80ca4176a4c40e54119235ec807c0b3cf5407f081f1e88bea8936951cfd8a75c",
     "src/lib/auto-ready-repo.ts": "4c12db6eddbf20efa168eff6f274aee48b005d097e35332c52312feb22d3eafd",
     "src/lib/auto-ready-evidence.ts": "769d34a93acc9631ef6f4f4f3491cf882d19ac9638a0a19540c5764654385b5f",
@@ -37,12 +37,11 @@
   },
   "acknowledgement": {
     "kind": "revise",
-    "reason": "quality-v35 digest fd5b312c20bf… → e5c5c56a8889… · 운영 v35 행 0 · 배포 전 · 작업 본문 끝 잘림 고침(두 벌 걷기가 원래 길이를 본다 · content-core-v2.7 · REDESIGN-1206 §4 ⑤)",
+    "reason": "quality-v34 digest a01b210912eb… → bdf1b90df999… · quality-v34 digest a01b210912eb… → 새 값 · 초안 지시문 p18→p19: 병원 문장 예시 '강남 쪽 피부과'를 '다니던 병원'으로(지역·진료과가 원문에 없는 사실로 옮겨질 위험 · Fable 판정 12-04) · 운영 v34 행 0 · 배포 전",
     "changedFiles": [
       "src/lib/quality-contract.ts",
       "src/lib/content-core/pipeline.ts",
-      "src/lib/content-core/evidence.ts",
-      "scripts/lib/content-core-run.mts"
+      "scripts/lib/content-core-prompts.mts"
     ]
   }
 }

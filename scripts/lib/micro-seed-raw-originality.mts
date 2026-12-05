@@ -14,7 +14,6 @@
  */
 import { safetyFilter, type SafetyResult, type SafetyInput } from './micro-seed-safety-filter.mjs'
 import { replaceSourceNames } from '../../src/lib/collect-sources'
-import { RETAINED_SOURCE_CHARS } from '../../src/lib/content-core/evidence'
 
 /** 목록 단계 레인 — 이 레인의 재고를 연다 */
 export const RAW_LANE = 'originalRaw'
@@ -50,10 +49,8 @@ export const RAW_DECISIONS: readonly (readonly [string, string])[] = [
  *    그 축이 정의상 100자 미만이기 때문이다(§4-Y ④). 400자 이상에는 같은 논리가 서지 않는다.
  *
  * 🔴 요약하지 않는다 — 요약은 LLM 이고, 이 레인에 LLM 은 없다. 자르기만 한다.
- * 🔴 (quality-v35) 값의 출처는 보관 상수 하나(`RETAINED_SOURCE_CHARS`)다. 「AI 가 원문을 얼마나 읽나」는 이 값이 아니다 —
- *    마스킹본을 수집 뒤 6시간만 따로 두는 작업 본문(`working-source.mts`)이 그 일을 한다.
  */
-export const BODY_HEAD_CHARS = RETAINED_SOURCE_CHARS
+export const BODY_HEAD_CHARS = 300
 
 /** 상세 판정이 rawOriginality 가 되려면 본문이 이만큼은 돼야 한다 (detail-classify 와 같은 값) */
 export const RAW_MIN_BODY = 400

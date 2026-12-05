@@ -125,8 +125,8 @@ const AUDIENCE = '30대부터 50대까지 여성들이 모인 커뮤니티'
       DRAFT_FORM_LINES.every((l) => lines.includes(l)) && lines.includes('## 🔴 낱말은 새로, 꼴은 원문 그대로'))
     const back = DELETED_LINES.filter((l) => sys.includes(l))
     check(`${stance}/${closing}: 지운 문장이 하나도 없다`, back.length === 0, back.join(' | '))
-    check(`${stance}/${closing}: 제목 길이는 원문 제목의 0.7~1.3배 · 드러내지 못하면 본문의 이름 · 물음 하나(30자까지)`,
-      lines.includes('  제목이 무슨 이야기인지 드러내면 지금처럼 둡니다(길이는 원문 제목의 0.7~1.3배). 드러내지 못하면(예: 「질문이요」 「잠깐 자고 일어났어요」) 본문에 나온 구체 이름(사람 · 프로그램 · 상품 · 제도 · 지명)이나 물음 하나를 제목에 넣습니다. 이때 길이는 30자까지입니다. 원문 제목과 글자가 똑같지만 않으면 됩니다.'))
+    check(`${stance}/${closing}: 제목 길이는 원문 제목의 0.7~1.3배`,
+      lines.includes('  제목 길이는 원문 제목의 0.7~1.3배입니다. 원문 제목이 짧으면 짧게 둡니다 — 설명하는 문장으로 늘리지 않습니다. 원문 제목과 글자가 똑같지만 않으면 됩니다.'))
     check(`${stance}/${closing}: [보존] 설명에 꼴 줄이 있다`, lines.some((l) => l.startsWith('- 꼴: ')))
     check(`${stance}/${closing}: 🔴 문단 한 줄 · 병원 이름 한 문장 · 대상 한 줄 (v2-draft-p18)`,
       lines.includes(PARAGRAPH_LINE) && lines.includes(HOSPITAL_LINE) && lines[0]!.includes(AUDIENCE)
@@ -213,9 +213,8 @@ console.log('\n④ 수집 때 잘린 원문 — 근거 묶음 전에 끝맺은 �
   const run = readFileSync('scripts/lib/content-core-run.mts', 'utf8')
   const draft = readFileSync('scripts/micro-seed-auto-draft.mts', 'utf8')
   // 🔴 초안 게이트 원천 두 자리(runContentCore · pickV2)의 글자는 draft-life-gates-check 가 본다
-  // 🔴 (quality-v35) 작업 본문이 없을 때(앞판 길)만 걷는다 — 작업 본문은 수집 때 잘리지 않았다
   check('🔴 runContentCore — 걷은 본문으로 근거 묶음을 만든다',
-    run.includes('    : closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)\n')
+    run.includes('const sourceBody = closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)')
     && run.includes('title: input.title, maskedBody: sourceBody,'))
   check('🔴 원래 길이를 bodyHead 와 같은 줄에서 읽어 원천 메타에 싣는다',
     draft.includes('imageCount: m.imageCount, bodyLength: m.bodyLength,')
