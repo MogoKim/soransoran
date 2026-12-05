@@ -207,7 +207,7 @@ console.log('\n④-b 🔴 🔴 사고 반례 — 발행 전 권위는 하나, �
     SEMANTIC_AUDIT_SYSTEM_PROMPT.includes('커뮤니티 글처럼 1인칭으로 다시 말하기')
     && SEMANTIC_AUDIT_SYSTEM_PROMPT.includes('원문이나 카드 근거 없는 고위험 개인 사실·주장'))
   check('🔴 🔴 **[10-26 사고 반례] 회사 그만두고 → 일을 쉬고 같은 약한 일반화는 허용하고 반대 상태는 계속 막는다**',
-    SEMANTIC_AUDIT_PROMPT_VERSION === 'semantic-audit-prompt-v9'
+    SEMANTIC_AUDIT_PROMPT_VERSION === 'semantic-audit-prompt-v10'
     && SEMANTIC_AUDIT_SYSTEM_PROMPT.includes('"회사를 그만두고"를 "일을 쉬고"로')
     && SEMANTIC_AUDIT_SYSTEM_PROMPT.includes('"퇴사했다"를 "새 회사에 입사했다"로')
     && SEMANTIC_AUDIT_SYSTEM_PROMPT.includes('원문보다 넓고 약한 표현으로의 치환은 구체적 사실이 아니다'))

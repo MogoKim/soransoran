@@ -20,7 +20,7 @@ import { parseAgeBand, judgeSelfAgeConflict } from '../src/lib/persona-self-age'
 import { judgeCrisisSignal, SAFETY_SIGNAL_CODES } from '../src/lib/micro-seed-safety-signals'
 import { SEMANTIC_DROP } from '../src/lib/micro-seed-auto-judge'
 import {
-  callBudgetOf, CallBudget, HARM_BANS, MAX_ORIGINALITY_RETRIES,
+  callBudgetOf, CallBudget, MAX_ORIGINALITY_RETRIES,
   CALL_ALLOWANCE_PER_SOURCE, V2_CALL_CAP, V2_LEDGER_STAGE,
 } from './micro-seed-auto-draft.mjs'
 import {
