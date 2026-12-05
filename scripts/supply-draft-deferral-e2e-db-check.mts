@@ -255,7 +255,7 @@ async function main(): Promise<void> {
     // 🔴 (P0-B) 판정기는 원천 사이트를 함께 적는다 — 아래 상세 행과 같은 사이트
     sourceSite: 'navercafe:fixture', sourceArticleId: id, decision: 'AUTO_SEED', semanticRisks: [], semanticStatus: 'ok',
     ruleVersion: AUTO_JUDGE_RULE_VERSION, promptVersion: AUTO_JUDGE_PROMPT_VERSION,
-    model: 'fixture', inputHash: `h-${id}`, provenance: 'machine-shadow', topic: 'LIFE', tags: [],
+    model: 'fixture', inputHash: `h-${id}`, provenance: 'machine-shadow', boardTopic: 'FREE',
   })).join('\n') + '\n')
   writeFileSync(join(DATA, `fixture-${rid}.detail.jsonl`), seeds.map((id, i) => JSON.stringify({
     sourceArticleId: id, title: `동네 산책길에 핀 꽃 ${i}`, bodyHead: '요즘 아침마다 동네를 걷는데 꽃이 피었어요',

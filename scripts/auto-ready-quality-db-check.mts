@@ -374,7 +374,7 @@ async function main(): Promise<void> {
           model: 'fixture',
           inputHash: `h-${fx.source.id}`,
           provenance: 'machine-shadow',
-          topic: 'LIFE', tags: [],
+          boardTopic: 'FREE',
         },
         ruleVersion: DRAFT_RULE_VERSION, provenance: DRAFT_PROVENANCE, reviewedAt: nowIso,
         lifeReview: r.pick.lifeReview ?? null,
