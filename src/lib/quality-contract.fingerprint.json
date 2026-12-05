@@ -1,8 +1,8 @@
 {
-  "version": "quality-v35",
-  "digest": "e5c5c56a8889e8d84ab6b94f668c9deb1022570e125653638bf528bb56b211a1",
+  "version": "quality-v37",
+  "digest": "68f494e80468afa6cb38efa85b6de5a75da75dd57da70505102eb9535617be7c",
   "files": {
-    "src/lib/quality-contract.ts": "a152810edbfa26a4abef63c019a8fd04e53ea239a3c011fcf15efad330c2b54a",
+    "src/lib/quality-contract.ts": "9807d8b8e4c3b245eb45ac0800e259eedfeba2d339d84c99d9b0dd9855a2198f",
     "src/lib/semantic-summary-codes.ts": "50b05bd3570e2745c5538a31bf4d858e690bbcdcfc969e477c68c89badddbdcc",
     "src/lib/content-core/draft-life-gates.ts": "9932027e88ab0a9fc680847ff25d697704c59822133caa7bfb20fa9e086e7d0d",
     "src/lib/content-core/review.ts": "cfa6d53b5efe22189764d720327e4a1530357b05ae0b9369130dcf5061890f6a",
@@ -36,13 +36,10 @@
     "src/lib/content-core/source-form.ts": "7d52821d5ad61632108fffd4dcb214ae29ef465377ae75311b6049d507c1cfb3"
   },
   "acknowledgement": {
-    "kind": "revise",
-    "reason": "quality-v35 digest fd5b312c20bf… → e5c5c56a8889… · 운영 v35 행 0 · 배포 전 · 작업 본문 끝 잘림 고침(두 벌 걷기가 원래 길이를 본다 · content-core-v2.7 · REDESIGN-1206 §4 ⑤)",
+    "kind": "bump",
+    "reason": "판 quality-v35 → quality-v37",
     "changedFiles": [
-      "src/lib/quality-contract.ts",
-      "src/lib/content-core/pipeline.ts",
-      "src/lib/content-core/evidence.ts",
-      "scripts/lib/content-core-run.mts"
+      "src/lib/quality-contract.ts"
     ]
   }
 }

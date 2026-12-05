@@ -58,7 +58,16 @@ const D = qualityContractDigest()
 const INDEPENDENT = createHash('sha256').update(stableJson(qualityContractComponents()), 'utf8').digest('hex')
 check('digest 는 sha256 hex 64', /^[0-9a-f]{64}$/.test(D))
 check('🔴 🔴 **#9 env 에 가짜 digest·판을 넣어도 digest 는 코드 상수 그대로 (독립 재계산과 같다)**',
-  D === INDEPENDENT && D !== FORGED && QUALITY_CONTRACT_VERSION === 'quality-v35', `${D.slice(0, 12)} vs ${INDEPENDENT.slice(0, 12)}`)
+  D === INDEPENDENT && D !== FORGED && QUALITY_CONTRACT_VERSION === 'quality-v37', `${D.slice(0, 12)} vs ${INDEPENDENT.slice(0, 12)}`)
+// 🔴 (quality-v37 되돌림) v35 · v36 로 도장 찍힌 READY 재고는 옛 판으로 읽혀야 발행이 멈추지 않는다 — 각 판의 실제 기록 digest 로 묻는다
+{
+  const stateOf = qc.qualityContractStateOf
+  const V35 = { version: 'quality-v35', digest: 'e5c5c56a8889e8d84ab6b94f668c9deb1022570e125653638bf528bb56b211a1' }
+  const V36 = { version: 'quality-v36', digest: '69261f461af55e7ac9f5bd395eaaf1848bd474dc895a3a01569d5258b5459144' }
+  check('🔴 (v37 되돌림) v35 · v36 도장 행 → known-legacy(발행 재고 유지)',
+    stateOf({ [QUALITY_CONTRACT_KEY]: V35 }) === 'known-legacy' && stateOf({ [QUALITY_CONTRACT_KEY]: V36 }) === 'known-legacy',
+    `${stateOf({ [QUALITY_CONTRACT_KEY]: V35 })} · ${stateOf({ [QUALITY_CONTRACT_KEY]: V36 })}`)
+}
 const comps = qualityContractComponents()
 check('🔴 digest 구성 — 게이트·검수·판정 판이 들어 있다',
   ['version', 'pipelineVersion', 'promptVersion', 'reviewVersion', 'draftRuleVersion', 'draftGateVersion', 'draftGateCodes', 'judgeContractDigest', 'semanticHoldCodes']

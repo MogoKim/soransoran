@@ -277,8 +277,12 @@ import {
  * ④ 초안 제목 줄: 드러내지 못하는 제목만 본문의 이름 · 물음 하나 · 30자까지(`v2-draft-p20`). 막는 검사는 더하지 않았다.
  * 🔴 v35 보정(12-06 · 운영 v35 행 0 · 배포 전 · 판 이름 그대로 digest `--revise`) — 두 벌 걷기가 「상한에서 잘렸다」를 원래 길이로 본다
  * (`content-core-v2.7`). 작업 본문(전문)의 끝 줄이 첫 줄을 되풀이하면 그 끝이 잘리던 것을 고쳤다. 새 규칙은 없다.
+ *
+ * `quality-v37` (되돌림 · rollback/e-v36-1208) = **코드는 v35 그대로**, 판 이름만 새로. v36(#959 · 초안 다시 쓰기 + 화자)을 되돌린다.
+ * 이름을 v35 로 두면 digest 가 바뀌어 v35 행이 「모르는 판」이 되고, v36 을 지우기만 하면 v36 행이 「모르는 판」이 된다 —
+ * 둘 다 발행이 멈춘다. 그래서 새 이름으로 올리고 v35 · v36 을 옛 판으로 둔다. 새 규칙은 없다.
  */
-export const QUALITY_CONTRACT_VERSION = 'quality-v35'
+export const QUALITY_CONTRACT_VERSION = 'quality-v37'
 
 /**
  * 🔴 **열림 근거** (quality-v4) — `founderGold`: 창업자 gold 재생(`founder-gold.ts`)이 30/30 이고 지금 계약 행에
@@ -389,6 +393,7 @@ export const KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS: readonly string[] = Object.
   'quality-v10', 'quality-v11', 'quality-v12', 'quality-v13', 'quality-v14', 'quality-v15', 'quality-v16', 'quality-v17',
   'quality-v18', 'quality-v19', 'quality-v20', 'quality-v22', 'quality-v23', 'quality-v24', 'quality-v25', 'quality-v26',
   'quality-v27', 'quality-v28', 'quality-v29', 'quality-v30', 'quality-v31', 'quality-v32', 'quality-v33', 'quality-v34',
+  'quality-v35', 'quality-v36',
 ])
 
 /** 🔴 품질 계약 표식의 상태 — 호출부가 조건을 다시 쓰지 않게 넷으로 명시한다 */
