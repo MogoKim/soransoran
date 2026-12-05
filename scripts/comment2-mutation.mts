@@ -54,11 +54,8 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 물음표 없는 묻는 말끝을 못 본다', file: 'context', from: ' || QUESTION_ENDINGS.some((e) => t.endsWith(e))', to: '' },
   { name: '🔴 모든 "글에 답" 자리에 답 줄', file: 'run',
     from: "seatGo.target.kind === 'post' && seatGo.ordinal === f.firstPostOrdinal", to: "seatGo.target.kind === 'post'" },
-  // 🔴 댓글 ③(2026-12-06) — 첫 댓글 자리에도 답 줄이 붙는 것이 정본이다. 변이는 반대쪽 둘로 바꿨다
-  { name: '🔴 답글 · 글쓴이 · 둘째 자리에도 답 줄', file: 'bridge',
-    from: 'seatOnPost && asksQuestion(', to: 'asksQuestion(' },
-  { name: '🔴 첫 댓글 자리에서 답 줄을 뺀다', file: 'bridge',
-    from: 'input.post.threadSeat === undefined || input.post.threadSeat.firstPostSeat === true', to: 'input.post.threadSeat?.firstPostSeat === true' },
+  { name: '🔴 첫 댓글 자리에도 답 줄', file: 'bridge',
+    from: 'input.post.threadSeat?.firstPostSeat === true && asksQuestion(', to: 'asksQuestion(' },
   { name: '🔴 첫 "글에 답" 순번을 다른 자리로', file: 'plan',
     from: "plan.slots.find((s) => s.kind === 'post')?.ordinal", to: "plan.slots.find((s) => s.kind !== 'post')?.ordinal" },
   // ── ⑥ 첫 댓글 반박 0 ──
