@@ -34,6 +34,8 @@ import { findCjkIdeograph } from '../../src/lib/cjk-ideograph'
 
 /** 댓글이 이만큼 달렸으면 사람들이 반응한 글이다. 실측 상위 24% 지점 */
 export const HIGH_ENGAGEMENT_MIN = 5
+/** 본문 글자 중 URL 비중. 미발행분 65% / 발행분 최대 6% 사이 */
+export const LINK_HEAVY_RATIO = 0.3
 /** 이미지에 기댄 글의 텍스트 잔량 — 본문이 거의 없고 줄도 없다 */
 export const IMAGE_LIKELY_BODY_MAX = 50
 export const IMAGE_LIKELY_LINE_MAX = 2
@@ -49,7 +51,9 @@ export type QualityFlag =
   | 'targetLikely'
   // 제목 · 본문 어디서든 — 있는 텍스트만 본다
   | 'medicalOrAdLikely'
+  | 'quotedOrMediaLikely'
   // 상세 단계 — 본문을 읽어야 판정한다
+  | 'linkHeavyBody'
   | 'imageLikelyBody'
   | 'personalExperienceLikely'
   | 'practicalConcernLikely'
@@ -57,13 +61,12 @@ export type QualityFlag =
 /**
  * 본문을 읽어야만 판정할 수 있는 플래그. 목록 단계에서는 **매기지 않는다**.
  *
- * 🔴 `medicalOrAdLikely` 는 여기 없다. 제목에서도 드러나기 때문이다 —
- *    `눈썹거상은 얼마정도 할까요?` 는 제목만으로 충분하다. **있는 텍스트만 보는 것**은 억지 계산이 아니다.
- * 🔴 인용 · 미디어(`quotedOrMediaLikely`) · 링크 과다(`linkHeavyBody`) 플래그와 상업 유도 낱말은 지웠다(2026-12-06 · REDESIGN-1206 §3-D) —
- *    계산만 하고 어느 판정 · 순서에도 쓰이지 않았다(수집 순서는 시간당 댓글 · 최신이고, 얇은 행 점수는 0 이다).
+ * 🔴 `medicalOrAdLikely` · `quotedOrMediaLikely` 는 여기 없다.
+ *    둘은 제목에서도 드러나기 때문이다 — `눈썹거상은 얼마정도 할까요?` 는 제목만으로 충분하고
+ *    `인간극장에 나왔던…` 도 그렇다. **있는 텍스트만 보는 것**은 억지 계산이 아니다.
  */
 export const DETAIL_ONLY_FLAGS: readonly QualityFlag[] = [
-  'imageLikelyBody', 'personalExperienceLikely', 'practicalConcernLikely',
+  'linkHeavyBody', 'imageLikelyBody', 'personalExperienceLikely', 'practicalConcernLikely',
 ]
 
 export type QualityStage = 'list' | 'detail'
@@ -74,6 +77,8 @@ export type QualitySignals = {
   /** 🔴 목록 단계에서는 0 이다. "본문이 없다" 와 "본문이 짧다" 는 다른 것이다 */
   bodyLength: number
   bodyLineCount: number
+  /** 본문 글자 중 URL 이 차지하는 비율 (0~1). 본문이 없으면 0 */
+  linkCharRatio: number
   /** 🔴 어떤 어휘가 걸렸는지 남긴다 — 플래그를 사람이 검증할 수 있어야 한다 */
   matched: Record<string, string[]>
 }
@@ -150,7 +155,7 @@ const PRACTICAL_CONCERN =
 // ─────────────────────────────────────────────────────────
 // 본문 위험 신호 (Q-1 보강)
 //
-// 🔴 이것도 **거부하지 않는다.** 4232047 이 계기다 —
+// 🔴 이 셋도 **거부하지 않는다.** 4232047 이 계기다 —
 //    제목만으로는 깨끗해 보여 score 75 로 상위권이었는데,
 //    본문 첫 줄이 "장영란이 눈썹거상했다면서요" 였고 피부과와 가격 문의가 이어졌다.
 //    사람이 본문을 읽어야만 걸러졌다. 그 판단을 플래그로 앞당긴다.
@@ -167,12 +172,46 @@ const MEDICAL_PROCEDURE =
 /** 가격을 묻거나 밝히는 표현 */
 const PRICE_ASK = /(얼마|비용|가격|견적|시술비|수술비|\d[\d,]*\s*만원)/g
 
+/**
+ * 상업 유도. 🔴 이건 **단독으로도** 신호다 — 가격 질문 없이도 광고에 가깝다.
+ */
+const COMMERCIAL_PROMO = /(할인|쿠폰|공구|협찬|프로모션|이벤트\s*참여|구매\s*링크|주문\s*링크|체험단)/g
+
+/**
+ * 전언 · 인용 · 방송 소재.
+ *
+ * 🔴 personalExperienceLikely 와 **분리해서** 표시한다.
+ *    "장영란이 …했다면서요" 도 "저는 …싶어요" 도 한 글에 같이 나온다.
+ *    남 이야기로 시작해 내 고민으로 이어지는 글은 흔하다 — 어느 한쪽으로 뭉개면 판단이 흐려진다.
+ *
+ * ⚠️ `더라구요` 는 넣지 않는다. "가봤더니 좋더라구요" 처럼 본인 경험에도 쓰여 오탐이 난다.
+ *    대신 **명시적으로 경험이 아니라고 말하는 표현**만 넣는다.
+ */
+const QUOTED_MEDIA =
+  /(라면서요|다면서요|라던데|다던데|나왔다던데|나왔던|나왔다는|기사에|뉴스에|방송에|인간극장|유튜브에서|카더라|들은\s*얘기|들었는데|가보진\s*않|안\s*가봤|해보진\s*않|본\s*적은\s*없)/g
 
 /** 정규식 전역 매칭 결과를 중복 없이 모은다 */
 function collect(re: RegExp, text: string): string[] {
   const out = new Set<string>()
   for (const m of text.matchAll(re)) out.add(m[0])
   return [...out]
+}
+
+/**
+ * 본문에서 URL 이 차지하는 글자 비중.
+ *
+ * ⚠️ `\S+` 로 잡으면 URL 뒤에 공백 없이 이어지는 한글까지 URL 로 센다(fixture ⑲가 잡았다).
+ *    `https://example.com/aaa` 뒤에 한글 본문이 바로 붙으면 비중이 100% 로 나온다.
+ *    한글이 시작되는 지점에서 끊는다 — 과대평가보다 과소평가가 안전하다.
+ *    linkHeavyBody 는 플래그일 뿐이지만, 근거가 틀리면 사람이 룰을 못 고친다.
+ */
+const URL_RE = /https?:\/\/[^\s가-힣]+/g
+
+export function linkCharRatioOf(body: string): number {
+  if (!body.length) return 0
+  const urls = body.match(URL_RE) ?? []
+  const urlChars = urls.reduce((sum, u) => sum + u.length, 0)
+  return urlChars / body.length
 }
 
 // ─────────────────────────────────────────────────────────
@@ -237,14 +276,21 @@ export function assessCandidate(input: QualityInput): QualityAssessment {
   // 🔴 시설·시술만으로는 붙이지 않는다.
   //    `턱관절치과 다녀온후…` 는 실제로 발행한 좋은 후보였다 — 그런 글까지 위험으로 칠하면
   //    플래그가 소음이 되고, 소음이 되면 사람이 안 본다.
-  //    가격을 묻는 순간 성격이 달라진다(4232047). 광고 · 판매 여부는 판정 모델(`promotion`)이 본다.
+  //    가격을 묻는 순간 성격이 달라진다(4232047). 상업 유도는 그 자체로 신호다.
   const facility = collect(MEDICAL_FACILITY, both)
   const procedure = collect(MEDICAL_PROCEDURE, both)
   const price = collect(PRICE_ASK, both)
+  const promo = collect(COMMERCIAL_PROMO, both)
   const medicalWithPrice = (facility.length > 0 || procedure.length > 0) && price.length > 0
-  if (medicalWithPrice) {
+  if (medicalWithPrice || promo.length) {
     flags.push('medicalOrAdLikely')
-    note('medicalOrAdLikely', [...facility, ...procedure, ...price].slice(0, 6))
+    note('medicalOrAdLikely', [...facility, ...procedure, ...price, ...promo].slice(0, 6))
+  }
+
+  const quoted = collect(QUOTED_MEDIA, both)
+  if (quoted.length) {
+    flags.push('quotedOrMediaLikely')
+    note('quotedOrMediaLikely', quoted.slice(0, 6))
   }
 
   // ── 댓글수 ──────────────────────────────────────────
@@ -256,8 +302,10 @@ export function assessCandidate(input: QualityInput): QualityAssessment {
   // ── 본문 (상세 단계에서만) ──────────────────────────
   const bodyLength = body.length
   const bodyLineCount = body.split('\n').filter((l) => l.trim()).length
+  const linkCharRatio = linkCharRatioOf(body)
 
   if (stage === 'detail') {
+    if (linkCharRatio >= LINK_HEAVY_RATIO) flags.push('linkHeavyBody')
     if (bodyLength < IMAGE_LIKELY_BODY_MAX && bodyLineCount <= IMAGE_LIKELY_LINE_MAX) {
       flags.push('imageLikelyBody')
     }
@@ -276,7 +324,7 @@ export function assessCandidate(input: QualityInput): QualityAssessment {
   return {
     stage,
     flags,
-    signals: { commentCount, titleLength: title.length, bodyLength, bodyLineCount, matched },
+    signals: { commentCount, titleLength: title.length, bodyLength, bodyLineCount, linkCharRatio, matched },
   }
 }
 
@@ -300,7 +348,10 @@ export function selectionScore(a: QualityAssessment): number {
   else if (!a.flags.includes('lowEngagement')) score += 8
 
   if (a.flags.includes('medicalOrAdLikely')) score -= 25
+  // 남 이야기는 우리 회원의 경험담이 아니다. 버리지는 않되 뒤로 민다
+  if (a.flags.includes('quotedOrMediaLikely')) score -= 10
   if (a.flags.includes('clickbaitTitle')) score -= 10
+  if (a.flags.includes('linkHeavyBody')) score -= 25
   if (a.flags.includes('imageLikelyBody')) score -= 25
   return score
 }

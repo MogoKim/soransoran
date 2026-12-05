@@ -90,24 +90,13 @@ export function personaAgeAt(input: { code: string; birthDate: string | null | u
 }
 
 /**
- * 🔴 **알려진 옛 판정 상수.** 실제 운영에 돌았던 판만 옛 판으로 통과시킨다(v3 · v4 · v5).
+ * 🔴 **알려진 옛 판정 상수.** 실제 운영에 돌았던 판만 옛 판으로 통과시킨다(v3 · v4).
  *    unknown · 미래 판 · malformed 는 legacy 가 아니라 **신뢰 경계를 통과한 적 없는** 것이다 → fail-closed.
  *    이 목록은 과거 상수 기록이지 미래로 열지 않는다.
- *    🔴 v5 (2026-12-06 · v6 전환) — 빼면 이미 적재된 v5 READY 재고가 모르는 판이 되어 발행 0 이다.
  */
 export const KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS: readonly string[] = [
   'auto-judge-v3',
   'auto-judge-v4',
-  'auto-judge-v5',
-]
-
-/**
- * 🔴 **진열 정보(주제 · 태그)가 지금 판과 같은 모양인 옛 판.** 이 판의 큐 행은 지금 판처럼 읽는다 —
- *    판정 출처 표식이 정확해야 하고, 주제 · 태그는 모르면 기본값. 여기 없으면 v5 뷰티 · 연예 재고가 전부 LIFE 로 간다.
- *    (v6 은 v5 의 답에 사진 물음 한 칸을 더했을 뿐이고 진열 정보는 같다)
- */
-export const SAME_DISPLAY_LEGACY_RULE_VERSIONS: readonly string[] = [
-  'auto-judge-v5',
 ]
 
 /** 🔴 autoJudge provenance 의 상태 — 호출부가 조건을 재구현하지 않도록 명시한다 */
@@ -175,21 +164,19 @@ export type PostDisplay = { topic: JudgeTopic; tags: TagSlug[] }
  *    - `known-legacy`(v3 · v4)        → LIFE · v4 의 중심 주제 MENOPAUSE 는 `menopause` 태그
  *                                       🔴 v4 는 저장 칸이 정확히 MENOPAUSE · FREE 일 때만 — 깨짐 · 이상값 · 없음은 `null`
  *                                          (v4 코드가 그 행을 발행 0 으로 막았다 — 판이 바뀌었다고 풀지 않는다)
- *    - `known-legacy`(v5)             → 지금 판과 같다(아래 줄) — 진열 모양이 같은 옛 판(`SAME_DISPLAY_LEGACY_RULE_VERSIONS`)
  *    - `current`                      → 읽은 값. 진열 정보는 모르면 LIFE · 태그 없음 —
  *                                       🔴 **판정 출처 표식이 깨졌으면 `null`**(위험 판정을 거쳤다는 증거가 없다)
  *    - `unknown`(모르는 판 · 깨진 칸)  → `null`
  */
 export function readPostDisplay(aj: AutoJudgeExtract): PostDisplay | null {
   if (aj.state === 'absent') return { topic: DEFAULT_TOPIC, tags: [] }
-  const sameDisplay = aj.state === 'known-legacy' && aj.ruleVersion !== null && SAME_DISPLAY_LEGACY_RULE_VERSIONS.includes(aj.ruleVersion)
-  if (aj.state === 'known-legacy' && !sameDisplay) {
+  if (aj.state === 'known-legacy') {
     if (aj.ruleVersion !== 'auto-judge-v4') return { topic: DEFAULT_TOPIC, tags: [] }
     if (aj.v4Topic !== 'MENOPAUSE' && aj.v4Topic !== 'FREE') return null
     return { topic: DEFAULT_TOPIC, tags: aj.v4Topic === 'MENOPAUSE' ? ['menopause'] : [] }
   }
   if (aj.state === 'unknown') return null
-  // state === 'current' 또는 진열 모양이 같은 옛 판(v5) — 판정 출처는 정확한 값이어야 한다. 공백을 정규화해 손상된 값을 살리지 않는다
+  // state === 'current' — 판정 출처는 정확한 값이어야 한다. 공백을 정규화해 손상된 값을 살리지 않는다
   if (aj.provenance !== AUTO_PROVENANCE) return null
   return { topic: readTopic(aj.topic), tags: readTags(aj.tags) }
 }

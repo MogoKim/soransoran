@@ -658,9 +658,9 @@ console.log('\n⑧ fixture 카드 = 정본 카드')
       .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
     check('🔴 🔴 **runContentCore 에 sourceMeta: gateSourceMetaOf(meta)**', /sourceMeta:\s*gateSourceMetaOf\(meta\)/.test(code))
     check('🔴 🔴 **pickV2 초안 게이트 context 가 같은 함수 · 같은 원문 · 회차 시각(RUN_AT)**',
-      /context:\s*\{\s*at:\s*RUN_AT,\s*source:\s*\{\s*title:\s*maskSensitive\(meta\.title, 'title'\),\s*body:\s*closedCutBody\(meta\.bodyHead,\s*meta\.bodyLength\),\s*\.\.\.gateSourceMetaOf\(meta\)\s*\}/.test(code))
+      /context:\s*\{\s*at:\s*RUN_AT,\s*source:\s*\{\s*title:\s*maskSensitive\(meta\.title\),\s*body:\s*closedCutBody\(meta\.bodyHead,\s*meta\.bodyLength\),\s*\.\.\.gateSourceMetaOf\(meta\)\s*\}/.test(code))
     check('🔴 runContentCore 는 같은 원문(maskSensitive(meta.title) · meta.bodyHead)을 받는다',
-      /title:\s*maskSensitive\(meta\.title, 'title'\),\s*maskedBody:\s*meta\.bodyHead/.test(code))
+      /title:\s*maskSensitive\(meta\.title\),\s*maskedBody:\s*meta\.bodyHead/.test(code))
     check('🔴 gateSourceMetaOf 는 postedAt 을 sourcePostedAt 에서만 읽는다(capturedAt 으로 대신하지 않는다)',
       // 🔴 칸 끝(`,`)까지 본다 — `isoOrNull(m.sourcePostedAt) ?? isoOrNull(m.sourceCapturedAt)` 같은 대체를 놓치지 않는다(변이 M18)
       /postedAt:\s*isoOrNull\(m\.sourcePostedAt\),/.test(code) && /capturedAt:\s*isoOrNull\(m\.sourceCapturedAt\),/.test(code))

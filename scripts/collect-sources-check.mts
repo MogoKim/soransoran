@@ -301,7 +301,7 @@ for (const s of COLLECT_SOURCES.flatMap((row) => COLLECT_SELECTIONS.map((selecti
   }
   check('🔴 ① 「레테에」는 「다른 곳에」로 읽힌다', maskSensitive(samples[0]!).startsWith('다른 곳에 '))
   check('🔴 ① 호칭은 「다들」로 바뀐다', maskSensitive(samples[2]!).startsWith('다들 혹시'))
-  check('① 대괄호 표식을 쓰지 않는다', !/\[[^\]]*카페[^\]]*\]/.test(samples.map((t) => maskSensitive(t)).join(' ')))
+  check('① 대괄호 표식을 쓰지 않는다', !/\[[^\]]*카페[^\]]*\]/.test(samples.map(maskSensitive).join(' ')))
   check('① 긴 이름이 먼저 — 「레몬테라스」가 「다른 곳」 하나로 바뀐다', replaceSourceNames('레몬테라스에서') === '다른 곳에서')
   check('① 「우아한 갱년기」 · 「미즈넷」 · 「파우더룸」 · 「파룸」 · 「82쿡」도 바뀐다',
     ['우아한 갱년기에', '미즈넷에', '파우더룸에', '파룸 언니들', '82쿡 보면'].every((t) => sourceNameHitsIn(maskSensitive(t)).length === 0))

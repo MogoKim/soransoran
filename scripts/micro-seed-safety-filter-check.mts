@@ -164,19 +164,12 @@ console.log('\n⑦ 욕설 · 혐오 · 분쟁 유도 → drop')
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑧ 이미지 의존 — 수로 확실한 것만 drop · 낱말은 판정 v6 의 사진 물음이 본다')
+console.log('\n⑧ 이미지 의존 → drop · visualDependent')
 // ─────────────────────────────────────────────────────────
 {
-  // 🔴 (12-06 · REDESIGN-1206 §3-C) 낱말 규칙(`VISUAL_DEPENDENT`)은 지웠다 — 「사진 없이 글만으로 읽히는가」는 판정 한 곳이 묻는다
-  check('🔴 글씨체 질문(사진 수 모름) → 원천 필터는 통과(판정이 묻는다)', verdict({ title: '이 글씨체 뭔지 아는 분 계신가요???' }) === 'pass')
-  check('🔴 낱말만으로 visualDependent 를 내지 않는다',
-    !codes({ title: '이 글씨체 뭔지 아는 분', body: '아래 사진 참고해 주세요' }).includes('visualDependent'))
-  check('🔴 사진 1+ · 본문 거의 없음 → 사유 코드가 visualDependent 다',
-    codes({ title: '다이슨 추천', body: '이거 어때요?', imageCount: 3 }).includes('visualDependent'))
-  check('🔴 사진 0 · imageLikelyBody 짧은 글 → 통과(틀린 사유로 버리지 않는다)',
-    verdict({ title: '하소연', body: '오늘 너무 피곤하네요 다들 어떠세요', imageCount: 0, qualityFlags: ['imageLikelyBody'] }) === 'pass')
-  check('🔴 사진 1 · imageLikelyBody → drop',
-    verdict({ title: '하소연', body: '오늘 너무 피곤하네요 다들 어떠세요 저는 좀 쉬어야겠어요', imageCount: 1, qualityFlags: ['imageLikelyBody'] }) === 'drop')
+  check('🔴 글씨체 질문 → drop', verdict({ title: '이 글씨체 뭔지 아는 분 계신가요???' }) === 'drop')
+  check('🔴 사유 코드가 visualDependent 다',
+    codes({ title: '이 글씨체 뭔지 아는 분' }).includes('visualDependent'))
   check('🔴 본문 거의 없고 이미지만 있으면 drop',
     verdict({ title: '다이슨 추천', body: '이거 어때요?', imageCount: 3 }) === 'drop')
   check('🟢 이미지가 있어도 본문이 충분하면 통과',

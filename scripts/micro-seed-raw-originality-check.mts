@@ -65,29 +65,6 @@ check('계정을 지운다', maskSensitive('@someone 님이').includes('[계정]
   check('🔴 경계에 걸친 연락처도 지워진다', !/010-1234-5678/.test(digestBody(body).head))
 }
 
-console.log('\n④-b 입력 정리 — 한 곳(maskSensitive)에서 바꾸기만 한다 (12-06 · REDESIGN-1206 §3-D)')
-{
-  const zw = '첫 문단이에요\n\u200B\n\u200B\n\uFEFF\n둘째 문단\u2060이에요\n\n\n\n셋째'
-  const m = maskSensitive(zw)
-  check('🔴 폭 없는 공백(U+200B · FEFF · 2060)이 0이다', !/[\u200B\uFEFF\u2060]/.test(m))
-  check('🔴 연속 빈 줄은 하나로 — 문단은 남는다', m === '첫 문단이에요\n\n둘째 문단이에요\n\n셋째')
-  check('줄바꿈 하나는 그대로(문단 안 줄)', maskSensitive('한 줄\n다음 줄') === '한 줄\n다음 줄')
-  check('🔴 300자 머리에 실제 글자가 더 든다(빈 문단이 예산을 먹지 않는다)',
-    digestBody(`${'가'.repeat(100)}${'\n\u200B'.repeat(150)}\n${'나'.repeat(200)}`).head === `${'가'.repeat(100)}\n\n${'나'.repeat(198)}`)
-  check('🔴 맨 도메인 → [링크](n.news.naver.com/…)', maskSensitive('기사 n.news.naver.com/article/001/123 보세요') === '기사 [링크] 보세요')
-  check('맨 도메인 — www · .co.kr · 짧은 주소', maskSensitive('www.instagram.com 하고 shop.example.co.kr 하고 naver.me/abc') === '[링크] 하고 [링크] 하고 [링크]')
-  check('🔴 맨 도메인 오탐 없음 — 숫자 · 낱말 속 점 · 영어 약어', ['3.5kg 샀어요', '1.5L 두 병', 'ver.2 나왔대요', 'e.g. 예시', '사진.jpg', 'A.S 받았어요'].every((t) => maskSensitive(t) === t))
-  check('🔴 링크 → 출처 이름 순서 — 주소 속 82cook 은 링크로 통째로(「다른 곳.com」이 아니다)', maskSensitive('www.82cook.com/a 여기') === '[링크] 여기' && maskSensitive('82cook.com 여기') === '[링크] 여기')
-  check('🔴 메일은 메일로(맨 도메인보다 먼저)', maskSensitive('abc@naver.com 으로') === '[메일] 으로')
-  check('🔴 폭 없는 공백이 이름 사이에 껴도 출처 이름을 가린다', maskSensitive('레몬\u200B테라스에서 봤어요') === '다른 곳에서 봤어요')
-  check('🔴 제목 말머리 한 덩어리를 걷는다', maskSensitive('[생활] 데일리 주름 케어템', 'title') === '데일리 주름 케어템'
-    && maskSensitive(' [ 공유 ]  오늘 장본 것', 'title') === '오늘 장본 것')
-  check('제목 말머리는 맨 앞 한 덩어리만 — 가운데 대괄호는 그대로', maskSensitive('[일상] 남편이 [진짜] 웃겨요', 'title') === '남편이 [진짜] 웃겨요')
-  check('🔴 말머리만 있는 제목은 비우지 않는다', maskSensitive('[질문]', 'title') === '[질문]')
-  check('🔴 본문 경로는 말머리를 걷지 않는다(제목만)', maskSensitive('[생활] 본문 첫 줄') === '[생활] 본문 첫 줄')
-  check('🔴 제목 경로도 개인정보 · 출처 이름은 그대로 가린다', maskSensitive('[공유] 레테 010-1234-5678', 'title') === '다른 곳 [연락처]')
-}
-
 console.log('\n⑤ 대상 선정')
 const mk = (id: string, lane: string, score: number, commentCount = 0): RawCandidate =>
   ({ sourceArticleId: id, sourceSite: 's', lane, score, commentCount, title: `제목${id}` })
