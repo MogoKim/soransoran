@@ -22,7 +22,9 @@ import {
   type PromptPersona, type PromptPlan, type PromptTargetPost, type RecentVoiceMarks,
 } from './persona-prompt'
 
-import { memoryLine, type CommentInput } from '../../src/lib/persona-comment-input'
+import { selfFactsOf, type CommentInput } from '../../src/lib/persona-comment-input'
+import { hasMenopauseExperience, hasSpouseStrain } from '../../src/lib/persona-life-facts'
+import { BOARD_REGISTRY } from '../../src/lib/board-registry'
 import { asksQuestion, kstNowLine } from '../../src/lib/persona-comment-context'
 import type { CandidateInput } from './persona-comment-candidate.mjs'
 import type { judgeGateInputs } from '../../src/lib/persona-comment-gate-report'
@@ -53,11 +55,29 @@ const REPLY_WRITER_NOTE: Readonly<Record<'author' | 'other' | 'unknown', string>
 }
 
 /**
+ * 🔴 **게시판을 사람 말로** (댓글 ③ · 2026-12-06) — 모델은 「게시판: THIRTIES」 가 아니라 「게시판: 30대」 를 받는다.
+ *    이름은 게시판 정본 표(`board-registry`)의 것 하나다. 🔴 `CommentInputPost.boardLabel` 값(= boardType)은 바꾸지 않는다 —
+ *    발행 재확인(`expectedBoardType`)이 그 값을 boardType 으로 대조한다. 바꾸는 것은 프롬프트에 싣는 글자뿐이다.
+ *    표에 없는 값은 그대로 싣는다(지어내지 않는다).
+ */
+export function boardLabelOf(boardType: string): string {
+  return BOARD_REGISTRY.find((b) => b.type === boardType)?.label ?? boardType
+}
+
+/**
+ * 🔴 **사진 사실 한 줄** (댓글 ③ · 2026-12-06) — 자동 댓글이 붙는 글(외부 전송이 허용된 관리형 글)은 원문 사진을 옮기지 않아 사진이 없다.
+ *    이 사실이 입력에 없어서, 모델이 본 것처럼 말하거나(「보기만 해도 신기해요」) 글쓴이가 사진 변명을 지어냈다(W1 감사 (d)).
+ *    규칙이 아니라 사실이다.
+ */
+export const NO_PHOTO_LINE = '[이 글에는 사진이 없습니다]'
+
+/**
  * `CommentInput.post` → `buildPrompt` 가 받는 모양.
  *
  * 🔴 본문 자리에 **요약과 기존 댓글 문맥**을 함께 싣는다. 원문 전문은 싣지 않는다 —
  *    `CommentInputPost.bodyDigest` 가 이미 요약이고, 이 파일은 그것을 늘리지 않는다.
- * 🔴 Memory 는 **없으면 없다고** 적어 보낸다. 빈자리를 두면 모델이 과거를 지어낸다.
+ * 🔴 `[기억]` 줄은 지웠다(댓글 ③ · 2026-12-06). "과거의 일을 지어내지 마세요"가 system 의 "가벼운 일상 경험은 자기 이야기로 말해도 됩니다"와
+ *    한 프롬프트 안에서 부딪쳤다. 자기 이야기의 범위는 system 「내 이야기를 할 수 있는 범위」 절 하나가 말한다 — 기억 요약이 있으면 거기 근거(`groundingTextOf`)로 실린다.
  * 🔴 `nowMs` — 회차의 지금 시각(댓글 ②). 있으면 글 칸 맨 위에 「[지금] 12월 4일 금요일 오후 2시쯤」 한 줄. 여기서 시계를 읽지 않는다 —
  *    없으면 옛 판과 바이트가 같다(발행 없는 도구 · 시험).
  */
@@ -67,18 +87,18 @@ export function toPromptPost(input: CommentInput, nowMs?: number): PromptTargetP
     ...(nowMs === undefined ? [] : [kstNowLine(nowMs)]),
     input.post.bodyDigest,
     '',
+    NO_PHOTO_LINE,
+    '',
     ctx.length === 0
       ? '[이 글에는 아직 댓글이 없습니다]'
       : `[이미 달린 댓글 ${ctx.length}건의 문맥]\n${ctx.map((c) => `- ${c}`).join('\n')}`,
-    '',
-    `[기억] ${memoryLine(input.memory)}`,
     // 🔴 추가 댓글만 — 첫 댓글 입력에는 이 칸이 없어 위 줄들과 바이트가 같다
     ...(input.post.replyToDigest === undefined
       ? []
       : ['', `[이 댓글에 이어서 답합니다${REPLY_WRITER_NOTE[input.post.replyToWriter ?? 'unknown']}]\n- ${input.post.replyToDigest}`]),
     // 🔴 글쓴이 답글 자리만 — 본문 바로 곁에서도 한 번 더 말한다(지시는 system 쪽 `seat.ownPost` 절이 정본이다)
     ...(input.post.authorReply === true
-      ? ['', '[이 글은 당신이 쓴 글입니다 — 글쓴이로서 위 댓글에 답합니다. 글에 없는 사실을 새로 더하지 않습니다]']
+      ? ['', '[이 글은 당신이 쓴 글입니다 — 글쓴이로서 위 댓글에 답합니다]']
       // 🔴 글쓴이가 아닌 사람의 답글 자리 — 이 글을 쓴 사람이 따로 있다는 사실(2026-11-29 ③ · 규칙이 아니라 사실)
       : input.post.replyToWriter === undefined ? []
       : ['', '[이 글은 다른 회원(글쓴이)이 쓴 글입니다 — 당신은 글쓴이가 아닙니다]']),
@@ -86,7 +106,41 @@ export function toPromptPost(input: CommentInput, nowMs?: number): PromptTargetP
   return {
     title: input.post.title,
     content: lines.join('\n'),
-    boardLabel: input.post.boardLabel,
+    boardLabel: boardLabelOf(input.post.boardLabel),
+  }
+}
+
+/** 프롬프트 「내 이야기를 할 수 있는 범위」 절과 관문 ⑦ 의 일상 경험 판정이 함께 보는 화자 사실 */
+export type EverydaySeat = {
+  selfFacts: readonly string[]
+  menopauseExperienced: boolean
+  spouseStrain: boolean
+  postPersonaMarks: { openers: readonly string[]; endings: readonly string[] }
+}
+
+/**
+ * 🔴 **가벼운 일상 경험 허용을 첫 댓글에도** (댓글 ③ · 2026-12-06) — 추가 댓글은 대화 계획의 자리(`threadSeat`)가 사실을 들고 온다.
+ *    첫 댓글은 자리가 없어 옛 판은 "들려줄 자기 이야기가 없습니다"였고, 관문 ⑦ 은 1인칭 문장을 모두 근거 없는 경험으로 버렸다(첫 댓글 1인칭 1% · W1 감사).
+ *    이제 첫 댓글도 같은 카드 칸에서 같은 사실을 읽는다 — 의학 · 갱년기 · 부부 불화는 그대로 근거가 있어야 한다(`judgeEverydayExperience`).
+ *    🔴 프롬프트(`buildPromptFromInput`)와 관문(`toGateInput`)이 이 함수 하나를 본다 — 둘이 갈리면 프롬프트가 허용한 말을 관문이 버린다.
+ */
+export function everydaySeatOf(input: CommentInput): EverydaySeat {
+  const seat = input.post.threadSeat
+  if (seat !== undefined) {
+    return {
+      selfFacts: seat.selfFacts, menopauseExperienced: seat.menopauseExperienced,
+      spouseStrain: seat.spouseStrain, postPersonaMarks: seat.postPersonaMarks,
+    }
+  }
+  const p = input.persona
+  const id = p.identity !== null && typeof p.identity === 'object' ? (p.identity as { menopauseStatus?: string | null }) : null
+  return {
+    // 첫 댓글 회차는 자기 글 제목을 읽지 않는다 — 카드 칸만(지어내지 않는다)
+    selfFacts: selfFactsOf({ ageBand: p.ageBand, region: p.region, identity: p.identity, ownPostTitles: [] }),
+    menopauseExperienced: hasMenopauseExperience(id?.menopauseStatus),
+    spouseStrain: hasSpouseStrain(p.identity),
+    // 첫 댓글 자리는 Persona 댓글이 0 인 글에만 선다 — 앞 Persona 댓글 표지가 없다
+    postPersonaMarks: { openers: [], endings: [] },
   }
 }
 
@@ -141,8 +195,9 @@ export function buildPromptFromInput(
   opts: { requireReference?: boolean; formPool?: readonly string[]; nowMs?: number } = {},
 ): PromptPlan {
   const form = formForInput(input, opts.formPool ?? [])
-  // 🔴 자리의 사실 — 있는 것만 지시 한 줄씩(`buildPrompt` 의 cues). 물음 답 자리는 계획의 첫 "글에 답" 자리에서만(첫 댓글 자리는 threadSeat 가 없다)
-  const answerQuestion = input.post.threadSeat?.firstPostSeat === true && asksQuestion(input.post.title, input.post.bodyDigest)
+  // 🔴 자리의 사실 — 있는 것만 지시 한 줄씩(`buildPrompt` 의 cues). 물음 답 자리는 첫 댓글(threadSeat 없음) 또는 계획의 첫 "글에 답" 자리(댓글 ③ · 첫 댓글에도)
+  const seatOnPost = input.post.threadSeat === undefined || input.post.threadSeat.firstPostSeat === true
+  const answerQuestion = seatOnPost && asksQuestion(input.post.title, input.post.bodyDigest)
   const cues = { now: opts.nowMs !== undefined, priorComments: input.post.existingCommentDigests.length > 0, answerQuestion }
   return buildPrompt({
     persona: toPromptPersona(input),
@@ -154,10 +209,8 @@ export function buildPromptFromInput(
     ...(form === null ? {} : { form }),
     // 🔴 생성과 검증이 **같은 grounding** 을 본다 (P0-1)
     grounding: groundingTextOf({ identity: input.persona.identity, memory: input.memory }),
-    // 🔴 추가 댓글만 — 첫 댓글 입력에는 이 칸이 없어 프롬프트가 한 글자도 바뀌지 않는다
-    ...(input.post.threadSeat === undefined
-      ? {}
-      : { seat: { ...input.post.threadSeat, reply: input.post.replyToDigest !== undefined, ownPost: input.post.authorReply === true } }),
+    // 🔴 화자 사실 — 첫 댓글 · 추가 댓글 모두(댓글 ③). 관문 ⑦ 이 같은 함수(`everydaySeatOf`)를 본다
+    seat: { ...everydaySeatOf(input), reply: input.post.replyToDigest !== undefined, ownPost: input.post.authorReply === true },
     ...(cues.now || cues.priorComments || cues.answerQuestion ? { cues } : {}),
   })
 }
@@ -202,6 +255,7 @@ export function toGateInput(args: {
    *    ① 유출 대조(`sourceTexts`)는 줄이지 않는다 — 자기 글이라도 문장을 통째로 옮기면 걸린다.
    */
   const ownPost = post.authorReply === true
+  const everyday = everydaySeatOf(args.input)
   const baseGrounding = groundingTextOf({ identity: p.identity, memory: args.input.memory })
   return {
     personaCode: args.input.personaCode,
@@ -216,8 +270,8 @@ export function toGateInput(args: {
      *    호출부가 따로 넘기지 않아도 이어지게 한다 — 잊을 자리를 없앤다.
      */
     personaGrounding: ownPost ? [baseGrounding, post.title, post.bodyDigest].filter((t) => t.trim() !== '').join(' ') : baseGrounding,
-    // 🔴 추가 댓글만 — 첫 댓글 입력에는 자리 칸이 없어 ⑦ 판정이 그대로다
-    ...(post.threadSeat === undefined ? {} : { everydayExperience: { menopauseExperienced: post.threadSeat.menopauseExperienced, spouseStrain: post.threadSeat.spouseStrain } }),
+    // 🔴 첫 댓글 · 추가 댓글 모두 일상 경험 판정(댓글 ③) — 프롬프트와 같은 화자 사실(`everydaySeatOf`)
+    everydayExperience: { menopauseExperienced: everyday.menopauseExperienced, spouseStrain: everyday.spouseStrain },
     noGoTopics: p.noGoTopics,
     noGoExpressions: p.noGoExpressions,
     ...(args.priorTexts === undefined ? {} : { priorTexts: args.priorTexts }),

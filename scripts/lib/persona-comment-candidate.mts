@@ -86,7 +86,7 @@ export type CandidateInput = {
    *    🔴 참고 댓글은 여기 들어가지 않는다 — 말투 근거이지 인생 사실의 근거가 아니다.
    */
   personaGrounding?: string
-  /** 🔴 대화 계획의 자리(추가 댓글)만 — 가벼운 일상 경험을 허용한다. 첫 댓글은 넘기지 않는다 */
+  /** 🔴 가벼운 일상 경험을 허용한다 — 운영 경로(`toGateInput`)는 첫 댓글 · 추가 댓글 모두 넘긴다(댓글 ③ · 2026-12-06). 없으면 옛 엄격 판정이다 */
   everydayExperience?: EverydayFacts
   personaCode: string
   /** 후보 댓글 본문 — 🔴 판정에만 쓰고 반환값에 담지 않는다 */
@@ -97,7 +97,7 @@ export type CandidateInput = {
   knownNames?: readonly string[]
   /** 페르소나가 맡지 않는 역할 — forbiddenReactionRoles */
   forbiddenRoles?: readonly string[]
-  /** 조언이 금지된 글 유형인가 (건강 · 돈 등) */
+  /** ⑤ 조언 검사를 돌리는가 — 운영은 늘 true 다(`isAdviceForbidden` · 글 유형별이 아니라 전면). 걸리는 것은 단정형 · 의학 표지뿐이다 */
   adviceForbidden?: boolean
   /** 출처가 카페 운영/공지 문맥인가 — ⑨ 로 넘긴다 */
   sourceIsCafeOperational?: boolean
@@ -284,7 +284,9 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   //    관문 수가 입력에 따라 흔들리면 "관문 중 몇 종" 이라는 집계 자체가 성립하지 않는다.
   //    🔴 둘 다 걸리면 더 엄격한 쪽을 남긴다 (pass < review < regenerate < reject)
   //      단정형("~하셔야 합니다")   regenerate — 판단을 내려주고 있다
-  //      그 외 조언 신호            review     — 사람이 본다
+  //      의학 표지(병원 가 · 처방)   review     — 사람이 본다
+  //    🔴 분류기가 `information` 으로 본 것(「참고로 · 방법은 · 하시면 돼요」)은 더 이상 걸지 않는다(댓글 ③ · 2026-12-06) —
+  //       답하는 말투 그 자체라, 질문 글의 답이 통째로 버려졌다(운영 731건 중 그 말투 1건 · W1 감사).
   const five = checkForbiddenAddress(text)
   let fiveOutcome: GateOutcome = five.status
   const fiveWhy: string[] = []
@@ -295,7 +297,7 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   }
   if (input.adviceForbidden === true) {
     const assertive = ADVICE_ASSERTIVE.test(text)
-    if (assertive || ADVICE_MARKS.test(text) || reactionType === 'information') {
+    if (assertive || ADVICE_MARKS.test(text)) {
       tags.push('ADVICE_RISK')
       fiveOutcome = stricter(fiveOutcome, assertive ? 'regenerate' : 'review')
       fiveWhy.push(assertive ? '§5 단정형 조언' : '§5 조언 신호')
