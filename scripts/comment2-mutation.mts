@@ -1,0 +1,117 @@
+#!/usr/bin/env tsx
+/**
+ * 댓글 ② — **변이 검사** (2026-12-05) · 🔴 worktree 를 고치지 않는다(임시 디렉터리 사본만)
+ *
+ *   npx tsx --tsconfig tsconfig.ops.json scripts/comment2-mutation.mts
+ *
+ * 고친 자리 하나를 되돌리거나 비튼 사본으로 `comment2-check.mts` 를 다시 돌려 반드시 FAIL 하는지 본다.
+ * 🔴 먼저 변이 없는 원본이 PASS 하는지 본다 — 늘 FAIL 하는 검사로는 변이가 아무것도 증명하지 않는다.
+ * 🔴 변이 지점 문자열이 원본에 정확히 한 번 있어야 한다 — 0번이면 죽은 방어라 이 검사가 FAIL 한다.
+ */
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const FILES = {
+  context: join(here, '../src/lib/persona-comment-context.ts'),
+  bridge: join(here, 'lib/persona-comment-bridge.ts'),
+  run: join(here, 'lib/persona-comment-followup-run.mts'),
+  plan: join(here, '../src/lib/persona-thread-plan.ts'),
+  roles: join(here, '../src/lib/persona-reaction-roles.ts'),
+  followup: join(here, '../src/lib/persona-comment-followup.ts'),
+  cost: join(here, '../src/lib/persona-comment-cost.ts'),
+  loop: join(here, 'persona-comment-loop.mts'),
+} as const
+type Key = keyof typeof FILES
+const ENV: Record<Key, string> = {
+  context: 'COMMENT2_CONTEXT_MODULE', bridge: 'COMMENT2_BRIDGE_MODULE', run: 'COMMENT2_RUN_MODULE', plan: 'COMMENT2_PLAN_MODULE',
+  roles: 'COMMENT2_ROLES_MODULE', followup: 'COMMENT2_FOLLOWUP_MODULE', cost: 'COMMENT2_COST_MODULE', loop: 'COMMENT2_LOOP_FILE',
+}
+type Mutation = { name: string; file: Key; from: string; to: string }
+
+const MUTATIONS: Mutation[] = [
+  // ── ① 지금 한 줄 ──
+  { name: '점심이 13시를 품는다(경계)', file: 'context', from: "if (hour < 13) return '점심'", to: "if (hour <= 13) return '점심'" },
+  { name: '저녁이 21시를 품는다(경계)', file: 'context', from: "if (hour < 21) return '저녁'", to: "if (hour < 22) return '저녁'" },
+  { name: '🔴 한국 시각이 아니라 UTC 로', file: 'context', from: 'const KST_OFFSET_MS = 9 * 3_600_000', to: 'const KST_OFFSET_MS = 0' },
+  // ── ② [지금] 줄 · 회차의 now ──
+  { name: '🔴 글 칸에서 [지금] 줄을 뺀다', file: 'bridge', from: '    ...(nowMs === undefined ? [] : [kstNowLine(nowMs)]),\n', to: '' },
+  { name: '🔴 [지금] 지시를 뺀다', file: 'bridge', from: 'now: opts.nowMs !== undefined', to: 'now: false' },
+  { name: '🔴 운영 회차가 now 를 넘기지 않는다', file: 'loop', from: ', nowMs: now.getTime() })', to: ' })' },
+  // ── ③ 바이트 동일 ──
+  { name: '🔴 앞 댓글 0개에도 앞 댓글 지시', file: 'bridge', from: 'priorComments: input.post.existingCommentDigests.length > 0', to: 'priorComments: true' },
+  // ── ④ 앞 댓글 ──
+  { name: '🔴 발췌를 60자로', file: 'context', from: 'export const PRIOR_COMMENT_DIGEST_CHARS = 120', to: 'export const PRIOR_COMMENT_DIGEST_CHARS = 60' },
+  { name: '🔴 최근 6개가 아니라 처음 6개', file: 'context', from: 'textsOldestFirst.slice(-PRIOR_COMMENT_DIGEST_MAX)', to: 'textsOldestFirst.slice(0, PRIOR_COMMENT_DIGEST_MAX)' },
+  { name: '🔴 추가 댓글 회차가 옛 60자 · 전부로', file: 'run',
+    from: "existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => contentOf.get(c.id) ?? '')),",
+    to: "existingCommentDigests: liveComments.map((c) => (contentOf.get(c.id) ?? '').slice(0, 60))," },
+  // ── ⑤ 물음 답 자리 ──
+  { name: '🔴 물음표 없는 묻는 말끝을 못 본다', file: 'context', from: ' || QUESTION_ENDINGS.some((e) => t.endsWith(e))', to: '' },
+  { name: '🔴 모든 "글에 답" 자리에 답 줄', file: 'run',
+    from: "seatGo.target.kind === 'post' && seatGo.ordinal === f.firstPostOrdinal", to: "seatGo.target.kind === 'post'" },
+  { name: '🔴 첫 댓글 자리에도 답 줄', file: 'bridge',
+    from: 'input.post.threadSeat?.firstPostSeat === true && asksQuestion(', to: 'asksQuestion(' },
+  { name: '🔴 첫 "글에 답" 순번을 다른 자리로', file: 'plan',
+    from: "plan.slots.find((s) => s.kind === 'post')?.ordinal", to: "plan.slots.find((s) => s.kind !== 'post')?.ordinal" },
+  // ── ⑥ 첫 댓글 반박 0 ──
+  { name: '🔴 첫 댓글 역할 목록에 반박', file: 'roles',
+    from: "  'other', 'empathy', 'question', 'experience',\n]\n", to: "  'other', 'empathy', 'question', 'experience', 'rebuttal',\n]\n" },
+  // ── ⑦ 추가 댓글 반박 ──
+  { name: '🔴 글쓴이 자리에 반박', file: 'plan',
+    from: "  author: ['other', 'experience', 'question'],\n", to: "  author: ['other', 'experience', 'question', 'rebuttal'],\n" },
+  { name: '답글 자리에서 반박을 뺀다', file: 'plan',
+    from: "  reply: ['other', 'empathy', 'question', 'rebuttal'],\n", to: "  reply: ['other', 'empathy', 'question'],\n" },
+  { name: '🔴 반박 몫을 실제보다 10배', file: 'roles', from: 'rebuttal: 7 / 879', to: 'rebuttal: 70 / 879' },
+  { name: '🔴 추가 댓글 자리가 반박을 거른다(옛 목록)', file: 'followup',
+    from: '.filter((r) => FOLLOWUP_REACTION_ROLES.includes(r))', to: ".filter((r) => (['other', 'empathy', 'question', 'experience'] as string[]).includes(r))" },
+  { name: '🔴 도장이 반박 모양을 막는다', file: 'followup',
+    from: '!FOLLOWUP_REACTION_ROLES.includes(s.hook as ReactionType)', to: "!(['other', 'empathy', 'question', 'experience'] as string[]).includes(s.hook as string)" },
+  { name: '🔴 대체 순서에 반박', file: 'followup',
+    from: "(['other', 'question', 'empathy', 'experience'] as const)", to: "(['other', 'question', 'empathy', 'experience', 'rebuttal'] as const)" },
+  // ── ⑧ 계획 소급 0 ──
+  { name: '🔴 크기 씨앗을 바꾼다(열린 글 소급)', file: 'plan',
+    from: "const size = pick(cdf, unitOf('plan-size', postId))", to: "const size = pick(cdf, unitOf('plan-size-c2', postId))" },
+  { name: '🔴 자리 순서 씨앗을 바꾼다', file: 'plan', from: "unitOf('plan-order', postId, k, String(n))", to: "unitOf('plan-order-c2', postId, k, String(n))" },
+  // ── ⑨ 비용 모양 ──
+  { name: '🔴 호출 모양을 옛 1,400 으로', file: 'cost', from: 'inputTokens: 1_510', to: 'inputTokens: 1_400' },
+]
+
+const hashAll = (): string => createHash('sha256').update(Object.values(FILES).map((f) => readFileSync(f, 'utf-8')).join('\u0000')).digest('hex')
+const before = hashAll()
+const dir = mkdtempSync(join(tmpdir(), 'comment2-mut-'))
+const copyOf = (key: Key, src: string, tag: string): string => {
+  const base = dirname(FILES[key])
+  // 🔴 상대 import 를 원래 자리의 절대 경로로 — 사본만 바뀌고 나머지는 저장소 파일 그대로다
+  const code = src.replace(/from '(\.\.?\/[^']+)'/g, (_m, p: string) => `from '${join(base, p)}'`)
+  const out = join(dir, `${key}-${tag}${FILES[key].endsWith('.mts') ? '.mts' : '.ts'}`)
+  writeFileSync(out, code)
+  return out
+}
+const run = (env: Record<string, string>): number => spawnSync('npx', ['tsx', '--tsconfig', join(here, '../tsconfig.ops.json'), join(here, 'comment2-check.mts')], {
+  env: { ...process.env, ...env }, encoding: 'utf-8',
+}).status ?? 99
+
+let bad = 0
+try {
+  const baseCode = run({})
+  console.log(`${baseCode === 0 ? '✅' : '❌'} 원본 — 검사 exit ${baseCode}`)
+  if (baseCode !== 0) bad += 1
+  for (const [i, m] of MUTATIONS.entries()) {
+    const src = readFileSync(FILES[m.file], 'utf-8')
+    const n = src.split(m.from).length - 1
+    if (n !== 1) { bad += 1; console.log(`❌ [${m.name}] 변이 지점 ${n}곳 — 정확히 1곳이어야 한다(죽은 방어)`); continue }
+    const code = run({ [ENV[m.file]]: copyOf(m.file, src.replace(m.from, m.to), String(i)) })
+    if (code === 0) { bad += 1; console.log(`❌ [${m.name}] → 검사가 통과했다(살아남음)`) } else console.log(`✅ [${m.name}] → 검사가 잡았다 (exit ${code})`)
+  }
+} finally {
+  rmSync(dir, { recursive: true, force: true })
+}
+const unchanged = hashAll() === before
+if (!unchanged) bad += 1
+console.log(`\n${bad === 0 ? '✅ PASS' : '❌ FAIL'} — 변이 ${MUTATIONS.length}개 · worktree 변경 ${unchanged ? 0 : '있음'}`)
+if (bad > 0) process.exit(1)

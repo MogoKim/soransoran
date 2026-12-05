@@ -53,7 +53,7 @@ function isSubsequence(needles: readonly string[], haystack: readonly string[]):
 /**
  * 옛 runtime 코드가 현재 Prisma Client를 빌려 써도 되는 additive schema인지 판정한다.
  * 기존 datasource·generator·model·enum은 그대로여야 한다. 더하기만 허용한다:
- *   - 새 model 과 그쪽으로 향하는 역관계 배열
+ *   - 새 model 과 그쪽으로 향하는 역관계 배열 · 1:1 역관계 한 칸(`name NewModel?` — 관계 칸 `fields:` 은 새 model 쪽에만 있다)
  *   - enum 끝에 붙인 값(기존 값의 순서 · 이름은 그대로 — 앞이나 사이에 끼우면 거절)
  *   - nullable scalar 칸(`name Type?` · 관계 아님) — 옛 코드는 그 칸을 모른 채 쓰고 읽는다
  *   - `@@index(...)` — client 모양을 바꾸지 않는다
@@ -86,7 +86,10 @@ export function schemaCompatibleForBorrowedClient(runtimeSource: string, current
       if (/^@@index\(/.test(line)) return false
       if (/^\w+\s+(String|Int|BigInt|Float|Decimal|Boolean|DateTime|Json|Bytes)\?(?:\s+(?!.*@relation).*)?$/.test(line)) return false
       const field = /^(\w+)\s+(\w+)\[\](?:\s+.*)?$/.exec(line)
-      return field === null || !newModels.has(field[2]!)
+      if (field !== null) return !newModels.has(field[2]!)
+      // 1:1 역관계(새 model 이 이 model 을 @unique 칸으로 가리킴) — 이쪽에는 칸 · 키가 없다. fields: 가 있으면 관계 칸이라 막는다
+      const backRef = /^(\w+)\s+(\w+)\?(?:\s+@relation\("[^"]*"\))?$/.exec(line)
+      return backRef === null || !newModels.has(backRef[2]!)
     })) return false
   }
   return true

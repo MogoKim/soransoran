@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { SITE } from '@/lib/brand'
+import { isIndexingAllowed } from '@/lib/search-targets'
 
 
 
@@ -15,7 +16,8 @@ import { SITE } from '@/lib/brand'
  *    소란소란은 그 정책의 대상이 아니다. 단순하게 유지한다.
  */
 export default function robots(): MetadataRoute.Robots {
-  const allowIndexing = process.env.SORAN_ALLOW_INDEXING === 'true'
+  // 같은 스위치를 RSS · IndexNow 가 읽는다(search-targets.ts)
+  const allowIndexing = isIndexingAllowed()
 
   if (!allowIndexing) {
     return { rules: [{ userAgent: '*', disallow: '/' }] }

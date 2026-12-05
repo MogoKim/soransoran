@@ -5,6 +5,8 @@
  *    스크립트 안에 두면 브라우저 없이는 검증할 수 없다. fixture 가 직접 부른다
  *    (import 는 원천 순위 정본 `source-slot-release` 하나 — DB · 파일 · 네트워크 없음).
  * 🔴 한 바퀴에 몇 건을 여는지는 여기 없다 — 실행 때 `collect-sources.cycleDetailQuota` 가 정한다.
+ * 🔴 주 레인 후보(쓴 지 1h 넘은 앞 바퀴 뒤 글)를 고르는 것도 여기 없다 — `collect-sources.earlyCandidateOf` 가 정하고,
+ *    여기서는 받은 후보의 **순서**만 정한다(`order`).
  */
 import { sortBySourceRank } from '../../src/lib/source-slot-release'
 
@@ -101,12 +103,32 @@ export type AutoFetchInput = {
   postedFrom?: string | null
   /** 이미 Raw Vault 에 있는가 — 부르는 쪽이 실측해 넘긴다 */
   alreadyInVault?: boolean
+  /** `early-comments` 순서의 재료 — 목록 줄의 댓글 수. 🔴 못 읽었으면 null(진짜 0 과 다르다 · 순서 맨 뒤) */
+  commentCount?: number | null
+  /** `early-comments` 순서의 재료 — 목록 줄의 조회 수(못 읽었으면 null) */
+  viewCount?: number | null
+  /** `early-comments` 순서의 재료 — 쓴 지 몇 시간(`earlyCandidateOf`) */
+  ageHours?: number | null
 }
+
+/**
+ * 자동 상세 열기의 순서.
+ *   `newest`(옛 동작) — 게시 시각 최신 → 결정적 열쇠(원천 순위 정본 `sortBySourceRank`).
+ *   `early-comments`(12-04 창업자 승인) — **시간당 댓글** 높은 순 → 같으면 시간당 조회 → 같으면 최신 → 글 번호.
+ *     댓글 수를 못 읽은 줄은 뒤. 🔴 점수 · 주제 · 출처 · 가중치는 어느 쪽에도 없다.
+ */
+export type AutoFetchOrder = 'newest' | 'early-comments'
 
 export type AutoSkipReason = 'ALREADY_IN_VAULT' | 'SKIP_FLAG' | 'OVER_MAX'
 
 export type AutoFetchPlan = {
+  /** 고른 글 — 순위 순(1등이 앞) */
   picked: string[]
+  /**
+   * 🔴 **본문을 여는 순서.** `early-comments` 는 순위의 역순이다 — 하류 적재가 「수집 시각 최신 먼저」라(`micro-seed-supply-autofill`)
+   *    가장 좋은 글을 마지막에 열어야 공급 상한(`--up-to`) 컷에 안 잘린다. `newest` 는 `picked` 그대로.
+   */
+  openOrder: string[]
   skipped: { sourceArticleId: string; reason: AutoSkipReason; detail: string }[]
 }
 
@@ -114,6 +136,28 @@ export type AutoFetchPlan = {
 const postedMsOf = (r: AutoFetchInput): number | null => {
   const ms = typeof r.postedFrom === 'string' ? Date.parse(r.postedFrom) : Number.NaN
   return Number.isFinite(ms) ? ms : null
+}
+
+/** 시간당 n — 모르면 null */
+const perHour = (n: number | null | undefined, h: number | null | undefined): number | null =>
+  typeof n === 'number' && Number.isFinite(n) && n >= 0 && typeof h === 'number' && Number.isFinite(h) && h > 0 ? n / h : null
+
+/**
+ * 🔴 **`early-comments` 비교 하나** — 시간당 댓글 → 시간당 조회 → 게시 시각 최신 → 글 번호(코드 포인트).
+ *    댓글 수를 못 읽은 줄은 읽은 줄 뒤에 선다. 점수 · 주제 · 출처 · 가중치 입력이 없다.
+ */
+export function compareEarlyComments(a: AutoFetchInput, b: AutoFetchInput): number {
+  const ca = perHour(a.commentCount, a.ageHours)
+  const cb = perHour(b.commentCount, b.ageHours)
+  if ((ca === null) !== (cb === null)) return ca === null ? 1 : -1
+  if (ca !== null && cb !== null && ca !== cb) return cb - ca
+  const va = perHour(a.viewCount, a.ageHours) ?? -1
+  const vb = perHour(b.viewCount, b.ageHours) ?? -1
+  if (va !== vb) return vb - va
+  const pa = postedMsOf(a) ?? Number.NEGATIVE_INFINITY
+  const pb = postedMsOf(b) ?? Number.NEGATIVE_INFINITY
+  if (pa !== pb) return pb > pa ? 1 : -1
+  return a.sourceArticleId < b.sourceArticleId ? -1 : a.sourceArticleId > b.sourceArticleId ? 1 : 0
 }
 
 
@@ -125,15 +169,18 @@ const postedMsOf = (r: AutoFetchInput): number | null => {
  */
 export function planAutoFetch(
   rows: readonly AutoFetchInput[],
-  opts: { max: number },
+  opts: { max: number; order?: AutoFetchOrder },
 ): AutoFetchPlan {
   const max = opts.max
   const picked: string[] = []
   const skipped: AutoFetchPlan['skipped'] = []
 
-  // 🔴 수집 전이라 수집 시각이 없다 — 게시 시각 최신 → 결정적 열쇠(글 번호, 코드 포인트)다.
-  //    점수·주제·출처는 순위에 들어오지 않는다. 숫자 글 번호를 게시 시각 대용으로 쓰지 않는다.
-  const ordered = sortBySourceRank(rows, (r) => ({ latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId }))
+  // 🔴 수집 전이라 수집 시각이 없다 — `newest` 는 게시 시각 최신 → 결정적 열쇠(글 번호, 코드 포인트)다.
+  //    `early-comments` 는 시간당 댓글 순(`compareEarlyComments`). 점수·주제·출처는 어느 순위에도 들어오지 않는다.
+  //    숫자 글 번호를 게시 시각 대용으로 쓰지 않는다. 🔴 `sortBySourceRank` 는 발행 · 적재 · 재시도가 같이 쓴다 — 바꾸지 않는다.
+  const ordered = opts.order === 'early-comments'
+    ? [...rows].sort(compareEarlyComments)
+    : sortBySourceRank(rows, (r) => ({ latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId }))
 
   for (const r of ordered) {
     if (r.alreadyInVault === true) {
@@ -166,5 +213,5 @@ export function planAutoFetch(
     picked.push(r.sourceArticleId)
   }
 
-  return { picked, skipped }
+  return { picked, skipped, openOrder: opts.order === 'early-comments' ? [...picked].reverse() : [...picked] }
 }

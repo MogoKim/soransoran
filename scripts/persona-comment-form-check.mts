@@ -144,7 +144,8 @@ console.log('\n④ 역할 몫 — 대화 계획 10,000편 · planner 순서')
 // ─────────────────────────────────────────────────────────
 {
   const ALLOWED: Readonly<Record<string, readonly ReactionType[]>> = {
-    post: ['other', 'empathy', 'question', 'experience'], author: ['other', 'experience', 'question'], reply: ['other', 'empathy', 'question'],
+    // 🔴 부드러운 다른 의견 — 글에 답 · 답글 자리에만(댓글 ② · 글쓴이 자리 제외)
+    post: ['other', 'empathy', 'question', 'experience', 'rebuttal'], author: ['other', 'experience', 'question'], reply: ['other', 'empathy', 'question', 'rebuttal'],
   }
   const slots = Array.from({ length: 10_000 }, (_, i) => threadPlanOf(`share-${i}`, null, false)).flatMap((p) => p.slots)
   for (const [kind, roles] of Object.entries(ALLOWED)) {
@@ -155,13 +156,13 @@ console.log('\n④ 역할 몫 — 대화 계획 10,000편 · planner 순서')
       && xs.every((s) => roles.includes(s.shape)),
     rows.map((x) => `${x.r} ${(x.got * 100).toFixed(1)}%/${(x.want * 100).toFixed(1)}%`).join(' · '))
   }
-  // 🔴 몫은 실측이다 — 정본 자산이 있으면 같은 분류기로 다시 재서 대조한다(배정하지 않는 rebuttal · information 몫은 없다)
+  // 🔴 몫은 실측이다 — 정본 자산이 있으면 같은 분류기로 다시 재서 대조한다(배정하지 않는 information 몫은 없다 · rebuttal 은 추가 댓글만 · 댓글 ②)
   const canon = loadCanonAsset()
   if (!canon.ok) {
     console.log(`  🟡 정본 자산 없음(${canon.code}) — 몫 재측정은 자산이 있는 기계에서 본다`)
   } else {
     const measured = (role: ReactionType): number => canon.rows.filter((r) => classifyReaction(r.text) === role).length / canon.rows.length
-    const off = (['other', 'question', 'empathy', 'experience'] as const)
+    const off = (['other', 'question', 'empathy', 'experience', 'rebuttal'] as const)
       .filter((r) => Math.abs(measured(r) - (REAL_REACTION_SHARE[r] ?? 0)) > 0.001)
     check(`몫 = 정본 자산 ${canon.rows.length}건의 classifyReaction 실측(±0.1%p)`, off.length === 0,
       off.map((r) => `${r} 실측 ${(measured(r) * 100).toFixed(2)}% · 몫 ${((REAL_REACTION_SHARE[r] ?? 0) * 100).toFixed(1)}%`).join(' / '))
@@ -187,7 +188,9 @@ console.log('\n④ 역할 몫 — 대화 계획 10,000편 · planner 순서')
   check('planner — 고르게 돌리지 않는다(적게 쓰인 empathy 가 아니라 몫 대비 모자란 other)', firstRole({ other: 70, question: 11, empathy: 6, experience: 1 }) === 'other',
     String(firstRole({ other: 70, question: 11, empathy: 6, experience: 1 })))
   check('planner — 쓴 수가 모두 0 이면 몫이 큰 other 부터', firstRole({}) === 'other', String(firstRole({})))
-  check('planner — 몫 없는 역할(rebuttal)은 맨 뒤', firstRole({ other: 900 }, ['rebuttal', 'other']) === 'other', String(firstRole({ other: 900 }, ['rebuttal', 'other'])))
+  check('planner — 몫 없는 역할(information)은 맨 뒤', firstRole({ other: 900 }, ['information', 'other']) === 'other', String(firstRole({ other: 900 }, ['information', 'other'])))
+  // 🔴 첫 댓글 planner 는 정본 목록(반박 없음)에서만 고른다 — 반박 몫이 생겨도(댓글 ②) 첫 댓글에 반박이 붙지 않는다
+  check('planner — 정본 목록으로는 반박을 고르지 않는다(반박 몫이 있어도)', firstRole({ other: 900, question: 900, empathy: 900, experience: 900 }) !== 'rebuttal')
 }
 
 // ─────────────────────────────────────────────────────────

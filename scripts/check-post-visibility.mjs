@@ -27,8 +27,24 @@ const GATE_EXEMPT = new Set([GATE])
 const REQUIRED = [
   {
     file: 'src/lib/sitemap-files.ts',
-    needs: ['SEARCH_INDEXABLE_WHERE', 'postLastModified', 'INDEXABLE_LIST_BOARDS', 'INDEXABLE_TAG_POST_WHERE'],
+    needs: ['SEARCH_TARGET_POST_WHERE', 'postLastModified', 'INDEXABLE_LIST_BOARDS', 'INDEXABLE_TAG_POST_WHERE'],
     why: 'sitemap 은 색인 대상만 담는다 (§7-B) · 수정일은 글 쓴 때와 마지막 공개 댓글 때 · 목록 줄은 화면 robots 와 같은 판정',
+  },
+  {
+    // sitemap · RSS · IndexNow 가 같이 읽는 글 범위 — 판정은 게이트의 SEARCH_INDEXABLE_WHERE 그대로다
+    file: 'src/lib/search-targets.ts',
+    needs: ['SEARCH_INDEXABLE_WHERE'],
+    why: '검색에 내보내는 글은 색인 대상만이다 (§7-B) — 이 파일이 게이트를 우회하면 셋이 같이 샌다',
+  },
+  {
+    file: 'src/lib/rss.ts',
+    needs: ['SEARCH_TARGET_POST_WHERE'],
+    why: 'RSS 는 sitemap 과 같은 글만 싣는다 (§7-B)',
+  },
+  {
+    file: 'src/lib/indexnow.ts',
+    needs: ['SEARCH_TARGET_POST_WHERE'],
+    why: 'IndexNow 는 sitemap 과 같은 글만 알린다 (§7-B)',
   },
   {
     // 상세 두 라우트(옛 글 게시판 주소 · 새 글 /post)가 metadata 를 이 파일 하나에서 받는다
@@ -113,6 +129,7 @@ const LIST_PREVIEW_GATE = /isMicroSeed\s*\?\s*\{\s*\.\.\.rest,\s*content:\s*''\s
 /** 이 파일에 이 글자가 있으면 안 된다 — 파일이 사라져도 실패한다 */
 const MUST_NOT = [
   { file: 'src/lib/sitemap-files.ts', token: /\bupdatedAt\b/, why: 'sitemap 수정일에 updatedAt 을 쓰지 않는다 — 조회수 · 공감 수 쓰기에도 움직인다(postLastModified 를 쓴다)' },
+  { file: 'src/lib/indexnow.ts', token: /\bupdatedAt\b/, why: 'IndexNow 는 새로 공개된 글만 알린다 — updatedAt 은 조회수 · 공감 수 쓰기에도 움직인다' },
 ]
 
 /** 차단 목록을 인자로 받는 쿼리 — 부르는 자리가 보는 회원의 차단 목록을 실제로 넘기는가(빈 배열로 부르면 필터가 죽는다) */

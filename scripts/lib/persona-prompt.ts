@@ -266,6 +266,15 @@ export const COMMENT_FORM_LINES: readonly string[] = [
 ]
 
 /**
+ * 🔴 **자리의 사실에 붙는 지시 셋** (댓글 ② · 2026-12-05) — 사실이 있을 때만 싣는다. 없으면 프롬프트가 한 글자도 바뀌지 않는다.
+ *    사실은 부르는 쪽(`buildPromptFromInput`)이 만든다 — 지금 시각(`kstNowLine`) · 앞 댓글 · 글의 물음(`asksQuestion` · 계획의 첫 "글에 답" 자리).
+ *    막는 규칙이 아니라 무엇을 말할지에 대한 지시다(관문 · 차단 코드 추가 0).
+ */
+export const NOW_CUE_LINE = '[지금]과 맞지 않는 시간 말(낮인데 밤 인사 · 새벽인데 점심 이야기)은 쓰지 않습니다. 글 속 시간은 글쓴이의 시간이라 그대로 받아도 됩니다.'
+export const PRIOR_COMMENTS_CUE_LINE = '앞 댓글과 같은 말을 되풀이하지 않고, 다른 점 하나(내 경험 · 다른 각도 · 덧붙임)를 더합니다.'
+export const ANSWER_QUESTION_CUE_LINE = '글쓴이가 묻고 있습니다. 아는 만큼 · 겪은 만큼 그 물음에 직접 답합니다(모르면 겪은 비슷한 일).'
+
+/**
  * 프롬프트를 만든다.
  *
  * 🔴 막을 것은 여기서 막는다 — 금지 역할로 생성을 요청하면 Gate ⑦ 이 뒤에서 잡지만,
@@ -309,6 +318,11 @@ export function buildPrompt(input: {
      */
     ownPost: boolean
   }
+  /**
+   * 🔴 **자리의 사실** (댓글 ②) — 있는 것만 지시 한 줄씩. 칸이 없거나 셋 다 false 면 옛 프롬프트와 바이트가 같다.
+   *    now: 글 칸 맨 위에 [지금] 줄이 있다 · priorComments: 앞 댓글이 하나 이상 있다 · answerQuestion: 글이 묻고 이 자리가 계획의 첫 "글에 답" 자리다
+   */
+  cues?: { now: boolean; priorComments: boolean; answerQuestion: boolean }
 }): PromptPlan {
   const blocks: PromptBlock[] = []
   const { persona, post } = input
@@ -400,6 +414,9 @@ export function buildPrompt(input: {
     ...(input.form === undefined ? [] : [...COMMENT_FORM_LINES, '']),
     '## 이번에 쓸 반응',
     REACTION_GUIDE[reaction],
+    ...(input.cues?.answerQuestion === true ? [ANSWER_QUESTION_CUE_LINE] : []),
+    ...(input.cues?.priorComments === true ? [PRIOR_COMMENTS_CUE_LINE] : []),
+    ...(input.cues?.now === true ? [NOW_CUE_LINE] : []),
     '',
     ...(input.seat?.ownPost === true
       ? [

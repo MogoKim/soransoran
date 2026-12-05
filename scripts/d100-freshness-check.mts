@@ -437,13 +437,13 @@ console.log('\n⑦ 원천 목록 — 쫑알 1쪽부터 · 유머 게시판 없�
   const wgang = findSource('wgang')!
   check('🔴 쫑알은 1쪽(가장 새 글)부터 읽는다', jjong.menuId === '23' && jjong.maxListPages >= 1)
   check('🔴 유머 게시판을 읽지 않는다', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56'))
-  check('wgang 전체글보기 · 1쪽', wgang.menuId === '0' && wgang.maxListPages === 1)
+  check('wgang 전체글보기 · 50줄 쪽 상한 2 · newest(되돌림) 1쪽', wgang.menuId === '0' && wgang.maxListPages === 2 && wgang.newest.maxListPages === 1)
   check('🔴 카페 하루 상한 합이 계정 상한(300) 안 · 바퀴 13회',
     COLLECT_SOURCES.reduce((n, c) => n + c.dailyRequests, 0) <= ACCOUNT_DAILY_REQUESTS && CYCLES.length === 13)
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑧ 수집 최신순 하나 (2026-11-18 창업자) — 가장 최근에 수집된 글이 먼저다 · 나이·반응·출처·주제는 순서에 없다')
+console.log('\n⑧ 수집 최신순 하나 (2026-11-18 창업자) — 가장 최근에 수집된 글이 먼저다 · 나이·반응·출처·주제는 공개 순서에 없다 · 본문을 열 글은 1~3h 시간당 댓글 순(12-04)')
 // ─────────────────────────────────────────────────────────
 {
   const rank = (capturedAtMs: number, commentsPct: number, ageAtSlotH: number) => ({ capturedAtMs, commentsPct, viewsPct: 0.5, ageAtSlotH, velocity: null, tieBreak: '' })
@@ -462,11 +462,18 @@ console.log('\n⑧ 수집 최신순 하나 (2026-11-18 창업자) — 가장 최
   const sr = workset.slice(workset.indexOf('export function compareSupplyRank'), workset.indexOf('export function orderByWorksetRank'))
   check('🔴 공급 순위도 compareReleaseRank + 열쇠 — 주제 · 출처 · 가중치 없음',
     sr.length > 0 && !/menopause|wgang|WEIGHT|weight|quota|bonus/i.test(sr))
+  // 🔴 12-04 창업자 승인(12-05 배포) — 수집 순서는 길마다 하나: `newest` 는 정본 정렬에 게시 시각 · 글 번호만,
+  //    `early-comments` 는 1~3h 글의 시간당 댓글 → 시간당 조회 → 게시 시각 → 글 번호. 어느 쪽에도 점수 · 주제 · 출처 · 가중치는 없다
   const supply = strip(readFileSync('scripts/lib/micro-seed-supply.mts', 'utf8'))
   const plan = supply.slice(supply.indexOf('export function planAutoFetch'))
-  const order = plan.slice(plan.indexOf('const ordered = sortBySourceRank('), plan.indexOf('}))') + 3)
-  check('🔴 수집 순서는 정본 정렬에 게시 시각 · 글 번호만 넘긴다 — 점수·주제·출처·가중치 없음',
-    order.startsWith('const ordered = sortBySourceRank(') && !/score|flags|menopause|wgang|weight|quota/i.test(order), order)
+  const order = plan.slice(plan.indexOf('const ordered = '), plan.indexOf('}))') + 3)
+  const early = supply.slice(supply.indexOf('export function compareEarlyComments'), supply.indexOf('export function planAutoFetch'))
+  check('🔴 수집 순서는 newest = 정본 정렬(게시 시각 · 글 번호) · early-comments = 시간당 댓글 비교 하나 — 점수·주제·출처·가중치 없음',
+    /^const ordered = opts\.order === 'early-comments'\s*\? \[\.\.\.rows\]\.sort\(compareEarlyComments\)\s*: sortBySourceRank\(/.test(order)
+      && !/score|flags|menopause|wgang|weight|quota/i.test(order), order)
+  check('🔴 early-comments 비교는 댓글 · 조회 · 나이 · 게시 시각 · 글 번호만 본다',
+    early.length > 0 && /commentCount/.test(early) && /viewCount/.test(early) && /ageHours/.test(early)
+      && !/score|flags|menopause|wgang|weight|quota|bonus|sourceSite|cafe/i.test(early), early.slice(0, 200))
 }
 
 // ─────────────────────────────────────────────────────────
