@@ -426,6 +426,43 @@ export function batchMonocultureProblem(t: { axis: DiversityAxis; value: string;
     : null
 }
 
+/** 🔴 축별 값 수 — 값이 없는 사람은 그 축 분모에서 뺀다(판정 `judgePopulationDiversity` 와 말투 배정이 같은 셈을 쓴다) */
+export function axisCounts(subjects: readonly DiversitySubject[], axis: DiversityAxis): { counts: Map<string, number>; total: number } {
+  const counts = new Map<string, number>()
+  for (const s of subjects) {
+    const v = axisValue(s, axis)
+    if (v !== null) counts.set(v, (counts.get(v) ?? 0) + 1)
+  }
+  return { counts, total: [...counts.values()].reduce((a, b) => a + b, 0) }
+}
+
+/**
+ * 🔴 **집단 다양성의 기존 집단 — 한 정의** (2026-12-05 · wave10). 운영 universe 코드의 정본 카드만 센다.
+ *    판정(`judgeExpansionBatch`)과 말투 배정의 voiceBand 집단 상한(`planAppendOnlyBundles`)이 이 함수 하나로 기존 집단을 만든다 —
+ *    배정이 다른 출처 · 다른 분모로 세면, 배정이 "지켰다" 고 낸 묶음을 판정이 막는다(wave10 측정 보통 62%).
+ */
+export function populationExistingSubjects(input: { cards: readonly PoolCard[]; productionCodes: readonly string[] }): DiversitySubject[] {
+  const prodSet = new Set(input.productionCodes)
+  return input.cards.filter((c) => prodSet.has(c.code)).map(diversitySubjectOfCard)
+}
+
+/**
+ * 🔴 **합친 집단 축 쏠림 — 나빠질 때만 · 한 식** (2026-12-05 · wave10 막힘 · wave8 `batchMonocultureProblem` 과 같은 원칙).
+ *    합친 집단에서 한 값이 `POPULATION_SHARE_MAX` 를 넘고, 그 점유가 기존 집단의 점유보다 커질 때만 막는다.
+ *    판정(`judgePopulationDiversity`)과 말투 배정(`planAppendOnlyBundles` 의 voiceBand 집단 상한)이 이 함수 하나를 쓴다.
+ *    `count` · `total` 은 합친 집단(기존 + 묶음), `existingCount` · `existingTotal` 은 기존 집단의 그 축 값 수 · 분모다.
+ */
+export function populationAxisProblem(t: {
+  axis: DiversityAxis; value: string; count: number; total: number; existingCount: number; existingTotal: number
+}): { rule: 'POPULATION_AXIS_DOMINANT'; detail: string } | null {
+  const share = t.total === 0 ? 0 : t.count / t.total
+  if (share <= POPULATION_SHARE_MAX) return null
+  const prev = t.existingTotal === 0 ? 0 : t.existingCount / t.existingTotal
+  return share > prev + 1e-9
+    ? { rule: 'POPULATION_AXIS_DOMINANT', detail: `${t.axis}=${t.value} ${(share * 100).toFixed(0)}% > ${POPULATION_SHARE_MAX * 100}% (기존 ${(prev * 100).toFixed(0)}%)` }
+    : null
+}
+
 /**
  * 🔴 **새 묶음이 집단을 기울이는가.** 기존 집단만으로 이미 넘은 한계는, 묶음이 그것을 더 키울 때만 막는다.
  */
@@ -435,20 +472,15 @@ export function judgePopulationDiversity(input: {
 }): DiversityVerdict {
   const problems: DiversityVerdict['problems'] = []
   const merged = [...input.existing, ...input.batch]
-  const shareOf = (subjects: readonly DiversitySubject[], axis: DiversityAxis, value: string): number => {
-    const vals = subjects.map((s) => axisValue(s, axis)).filter((v): v is string => v !== null)
-    return vals.length === 0 ? 0 : vals.filter((v) => v === value).length / vals.length
-  }
 
-  // ── 합친 집단의 축 쏠림 — 나빠질 때만 ──
+  // ── 합친 집단의 축 쏠림 — 나빠질 때만(한 식 `populationAxisProblem`) ──
   const mergedTop = topShares(merged)
   for (const t of mergedTop) {
-    if (t.share <= POPULATION_SHARE_MAX) continue
-    const prev = shareOf(input.existing, t.axis, t.value)
-    if (t.share > prev + 1e-9) {
-      problems.push({ rule: 'POPULATION_AXIS_DOMINANT',
-        detail: `${t.axis}=${t.value} ${(t.share * 100).toFixed(0)}% > ${POPULATION_SHARE_MAX * 100}% (기존 ${(prev * 100).toFixed(0)}%)` })
-    }
+    const prev = axisCounts(input.existing, t.axis)
+    const p = populationAxisProblem({
+      axis: t.axis, value: t.value, count: t.count, total: t.total, existingCount: prev.counts.get(t.value) ?? 0, existingTotal: prev.total,
+    })
+    if (p !== null) problems.push(p)
   }
 
   // ── 묶음 자체의 단일 품종 ──

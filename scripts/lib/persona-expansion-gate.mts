@@ -25,7 +25,7 @@ import {
 } from '../../src/lib/persona-autogen'
 import { judgeCreativeQuality } from '../../src/lib/persona-creative'
 import {
-  diversitySubjectOf, diversitySubjectOfCard, judgePopulationDiversity, type DiversityVerdict,
+  diversitySubjectOf, judgePopulationDiversity, populationExistingSubjects, type DiversityVerdict,
 } from '../../src/lib/persona-expansion'
 import { verifyNamePolicy } from '../../src/lib/persona-nickname-candidates'
 import { nicknameSpace } from '../../src/lib/persona-nickname-space'
@@ -332,9 +332,9 @@ export function judgeExpansionBatch(input: {
     expected: cands.map((c) => c.code),
   })
 
-  const prodSet = new Set(input.productionCodes)
   const diversity = judgePopulationDiversity({
-    existing: input.existingCards.filter((c) => prodSet.has(c.code)).map(diversitySubjectOfCard),
+    // 🔴 기존 집단은 말투 배정의 voiceBand 집단 상한과 같은 정의(`populationExistingSubjects`)로 만든다
+    existing: populationExistingSubjects({ cards: input.existingCards, productionCodes: input.productionCodes }),
     batch: cands.map((c) => {
       const v = input.voiceByCode.get(c.code)
       // 🔴 말투 근거가 없으면 문체 밴드도 없다 — 지어내지 않는다 · 밴드 함수는 말투 배정의 상한과 같은 하나다

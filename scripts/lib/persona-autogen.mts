@@ -39,7 +39,7 @@ import {
 import { candidateOf } from './d100-persona-tiers.mjs'
 import {
   loadCanonAsset, planAppendOnlyBundles, planBundles, referenceSeedShareCount, stableAssignment,
-  type LocalComment, type VoiceBandCap,
+  type LocalComment, type PopulationVoiceBands, type VoiceBandCap,
 } from './persona-reference-store.mjs'
 import { selectFrozenSupplementBundle } from './persona-reference-supplement-store.mjs'
 
@@ -326,6 +326,8 @@ export function voicePoolFor(input: {
   repoRoot: string
   newCodes: readonly string[]
   supplementalRows?: readonly LocalComment[]
+  /** 🔴 기존 집단 voiceBand(판정과 같은 정의) — 주면 새 묶음이 집단 상한도 지킨다(측정 = 기록이 같은 값을 넘긴다) */
+  populationVoiceBands?: PopulationVoiceBands
 }): VoicePool {
   const canon = loadCanonAsset()
   const empty: VoicePool = {
@@ -348,6 +350,7 @@ export function voicePoolFor(input: {
     productionCodes: occupiedCodes,
     newCodes: input.newCodes,
     occupiedBundles,
+    ...(input.populationVoiceBands === undefined ? {} : { populationVoiceBands: input.populationVoiceBands }),
   })
   // 🔴 코드 수가 화자보다 많으면 모든 화자가 배정된다 — 그 수가 "3건 이상 안전 화자" 전부다
   const all = planBundles({

@@ -189,11 +189,14 @@ check('🔴 증거 시각 상한은 기록 도구와 같은 판독기로 읽고 
   && cli.includes("if (EVIDENCE_UNTIL.iso !== null && !USE_VOICE_EVIDENCE) fail("))
 check('보충 말투 근거는 익명 행만 append-only 말투 풀에 넘긴다',
   cli.includes('readUsableVoiceEvidence({')
-  && cli.includes('voicePoolFor({ repoRoot, newCodes: batchCodes, supplementalRows })'))
+  && cli.includes("repoRoot, newCodes: batchCodes, supplementalRows, populationVoiceBands: axisCounts(populationExisting, 'voiceBand'),"))
 check('🔴 CLI가 승격 fixture scope와 직전 운영 기준집단을 실제 판정 입력에 쓴다',
   cli.includes('judgeExpansionFixtureScope({')
   && cli.includes('expansionFixtureComparisonInputs({')
-  && cli.includes('existingCards: pool.cards.filter((card) => existingCardCodeSet.has(card.code))')
+  // 🔴 판정과 말투 배정의 집단 상한이 같은 기존 카드 · 같은 기준 코드를 쓴다(`populationExistingSubjects`)
+  && cli.includes('const existingCards = pool.cards.filter((card) => existingCardCodeSet.has(card.code))')
+  && cli.includes('const populationExisting = populationExistingSubjects({ cards: existingCards, productionCodes: baselineCodes })')
+  && /\n  existingCards,\n  productionCodes: baselineCodes,\n/.test(cli)
   && cli.includes('takenCodes: comparison.takenCodes')
   && cli.includes('productionBundles: voice.productionBundles.filter((bundle) => baselineCodeSet.has(bundle.personaCode))'))
 check('🔴 승격 산출물은 ready 후보의 검증된 카드·seed만 JSON에 싣는다',
