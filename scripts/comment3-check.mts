@@ -12,6 +12,7 @@
  *   ④ 관문 — ⑤ 답하는 말투 통과(의학 review · 단정 regenerate 그대로) · ⑦ information 금지 역할로 답을 버리지 않는다 ·
  *            ③ 2개 통과 3개 regenerate · 첫 댓글 ⑦ 일상 경험 통과 · 의료 자기 주장은 막음
  *   ⑤ 그대로 두는 것 — 진단 · 처방 · 약 · 용량 줄 · 출처 이름 · 브랜드 금지어 · 원문 옮겨 적기 금지
+ *   ⑥ 사진 사실 — 실사진이 든 글은 「있지만 보이지 않는다」 · 판정은 본문 전체 · 평문 `<img` 글자는 사진 아님
  *
  * 🔴 변이(`comment3-mutation.mts`)가 저장소 사본에서 옛 문구를 되살려 이 검사가 FAIL 하는지 본다.
  */
@@ -25,7 +26,9 @@ import { BRAND_BANNED_WORDS } from '../src/lib/content-guard'
 import {
   ADVICE_LIMIT_LINES, ANSWER_QUESTION_CUE_LINE, AUTHOR_REPLY_LINE, buildPrompt,
 } from './lib/persona-prompt'
-import { boardLabelOf, buildPromptFromInput, NO_PHOTO_LINE, toGateInput } from './lib/persona-comment-bridge'
+import { boardLabelOf, buildPromptFromInput, NO_PHOTO_LINE, PHOTO_UNSEEN_LINE, toGateInput } from './lib/persona-comment-bridge'
+import { materializeTargets, type SourcePersona, type SourcePost } from './lib/persona-comment-targets'
+import { hasPostPhoto } from '../src/lib/post-content-format'
 import { followupInputPostOf } from './lib/persona-comment-followup-run.mjs'
 import { checkCommentCandidate } from './lib/persona-comment-candidate.mjs'
 import { checkIdentifyingDetail } from './lib/persona-gate-identifying-detail.mjs'
@@ -208,6 +211,103 @@ console.log('\n⑤ 그대로 두는 것')
       && BRAND_BANNED_WORDS.every((w) => s.includes(w))
       && (k === 'author' ? s.includes('글의 문장을 길게 다시 옮겨 적지는 않습니다') : s.includes(`글의 문장을 ${M3_LEAK_RUN_MIN}자 이상 그대로 옮기지만 않습니다.`)))
   }
+}
+
+// ─────────────────────────────────────────────────────────
+console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만 보이지 않는다」 (메인 검토 후 고침)')
+// ─────────────────────────────────────────────────────────
+{
+  const PHOTO_HTML = '<p>오늘 담근 김장이에요. 올해는 배추가 달아요.</p><img src="https://example.invalid/kimchi.jpg" alt="">'
+  // 평문 본문 안의 `<img` 글자 — 화면에서 글자로 이스케이프된다. 사진이 아니다
+  const IMG_TEXT = '사진은 <img 태그로 넣는다던데 저는 잘 모르겠어요.'
+  // 긴 글 — 사진은 잘라 낸 요약(600자) 뒤에만 있다
+  const LONG_HTML = `<p>${'배추를 절이고 헹구고 물을 빼는 데만 반나절이 걸렸어요. '.repeat(30)}</p><img src="https://example.invalid/late.jpg" alt="">`
+  check('반례 준비 — 긴 글의 사진이 600자 요약 밖에 있다', LONG_HTML.indexOf('<img') > 600 && !LONG_HTML.slice(0, 600).includes('<img'))
+
+  const photoOf = (post: CommentInput['post']): { system: string; user: string } => promptOf(inputOf(post))
+  const lineCount = (u: string, line: string): number => u.split('\n').filter((l) => l === line).length
+
+  // 첫 댓글 · 추가 댓글 입력 자리 둘 다 — 사진 든 글
+  const first = photoOf({ ...firstPost(Q_TITLE, PHOTO_HTML), ...(hasPostPhoto(PHOTO_HTML) ? { hasPhoto: true as const } : {}) })
+  const fu = followupInputPostOf({
+    post: { id: 'c3-fu-photo', title: Q_TITLE, content: PHOTO_HTML, boardType: 'THIRTIES' },
+    liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
+    persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
+    authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
+  })
+  check('추가 댓글 입력 — 사진 든 글이면 hasPhoto true', fu.hasPhoto === true)
+  for (const [k, p] of [['first', first], ['followup', photoOf(fu)]] as const) {
+    check(`🔴 사진 든 글 — 「사진이 없습니다」 0 · 「보이지 않습니다」 1 — ${k}`,
+      !whole(p).includes('사진이 없습니다') && lineCount(p.user, PHOTO_UNSEEN_LINE) === 1 && count(whole(p), '보이지 않습니다') === 1)
+  }
+
+  // 평문 안의 `<img` 글자 — 사진 없음
+  check('🔴 평문 안의 `<img` 글자는 사진이 아니다 — 판정 false', hasPostPhoto(IMG_TEXT) === false)
+  const fuText = followupInputPostOf({
+    post: { id: 'c3-fu-text', title: Q_TITLE, content: IMG_TEXT, boardType: 'THIRTIES' },
+    liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
+    persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
+    authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
+  })
+  const pText = photoOf(fuText)
+  check('🔴 평문 `<img` 글 — 사진 없음 줄 1 · 보이지 않음 줄 0', fuText.hasPhoto === undefined
+    && lineCount(pText.user, NO_PHOTO_LINE) === 1 && !whole(pText).includes(PHOTO_UNSEEN_LINE))
+
+  // 긴 글 — 사진이 요약 뒤에만 있어도 본문 전체로 잰다(추가 댓글 입력 자리)
+  const fuLong = followupInputPostOf({
+    post: { id: 'c3-fu-long', title: Q_TITLE, content: LONG_HTML, boardType: 'THIRTIES' },
+    liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
+    persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
+    authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
+  })
+  check('🔴 긴 글(사진이 요약 뒤) — 추가 댓글 입력 hasPhoto true · 요약에는 <img 없음',
+    fuLong.hasPhoto === true && !fuLong.bodyDigest.includes('<img'))
+
+  // 첫 댓글 입력 자리(materializeTargets) — 실제 입력 함수로 같은 세 경우
+  const NOW = Date.parse('2026-12-06T00:00:00Z')
+  const DAY = 86_400_000
+  const postOf = (id: string, content: string): SourcePost => ({
+    id, source: 'SYSTEM', title: '오늘 김장 끝냈어요', content,
+    boardType: 'THIRTIES', publishAtMs: NOW - DAY, category: 'THIRTIES', sourceSite: null,
+    authorPersonaCode: 'P02', authorOperatorWriterId: null, author: null,
+    visibility: { status: 'PUBLISHED', isMicroSeed: false, permanentNoindex: false, indexPromotionBlocked: false },
+    comments: [], personaCodesEverOnPost: [],
+  })
+  const persona: SourcePersona = {
+    code: 'P93', status: 'active',
+    identity: PERSONA.identity, voiceCore: PERSONA.voiceCore, voiceVariations: PERSONA.voiceVariations,
+    ageBand: PERSONA.ageBand, region: PERSONA.region, lifeStage: PERSONA.lifeStage,
+    noGoTopics: [], noGoExpressions: [], forbiddenReactionRoles: [],
+    user: { providerId: null, accountCount: 0 },
+    recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
+    comments: ['저도 그런 날이 있었어요', '햇살이 좋더라고요', '같이 하면 더 좋아요', '오늘은 좀 쉬려고요', '고생 많으셨어요']
+      .map((content, i) => ({ content, createdAtMs: NOW - (i + 1) * 3_600_000 })),
+  }
+  const firstInputOf = async (content: string): Promise<CommentInput['post'] | undefined> => {
+    const m = await materializeTargets({
+      source: {
+        posts: async () => [postOf('c3-m', content)], personas: async () => [persona],
+        openDedupKeys: async () => [], recentRoleCounts: async () => ({}), knownNames: async () => [], seedUseCount: async () => 1,
+        capStates: async () => new Map([[persona.code, { limits: { dailyCap: 99, weeklyCap: 999 }, used: { usedToday: 0, usedWeek: 0 } }]]),
+      },
+      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+    })
+    return m.targets[0]?.target.input.post
+  }
+  const mPhoto = await firstInputOf(PHOTO_HTML)
+  const mText = await firstInputOf(IMG_TEXT)
+  const mLong = await firstInputOf(LONG_HTML)
+  check('첫 댓글 입력 — 세 글 모두 대상이 만들어진다', mPhoto !== undefined && mText !== undefined && mLong !== undefined)
+  check('🔴 첫 댓글 입력 — 사진 든 글 hasPhoto true · 프롬프트 「보이지 않습니다」 1',
+    mPhoto?.hasPhoto === true && mPhoto !== undefined && lineCount(photoOf(mPhoto).user, PHOTO_UNSEEN_LINE) === 1)
+  check('🔴 첫 댓글 입력 — 평문 `<img` 글은 hasPhoto 없음', mText !== undefined && mText.hasPhoto === undefined)
+  check('🔴 첫 댓글 입력 — 긴 글(사진이 요약 뒤)도 hasPhoto true',
+    mLong?.hasPhoto === true && mLong !== undefined && !mLong.bodyDigest.includes('<img'))
+
+  // 판정식은 한 벌 — 예약 글 사진 권리 확인도 같은 함수를 쓴다
+  const schedSrc = readFileSync(join(here, '..', 'src', 'lib', 'operator-schedule.ts'), 'utf8')
+  check('🔴 예약 글 사진 권리 확인이 같은 함수를 쓴다(판정식 두 벌 0)',
+    schedSrc.includes('const hasImage = hasPostPhoto(content)') && !schedSrc.includes('/<img\\b/i'))
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} ${pass} pass · ${fail} fail — DB 0 · provider 0 · env 0`)

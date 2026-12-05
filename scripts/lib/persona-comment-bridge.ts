@@ -65,11 +65,13 @@ export function boardLabelOf(boardType: string): string {
 }
 
 /**
- * 🔴 **사진 사실 한 줄** (댓글 ③ · 2026-12-06) — 자동 댓글이 붙는 글(외부 전송이 허용된 관리형 글)은 원문 사진을 옮기지 않아 사진이 없다.
+ * 🔴 **사진 사실 한 줄** (댓글 ③ · 2026-12-06) — 수집해 옮긴 글은 원문 사진을 옮기지 않아 사진이 없다.
  *    이 사실이 입력에 없어서, 모델이 본 것처럼 말하거나(「보기만 해도 신기해요」) 글쓴이가 사진 변명을 지어냈다(W1 감사 (d)).
+ *    예약 글처럼 실사진이 든 글(`CommentInputPost.hasPhoto` — 본문 전체를 `hasPostPhoto` 로 잰 값)은 「있지만 보이지 않는다」로 말한다.
  *    규칙이 아니라 사실이다.
  */
 export const NO_PHOTO_LINE = '[이 글에는 사진이 없습니다]'
+export const PHOTO_UNSEEN_LINE = '[이 글에는 사진이 있습니다 — 당신에게는 사진이 보이지 않습니다]'
 
 /**
  * `CommentInput.post` → `buildPrompt` 가 받는 모양.
@@ -87,7 +89,7 @@ export function toPromptPost(input: CommentInput, nowMs?: number): PromptTargetP
     ...(nowMs === undefined ? [] : [kstNowLine(nowMs)]),
     input.post.bodyDigest,
     '',
-    NO_PHOTO_LINE,
+    input.post.hasPhoto === true ? PHOTO_UNSEEN_LINE : NO_PHOTO_LINE,
     '',
     ctx.length === 0
       ? '[이 글에는 아직 댓글이 없습니다]'

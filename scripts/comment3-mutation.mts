@@ -23,6 +23,10 @@ const FILES = {
   bridge: 'scripts/lib/persona-comment-bridge.ts',
   candidate: 'scripts/lib/persona-comment-candidate.mts',
   ident: 'scripts/lib/persona-gate-identifying-detail.mts',
+  photo: 'src/lib/post-content-format.ts',
+  targets: 'scripts/lib/persona-comment-targets.ts',
+  followupRun: 'scripts/lib/persona-comment-followup-run.mts',
+  sched: 'src/lib/operator-schedule.ts',
 } as const
 type Key = keyof typeof FILES
 type Mutation = { name: string; file: Key; from: string; to: string }
@@ -69,9 +73,22 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 첫 댓글 화자 사실 — 갱년기를 늘 겪은 것으로', file: 'bridge',
     from: 'menopauseExperienced: hasMenopauseExperience(id?.menopauseStatus),', to: 'menopauseExperienced: true,' },
   // ── 사실 ──
-  { name: '🔴 사진 없음 줄을 뺀다', file: 'bridge', from: '    NO_PHOTO_LINE,\n    \'\',\n', to: '' },
+  { name: '🔴 사진 없음 줄을 뺀다', file: 'bridge', from: "    input.post.hasPhoto === true ? PHOTO_UNSEEN_LINE : NO_PHOTO_LINE,\n    '',\n", to: '' },
+  // ── 사실 — 사진 (메인 검토 후 고침) ──
+  { name: '🔴 사진 줄 조건을 뒤집는다', file: 'bridge',
+    from: 'input.post.hasPhoto === true ? PHOTO_UNSEEN_LINE : NO_PHOTO_LINE', to: 'input.post.hasPhoto === true ? NO_PHOTO_LINE : PHOTO_UNSEEN_LINE' },
+  { name: '🔴 사진 든 글에도 늘 「사진이 없습니다」(옛 판)', file: 'bridge',
+    from: 'input.post.hasPhoto === true ? PHOTO_UNSEEN_LINE : NO_PHOTO_LINE', to: 'NO_PHOTO_LINE' },
+  { name: '🔴 첫 댓글 입력이 잘라 낸 요약으로 사진을 잰다', file: 'targets',
+    from: 'hasPostPhoto(pr.content)', to: 'hasPostPhoto(pr.content.slice(0, digestChars))' },
+  { name: '🔴 추가 댓글 입력이 잘라 낸 요약으로 사진을 잰다', file: 'followupRun',
+    from: 'hasPostPhoto(post.content)', to: 'hasPostPhoto(post.content.slice(0, DIGEST_CHARS))' },
+  { name: '🔴 평문 안의 `<img` 글자도 사진으로 본다', file: 'photo',
+    from: 'return isHtmlContent(content) && /<img\\b/i.test(content)', to: 'return /<img\\b/i.test(content)' },
+  { name: '🔴 예약 글 사진 확인이 판정식을 따로 베낀다(두 벌)', file: 'sched',
+    from: 'const hasImage = hasPostPhoto(content)', to: 'const hasImage = isHtmlContent(content) && /<img\\b/i.test(content)' },
   { name: '🔴 [기억] 줄을 되살린다', file: 'bridge',
-    from: '    NO_PHOTO_LINE,\n', to: "    NO_PHOTO_LINE,\n    '[기억] 이 사람에 대해 저장된 기억이 없습니다. 과거의 일을 지어내지 마세요.',\n" },
+    from: '    input.post.hasPhoto === true ? PHOTO_UNSEEN_LINE : NO_PHOTO_LINE,\n', to: "    input.post.hasPhoto === true ? PHOTO_UNSEEN_LINE : NO_PHOTO_LINE,\n    '[기억] 이 사람에 대해 저장된 기억이 없습니다. 과거의 일을 지어내지 마세요.',\n" },
   { name: '🔴 게시판을 영문 값 그대로', file: 'bridge',
     from: 'boardLabel: boardLabelOf(input.post.boardLabel),', to: 'boardLabel: input.post.boardLabel,' },
   // ── 관문 ──
