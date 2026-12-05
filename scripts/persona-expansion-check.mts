@@ -86,9 +86,11 @@ check('wave9 선행은 기존 여덟 cohort 전부다',
 check(`35+ 피벗 회차 ${promoted.length}명 = 승인 fixture 전원 · 기존 ${priorProductionCodes.length}명 = 선행 회차 합`,
   promoted.length === fixture.candidates.length
   && priorProductionCodes.join(',') === sortPersonaCodes(new Set(COHORTS[RUNNABLE_ID].requires.flatMap((id) => [...COHORTS[id].codes]))).join(','))
-check(`승격 코드는 P107~${promoted.at(-1)} append-only(빈 번호는 측정 blocked) · 폐기 코드 재사용 0`,
+// 🔴 승격 코드는 선행 회차 최대 코드 뒤에서 시작한다(wave9 P106 → P107 · wave10 P172 → P173) — 회차 번호를 검사에 다시 적지 않는다
+const priorMax = Math.max(...priorProductionCodes.map((c) => personaCodeNumber(c)!))
+check(`승격 코드는 선행 최대 ${autogenCodeOf(priorMax)} 뒤 ${promoted[0]}~${promoted.at(-1)} append-only(빈 번호는 측정 blocked) · 폐기 코드 재사용 0`,
   promoted.every((c) => RETIRED_AUTOGEN_CODES[c] === undefined)
-  && promoted[0] === autogenCodeOf(107)
+  && personaCodeNumber(promoted[0]!)! > priorMax
   && promoted.every((c, i) => i === 0 || personaCodeNumber(c)! > personaCodeNumber(promoted[i - 1]!)!))
 check('fixture 코드 = 승격 cohort 코드', fixture.candidates.map((c) => c.code).join(',') === promoted.join(','))
 const scope = (cohort: string, codes: readonly string[]) => judgeExpansionFixtureScope({
@@ -251,8 +253,10 @@ check('묶음 전원이 30대 · 40대 초반이어도 나이 쏠림으로 막�
   && !(DIVERSITY_RULES as readonly string[]).includes('CORE_DECADE_NOT_PLURALITY'))
 check(`반례 — ${fixture.candidates.length}명 전원 같은 성격어 → PERSONALITY_TERM_OVERUSED`,
   rules(mut((s) => ({ personality: [...s.personality.slice(0, 2), '정 많음'] }))).includes('PERSONALITY_TERM_OVERUSED'))
-check(`반례 — 돌봄 없음 ${fixture.candidates.length}명 → POPULATION_AXIS_DOMINANT`,
-  rules(mut(() => ({ parentCare: '없음' }))).includes('POPULATION_AXIS_DOMINANT'))
+// 🔴 합친 집단 쏠림은 묶음 크기에 달렸다(66 은 넘기고 40 은 못 넘긴다) — 기존의 4배 묶음이면 어떤 기존 분포에서도 80% 이상이다
+const flood = Array.from({ length: existing.length * 4 }, (_, i) => ({ ...base[i % base.length]!, code: `F${i}`, parentCare: '없음' }))
+check(`반례 — 돌봄 없음 ${flood.length}명(기존 ${existing.length}명의 4배)이 집단을 덮는다 → POPULATION_AXIS_DOMINANT`,
+  rules(flood).includes('POPULATION_AXIS_DOMINANT'))
 const twin = existing.find((s) => s.code === 'P05')!
 check('반례 — 기존 카드와 생활사 7칸이 같다 → LIFE_KEY_DUPLICATE',
   rules([...base.slice(1), { ...twin, code: 'P44', personality: ['새 성격'] }]).includes('LIFE_KEY_DUPLICATE'))
