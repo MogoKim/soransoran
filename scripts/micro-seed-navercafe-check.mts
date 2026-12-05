@@ -681,8 +681,8 @@ check('🔴 메타를 옵셔널 체이닝으로 직접 읽는다 (중간 함수 
     /imageCount: imageCount \?\? 0/.test(thinCode) && /bodyHeadChars: BODY_HEAD_CHARS, imageCount,/.test(thinCode)
     && !/imageCount: 0,/.test(thinCode))
   check('🔴 수집기 배선 — 카페 공지 줄을 마스킹 · 분류 · 자르기 전에 걷는다(이 회차 이 카페 본문 묶음)',
-    /stripCafeNoticeLines\(collected\.map/.test(thinCode)
-    && thinCode.indexOf('stripCafeNoticeLines(') < thinCode.indexOf('maskSensitive(')
+    /stripCafeNoticeLinesWithBook\(\s*collected\.map/.test(thinCode)
+    && thinCode.indexOf('stripCafeNoticeLinesWithBook(') < thinCode.indexOf('maskSensitive(')
     && /maskSensitive\(noticeStrip\.bodies\[at\]/.test(thinCode))
 }
 check('🔴 진단이 예외 message 만 담는다 (스택·HTML 아님)',

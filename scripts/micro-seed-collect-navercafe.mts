@@ -49,13 +49,13 @@
  *          배포 전 호스트에서 목록 화면(size=50 · 시각 라벨 · 조회 칸 · 고정 글)을 확인하는 자리다
  */
 import {
-  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
 } from 'node:fs'
 
 import { classifyDetail } from './lib/micro-seed-detail-classify.mjs'
 import { safetyReasonCodes } from './lib/micro-seed-safety-filter.mjs'
 import { maskSensitive, BODY_HEAD_CHARS } from './lib/micro-seed-raw-originality.mjs'
-import { stripCafeNoticeLines } from './lib/cafe-notice-lines.mjs'
+import { parseNoticeBook, stripCafeNoticeLinesWithBook, type NoticeHashBook } from './lib/cafe-notice-lines.mjs'
 import { violatesStorage } from '../src/lib/micro-seed-82cook-thin'
 import { keepAfterClassify, outPathOf, thinRowFromCollected } from '../src/lib/micro-seed-navercafe-thin'
 import { dirname, join } from 'node:path'
@@ -289,6 +289,14 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 function writeJsonl(path: string, rows: object[]) {
   mkdirSync(dirname(path), { recursive: true })
   writeJsonlAtomic(path, rows)
+}
+
+/** 작은 JSON 상태 파일 하나 — 임시 파일에 쓰고 rename(반쯤 쓴 장부를 남기지 않는다) */
+function writeJsonAtomic(path: string, value: object): void {
+  mkdirSync(dirname(path), { recursive: true })
+  const tmp = `${path}.tmp-${process.pid}`
+  writeFileSync(tmp, `${JSON.stringify(value)}\n`, 'utf-8')
+  renameSync(tmp, path)
 }
 
 function writeSecureJsonl(path: string, rows: object[]) {
@@ -813,9 +821,23 @@ async function main() {
      * 🔴 **카페 공지 줄을 먼저 걷는다** (12-03 · 모든 카페) — 이 회차에 읽은 이 카페의 본문 가운데 30% 이상 ·
      *    두 편 이상에 똑같이 나온 줄(`cafe-notice-lines`). 자르기 · 마스킹 · 분류 전에 걷어야 앞 글자를 공지가 차지하지 않는다.
      *    로그에는 수만 남긴다 — 줄 글자는 남기지 않는다.
+     *    🔴 12-05: 두 회차에서 회차 규칙으로 걸린 줄의 해시(`cafe-notice-lines-<cafe>.json` · 글자 0)도 공지로 본다 — 소금이 있을 때만.
      */
-    const noticeStrip = stripCafeNoticeLines(collected.map((r) => ({ id: String(r.sourceArticleId ?? ''), body: String(r.rawBody ?? '') })))
-    console.log(`  ▸ 카페 공지 줄 ${noticeStrip.noticeLineKinds}종 · 지운 줄 ${noticeStrip.removedLines}개 (본문 ${collected.length}편 기준)`)
+    const noticeBookPath = join(DATA_DIR, `cafe-notice-lines-${CAFE_ID}.json`)
+    const noticeBook = ((): NoticeHashBook | null => {
+      try { return parseNoticeBook(JSON.parse(readFileSync(noticeBookPath, 'utf-8'))) } catch { return null }
+    })()
+    const noticeStrip = stripCafeNoticeLinesWithBook(
+      collected.map((r) => ({ id: String(r.sourceArticleId ?? ''), body: String(r.rawBody ?? '') })),
+      noticeBook, { salt: evidenceSalt.ok ? evidenceSalt.salt : null, runId: RUN_ID, now: new Date() },
+    )
+    if (noticeStrip.book !== null) {
+      try { writeJsonAtomic(noticeBookPath, noticeStrip.book) } catch (e) {
+        console.log(`  ⚠️ 공지 줄 해시 장부를 쓰지 못했다 — 다음 회차는 배운 해시 없이 돈다 (${e instanceof Error ? e.message : String(e)})`)
+      }
+    }
+    console.log(`  ▸ 카페 공지 줄 ${noticeStrip.noticeLineKinds}종 · 지운 줄 ${noticeStrip.removedLines}개(배운 해시로 ${noticeStrip.removedByHash}) (본문 ${collected.length}편 기준)`
+      + `${noticeStrip.book === null ? ' · 해시 장부 꺼짐(소금 없음)' : ` · 해시 장부 ${noticeStrip.book.entries.length}줄`}`)
     for (const [at, r] of collected.entries()) {
       const masked = maskSensitive(noticeStrip.bodies[at] ?? '')
       const imageCount = imagesById.get(String(r.sourceArticleId ?? '')) ?? null
