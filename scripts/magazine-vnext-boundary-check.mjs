@@ -355,14 +355,17 @@ ratchet('R13', 'control 판독 정의(parseControlText · parseGraphControl · c
 
 // ── R14 control 판독 소비 경계 ─────────────────────────────
 // 🔴 ① 두 이름의 import 는 정본에서만 ② 다시 내보내기는 정확한 호환 선언 2개뿐(graph-build · direct-spec-source)
-//    ③ 프로필 소유 — 엄격(parseGraphControl)은 direct-spec-source · S2 compiler(admission 의 현재 control), legacy(parseControlText)는 graph-build · research-current · g8.
+//    ③ 엄격 판독은 운영판 기준 작업에, legacy 판독은 기존 연구판 도구에 한정한다.
 //       엄격 판독이 실패할 때 느슨한 판독으로 넘어가는 경로(fallback)를 막는다. 새 소비처는 이 표를 고쳐야 열린다
 {
   const NAMES = ['parseControlText', 'parseGraphControl']
   const OWNERS = {
     parseControlText: ['scripts/lib/magazine-graph-build.mjs', 'scripts/lib/magazine-research-current.mjs', 'scripts/lib/magazine-g8-promoter.mjs'],
-    // S3-P2 release 조립 · merge gate — main control 을 같은 엄격 판독으로 읽는다(결속 판 = control 판)
-    parseGraphControl: ['scripts/lib/magazine-direct-spec-source.mjs', 'scripts/lib/magazine-content-plan.mjs', 'scripts/lib/magazine-release.mjs'],
+    parseGraphControl: [
+      'scripts/lib/magazine-direct-spec-source.mjs', 'scripts/lib/magazine-content-plan.mjs', 'scripts/lib/magazine-release.mjs',
+      // 후속 질문 조사도 현재 제품의 활성 주제군과 중단 설정을 따른다.
+      'scripts/magazine-research-followups.mjs',
+    ],
   }
   const COMPAT = { 'scripts/lib/magazine-graph-build.mjs': 'export { parseControlText }', 'scripts/lib/magazine-direct-spec-source.mjs': 'export { parseGraphControl }' }
   const found = new Map()

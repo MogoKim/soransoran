@@ -35,9 +35,10 @@ export const VALIDATION_PROFILES = Object.freeze(['FINANCIAL', 'MEDICAL', 'SENSI
 export const GRAPH_VERSION_RE = /^g-\d{8}-[0-9a-f]{6}$/
 const HEX64_RE = /^[0-9a-f]{64}$/
 const HEX16_RE = /^[0-9a-f]{16}$/
-/** 증거 상대 경로 — `evidence/<엔진>/<파일>.json`. `/` 로 시작하거나 `..` 세그먼트가 있으면 이 모양이 아니다 */
-const EVIDENCE_REF_RE = /^evidence\/[a-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/
-const EVIDENCE_REF_SCAN = /evidence\/[a-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9._-]*\.json/g
+/** 연구 폴더 기준 경로. 같은 파일명도 account 별로 서로 다른 검색 관측이다. */
+const EVIDENCE_PATH = /(?:account-[0-9]+\/)?evidence\/[a-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9._-]*\.json/
+const EVIDENCE_REF_RE = new RegExp(`^${EVIDENCE_PATH.source}$`)
+const EVIDENCE_REF_SCAN = new RegExp(String.raw`(?<![\w./\\%-])${EVIDENCE_PATH.source}(?![\w./\\%-])`, 'g')
 
 export class PlanInputError extends Error {
   constructor(code, why, detail = null) { super(`${code}: ${why}`); this.code = code; this.why = why; this.detail = detail }
@@ -98,9 +99,6 @@ export const SOURCE_TEXT_RULE = Object.freeze({
   ownHosts: Object.freeze(['soransoran.com']),
 })
 export const TEXT_PROVENANCE = Object.freeze(['CLEAR', 'THIRD_PARTY_TEXT', 'UNVERIFIED'])
-/** canonical g4 evidenceRefs 의 증거 경로 — 연구 폴더 안 상대 경로(`evidence/…` 또는 `account-<n>/evidence/…`) */
-const SOURCE_REF_RE = /^(?:account-[0-9]+\/)?evidence\/[a-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9._-]*\.json$/
-
 /**
  * 결정적 canonical JSON — 키는 code-unit 정렬, 배열 순서는 그대로.
  * 🔴 undefined · NaN · Infinity · 함수 · 평범하지 않은 객체(Date · Map · class)는 **던진다** — 조용히 빠지면 해시가 내용을 대표하지 못한다.
@@ -173,7 +171,7 @@ export function collectSourceTextRefs(canonicalIntentsText) {
   const out = new Set()
   for (const r of parseJsonl(canonicalIntentsText, 'SNAPSHOT_UNREADABLE', 'canonical g4')) {
     if (!isPlain(r) || !Array.isArray(r.evidenceRefs)) continue
-    for (const e of r.evidenceRefs) if (isPlain(e) && isStr(e.evidencePath) && SOURCE_REF_RE.test(e.evidencePath)) out.add(e.evidencePath)
+    for (const e of r.evidenceRefs) if (isPlain(e) && isStr(e.evidencePath) && EVIDENCE_REF_RE.test(e.evidencePath)) out.add(e.evidencePath)
   }
   return [...out].sort(byCodeUnit)
 }
@@ -322,7 +320,7 @@ export function buildPlanInputBundle({ research, snapshot, product, evidenceText
     const refs = g4ById.get(projected.intentId)?.evidenceRefs
     if (!matcher.complete || !Array.isArray(refs) || refs.length === 0) return 'UNVERIFIED'
     const own = refs.map((e) => (isPlain(e) ? e.evidencePath : null))
-    if (!own.every((p) => isStr(p) && SOURCE_REF_RE.test(p) && acceptEvidenceDoc(evidenceTexts?.[p]))) return 'UNVERIFIED'
+    if (!own.every((p) => isStr(p) && EVIDENCE_REF_RE.test(p) && acceptEvidenceDoc(evidenceTexts?.[p]))) return 'UNVERIFIED'
     return 'CLEAR'
   }
 
