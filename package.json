@@ -151,6 +151,8 @@
     "micro-seed:navercafe-thin-check": "tsx scripts/micro-seed-navercafe-thin-check.mts",
     "check:source-times": "tsx scripts/source-times-check.mts",
     "check:d100-freshness": "tsx scripts/d100-freshness-check.mts",
+    "check:crawl2": "tsx scripts/crawl2-check.mts",
+    "check:crawl2-mutation": "tsx scripts/crawl2-mutation.mts",
     "check:source-rank": "tsx scripts/source-rank-canon-check.mts",
     "d100:freshness-replay": "tsx scripts/d100-freshness-replay.mts",
     "check:d100-reliability-replay": "tsx --tsconfig tsconfig.ops.json scripts/d100-reliability-replay-run.mts",

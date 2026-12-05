@@ -237,7 +237,7 @@ for (const [cafe, site] of [['remonterrace', R], ['wgang', W]] as const) {
   check('🔴 --thin 경로가 drop·hardExclude 를 저장하지 않는다', /keepAfterClassify/.test(collector))
   // 🔴 파일 write 가 루프 밖 한 곳뿐이어야 crash 시 전문이 남지 않는다
   check('🔴 수집 루프 안에서 파일을 쓰지 않는다 — crash 해도 전문 파일이 생기지 않는 근거다', (() => {
-    const loop = /for \(const \[idx, id\] of plan\.picked\.entries\(\)\) \{([\s\S]*?)\n    \}/.exec(collector)
+    const loop = /for \(const \[idx, id\] of plan\.openOrder\.entries\(\)\) \{([\s\S]*?)\n    \}/.exec(collector)
     return loop !== null && !/writeJsonl|writeFileSync|appendFileSync/.test(loop[1])
   })())
 }
