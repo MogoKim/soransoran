@@ -93,14 +93,16 @@ export function isCutAtCollection(body: string, originalLength: number | null = 
  *    · 두 번째 벌이 첫 벌의 첫머리와 글자 그대로 같고, 본문이 **수집 상한에 닿아** 거기서 잘렸다
  *    글 끝에 첫 줄을 다시 쓴 짧은 글 · 가운데 한 줄 되풀이 · 뒤가 달라지는 글 · `REPEAT_MIN_CHARS` 미만은 그대로 둔다.
  * 🔴 원문을 고치지 않는다 — 남기는 것은 수집된 첫 벌의 글자 그대로다.
+ * 🔴 (quality-v35) 「상한에 닿아 잘렸다」도 `isCutAtCollection(본문, 원래 길이)` 하나로 본다. 원래 길이를 모르면(`null`) 앞판 그대로
+ *    상한에 닿았는지만 본다. 전문(원래 길이 = 본문 길이)은 잘리지 않았으므로 끝 줄이 첫 줄을 되풀이해도 그 끝을 걷지 않는다.
  */
-export function collapseRepeatedBody(body: string): { text: string; collapsed: boolean } {
+export function collapseRepeatedBody(body: string, originalLength: number | null = null): { text: string; collapsed: boolean } {
   const t = body.trim()
   const flat = t.replace(/\s+/g, '')
   const keep = { text: t, collapsed: false }
   if (flat.length < REPEAT_MIN_CHARS * 2) return keep
   // 🔴 수집 상한은 근거 예산과 같은 300자다(`bodyHead`) — 두 값이 같은지는 생성 손실 검사가 본다
-  const cutAtCollection = isCutAtCollection(t)
+  const cutAtCollection = isCutAtCollection(t, originalLength)
   const key = flat.slice(0, REPEAT_MIN_CHARS)
   for (let at = flat.indexOf(key, REPEAT_MIN_CHARS); at > 0; at = flat.indexOf(key, at + 1)) {
     const first = flat.slice(0, at)
@@ -291,7 +293,7 @@ const WORD_CLOSING_RE = /[가-힣](?:요|죠|니다)$/
  */
 export function closedCutBody(body: string, originalLength: number | null): string {
   const t = S(body)
-  if (!isCutAtCollection(t, originalLength) || collapseRepeatedBody(t).collapsed) return t
+  if (!isCutAtCollection(t, originalLength) || collapseRepeatedBody(t, originalLength).collapsed) return t
   let end = 0
   for (const m of t.matchAll(/\s+/g)) {
     const at = m.index ?? 0
@@ -314,11 +316,13 @@ export function buildEvidencePacket(input: {
   /** 🔴 이미 마스킹된 본문 */
   maskedBody: string
   budget?: number
+  /** 🔴 (quality-v35) 수집기가 자르기 전 길이 — 두 벌 걷기의 「상한에서 잘렸다」를 이것으로 본다. 모르면 `null` · 생략(앞판 그대로) */
+  originalLength?: number | null
 }): SourceEvidencePacket {
   const budget = input.budget ?? EVIDENCE_CHAR_BUDGET
   const title = S(input.title)
   // 🔴 (evidence-v2) 자르기 **전에** 이어 붙은 두 번째 벌을 걷어낸다 — 길이·머리·꼬리가 전부 한 벌 기준이다
-  const body = collapseRepeatedBody(S(input.maskedBody)).text
+  const body = collapseRepeatedBody(S(input.maskedBody), input.originalLength ?? null).text
   const spans: EvidenceSpan[] = []
   if (title !== '') spans.push({ kind: 'title', text: title, fromRatio: 0, toRatio: 0 })
 

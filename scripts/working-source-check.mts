@@ -13,6 +13,7 @@
  *   ⑦ 얇은 행에 전문 칸 0 · `bodyHead ≤ 300`
  *   ⑧ `workingScope: 'full'` 산출물을 300자 머리로 재판정 → `truncatedSourceCompletion` 0
  *   ⑨ fixture 는 실제 수집 행의 꼴(칸 · 길이 분포)을 넘지 않는다
+ *   ⑩ 끝 잘림 — 전문의 끝 줄이 첫 줄을 되풀이해도 끝을 걷지 않는다(원래 길이를 두 벌 걷기까지 넘긴다) · 완전 두 벌 · 얇은 행 · 재판정은 앞판 그대로
  *
  * 각 축을 끊는 변이는 `scripts/working-source-mutation.mts` 가 돌린다 — 이 검사가 FAIL 해야 한다.
  */
@@ -28,7 +29,7 @@ import {
 import { CAPTURE_AGE_LIMIT_HOURS } from '../src/lib/source-slot-release'
 import {
   EVIDENCE_CHAR_BUDGET, RETAINED_SOURCE_CHARS, WORKING_SOURCE_CHARS,
-  buildEvidencePacket, closedCutBody, gateBodyLengthOf, violatesEvidenceBudget,
+  buildEvidencePacket, closedCutBody, collapseRepeatedBody, gateBodyLengthOf, violatesEvidenceBudget,
 } from '../src/lib/content-core/evidence'
 import { runContentCore, personaInputOf, STAGE_MODEL, type Ask, type AskResult, type PersonaInput } from './lib/content-core-run.mjs'
 import { sourceBlock } from './lib/content-core-prompts.mjs'
@@ -109,6 +110,27 @@ const RUN_ON = '오늘 아침에 일어나서 거울을 보는데 얼굴이 또 
   + '점심 먹고 나서는 또 오한이 들어서 가디건을 걸치고 앉아 있는데 이게 하루에도 몇 번씩 반복되니까 일에 집중도 안 되고 밤에는 밤대로 잠을 못 자서 '
   + '아침마다 몸이 천근만근인데 병원을 가 봐야 하는 건지 아니면 다들 이렇게 참고 지나가는 건지 다들 어떻게 하시는지'
 const T_SHORT = '질문이요'
+/**
+ * 🔴 **끝 줄이 첫 줄을 되풀이하는 전문 421자** (⑩ · REDESIGN-1206 §4 ⑤) — 글쓴이가 하소연 끝에 첫 줄을 다시 적었다.
+ *    두 벌 걷기가 원래 길이 없이 「300자 넘으면 상한에서 잘림」으로 읽으면 끝 줄(첫 줄 되풀이)을 두 번째 벌로 보고 걷는다(421 → 392).
+ */
+const FIRST_LINE = '갱년기 오고 나서 남편이랑 말다툼이 부쩍 늘었어요.'
+const B421 = lines([
+  FIRST_LINE,
+  '예전 같으면 그냥 넘어갔을 일인데 요즘은 말 한마디에도 서운하고 화가 확 올라와요.',
+  '어제도 저녁 먹다가 반찬 투정 한마디에 제가 숟가락을 내려놓고 방에 들어가 버렸어요.',
+  '',
+  '남편은 제가 왜 그러는지 모르겠다고 하고 저도 제 마음을 설명을 못 하겠어요.',
+  '병원에서는 호르몬 때문일 수 있다고 하던데 그렇다고 남편한테 매번 이해해 달라고 하기도 미안하고요.',
+  '주말에 둘이 산책이라도 나가 보자고 했더니 남편은 피곤하다고 소파에서 꼼짝을 안 하네요.',
+  '그 모습에 또 혼자 서운했어요ㅠㅠ',
+  '딸아이는 엄마가 요즘 너무 예민하다고 아빠 편만 들어서 더 속상했어요.',
+  '',
+  '다들 이 시기에 부부 사이는 어떻게 지나가셨어요?',
+  '대화로 풀었는지 그냥 시간이 해결해 줬는지 궁금해요.',
+  FIRST_LINE,
+])
+const T421 = '갱년기 부부싸움 다들 어떻게 지나가셨어요'
 
 const row = (o: Partial<WorkingSourceRow> & { body: string }): WorkingSourceRow => ({
   sourceSite: SITE, sourceArticleId: '35102233', capturedAt: iso(NOW.getTime() - 30 * MIN), ...o,
@@ -154,7 +176,7 @@ const PLAN = (facts: readonly { kind: string; text: string; evidenceRef: string 
   universalReason: '비용과 효과를 묻는 질문은 누구나 할 수 있다', speakerWarrants: [],
   protectedFacts: facts, closingIntent: 'ask', contentRoles: ['conversationSpark'],
 })
-const core = (o: { title: string; head: string; bodyLength: number; workingBody: string | null; plan: unknown; draft: unknown }): Promise<HumanReviewArtifact> => {
+const core = (o: { title: string; head: string; bodyLength: number | null; workingBody: string | null; plan: unknown; draft: unknown }): Promise<HumanReviewArtifact> => {
   SENT = []
   return runContentCore({
     artifactId: randomUUID().replace(/-/g, ''), sourceSite: SITE, sourceArticleId: '35102233',
@@ -418,6 +440,62 @@ try {
     check('러너가 작업 본문을 읽어 넘긴다(판정이 본 머리로 시작하는 것만)',
       /const workingBody = loadWorkingBody\(S\(j\.sourceSite\), j\.sourceArticleId, RUN_AT, \{ dataDir: DATA_DIR, head: meta\.bodyHead \}\)/.test(draftSrc)
       && /maskedBody: meta\.bodyHead,\s*\n(?:\s*\/\/[^\n]*\n)*\s*workingBody,/.test(draftSrc))
+  }
+
+  // ─────────────────────────────────────────────────────────
+  console.log('\n⑩ 끝 잘림 — 두 벌 걷기의 「상한에서 잘렸다」를 원래 길이로 본다')
+  {
+    const draft = { title: '갱년기 부부싸움 다들 어떠셨어요', body: '요즘 남편이랑 자꾸 부딪혀서 속상해요. 이 시기를 지나 보신 분들은 어떻게 푸셨어요?' }
+    const WORK_BUDGET = WORKING_SOURCE_CHARS + T421.length
+    check(`fixture — 전문 ${B421.length}자 · 마스킹이 바꿀 것이 없다 · 끝 줄이 첫 줄(공백 뺀 20자 이상) 그대로`,
+      B421.length === 421 && maskSensitive(B421) === B421 && B421.endsWith(`\n${FIRST_LINE}`)
+      && FIRST_LINE.replace(/\s+/g, '').length >= 20 && B421.length < 461)
+    check('대조 — 원래 길이 없이(앞판 호출) 걷으면 끝 줄이 사라진다(421 → 392)',
+      collapseRepeatedBody(B421).text.length === B421.length - FIRST_LINE.length - 1)
+
+    // ① 전문 421자 · 끝 줄이 첫 줄 되풀이 → 그대로 421
+    const w421 = buildEvidencePacket({ sourceArticleId: 'x', title: T421, maskedBody: B421, originalLength: B421.length, budget: WORK_BUDGET })
+    check('🔴 🔴 **① 전문 421자 — 작업 묶음 본문이 그대로 421자(끝 줄을 걷지 않는다)**',
+      w421.bodyLength === 421 && w421.spans.find((x) => x.kind === 'head')?.text === B421, String(w421.bodyLength))
+    const a1 = await core({ title: T421, head: B421.slice(0, BODY_HEAD_CHARS), bodyLength: B421.length, workingBody: B421, plan: PLAN(), draft })
+    const tail1 = a1.evidence.spans.find((x) => x.kind === 'tail')
+    check('🔴 🔴 **① 러너 — workingChars 421 · 기록 묶음 꼬리가 진짜 끝(되풀이한 끝 줄까지)**',
+      a1.evidence.workingScope === 'full' && a1.evidence.workingChars === 421 && a1.evidence.bodyLength === 421
+      && tail1 !== undefined && B421.endsWith(tail1.text) && tail1.text.endsWith(FIRST_LINE),
+      `${a1.evidence.workingChars} · ${a1.evidence.bodyLength} · ${tail1?.text.slice(-30)}`)
+    check('① 모델에 간 원문(초안)에 끝 줄까지 든다',
+      String(originalOf(SENT.find((x) => x.stage === 'draftGen')?.payload ?? '{}')).endsWith(FIRST_LINE))
+
+    // ② 전문 완전 두 벌 → 한 벌 (수집 선택자가 본문을 두 번 잡는 버그는 전문에서도 난다)
+    const twice = `${B191}\n${B191}`
+    const a2 = await core({ title: T421, head: twice.slice(0, BODY_HEAD_CHARS), bodyLength: twice.length, workingBody: twice, plan: PLAN(), draft })
+    check('🔴 🔴 **② 전문 완전 두 벌 → 한 벌**',
+      collapseRepeatedBody(twice, twice.length).text === B191 && a2.evidence.workingChars === B191.length && a2.evidence.bodyLength === B191.length,
+      `${a2.evidence.workingChars}`)
+
+    // ③ 얇은 300자 + 원래 길이 800 + 두 번째 벌이 앞부분 → 걷어냄(앞판 그대로)
+    const capped = twice.slice(0, BODY_HEAD_CHARS)
+    const a3 = await core({ title: T421, head: capped, bodyLength: 800, workingBody: null, plan: PLAN(), draft })
+    check('🔴 ③ 얇은 300자 · 원래 길이 800 · 두 번째 벌이 앞부분 → 첫 벌만(앞판 그대로)',
+      capped.length === BODY_HEAD_CHARS && collapseRepeatedBody(capped, 800).text === B191
+      && a3.evidence.workingScope === 'head' && a3.evidence.bodyLength === B191.length, `${a3.evidence.bodyLength}`)
+
+    // ④ 얇은 300자 + 원래 길이 모름 → 앞판 그대로
+    const a4 = await core({ title: T421, head: capped, bodyLength: null, workingBody: null, plan: PLAN(), draft })
+    check('🔴 ④ 얇은 300자 · 원래 길이 모름 → 첫 벌만(앞판 그대로)',
+      collapseRepeatedBody(capped, null).text === B191 && a4.evidence.bodyLength === B191.length
+      && JSON.stringify(a4.evidence.spans) === JSON.stringify(a3.evidence.spans), `${a4.evidence.bodyLength}`)
+
+    // ⑤ 결함 재판정 경로 — 원래 길이 null 을 넘긴다 · null 이면 바뀐 함수 전부가 앞판 호출(값 없이)과 글자 하나 다르지 않다
+    const recBody = sourceEvidenceOf({ evidence: a3.evidence.spans.map((x) => ({ kind: x.kind, text: x.text })) } as unknown as ReviewArtifact).rawBody
+    const same = [B421, twice, capped, recBody].every((b) =>
+      JSON.stringify(collapseRepeatedBody(b, null)) === JSON.stringify(collapseRepeatedBody(b))
+      && JSON.stringify(buildEvidencePacket({ sourceArticleId: 'x', title: T421, maskedBody: b, originalLength: null }))
+        === JSON.stringify(buildEvidencePacket({ sourceArticleId: 'x', title: T421, maskedBody: b })))
+    check('🔴 ⑤ 결함 재판정(원래 길이 null) — 걷기 · 묶음이 앞판 호출과 같다',
+      gateBodyLengthOf('head', recBody, null) === null && same)
+    check('⑤ 결함 재검증 문맥은 여전히 원래 길이를 null 로 넘긴다',
+      /gateBodyLengthOf\([^\n]*, src\.rawBody, null\)/.test(readFileSync('scripts/lib/defect-reverify-context.mts', 'utf-8')))
   }
 
   // ─────────────────────────────────────────────────────────

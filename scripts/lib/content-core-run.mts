@@ -415,11 +415,23 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
     ? input.workingBody
     : closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)
   /**
+   * 🔴 **초안 게이트의 원천** — 작업 본문은 원문 전체이므로 원래 길이를 읽은 글자 수로 넘긴다(잘리지 않았다).
+   *    작업 파일 한 행 상한에서 잘린 글만 원래 길이(얇은 행 `bodyLength`)가 더 길다 — 그때는 그 값을 둔다.
+   *    🔴 두 묶음(작업 · 기록)도 이 원래 길이로 두 벌 걷기의 「상한에서 잘렸다」를 본다 — 전문 끝 줄이 첫 줄을 되풀이해도 끝을 걷지 않는다.
+   *    작업 본문이 없으면 얇은 행 `bodyLength` 그대로다.
+   */
+  const gateSourceMeta = input.workingBody === null ? input.sourceMeta : {
+    ...input.sourceMeta,
+    bodyLength: input.sourceMeta.bodyLength !== null && input.sourceMeta.bodyLength > input.workingBody.length
+      ? input.sourceMeta.bodyLength : input.workingBody.trim().length,
+  }
+  /**
    * 🔴 **작업 묶음** — 계획 · 지시문 · 검수 · 복제 검사 · 초안 게이트가 읽는다(판단하는 자리). 작업 본문이면 본문 예산이
    *    `WORKING_SOURCE_CHARS` 다(제목은 따로 센다). 넘는 글은 머리+꼬리 논리가 그대로 자른다.
    */
   const workPacket: SourceEvidencePacket = buildEvidencePacket({
     sourceArticleId: input.sourceArticleId, title: input.title, maskedBody: sourceBody,
+    originalLength: gateSourceMeta.bodyLength,
     ...(workingScope === 'full' ? { budget: WORKING_SOURCE_CHARS + input.title.trim().length } : {}),
   })
   /**
@@ -427,18 +439,11 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
    *    작업 본문이면 이번엔 **진짜 꼬리**가 든다. 작업 본문이 없으면 작업 묶음과 같은 한 장이다(앞판 그대로).
    */
   const recordPacket: SourceEvidencePacket = workingScope === 'full'
-    ? buildEvidencePacket({ sourceArticleId: input.sourceArticleId, title: input.title, maskedBody: sourceBody })
+    ? buildEvidencePacket({
+      sourceArticleId: input.sourceArticleId, title: input.title, maskedBody: sourceBody, originalLength: gateSourceMeta.bodyLength,
+    })
     : workPacket
   const budgetProblems = violatesEvidenceBudget(recordPacket)
-  /**
-   * 🔴 **초안 게이트의 원천** — 작업 본문은 원문 전체이므로 원래 길이를 읽은 글자 수로 넘긴다(잘리지 않았다).
-   *    작업 파일 한 행 상한에서 잘린 글만 원래 길이(얇은 행 `bodyLength`)가 더 길다 — 그때는 그 값을 둔다.
-   */
-  const gateSourceMeta = input.workingBody === null ? input.sourceMeta : {
-    ...input.sourceMeta,
-    bodyLength: input.sourceMeta.bodyLength !== null && input.sourceMeta.bodyLength > input.workingBody.length
-      ? input.sourceMeta.bodyLength : input.workingBody.trim().length,
-  }
 
   const blank = (
     plan: SpeakerPlan | null, dropped: { text: string; why: DropReason }[],

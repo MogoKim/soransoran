@@ -97,7 +97,7 @@ const MUTATIONS: Mutation[] = [
     '  return end > 0 ? t.slice(0, end).trim() : t\n', '  return t\n'),
   M('잘림 판정이 원래 길이를 버림', EVID, FORM_CHECK,
     '  return originalLength === null || !(originalLength > 0) || originalLength > n\n', '  return true\n'),
-  M('두 벌 본문도 자름', EVID, FORM_CHECK, ' || collapseRepeatedBody(t).collapsed) return t', ') return t'),
+  M('두 벌 본문도 자름', EVID, FORM_CHECK, ' || collapseRepeatedBody(t, originalLength).collapsed) return t', ') return t'),
   M('공백 앞 다·네·음 낱말도 끝으로 봄', EVID, FORM_CHECK,
     'const WORD_CLOSING_RE = /[가-힣](?:요|죠|니다)$/', 'const WORD_CLOSING_RE = /[가-힣](?:요|죠|니다|다|네|음)$/'),
   M('잘린 원문 게이트가 원래 길이를 버림', 'src/lib/content-core/draft-life-gates.ts', LIFE_CHECK,

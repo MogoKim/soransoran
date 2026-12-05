@@ -275,6 +275,8 @@ import {
  * (`human-review-v10` · `workingScope` · `workingChars`). 없으면 앞판 그대로다. ② 흩어진 300 넷이 보관 상수 하나(`RETAINED_SOURCE_CHARS`)를 읽는다.
  * ③ 전문을 읽은 초안을 저장된 머리로 다시 판정할 때 그 머리를 「잘린 원문」으로 읽지 않는다(`gateBodyLengthOf`).
  * ④ 초안 제목 줄: 드러내지 못하는 제목만 본문의 이름 · 물음 하나 · 30자까지(`v2-draft-p20`). 막는 검사는 더하지 않았다.
+ * 🔴 v35 보정(12-06 · 운영 v35 행 0 · 배포 전 · 판 이름 그대로 digest `--revise`) — 두 벌 걷기가 「상한에서 잘렸다」를 원래 길이로 본다
+ * (`content-core-v2.7`). 작업 본문(전문)의 끝 줄이 첫 줄을 되풀이하면 그 끝이 잘리던 것을 고쳤다. 새 규칙은 없다.
  */
 export const QUALITY_CONTRACT_VERSION = 'quality-v35'
 

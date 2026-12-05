@@ -23,8 +23,10 @@
  *    생각이었고 12건이 2,000 상한을 생각으로 다 써 잘렸다(초안 지출의 35%).
  *    v2.6 (2026-11-22 · quality-v33) — 질문 없는 하소연 보류(`thinVentDraft`)를 지웠다. 그 사유로 끝난 옛 HOLD 를
  *    지금 계약의 결론으로 재사용하지 않는다.
+ *    v2.7 (2026-12-06 · quality-v35 보정) — 두 벌 걷기(`collapseRepeatedBody`)가 「상한에서 잘렸다」를 원래 길이로 본다.
+ *    전문의 끝 줄이 첫 줄을 되풀이해도 끝을 걷지 않는다(421 → 379 이던 것). 입력이 바뀌었으므로 옛 artifact 와 캐시를 재사용하지 않는다.
  */
-export const CONTENT_CORE_PIPELINE_VERSION = 'content-core-v2.6'
+export const CONTENT_CORE_PIPELINE_VERSION = 'content-core-v2.7'
 
 /**
  * 🔴 **p5 (2026-09-23)** — 계획 요청의 출력 계약이 바뀌었다.

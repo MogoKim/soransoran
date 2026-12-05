@@ -91,6 +91,15 @@ const MUTATIONS: Mutation[] = [
     'export const BODY_HEAD_CHARS = RETAINED_SOURCE_CHARS', 'export const BODY_HEAD_CHARS = RETAINED_SOURCE_CHARS * 5'),
   M('보관 상한이 300 을 넘음', EVID,
     'export const RETAINED_SOURCE_CHARS = 300', 'export const RETAINED_SOURCE_CHARS = 1500'),
+  // ── ⑩ 끝 잘림 — 원래 길이를 두 벌 걷기까지 넘긴다 ──
+  M('두 벌 걷기가 원래 길이를 버림', EVID,
+    '  const cutAtCollection = isCutAtCollection(t, originalLength)\n', '  const cutAtCollection = isCutAtCollection(t)\n'),
+  M('근거 묶음이 원래 길이를 두 벌 걷기에 넘기지 않음', EVID,
+    'collapseRepeatedBody(S(input.maskedBody), input.originalLength ?? null)', 'collapseRepeatedBody(S(input.maskedBody))'),
+  M('작업 묶음에 원래 길이를 넘기지 않음', RUN,
+    '    originalLength: gateSourceMeta.bodyLength,\n', ''),
+  M('기록 묶음에 원래 길이를 넘기지 않음', RUN,
+    'maskedBody: sourceBody, originalLength: gateSourceMeta.bodyLength,\n', 'maskedBody: sourceBody,\n'),
   // ── ⓪ 쓰기 ──
   M('한 행 상한을 지키지 않음', WS,
     '.map((r) => ({ ...r, body: r.body.slice(0, WORKING_SOURCE_ROW_MAX_CHARS) }))', '.map((r) => ({ ...r }))'),
