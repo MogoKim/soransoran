@@ -566,7 +566,7 @@ jobs:
       #
       # 🔴 이 레인은 **긴 사연을 우리 말로 다시 쓰기 위한** 것이라
       #    다른 레인과 지켜야 할 것이 다르다. 막아야 할 회귀:
-      #      · 본문 전문이 저장되는 것 — 마스킹 후 앞 300자(bodyHead)까지다.
+      #      · 보관 본문이 300자를 넘는 것 — 마스킹 후 앞 300자(bodyHead)까지다(보관 300).
       #        원문이 남으면 사람이 그 문장을 참고하게 되고, 그 순간 "다시 쓰기" 가 아니다.
       #      · 마스킹보다 자르기가 먼저 오는 것 — 경계에 걸친 연락처가 절반만 남아 빠져나간다.
       #      · 산출 경로 가드가 정상 경로까지 막는 것 —
@@ -575,7 +575,7 @@ jobs:
       #      · 후보 선정이 점수순으로 되돌아가는 것 — 댓글 수가 본문 밀도의 대리 신호다(§4-AF ⑫).
       #
       # 네트워크 · DB · Sheet · LLM 접근이 없다. 순수 fixture 판정이라 몇 초면 끝난다.
-      - name: Micro Seed Raw Originality 레인 (전문 미저장 · 경로 가드 · 댓글순)
+      - name: Micro Seed Raw Originality 레인 (보관 300 · 경로 가드 · 댓글순)
         run: npm run micro-seed:raw-check
 
       # Raw Originality 검수 화면의 계약 (§4-AF ⑥⑬).
@@ -591,7 +591,7 @@ jobs:
       #      · 화면이 외부 네트워크를 부르는 것 — CSS·JS 인라인 · localStorage 까지다.
       #
       # 네트워크 · DB · Sheet · LLM 접근이 없다. 순수 fixture 판정이라 몇 초면 끝난다.
-      - name: Micro Seed Raw Originality 검수 화면 (RAW/HOLD/DROP 만 · 전문 미저장)
+      - name: Micro Seed Raw Originality 검수 화면 (RAW/HOLD/DROP 만 · 보관 300)
         run: npm run micro-seed:raw-review-check
 
       # Raw 재작성 작업대의 계약 (§4-AG ⑨ · T7-1).
@@ -649,7 +649,7 @@ jobs:
         run: npm run micro-seed:candidate-pipeline-check
 
       # 사본으로도 전문이 새지 않는지 · drop 이 화면에 오르지 않는지 본다 (§4-AQ)
-      - name: thin → 검수 어댑터 (전문 미저장 · drop 차단)
+      - name: thin → 검수 어댑터 (보관 300 · drop 차단)
         run: npm run micro-seed:82cook-thin-adapt-check
 
       # 네이버 카페 수집물이 같은 얇은 계약을 타는지 본다 (§4-AV).
@@ -659,8 +659,11 @@ jobs:
       #    전문을 들고 있는 레인이 하나라도 있으면 이 레인의 존재 이유가 사라진다.
       #
       # 🔴 네트워크 0 · LLM 0 · DB 0 — 이미 수집된 파일만 다룬다.
-      - name: 네이버 카페 얇은 저장 (전문 미저장 · Sheet 금지 · 정치 hard gate)
-        run: npm run micro-seed:navercafe-thin-check
+      #    (quality-v35) 보관은 300자 그대로 · 초안 입력용 작업 본문(마스킹본)만 수집 뒤 6시간 따로 둔다 — 그 계약과 변이 시험.
+      - name: 네이버 카페 얇은 저장 (보관 300 · Sheet 금지 · 정치 hard gate)
+        run: |
+          npm run micro-seed:navercafe-thin-check
+          npm run check:working-source && npm run check:working-source-mutation
       # 원문 게시 시각이 **운영 수집 경로**에서 끝까지 전달되는가.
       #
       # 🔴 앞판은 얇은 변환기에만 배선이 있었고 운영 수집기에는 없었다 —
@@ -1072,6 +1075,8 @@ jobs:
           npm run check:persona-comment-speaker-mutation
           # 🔴 댓글 ②(2026-12-05) — [지금] 줄 · 앞 댓글 6개×120자 · 물음 답 자리 · 부드러운 다른 의견 · 계획 소급 0 과 그 변이(임시 사본만). 새 step 이 아니다
           npm run check:comment2 && npm run check:comment2-mutation
+          # 🔴 댓글 ③(2026-12-06) — 지운 지시가 조립한 프롬프트 문자열에서 사라졌는가 · 합친 줄 · 사실 줄 · ⑤③⑦ 완화와 그대로 둘 것 · 그 변이(임시 사본만). 새 step 이 아니다
+          npm run check:comment3 && npm run check:comment3-mutation
 
       # 🔴 **선언이 아니라 나갈 문자열을 본다** (2026-09-10, P0-1 사고 이후).
       #    회차 20260910-153254 은 닉네임 약 454건을 프롬프트에 실어 보냈다.

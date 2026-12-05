@@ -124,7 +124,8 @@ import {
 import { SPEAKER_PLAN_VERSION } from '../src/lib/content-core/speaker'
 import { REVIEW_VERSION } from '../src/lib/content-core/review'
 import { VOICE_SAMPLE_MAX } from '../src/lib/content-core/voice-evidence'
-import { closedCutBody } from '../src/lib/content-core/evidence'
+import { closedCutBody, gateBodyLengthOf, type WorkingScope } from '../src/lib/content-core/evidence'
+import { loadWorkingBody } from './lib/working-source.mjs'
 import type { DraftGatePlan, DraftGateSource } from '../src/lib/content-core/draft-life-gates'
 import {
   ARTIFACT_VERSION, violatesArtifact, type HumanReviewArtifact,
@@ -1076,6 +1077,12 @@ async function main(): Promise<void> {
       ...currentContractBase(RUN_AT), sourceInputHash: sourceIdentityHash(meta),
     }
     /**
+     * 🔴 **작업 본문** (quality-v35 · 보관 300 · 작업은 전문) — 수집기가 마스킹 · 공지 줄 걷기 뒤에 따로 둔 본문(수집 뒤 6시간).
+     *    판정이 본 머리(`bodyHead`)로 시작하는 본문만 받는다. 없거나 깨졌거나 한도를 넘겼으면 `null` — 지금 길(저장된 머리) 그대로다.
+     *    🔴 원천 입력 지문(`sourceInputHash`)은 바꾸지 않는다 — 판정 · 공급의 "지금 입력" 과 같은 값이어야 끝난 원천이 끝난 것으로 남는다.
+     */
+    const workingBody = loadWorkingBody(S(j.sourceSite), j.sourceArticleId, RUN_AT, { dataDir: DATA_DIR, head: meta.bodyHead })
+    /**
      * 🔴 **캐시 key = 원천 id + 스키마 판 + 계약 identity.**
      *    스키마 판을 넣는 것은 캐시에 담긴 것이 **artifact 객체**이기 때문이다 —
      *    모양이 바뀌면 옛 객체를 되살릴 수 없다.
@@ -1169,9 +1176,12 @@ async function main(): Promise<void> {
       cand: DraftCandidate,
       plan: (DraftGatePlan & { personaCode: string | null; selfBasis: string | null }) | null,
       harm: boolean,
+      /** 🔴 (quality-v35) 그 초안이 원문을 어디까지 읽었나 — `full` 이면 저장된 머리를 「잘린 원문」으로 읽지 않는다 */
+      scope: WorkingScope,
     ): PreReviewPickInput => {
       const planned = plan?.personaCode ?? null
       const card = planned === null ? undefined : voice.candidates.find((c) => c.code === planned)
+      const gateHead = closedCutBody(meta.bodyHead, meta.bodyLength)
       return {
         judgement: j, draft: cand, seenTitles, seenBodies,
         sourceUsed: usedSources.has(keyOfJ(j)),
@@ -1194,7 +1204,7 @@ async function main(): Promise<void> {
           plan, card: card ?? null,
           context: {
             at: RUN_AT,
-            source: { title: maskSensitive(meta.title), body: closedCutBody(meta.bodyHead, meta.bodyLength), ...gateSourceMetaOf(meta) },
+            source: { title: maskSensitive(meta.title), body: gateHead, ...gateSourceMetaOf(meta), bodyLength: gateBodyLengthOf(scope, gateHead, meta.bodyLength) },
           },
         },
       }
@@ -1227,6 +1237,8 @@ async function main(): Promise<void> {
          *    제목에 있으면 그대로 provider 로 나갔다. 정본 함수를 그대로 쓴다.
          */
         title: maskSensitive(meta.title), maskedBody: meta.bodyHead,
+        // 🔴 (quality-v35) 있으면 계획 · 초안 · 검수 · 복제 검사가 이것을 읽는다 — 산출물에는 300자 기록 묶음만 남는다
+        workingBody,
         // 🔴 (quality-v3) 초안 게이트의 원천·시각 — 채택 자리(`pickV2`)와 같은 함수로 만든다
         sourceMeta: gateSourceMetaOf(meta),
         /**
@@ -1259,7 +1271,7 @@ async function main(): Promise<void> {
          *    의미 검수(A + 조건부 확인 B)를 사지 않는다. 판정은 채택 자리와 **같은 입력 · 같은 함수**(`pickV2`)다.
          */
         preReviewTerminal: (d, plan) => {
-          preReview.pick = dominatedBeforeReview(pickInputOf(candOf(d), plan, false), nowIso)
+          preReview.pick = dominatedBeforeReview(pickInputOf(candOf(d), plan, false, workingBody !== null ? 'full' : 'head'), nowIso)
           return preReview.pick === null ? null : preReview.pick.reason
         },
       })
@@ -1308,7 +1320,7 @@ async function main(): Promise<void> {
       continue
     }
     const cand = candOf(art.draft)
-    const pickInput = pickInputOf(cand, art.plan ?? null, art.review.semantic?.issues.includes('harm') === true)
+    const pickInput = pickInputOf(cand, art.plan ?? null, art.review.semantic?.issues.includes('harm') === true, art.evidence.workingScope ?? 'head')
     if (pickInput.crisisStop !== null) {
       crisisHeld += 1
       console.log(`   🔴 위기 신호로 회차를 멈췄다 — ${j.sourceArticleId} (${pickInput.crisisStop})`)
