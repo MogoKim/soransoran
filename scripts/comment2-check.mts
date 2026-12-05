@@ -55,14 +55,12 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
 /**
  * 🔴 **origin/main 3d80dc2a 기준값** — 같은 fixture 를 바꾸기 전 코드로 만든 해시(2026-12-05 · 작업자 실측).
  *    계획(크기 · 자리 종류 · 간격)이나 [지금] 줄을 뺀 프롬프트가 한 바이트라도 바뀌면 여기서 FAIL 한다.
- * 🔴 프롬프트 두 값은 댓글 ③(2026-12-06)에서 다시 고정했다 — 6dfda5a2 와 다른 줄은 지움 · 합침 · 사실 줄뿐이고,
- *    그 줄 하나하나는 `comment3-check.mts` 가 조립한 문자열로 잠근다(계획 두 값은 그대로).
  */
 const BASE = {
   planNormal: '6fc40a391f56dad22ffefbfd4e94424662bf829693829478c8907464280f97b2',
   planHot: '5ca55dae84b04675f8285071d5a3d81bce98e88179ba3a3380bb1e2c2e266f45',
-  firstPrompt: 'ca771776335a1aaed3902cb064a4000b655e21f6622ddc2c72505a85089f4507',
-  followupPrompt: '797b0877dbaeda79f342e13520516c465c40f448b3b4876d69d2be550b89e2bc',
+  firstPrompt: '30d2405290e136fbf7a5c280ae4faca0b6d5dbf031baca01cbcf9f9596d60d11',
+  followupPrompt: 'dccbca461c966cfb9f6833edf850e8a2d2dee55a7e146160c7a2a1ad3388cb72',
 }
 
 // ── fixture — 실제 댓글 꼴(중앙 약 50자 · 최대 500자) 안 ──
@@ -169,15 +167,15 @@ console.log('\n③ 앞 댓글 0개 · 물음 없는 글 — [지금] 줄만 다�
   const firstInput = inputOf({ id: 'c2-first', title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [] })
   const first = promptOf(firstInput, FRI_2PM)
   const stripped = { system: without(first.system, [NOW_CUE_LINE]), user: without(first.user, [line]) }
-  check('🔴 첫 댓글 · 앞 댓글 0 · 물음 없음 — [지금] 두 줄을 빼면 기준값(댓글 ③ 고정) 해시', shaOf(stripped) === BASE.firstPrompt, shaOf(stripped))
+  check('🔴 첫 댓글 · 앞 댓글 0 · 물음 없음 — [지금] 두 줄을 빼면 origin/main 해시', shaOf(stripped) === BASE.firstPrompt, shaOf(stripped))
   check('[지금] 두 줄 말고 다른 줄은 늘지 않았다(앞 댓글 · 물음 지시 0)',
     first.system.split('\n').length - stripped.system.split('\n').length === 1 && first.user.split('\n').length - stripped.user.split('\n').length === 1
       && !first.system.includes(PRIOR_COMMENTS_CUE_LINE) && !first.system.includes(ANSWER_QUESTION_CUE_LINE))
-  check('now 없이 만들면 기준값(댓글 ③ 고정)과 바이트 그대로', shaOf(promptOf(firstInput)) === BASE.firstPrompt)
+  check('now 없이 만들면 origin/main 과 바이트 그대로', shaOf(promptOf(firstInput)) === BASE.firstPrompt)
   // 추가 댓글 — 앞 댓글이 짧아(≤60자 · 2개) 발췌가 옛 판과 같다. [지금] 두 줄 · 앞 댓글 지시 한 줄만 다르다
   const fu = promptOf(inputOf(followupPost({ postId: 'c2-fu', seat: postSeat(3) })), FRI_2PM)
   const fuStripped = { system: without(fu.system, [NOW_CUE_LINE, PRIOR_COMMENTS_CUE_LINE]), user: without(fu.user, [line]) }
-  check('추가 댓글 · 물음 없음 · 짧은 앞 댓글 — [지금] 두 줄 · 앞 댓글 지시를 빼면 기준값(댓글 ③ 고정) 해시', shaOf(fuStripped) === BASE.followupPrompt, shaOf(fuStripped))
+  check('추가 댓글 · 물음 없음 · 짧은 앞 댓글 — [지금] 두 줄 · 앞 댓글 지시를 빼면 origin/main 해시', shaOf(fuStripped) === BASE.followupPrompt, shaOf(fuStripped))
   check('🔴 앞 댓글이 있으면 앞 댓글 지시 한 줄', fu.system.split('\n').includes(PRIOR_COMMENTS_CUE_LINE) && !first.system.includes(PRIOR_COMMENTS_CUE_LINE))
 }
 
@@ -247,9 +245,7 @@ console.log('\n⑤ 물음 — 표본 10 · 답 줄은 계획의 첫 "글에 답"
     const sub = plan.slots.find((s) => s.kind === 'reply')!
     check('답글 자리를 "글에 답"이 대신 서도 0(계획의 자리가 아니다)', !has(followupPost({ postId: id, ...Q, seat: postSeat(sub.ordinal) })))
     check('물음 없는 글의 첫 "글에 답" 자리에는 0', !has(followupPost({ postId: id, seat: postSeat(firstPost!) })))
-    // 🔴 댓글 ③(2026-12-06) — 첫 댓글(1번 자리)도 글이 물으면 답 줄이 붙는다. 묻지 않는 글에는 0
-    check('🔴 첫 댓글 레인(1번 자리)은 물으면 답 줄(댓글 ③)', has({ id, title: Q.title, bodyDigest: Q.body, boardLabel: 'FREE', existingCommentDigests: [] }))
-    check('첫 댓글 레인 — 묻지 않는 글에는 0', !has({ id, title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [] }))
+    check('🔴 첫 댓글 레인(1번 자리)은 물어도 0', !has({ id, title: Q.title, bodyDigest: Q.body, boardLabel: 'FREE', existingCommentDigests: [] }))
   }
 }
 

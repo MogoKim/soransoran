@@ -62,7 +62,6 @@ import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore } from '../../src/lib/persona-cap-usage'
 import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from '../../src/lib/persona-thread-hot'
 import { createPendingCandidateLocked } from '../../src/lib/persona-candidate-write'
-import { hasPostPhoto } from '../../src/lib/post-content-format'
 
 /**
  * 🔴 **이 회차가 추가 댓글 단계를 돌 수 있는가** — 진입점은 이 함수 하나로 정한다(E6).
@@ -134,8 +133,6 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
   }
   return {
     id: post.id, title: post.title, bodyDigest: post.content.slice(0, DIGEST_CHARS), boardLabel: post.boardType,
-    // 🔴 사진 사실은 본문 전체로 잰다(댓글 ③ · 첫 댓글 입력과 같은 함수)
-    ...(hasPostPhoto(post.content) ? { hasPhoto: true as const } : {}),
     // 🔴 앞 댓글 — 최근 6개까지 각 120자(첫 댓글과 같은 상수 · 댓글 ②)
     existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => contentOf.get(c.id) ?? '')),
     ...(replyToDigest === undefined ? {} : { replyToDigest }),

@@ -1902,9 +1902,7 @@ console.log('⑧ 역할 어휘 통합 — planner 가 고른 것을 생성기가
   })
   if (built.ok) {
     const body = toPromptPost(built.input).content
-    // 🔴 댓글 ③(2026-12-06) — [기억] 줄은 지웠다. "과거의 일을 지어내지 마세요"가 system 의 일상 경험 허용과 부딪쳤다
-    check('🔴 [기억] 줄이 프롬프트에 없다(댓글 ③)', !body.includes('[기억]') && !body.includes(NO_MEMORY_NOTE))
-    check('🔴 사진이 없다는 사실이 프롬프트에 들어간다(댓글 ③)', body.includes('[이 글에는 사진이 없습니다]'))
+    check('🔴 기억이 없다는 문장이 프롬프트에 들어간다', body.includes(NO_MEMORY_NOTE))
     check('🔴 기존 댓글 문맥이 프롬프트에 들어간다', body.includes('이미 달린 댓글'))
     check('🔴 댓글이 없으면 없다고 적는다',
       toPromptPost({ ...built.input, post: { ...post, existingCommentDigests: [] } }).content.includes('아직 댓글이 없습니다'))

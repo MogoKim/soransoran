@@ -24,17 +24,6 @@ export function isHtmlContent(content: string): boolean {
 }
 
 /**
- * 이 본문에 사진이 들어 있는가 — 에디터 HTML 본문의 `<img>` 하나라도.
- *
- * 🔴 평문 본문은 화면에서 글자로 이스케이프되어 그려진다 — 평문 안의 `<img` 글자는 사진이 아니다.
- * 🔴 예약 글 사진 권리 확인(`operator-schedule`)과 자동 댓글 입력의 사진 사실(`persona-comment-targets` ·
- *    `persona-comment-followup-run`)이 이 함수 하나를 쓴다. 잘라 낸 요약이 아니라 **본문 전체**를 넘긴다.
- */
-export function hasPostPhoto(content: string): boolean {
-  return isHtmlContent(content) && /<img\b/i.test(content)
-}
-
-/**
  * 평문을 HTML 로 바꾼다 — 옛 글의 줄바꿈을 지키는 자리.
  *
  * 🔴 이스케이프를 먼저 하고 <br> 을 넣는다. 순서가 바뀌면
