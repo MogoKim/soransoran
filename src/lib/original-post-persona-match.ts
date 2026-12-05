@@ -23,11 +23,10 @@
  *    항상 최고점을 뽑으면 특정 페르소나에 활동이 몰리고, 그것이 "같은 사람이 쓴 티" 의 원인이다.
  *    다만 **queueId 로 seed 를 고정**한다. dry-run 은 사람이 읽는 것이라 매번 답이 달라지면 안 된다.
  *
- * 🔴 이 파일은 고객 경로에서 import 되지 않는다. 읽는 것은 순수 lib 뿐이다(DB · 세션 · 네트워크 없음).
+ * 🔴 이 파일은 고객 경로에서 import 되지 않는다. import 가 하나도 없다(fixture 가 강제).
  */
 
 import { comparePersonaCodes } from './persona-code'
-import { CHILD_BAND_WORDS, CHILD_WORDS_SOURCE } from './content-core/family-specifics'
 import { noGoHits } from './persona-no-go'
 import { hasMenopauseExperience } from './persona-life-facts'
 import { judgeRealMember } from './real-member-gate'
@@ -84,8 +83,7 @@ export const MIN_DAYS_BETWEEN_POSTS = SAFEST_PROFILE.minDaysBetween
 const EX_SPOUSE_RE = /전남편|옛남편|헤어진 남편|이혼한 남편|남편이었/g
 const SPOUSE_RE = /남편|신랑|애들아빠|아이아빠/g
 
-/** 🔴 자녀 낱말 — 가족 사전 한 벌(`family-specifics` · v3)에서 읽는다. 여기서 다시 적지 않는다 */
-const CHILDREN_RE = new RegExp(CHILD_WORDS_SOURCE, 'g')
+const CHILDREN_RE = /딸|아들|애들|아이들|큰애|작은애|자식|우리 애/g
 /**
  * 🔴 **돌봄은 '행위' 다. 부모가 있다는 사실이 아니다** (2026-09-13).
  *    옛 판은 `친정` · `엄마가` 만 나와도 "부모 돌봄 경험" 을 요구했다. 실측:
@@ -111,17 +109,23 @@ const MENOPAUSE_RE = /갱년기|폐경|호르몬|열이 확|안면홍조/g
  */
 export const mentionsMenopause = (text: string): boolean => text.search(MENOPAUSE_RE) >= 0
 
+/** 글에 나온 말 → 자녀 나이대 밴드 */
 /**
- * 🔴 **글에 나온 말 → 자녀 나이대 밴드** — 가족 사전 한 벌(`family-specifics` 의 `CHILD_BAND_WORDS` · v3)에서 읽는다.
- *    앞판은 이 파일에 따로 한 벌이 있어 `신생아` · `갓난` · `조리원` · `중학교` · `고등학교` 를 몰랐다(12-06 감사 W3 3-7).
- *    여기서는 시기를 가리키는 말(`stage` · `수능` · `시집`)과 아이를 가리키는 말(`kid`)을 이어 한 정규식으로 읽는다 — 시기 말이 먼저다
- *    (`중고등학생` 이 밴드 이름 `중고등` 으로 잡혀야 "지금 밴드를 미래로 말했다" 를 가를 수 있다 · `draft-life-gates`).
- *    학년 표기(`초1` · `중2`)도 읽는다(2026-09-26 P14 `초1 아이를 돌보기로`).
+ * 🔴 **학년 표기(`초1` · `중2`)와 밴드 이름(`중고등`)도 읽는다** (2026-09-26 실측).
+ *    P14 초안 *"남편이 육아휴직 쓰고 초1 아이를 돌보기로"* 의 `초1` 을 읽지 못해
+ *    성인 자녀 Persona 의 **지금 집안**에 초등 아이가 들어갔는데도 모순이 0 이었다.
+ *    `고1~고3` 은 이미 읽고 있었다 — 같은 모양의 초·중 학년을 빼 둘 이유가 없다.
+ *    🔴 앞이 한글이면 학년이 아니다(`최초1` 류) — 뒤에 숫자가 이어져도 아니다.
+ *    `중고등` 을 `고등학생` 보다 **먼저** 둔다 — `중고등학생` 이 밴드 이름으로 잡혀야
+ *    "지금 밴드를 미래로 말했다" 를 가를 수 있다(`draft-life-gates`).
  */
-const CHILD_AGE_TOKENS: { re: RegExp; band: ChildAgeBand }[] = CHILD_BAND_WORDS.map((x) => ({
-  re: new RegExp([x.stage, x.kid].filter((r): r is RegExp => r !== null).map((r) => r.source).join('|'), 'g'),
-  band: x.band as ChildAgeBand,
-}))
+const CHILD_AGE_TOKENS: { re: RegExp; band: ChildAgeBand }[] = [
+  { re: /어린이집|유치원|기저귀/g, band: '영유아' },
+  { re: /초등|초딩|(?<![가-힣])초[1-6](?![0-9])/g, band: '초등' },
+  { re: /중고등|중학생|중딩|(?<![가-힣])중[1-3](?![0-9])|고등학생|고딩|고1|고2|고3|수능|야자|입시/g, band: '중고등' },
+  { re: /대학생|대학교|복학|취준|재수|스무살|스물|신입생/g, band: '대학·취준' },
+  { re: /서른|시집|장가|결혼시키|사위|며느리 볼|손주/g, band: '성인' },
+]
 
 export type PostRequirements = {
   /** 🔴 현재형 배우자가 필요한가 */

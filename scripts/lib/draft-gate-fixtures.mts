@@ -134,8 +134,7 @@ export const FIXTURES: readonly GateFixture[] = [
       speakerWarrants: [{ fact: 'spouse', requiredValue: '있음', evidenceRef: 'title', evidenceText: '남편이' }],
       protectedFacts: [{ kind: 'relation', text: '남편', evidenceRef: 'title' }],
     }),
-    // 🔴 (quality-v36) 초안 쪽 사진 정규식을 지웠다 — 사진 물음은 판정 v6 이 원천에서 답한다(이 초안의 원천은 판정에서 걸러질 자리다)
-    card: P12, expect: [],
+    card: P12, expect: ['mediaDependentDraft'],
   },
   {
     queueId: 'cmuge1hw100012yurrubvszeh', label: 'P02 QUESTION · selfBasis=null 인데 자기 부모·자산',
@@ -289,7 +288,7 @@ const thirdParty = (id: string, who: string, title: string): GateFixture => ({
       + '저희 때랑은 참 많이 달라졌지요?',
   },
   plan: planOf({
-    personaCode: 'P14', stance: 'REFLECTION', selfBasis: null,
+    personaCode: 'P14', stance: 'OBSERVATION', selfBasis: null,
     protectedFacts: [{ kind: 'searchTerm', text: '초1', evidenceRef: 'head' }],
   }),
   card: P14, expect: [],

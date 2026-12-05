@@ -74,33 +74,6 @@ console.log('\n══ Persona 매칭 규칙 fixture ══\n')
   else ok('요구 조건 추출', '자녀·나이대·배우자·전남편 구분·돌봄·갱년기·무조건 글')
 }
 
-// ── ①-b 🔴 (quality-v36) 가족 사전 한 벌 — 발행 배정이 `family-specifics` 에서 읽는다 ──
-{
-  const offenders: string[] = []
-  const want = (t: string, b: string, kids: boolean, band: ChildAgeBand | null): void => {
-    const r = readPostRequirements(t, b)
-    if (r.needsChildren !== kids) offenders.push(`${t}: 자녀 ${r.needsChildren}`)
-    if (band !== null && !r.needsChildAgeBands.includes(band)) offenders.push(`${t}: 나이대 ${r.needsChildAgeBands.join(',')}`)
-    if (band === null && r.needsChildAgeBands.length > 0) offenders.push(`${t}: 없어야 할 나이대 ${r.needsChildAgeBands.join(',')}`)
-  }
-  // 앞판이 몰랐던 낱말 — 12-06 신생아 방 온도 글을 무자녀 50대가 썼다(감사 W3 3-7)
-  want('신생아 방 온도', '신생아 방 온도 몇 도로 하세요?', true, '영유아')
-  want('조리원 나왔어요', '조리원 나와서 첫날인데 정신없네요', true, '영유아')
-  want('아기 방 온도', '아기가 밤에 자꾸 깨요', true, null)
-  want('애가 열이 나요', '애가 어제부터 열이 나요', true, null)
-  want('중학교 입학', '아들이 중학교 들어갔어요', true, '중고등')
-  // 🔴 반례 — 새 낱말이 다른 말을 자녀로 읽지 않는다
-  want('속이 타요', '애가 타서 잠이 안 와요', false, null)
-  want('연애가 어렵네요', '연애가 이렇게 힘든 줄', false, null)
-  want('아기자기한 소품', '아기자기한 컵을 샀어요', false, null)
-  // 🔴 배정이 실제로 막는다 — 무자녀 카드는 신생아 글을 못 쓴다
-  const noKid = P({ childrenCount: 0, childrenAgeBands: [] })
-  const codes = codesOf(noKid, '신생아 방 온도', '신생아 방 온도 몇 도로 하세요?')
-  if (codes.length === 0) offenders.push('무자녀 카드가 신생아 글에 걸리지 않음')
-  if (offenders.length) bad('(v36) 가족 사전 한 벌', offenders.join(' / '))
-  else ok('(v36) 가족 사전 한 벌', `신생아 · 조리원 · 아기 · 애가 · 중학교 읽음 · 애가 타 · 연애가 · 아기자기 안 읽음 · 무자녀 차단 ${codes.join(',')}`)
-}
-
 // ── ② 🔴 자녀 나이대 충돌 (창업자 예시) ──
 {
   const title = '고3 딸 때문에 속이 타네요'
@@ -288,14 +261,8 @@ console.log('\n══ Persona 매칭 규칙 fixture ══\n')
     './persona-life-facts',
     // 🔴 (2026-10-13) 코드 순서 하나 — 순수 함수(DB · 파일 · 네트워크 0). 동점 정렬을 숫자순으로
     './persona-code',
-    // 🔴 (quality-v36) 가족 사전 한 벌 — 순수 낱말표(아무것도 import 하지 않는다). 두 벌이면 한쪽만 낱말을 안다(12-06 감사 W3 3-7)
-    './content-core/family-specifics',
   ] as const
   // 🔴 부르는 쪽이 순수해도 불린 쪽이 더러우면 의미가 없다
-  {
-    const fs = readFileSync('src/lib/content-core/family-specifics.ts', 'utf-8')
-    if (/^import /m.test(fs)) offenders.push('🔴 family-specifics 가 무언가를 import 한다 — 순수 낱말표여야 한다')
-  }
   {
     const vm = readFileSync('src/lib/original-post-voice-match.ts', 'utf-8')
     if (/from '(node:|@prisma)/.test(vm)) offenders.push('🔴 original-post-voice-match 가 순수하지 않다')

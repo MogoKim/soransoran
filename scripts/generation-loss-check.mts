@@ -216,32 +216,6 @@ console.log('\n① 🔴 Persona 는 유료 초안 전에 코드가 정한다 —
   check('🔴 🔴 선호를 채운 자격자가 있으면 그 사람', d2.plan.personaCode === 'P12')
   check('🔴 🔴 선호가 무자격자를 가리키면 무시한다 — 자격을 넓히지 않는다', d3.plan.personaCode === 'P11')
 
-  // 🔴 (speaker-plan-v9 · quality-v36) 1인칭이 아닌 자리 — 판독이 적은 처지를 채우는 사람이 먼저 · 없으면 첫 사람 · HOLD 0
-  const qNeed = (warrants: unknown[]) => parseSourceNeed(JSON.stringify({ ...QUESTION_PLAN, speakerWarrants: warrants }), packet).need
-  const WORK_PT = { fact: 'work', requiredValue: '파트타임', evidenceRef: 'title', evidenceText: '알바중' }
-  const order = [homemaker, office, partTime]
-  const fit = decidePersona({ need: qNeed([WORK_PT]), personas: order, spans: packet.spans })
-  check('🔴 🔴 (v36) 1인칭 아닌 자리 — 원문의 처지(알바중=파트타임)를 채우는 사람이 순서보다 먼저',
-    fit.plan.personaCode === 'P01' && fit.plan.decision === 'ok' && fit.plan.stance === 'QUESTION'
-    && fit.decision.eligible.join(',') === 'P01', JSON.stringify(fit.decision))
-  check('🔴 🔴 (v36) 선호로 골라도 1인칭 허가가 아니다 — 계획 warrants 비움 · selfBasis null',
-    fit.plan.warrants.length === 0 && fit.plan.selfBasis === null)
-  const noFit = decidePersona({ need: qNeed([{ ...WORK_PT, requiredValue: '자영업' }]), personas: [homemaker, partTime], spans: packet.spans })
-  check('🔴 🔴 (v36) 처지를 채우는 사람이 없으면 앞판 그대로 순서상 첫 사람 — HOLD 아님',
-    noFit.plan.decision === 'ok' && noFit.plan.personaCode === 'P02' && noFit.plan.rejection === null
-    && noFit.decision.eligible.join(',') === 'P02,P01', JSON.stringify(noFit.decision))
-  const forged = decidePersona({ need: qNeed([{ ...WORK_PT, evidenceText: '편의점 알바 3년차' }]), personas: order, spans: packet.spans })
-  check('🔴 (v36) 원문에 없는 처지 줄은 버린다 — 순서상 첫 사람 · HOLD 아님', forged.plan.decision === 'ok' && forged.plan.personaCode === 'P02')
-  const badFact = decidePersona({ need: qNeed([{ ...WORK_PT, fact: 'hobby' }]), personas: order, spans: packet.spans })
-  check('🔴 (v36) 모르는 축의 처지 줄은 아무도 채우지 못한다 — 순서상 첫 사람', badFact.plan.decision === 'ok' && badFact.plan.personaCode === 'P02')
-  const blank = decidePersona({ need: qNeed([{ ...WORK_PT, evidenceText: '' }]), personas: order, spans: packet.spans })
-  check('🔴 (v36) 근거 글자가 빈 처지 줄은 버린다 — 순서상 첫 사람', blank.plan.decision === 'ok' && blank.plan.personaCode === 'P02')
-  // 🔴 (v36) OBSERVATION 자리를 지웠다 — 판독이 적어 오면 우리 자리 이름이 아니다(HOLD · unknownStance)
-  const obs = decidePersona({ need: parseSourceNeed(JSON.stringify({ ...QUESTION_PLAN, stance: 'OBSERVATION' }), packet).need, personas: order, spans: packet.spans })
-  check('🔴 (v36) OBSERVATION 은 더 이상 자리가 아니다 — unknownStance', obs.plan.decision === 'hold' && obs.plan.rejection === 'unknownStance', JSON.stringify(obs.plan.rejection))
-  const empty = decidePersona({ need: qNeed([]), personas: order, spans: packet.spans })
-  check('🔴 (v36) 처지가 비면 앞판 그대로 순서상 첫 사람', empty.plan.personaCode === 'P02' && empty.decision.eligible.join(',') === 'P02,P04,P01')
-
   // 🔴 자격자가 없으면 HOLD · 초안 호출 0 · 재시도 0
   const none = await run({ script: { plan: SELF_PLAN }, personas: [homemaker, office] })
   check('🔴 🔴 자격자 0 → HOLD · 판독 1회에서 멈춘다 · 재시도 0',

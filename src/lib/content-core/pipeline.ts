@@ -25,10 +25,8 @@
  *    지금 계약의 결론으로 재사용하지 않는다.
  *    v2.7 (2026-12-06 · quality-v35 보정) — 두 벌 걷기(`collapseRepeatedBody`)가 「상한에서 잘렸다」를 원래 길이로 본다.
  *    전문의 끝 줄이 첫 줄을 되풀이해도 끝을 걷지 않는다(421 → 379 이던 것). 입력이 바뀌었으므로 옛 artifact 와 캐시를 재사용하지 않는다.
- *    v2.8 (2026-12-06 · quality-v36) — 근거 묶음이 사진 물음(`needsImage`)을 묻지 않고(evidence-v4) · 지킬 말이 띄어 쓴 이름을 받고 ·
- *    1인칭이 아닌 자리의 화자가 처지 선호로 정해진다(speaker-plan-v9). 옛 artifact 와 캐시를 재사용하지 않는다.
  */
-export const CONTENT_CORE_PIPELINE_VERSION = 'content-core-v2.8'
+export const CONTENT_CORE_PIPELINE_VERSION = 'content-core-v2.7'
 
 /**
  * 🔴 **p5 (2026-09-23)** — 계획 요청의 출력 계약이 바뀌었다.
@@ -48,11 +46,7 @@ export const CONTENT_CORE_PIPELINE_VERSION = 'content-core-v2.8'
 /**
  * 🔴 **p8 (quality-v34)** — 첫 줄의 커뮤니티 대상을 "30대부터 50대까지 여성들이 모인 커뮤니티" 로 바꿨다(타겟 35+ 피벗).
  */
-/**
- * 🔴 **p9 (quality-v36)** — 가입인사 변환 줄을 지웠다(hold 줄은 그대로) · OBSERVATION 자리를 지웠다 ·
- *    1인칭이 아닌 자리도 쓸 법한 사람의 처지를 `speakerWarrants` 에 적는다(입력 사실 한 줄 · 코드가 선호로 쓴다).
- */
-export const SPEAKER_PLAN_PROMPT_VERSION = 'speaker-plan-p9'
+export const SPEAKER_PLAN_PROMPT_VERSION = 'speaker-plan-p8'
 /**
  * 🔴 **v2-draft-p8 (2026-10-01 · quality-v5)** — 생활 계약 줄의 말버릇 금지가 `persona-no-go` 열쇠 + 전원 공통 금지로 바뀌었다
  *    (개인 목록이 비어도 공통 금지 · 정리된 문서 모양 금지를 싣는다). 옛 프롬프트 artifact 를 재사용하지 않는다.
@@ -106,13 +100,7 @@ export const SPEAKER_PLAN_PROMPT_VERSION = 'speaker-plan-p9'
  * 드러내지 못하면 본문의 구체 이름(사람 · 프로그램 · 상품 · 제도 · 지명)이나 물음 하나를 넣고 30자까지. 같은 판에서 작업 묶음이
  * 전문을 싣는다(보관 300 · 작업은 전문) — 「일부/전체」 문구는 그대로이고 묶음의 `truncated` 를 따른다. 막는 검사는 더하지 않았다.
  */
-/**
- * 🔴 **v2-draft-p21 (quality-v36)** — 「낱말은 새로」와 끝의 자기점검(어절 · 글자 견주기)을 한 줄로 합쳤다:
- * 「원문을 보며 줄마다 고치지 말고 처음 이야기하듯 다시 말한다 · 이름 · 숫자 · 검색될 낱말은 원문 글자 그대로」.
- * 줄마다 끝 모양(`줄끝모양`) 대신 글 전체 비율 · 비1인칭 「일반적인 말까지만」 지움. 복제 게이트(6어절 · 25자 · 0.35)는 그대로다.
- * 🔴 p12 의 9% → 44% 가 다시 날 수 있다 — 배포 전 재생성 20편으로 `copiedFromSource` 비율을 잰다(REDESIGN-1206 §3-E 위험 가).
- */
-export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p21'
+export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p20'
 /**
  * 🔴 **v2-review-p8 (2026-10-13 · quality-v8 보정)** — 생활사 모순에 구체적 가족 사실(자녀 수 · 자기 자녀 성별 · 나이대) 줄을 더했다
  *    (`REVIEW_FAMILY_SPECIFICS_LINES`). 다른 축 기준은 그대로다.
@@ -140,10 +128,7 @@ export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p21'
 /**
  * 🔴 **v2-review-p15 (quality-v34)** — 첫 줄의 커뮤니티 대상만 "30대부터 50대까지" 로 바꿨다. 검수 축 · 기준은 그대로다.
  */
-/**
- * 🔴 **v2-review-p16 (quality-v36)** — 실질 변경 계약 v3(이름 · 숫자 예외 · 사진 구절 지움)를 싣는다. 검수 축은 그대로다.
- */
-export const V2_REVIEW_PROMPT_VERSION = 'v2-review-p16'
+export const V2_REVIEW_PROMPT_VERSION = 'v2-review-p15'
 
 export const CONTENT_CORE_STAGES = ['speakerPlan', 'draftGen', 'semanticReview'] as const
 export type ContentCoreStage = (typeof CONTENT_CORE_STAGES)[number]

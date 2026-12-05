@@ -37,8 +37,8 @@ export const THIN_COLUMNS: readonly string[] = [
    */
   'sourcePostedAt', 'sourceListedAt', 'sourceCapturedAt',
   /**
-   * 🔴 (12-03 지문 밤) 본문 칸의 사진 수 — 수집기가 센 값(모르면 null). 사진 없이 읽히는가를 묻는 판정 입력이 읽는다
-   *    (quality-v36 에서 초안 게이트 `mediaDependentDraft` 는 지웠다). 앞판은 이 칸이 없어 하류가 늘 "미상" 이었다.
+   * 🔴 (12-03 지문 밤) 본문 칸의 사진 수 — 수집기가 센 값(모르면 null). 초안 게이트의 "사진을 봐 달라" 판정
+   *    (`mediaDependentDraft`)이 읽는다. 앞판은 이 칸이 없어 하류가 늘 "미상" 이었다.
    */
   'imageCount',
 ] as const
