@@ -179,7 +179,7 @@ console.log('\n② 🔴 🔴 제목이 정본 maskSensitive 를 거쳤다')
   check('🔴 마스킹 표식으로 바뀌었다', /\[연락처\]|\[메일\]|\[계정\]/.test(all), all.slice(0, 200))
   check('🟢 마스킹해도 소재는 남는다', all.includes('김치'))
   // 🔴 정본 함수와 같은 결과인가 — 러너가 제 함수를 만들지 않았다
-  check('🔴 정본 maskSensitive 와 같은 값이다', all.includes(maskSensitive(RAW_TITLE)))
+  check('🔴 정본 maskSensitive 와 같은 값이다', all.includes(maskSensitive(RAW_TITLE, 'title')))
 }
 
 // ─────────────────────────────────────────────────────────

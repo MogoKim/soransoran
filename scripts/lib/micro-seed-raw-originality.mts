@@ -64,12 +64,35 @@ export const RAW_MIN_BODY = 400
  * 🔴 **출처 카페 이름 · 호칭도 여기서 바꾼다**(12-02 · 우리 글에 절대 나오지 않는다) — 이름 → 「다른 곳」 ·
  *    호칭 → 「다들」(`replaceSourceNames` · 카페 표에서 파생). 모델이 못 본 것은 못 베낀다. 글을 버리지 않고 바꾼다 —
  *    「레테에 …」가 「다른 곳에 …」면 우리 사이트에서도 말이 되는 글이다. 수집 본문 · 초안 입력 제목이 이 함수를 지난다.
+ *
+ * 🔴 **입력 정리도 이 한 곳에서 한다**(2026-12-06 · REDESIGN-1206 §3-D) — 막지 않고 바꾸기만 한다:
+ *    · 폭 없는 공백(U+200B · U+FEFF · U+2060)을 지운다 — 스마트에디터 빈 문단이 그 한 글자 줄이다(옛 얇은 행 55%).
+ *      지우면 빈 줄이 되고, 이어진 빈 줄은 하나로 줄인다(문단은 남는다 · 300자 예산에 실제 글자가 더 든다).
+ *      이름 사이에 끼면 이름 가리기를 빠져나가므로 **가장 먼저** 지운다.
+ *    · 맨 도메인(`n.news.naver.com/…` 꼴 · 링크 카드 글자)도 [링크]다 — `https?://` 가 없어 앞 줄에 안 걸렸다.
+ *    · 제목(`kind: 'title'`)은 맨 앞 말머리 `[..]` 한 덩어리를 걷는다 — 「[생활]」「[공유]」는 그 카페의 칸 이름이다.
  */
-export function maskSensitive(text: string): string {
+const ZERO_WIDTH = /[\u200B\uFEFF\u2060]/g
+/** 빈 줄(공백만 있는 줄 포함) 하나 이상 → 빈 줄 하나 */
+const BLANK_RUN = /\n(?:[^\S\n]*\n)+/g
+/** 맨 도메인 — 앞이 글자 · 점 · 경로가 아니고, 알려진 끝(com · net · kr · me …)으로 끝나는 것만. 경로는 공백 · 한글 · 괄호 전까지 */
+const BARE_DOMAIN =
+  /(?<![\w.@/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|net|org|kr|me|io|tv|ly|be|gl|jp|info|biz|shop)(?![a-z0-9-])(?:\/[^\s가-힣[\]()<>]*)?/gi
+/** 제목 맨 앞 말머리 한 덩어리 — `[생활] …` · `[ 공유 ] …` */
+const TITLE_HEAD_TAG = /^\s*\[[^\]\n]{1,10}\]\s*/
+
+export function maskSensitive(text: string, kind: 'body' | 'title' = 'body'): string {
+  let tidy = text.replace(ZERO_WIDTH, '').replace(BLANK_RUN, '\n\n')
+  if (kind === 'title') {
+    const rest = tidy.replace(TITLE_HEAD_TAG, '')
+    // 말머리만 있는 제목은 그대로 둔다 — 제목을 비우지 않는다
+    if (rest.trim() !== '') tidy = rest
+  }
   // 🔴 링크 · 메일 · 계정을 먼저 가린다 — 이름을 먼저 바꾸면 주소 속 「82cook」이 띄어쓰기를 만들어 링크가 반만 가려진다
-  return replaceSourceNames(text
+  return replaceSourceNames(tidy
     .replace(/https?:\/\/\S+/g, '[링크]')
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[메일]')
+    .replace(BARE_DOMAIN, '[링크]')
     .replace(/\b01[016-9][-.\s]?\d{3,4}[-.\s]?\d{4}\b/g, '[연락처]')
     .replace(/\b\d{2,4}[-.\s]\d{3,4}[-.\s]\d{4}\b/g, '[연락처]')
     .replace(/@[A-Za-z0-9_]{2,}/g, '[계정]'))

@@ -1194,7 +1194,7 @@ async function main(): Promise<void> {
           plan, card: card ?? null,
           context: {
             at: RUN_AT,
-            source: { title: maskSensitive(meta.title), body: closedCutBody(meta.bodyHead, meta.bodyLength), ...gateSourceMetaOf(meta) },
+            source: { title: maskSensitive(meta.title, 'title'), body: closedCutBody(meta.bodyHead, meta.bodyLength), ...gateSourceMetaOf(meta) },
           },
         },
       }
@@ -1226,7 +1226,7 @@ async function main(): Promise<void> {
          *    `maskSensitive` 를 지나는데 **제목은 지나지 않았다** — 연락처·메일·계정이
          *    제목에 있으면 그대로 provider 로 나갔다. 정본 함수를 그대로 쓴다.
          */
-        title: maskSensitive(meta.title), maskedBody: meta.bodyHead,
+        title: maskSensitive(meta.title, 'title'), maskedBody: meta.bodyHead,
         // 🔴 (quality-v3) 초안 게이트의 원천·시각 — 채택 자리(`pickV2`)와 같은 함수로 만든다
         sourceMeta: gateSourceMetaOf(meta),
         /**
