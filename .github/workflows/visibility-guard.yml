@@ -972,6 +972,8 @@ jobs:
           npm run supply:selection-trace-check
           npm run supply:jit-selection-check
           npm run check:retry-authority
+          # 🔴 제공사 선불 크레딧(402) — 하루 한 번 알림 · 시험 send 0 · 402 는 원천 · 대상을 소모하지 않는다. 새 step 이 아니다
+          npm run check:alert402
           npm run ops:shadow-plan-check
       # 🔴 무인 운영 루프 — 순수 fixture (DB 0 · launchctl 0). readiness 오판 반례 · 비용 판정 ·
       #    controller 감속/유지/실패 유지 · consumer legacy · keep-awake/복구 템플릿.

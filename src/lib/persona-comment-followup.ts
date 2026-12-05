@@ -39,7 +39,7 @@ import { authorKindOf, buildCommentThreads, conversationContextFor, type Context
 import {
   activeAttempts, attemptKeyOf, isVoiceFailure, postPersonaKeyOf, type AttemptEntry, type AttemptLane,
 } from './persona-comment-attempt-policy'
-import { requestShapeRejected, transientProviderError } from './content-core/generation-failure'
+import { providerCreditExhausted, requestShapeRejected, transientProviderError } from './content-core/generation-failure'
 import { AUTO_PERSONA_COMMENTS_PER_POST_MAX } from './persona-comment-auto-lane'
 import { kstDayStart } from './persona-cap'
 import { MEMBER_COMMENT_LIMIT_ON_PUBLISH } from './persona-comment-queue'
@@ -517,7 +517,8 @@ export const kstDayEndMs = (t: number): number => kstDayStart(new Date(t)).getTi
  *      그 글에서 그 Persona 만 뺀다. ⑦(설정 모순 · 근거 없는 자기 경험)도 그 한 번의 본문이 만든 실패다 — 같은 사람이 다음 글에서는 통과한다.
  *      🔴 분류는 **실제로 막은 관문**이 정한다. ⑧ 표본이 모자란 신규 Persona 의 표시(`BOOTSTRAP_*`)는 원인이 아니라 꼬리표다 —
  *      그 꼬리표로 Persona 를 하루 빼면 본문 문제(②·⑦) 한 번에 그 사람이 모든 글에서 빠진다
- *    · `FU_TRANSIENT` — 일시 provider · IO · 장부 · 환경 실패(429 · 5xx · NETWORK · TIMEOUT · LEDGER_BLOCKED · 정산 모름 · DB ERROR).
+ *    · `FU_TRANSIENT` — 일시 provider · IO · 장부 · 환경 실패(429 · 5xx · NETWORK · TIMEOUT · LEDGER_BLOCKED · 정산 모름 · DB ERROR)
+ *      · 선불 크레딧 소진(402 — 돈 없이 거절됐다 · 대상 탓이 아니다).
  *      🔴 **아무것도 격리하지 않는다** — 다음 회차에 같은 조합을 다시 고를 수 있다. 이번 회차의 남은 호출은 멈춘다(fail-closed)
  *    · `FU_HALT` — 모르는 · 내부 실패 · 요청 모양 거부(400). 같은 글 × Persona 를 오늘 다시 보내지 않고 이번 회차를 멈춘다
  *      (모르는 실패에 돈을 한 번 더 쓰지 않는다 — `transientProviderError` 와 같은 원칙)
@@ -571,6 +572,8 @@ export function classifyFollowupFailure(o: {
     case 'PROVIDER_FAILED': {
       const c = (o.errorCode ?? '').trim()
       if (requestShapeRejected(c)) return 'FU_HALT'
+      // 🔴 선불 크레딧 소진(402) — 돈 없이 거절됐다. 격리 없이 회차만 멈춘다(같은 조합도 다음 회차에 새로 시작한다 · 2026-12-05)
+      if (providerCreditExhausted(c)) return 'FU_TRANSIENT'
       if (transientProviderError(c) || TRANSIENT_PROVIDER_CODES.has(c) || c.startsWith('LEDGER_BLOCKED')) return 'FU_TRANSIENT'
       if (PERSONA_PROVIDER_CODES.has(c)) return 'FU_PERSONA_DAY'
       if (COMBO_PROVIDER_CODES.has(c)) return 'FU_COMBO_DAY'

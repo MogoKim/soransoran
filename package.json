@@ -309,6 +309,8 @@
     "supply:selection-trace-check": "tsx scripts/supply-selection-trace-check.mts",
     "supply:jit-selection-check": "tsx scripts/supply-jit-selection-check.mts",
     "check:retry-authority": "tsx scripts/retry-authority-check.mts && tsx scripts/retry-authority-mutation.mts",
+    "check:alert402": "tsx scripts/alert402-check.mts",
+    "check:alert402-mutation": "tsx scripts/alert402-mutation.mts",
     "check:d30-stretch": "tsx --tsconfig tsconfig.ops.json scripts/d30-stretch-check.mts && tsx --tsconfig tsconfig.ops.json scripts/d30-stretch-mutation.mts",
     "comment:vitality": "tsx scripts/comment-vitality.mts",
     "ops:shadow-plan": "tsx scripts/ops-shadow-plan.mts",
