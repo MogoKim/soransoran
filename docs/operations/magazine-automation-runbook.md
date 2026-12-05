@@ -726,6 +726,18 @@ launchctl print gui/$(id -u)/com.soransoran.magazine-auto-register | head -20
   같은 작업을 다시 돌려도 이중 과금과 중복 PR 이 없어야 한다(§0.0B.2 의 `SUBMISSION_UNKNOWN`).
 - 이 알림을 만드는 데 보조 호스트 이전이나 추가 발행 슬롯을 먼저 할 이유는 없다.
 
+### 회사 Mac 생산기 회차를 독립적으로 확인하는 명령
+
+00:10 생산이 끝난 뒤에 다음 명령으로 해당 날짜의 결과를 읽는다. 운영 설정이 꺼진 기간은 `--expected plan`, 파일럿에서 실제 공급을 기대하는 기간은 `--expected live`를 지정한다.
+
+```sh
+node scripts/magazine-producer-observe.mjs --day YYYY-MM-DD --expected plan
+```
+
+기본 실행은 읽기만 한다. 같은 날짜에 `--notify`를 명시한 실행은 기존 매거진 Slack 발송기를 사용한다. 회사 Mac의 매거진 전용 장애 장부에 수신처가 응답한 장애를 기록한다. 같은 미해결 원인은 다시 보내지 않으며, 공급 장애의 복구는 새 준비 원고가 확인될 때 알린다. 전송 실패 시 다음 관측에서 다시 시도한다. Slack이 수신한 직후 장부 쓰기 전에 프로세스가 종료되면 다음 관측에서 같은 알림이 반복될 수 있다.
+
+이 명령의 범위는 00:10 생산 회차다. 운영 예약 연결, 등록·공개 회차 및 회사 Mac 전원·망 단절의 외부 감시는 각각 별도 검증한다.
+
 ### producer 종료 코드의 뜻 (legacy 회차)
 
 🔴 옛 판은 brief·원고 회수 실패를 **삼키고** plan 의 코드만 돌려줬다.

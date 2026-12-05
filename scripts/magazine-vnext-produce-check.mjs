@@ -413,6 +413,25 @@ await test('E24', 'AUTH(401) → 회차 정지 · 다른 Job 호출 0 · 429 →
   return { ok: ra.outcome === 'AUTH' && submits(a) === 1 && mid === 1 && submits(b) === 2 && state(jb) === 'HERO_READY' && jb.validation.regenerations === 0, detail: JSON.stringify({ ra: ra.outcome, sa: submits(a), mid, sb: submits(b), v: jb.validation }) }
 })
 
+await test('E24a', '원고·이미지 인증 거절 두 번 후 같은 글이 복구되며 품질 재시도 예산과 유료 비용을 쓰지 않는다', async () => {
+  for (const kind of ['manuscript', 'image']) {
+    const denials = ['HTTP_401', 'HTTP_403']
+    const e = env({ faults: kind === 'image' ? { __image: denials } : { [Q_RESUME]: { submit: denials } } })
+    for (let index = 0; index < 2; index++) {
+      const interrupted = await e.run()
+      if (interrupted.outcome !== 'AUTH') return false
+      e.advance(16)
+    }
+    await e.run()
+    const job = jobOf(e, 'I-T6-03')
+    const denied = job.requests.filter(r => r.kind === kind && r.costBasis === 'NOT_CREATED')
+    if (state(job) !== 'HERO_READY' || job.validation.regenerations !== 0 || job.validation.repairs !== 0
+      || denied.length !== 2 || !denied.every(r => r.costUsd === 0) || jobsOf(e).length !== 1) return false
+    if (kind === 'image' && submits(e) !== 1) return false
+  }
+  return true
+})
+
 // ── 진입 · 스위치 · 경계 ──
 await test('E25', 'live 스위치 기본 OFF — 없음 · 손상 · enabled:false · 단가 0 은 OFF · 정상 enabled:true 만 ON', async () => {
   const d = tmp('vp-live-')

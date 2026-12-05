@@ -42,10 +42,15 @@ export const OK_OUTCOMES = Object.freeze(['NOT_VNEXT', 'PLAN_ONLY', 'RAN', 'PROD
 
 /** 예산 상한 정지는 새 호출만 막는다 — 이미 보낸 요청의 조회 · 저장 · 삭제는 계속한다. 그 밖의 정지(AUTH · 계약 충돌 · 단가 없음)는 전부 멈춘다 */
 const halted = (ctx) => Boolean(ctx.stop) && !['MONTH_CAP_REACHED', 'CANARY_CAP_REACHED'].includes(ctx.stop.code)
-const COUNTED = (r) => !r.retired && !['NOT_SENT', 'REJECTED'].includes(r.status)
-const manuscriptCount = (job) => job.requests.filter((r) => r.kind === 'manuscript' && COUNTED(r)).length
-const repairCount = (job) => job.requests.filter((r) => r.kind === 'repair' && COUNTED(r)).length
-const imageCount = (job) => job.requests.filter((r) => r.kind === 'image' && COUNTED(r)).length
+// 인증 거절은 요청 장부와 총 요청 상한에는 남긴다. 산출물이 없어 품질 재시도 횟수에서는 뺀다.
+function countsQualityAttempt(request) {
+  if (request.retired || ['NOT_SENT', 'REJECTED'].includes(request.status)) return false
+  return !(request.status === 'FAILED' && request.costBasis === 'NOT_CREATED'
+    && ['HTTP_401', 'HTTP_403'].includes(request.error))
+}
+const manuscriptCount = (job) => job.requests.filter((r) => r.kind === 'manuscript' && countsQualityAttempt(r)).length
+const repairCount = (job) => job.requests.filter((r) => r.kind === 'repair' && countsQualityAttempt(r)).length
+const imageCount = (job) => job.requests.filter((r) => r.kind === 'image' && countsQualityAttempt(r)).length
 
 // ── 선택 ─────────────────────────────────────────────────────
 
@@ -72,7 +77,7 @@ export async function runProduce({ deps, mode }) {
   const fs = deps.fs ?? nodeFs
   const L = { ...PRODUCE_LIMITS, ...(deps.limits ?? {}) }
   const report = { schemaVersion: PRODUCE_SCHEMA, mode, at: new Date(deps.now()).toISOString(), runId: deps.runId, provider: deps.provider?.kind ?? null,
-    stage: deps.stage ?? null, rollout: null, baseSha: null, graphVersion: null, selected: [], jobs: [], notices: [], calls: { submit: 0, retrieve: 0, remove: 0, image: 0 }, stop: null, outcome: null }
+    stage: deps.stage ?? null, rollout: null, baseSha: null, graphVersion: null, selected: [], jobs: [], readyThisRun: [], notices: [], calls: { submit: 0, retrieve: 0, remove: 0, image: 0 }, stop: null, outcome: null }
   const ro = deps.readRollout()
   report.rollout = { code: ro.code, ...ro.effective }
   if (!(ro.code === 'VALID' && ro.effective.path === 'vnext')) return { ...report, outcome: 'NOT_VNEXT' }
@@ -635,6 +640,7 @@ async function finishHero(ctx, job, n, bytes) {
   if (near && near.distance <= HERO_DUP_DISTANCE) return rejectHero(ctx, job, n, 'HERO_DUPLICATE', { duplicateOf: near.name, distance: near.distance })
   const hero = writeArtifact(deps.jobsRoot, job.planHash, 'hero.webp', h.webp, { fs: ctx.fs })
   job = save(ctx, event(ctx, { ...setRequest(job, n, { consumed: true }), hero: { ...hero, width: HERO_WIDTH, height: HERO_HEIGHT, dhash: hash, fromRequest: n, crop: h.crop, source: h.source, nearest: near } }, 'HERO_READY', { n }))
+  ctx.report.readyThisRun.push(job.planHash)
   return { job, stopJob: true }
 }
 
