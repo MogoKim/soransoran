@@ -562,13 +562,12 @@ export async function runProbe(i: RunProbeInput): Promise<ProbeResult> {
     if (m === null) return heldDraft('sourceMetaMissing')
     if (voice.blockAllCode !== null) return heldDraft(`voiceBlocked:${voice.blockAllCode}`)
     if (s.draftCrisis) return heldDraft('sourceCrisis')
-    // 🔴 작업 본문 칸이 있는 판(FP2 · quality-v35 뒤)만 읽는다 — 없는 판에서는 넘겨도 쓰이지 않는다(`workingScope` 로 남는다)
-    const working: Record<string, string> = s.workingBody === null ? {} : { workingBody: s.workingBody }
+    // 🔴 작업 본문(FP2 · quality-v35) — 러너와 같은 필수 칸. 없으면 null = 앞판 그대로 머리만 읽는다(`workingScope` 로 남는다)
     const art = await runContentCore({
       artifactId: randomUUID().replace(/-/g, ''),
       sourceSite: m.site, sourceArticleId: s.ref.id,
       title: maskSensitive(m.title), maskedBody: m.bodyHead,
-      ...working,
+      workingBody: s.workingBody,
       sourceMeta: gateSourceMetaOf(m),
       personas: voice.candidates, personaPoolSize: voice.candidates.length,
       contract: {
