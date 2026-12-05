@@ -152,11 +152,11 @@ console.log('①-b 🔴 코드 발급 — append-only · 폐기 코드 재사용
   const pool = parsePoolDoc(readFileSync(PERSONA_POOL_DOC, 'utf-8'))
   const cards = pool.cards.map((c) => c.code)
   const range = (a: number, b: number): string[] => Array.from({ length: b - a + 1 }, (_, i) => autogenCodeOf(a + i))
-  // 반례 1 — wave9-pivot 카드(P107~P172) 승격 뒤 다음 후보는 P173부터다(반례의 기대값 — 식으로 바꾸지 않는다)
+  // 반례 1 — wave10-d100 카드(P173~P212) 승격 뒤 다음 후보는 P213부터다(반례의 기대값 — 식으로 바꾸지 않는다)
   check('정본 Pool 에 P26~P30 · P32 카드가 있고 P31 · P33 카드는 없다',
     ['P26', 'P27', 'P28', 'P29', 'P30', 'P32'].every((c) => cards.includes(c)) && !cards.includes('P31') && !cards.includes('P33'))
   const now = nextAutogenCodes({ usedCodes: cards, count: 8 })
-  check('🔴 반례 1 — 지금 Pool · count=8 → P173~P180', JSON.stringify(now.codes) === JSON.stringify(range(173, 180)) && now.problem === null, now.codes.join(' '))
+  check('🔴 반례 1 — 지금 Pool · count=8 → P213~P220', JSON.stringify(now.codes) === JSON.stringify(range(213, 220)) && now.problem === null, now.codes.join(' '))
   // 반례 2 — P31 · P33 은 어떤 경우에도 후보가 아니다
   const scenarios: string[][] = [[], cards, ['P01'], ['P30'], ['P26', 'P27'], range(1, 30), cards.filter((c) => c !== 'P32')]
   check('🔴 반례 2 — 어떤 사용 코드 조합에서도 P31 · P33 은 후보가 아니다 · 최소 P34',
@@ -164,8 +164,8 @@ console.log('①-b 🔴 코드 발급 — append-only · 폐기 코드 재사용
   check('폐기 코드 authority 는 P31 · P33 이고 이유가 적혀 있다', JSON.stringify(Object.keys(RETIRED_AUTOGEN_CODES).sort()) === '["P31","P33"]'
     && Object.values(RETIRED_AUTOGEN_CODES).every((why) => /VOICE_TOO_CLOSE/.test(why)))
   // 반례 3 — DB 최대 코드가 Pool보다 뒤면 그 아래 빈칸을 채우지 않는다
-  const hw180 = nextAutogenCodes({ usedCodes: [...cards, 'P180'], count: 3 })
-  check('🔴 반례 3 — DB 에 P180 → P181 부터 · 빈 번호 재사용 0', JSON.stringify(hw180.codes) === '["P181","P182","P183"]' && hw180.highWater === 180, hw180.codes.join(' '))
+  const hw220 = nextAutogenCodes({ usedCodes: [...cards, 'P220'], count: 3 })
+  check('🔴 반례 3 — DB 에 P220 → P221 부터 · 빈 번호 재사용 0', JSON.stringify(hw220.codes) === '["P221","P222","P223"]' && hw220.highWater === 220, hw220.codes.join(' '))
   // 숫자 비교 — 문자열 사전순이 아니다
   check('🔴 숫자로 비교한다 — "P9" < "P40" < "P100"(사전순이면 P9 가 최대)',
     nextAutogenCodes({ usedCodes: ['P40', 'P9'], count: 1 }).codes[0] === 'P41'
@@ -185,17 +185,18 @@ console.log('①-b 🔴 코드 발급 — append-only · 폐기 코드 재사용
   check('P09 는 카드가 있는 제외 · 폐기 코드는 카드도 production 도 아니다', cards.includes('P09')
     && Object.keys(RETIRED_AUTOGEN_CODES).every((c) => !cards.includes(c) && !PRODUCTION_PERSONA_CODES.includes(c)))
   // 반례 8 — D10 cohort 보존 + D20 canary + D30 + D50 + 35+ 피벗 승격. 총원은 회차 합(파생) — 카드 수(Pool 파서)와 대조한다.
-  //    회차 크기 wave6 10 · wave7 20 · wave8 43 은 역사 기록이라 그대로 적고, wave9 는 승인 fixture 길이와 대조한다
-  const pivotFixture = COHORT_EXPANSION_FIXTURES['wave9-pivot']
+  //    회차 크기 wave6 10 · wave7 20 · wave8 43 · wave9 66 은 역사 기록이라 그대로 적고, wave10 은 승인 fixture 길이와 대조한다
+  const pivotFixture = COHORT_EXPANSION_FIXTURES['wave10-d100']
   const pivotFixtureLength = pivotFixture === undefined ? -1
     : (JSON.parse(readFileSync(pivotFixture.path, 'utf-8')) as { candidates: unknown[] }).candidates.length
-  check(`🔴 반례 8 — 카드 = production + P09 · wave5 보존 · wave6 10명 · wave7 20명 · wave8 43명 · wave9 = 승인 fixture ${pivotFixtureLength}명`,
+  check(`🔴 반례 8 — 카드 = production + P09 · wave5 보존 · wave6 10명 · wave7 20명 · wave8 43명 · wave9 66명 · wave10 = 승인 fixture ${pivotFixtureLength}명`,
     cards.length === PRODUCTION_PERSONA_CODES.length + Object.keys(EXCLUDED_CODES).length
     && JSON.stringify(COHORTS['wave5-d10'].codes) === JSON.stringify(['P26', 'P27', 'P28', 'P29', 'P30', 'P32'])
     && COHORTS['wave6-d20-canary'].codes.length === 10
     && COHORTS['wave7-d30'].codes.length === 20
     && COHORTS['wave8-d50'].codes.length === 43
-    && COHORTS['wave9-pivot'].codes.length === pivotFixtureLength)
+    && COHORTS['wave9-pivot'].codes.length === 66
+    && COHORTS['wave10-d100'].codes.length === pivotFixtureLength)
 }
 
 // ── ③ 생활사 골격 — 결정론 · 모순 0 · 정본과 겹치지 않음 ──

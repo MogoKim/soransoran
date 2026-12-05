@@ -12,12 +12,12 @@
  *    "운영 active cadence 없음" 반례는 다른 검사의 cadence 있는 active 행이 0 일 때만 성립한다 —
  *    있으면 건너뛰지 않고 FAIL 한다(그 수를 함께 적는다).
  *
- *   ① dry-run → 현재 runnable cohort(D50 지속 · wave9) 전원 seed · lifeStage · 파일 0
+ *   ① dry-run → 현재 runnable cohort(wave10) 전원 seed · lifeStage · 파일 0
  *   ② --write → 원자적 파일 · 권한 600 · cohort 전원 key · privacy · 같은 내용 재실행 no-op · 다른 내용 기존 파일 → 거부
  *   ②-b 🔴 기존 파일 권한 경계 — 같은 내용 0600 no-op · 같은 내용 0644 dry-run 거부 · --write 는 권한만 고침 ·
  *       다른 내용 0644 → 내용 · 권한 모두 그대로
  *   ③ 승인 fixture SHA·카드·creative는 실제 CLI가 재검증하고,
- *      말투 세대(v1 → v2 → v3 → v4) 의 기준선 누락 · target 누락 · cadence 없음 → 파일 0
+ *      말투 세대(v1 → v2 → v3 → v4 → v5) 의 기준선 누락 · target 누락 · cadence 없음 → 파일 0
  *   🔴 모든 회차 DB write 0 · provider 요청 0
  */
 import { spawnSync } from 'node:child_process'
@@ -72,7 +72,7 @@ async function cleanup(): Promise<void> {
   await prisma.user.deleteMany({ where: { name: { startsWith: NAME_PREFIX }, accounts: { none: {} } } })
 }
 
-const COHORT = 'wave9-pivot'
+const COHORT = 'wave10-d100'
 const CODES = COHORTS[COHORT].codes
 const pool = parsePoolDoc(readFileSync(PERSONA_POOL_DOC, 'utf-8'))
 const card = (c: string) => pool.cards.find((x) => x.code === c)!
@@ -88,13 +88,14 @@ const GOOD: Record<string, PersonaCreative> = Object.fromEntries(
 const T = mkdtempSync(join(tmpdir(), 'soran-cohort-seed-'))
 const HOME_OK = join(T, 'home-ok')
 const HOME_THIN = join(T, 'home-thin')
-const HOME_NO_BASELINE = join(T, 'home-no-v3')
-const HOME_NO_TARGET = join(T, 'home-no-v4')
+const HOME_NO_BASELINE = join(T, 'home-no-v4')
+const HOME_NO_TARGET = join(T, 'home-no-v5')
 mkdirSync(HOME_OK); mkdirSync(HOME_THIN); mkdirSync(HOME_NO_BASELINE); mkdirSync(HOME_NO_TARGET)
 const BASE_CODES = PRODUCTION_PERSONA_CODES.slice(0, 30)
 const V1_CODES = COHORTS['wave6-d20-canary'].codes
 const V2_CODES = COHORTS['wave7-d30'].codes
 const V3_CODES = COHORTS['wave8-d50'].codes
+const V4_CODES = COHORTS['wave9-pivot'].codes
 const asset = writeFakePersonaAsset({ home: HOME_OK, speakers: BASE_CODES.length })
 // 🔴 보충 세대가 하나도 없으면 canonical fallback은 base30뿐이라
 // 기존 wave6 기준선부터 닫힌다. 화자 수를 늘려도 세대 snapshot을 대신할 수 없다.
@@ -103,7 +104,7 @@ const assetNoBaseline = writeFakePersonaAsset({ home: HOME_NO_BASELINE, speakers
 const assetNoTarget = writeFakePersonaAsset({ home: HOME_NO_TARGET, speakers: BASE_CODES.length })
 const assetRows = (JSON.parse(readFileSync(asset.corpus, 'utf-8')) as { comments: { speakerId: string; content: string }[] }).comments
 const assetManifest = JSON.parse(readFileSync(asset.manifest, 'utf-8')) as { sourceDigest: string }
-// 현재 운영과 같은 세대 계약: canonical base30 → 동결 v1(+10) → 동결 v2(+20) → 동결 v3(+43) → active v4(+47).
+// 현재 운영과 같은 세대 계약: canonical base30 → 동결 v1(+10) → 동결 v2(+20) → 동결 v3(+43) → 동결 v4(wave9) → active v5(wave10).
 // 임시 HOME의 합성 행만 쓰고 운영 자산은 읽지 않는다.
 const { planSupplementSnapshot } = await import('./lib/persona-reference-supplement-plan.mjs')
 const canonRows = assetRows.map((row) => ({ speakerId: row.speakerId, text: row.content }))
@@ -159,9 +160,9 @@ const supplementV3 = planSupplementSnapshot({
 if (!supplementV3.ok) throw new Error(`합성 v3 snapshot 계획 실패: ${supplementV3.problems.join(' / ')}`)
 const supplementV4 = planSupplementSnapshot({
   canonRows,
-  extraRows: extraRows('v4', CODES),
+  extraRows: extraRows('v4', V4_CODES),
   baseCodes: BASE_CODES,
-  newCodes: CODES,
+  newCodes: V4_CODES,
   frozenBundles: supplementV3.asset.bundles,
   baseSourceDigest: assetManifest.sourceDigest,
   saltId: 'f'.repeat(12),
@@ -169,6 +170,18 @@ const supplementV4 = planSupplementSnapshot({
   reason: 'fixture generation four',
 })
 if (!supplementV4.ok) throw new Error(`합성 v4 snapshot 계획 실패: ${supplementV4.problems.join(' / ')}`)
+const supplementV5 = planSupplementSnapshot({
+  canonRows,
+  extraRows: extraRows('v5', CODES),
+  baseCodes: BASE_CODES,
+  newCodes: CODES,
+  frozenBundles: supplementV4.asset.bundles,
+  baseSourceDigest: assetManifest.sourceDigest,
+  saltId: 'b'.repeat(12),
+  generatedAt: '2026-12-06T00:00:00.000Z',
+  reason: 'fixture generation five',
+})
+if (!supplementV5.ok) throw new Error(`합성 v5 snapshot 계획 실패: ${supplementV5.problems.join(' / ')}`)
 const writeGeneration = (dir: string, generation: number, plan: { assetText: string; manifestText: string }): void => {
   writeFileSync(join(dir, `supplement-v${generation}.json`), plan.assetText, { mode: 0o600 })
   writeFileSync(join(dir, `supplement-v${generation}-manifest.json`), plan.manifestText, { mode: 0o600 })
@@ -177,14 +190,17 @@ writeGeneration(asset.dir, 1, supplementV1)
 writeGeneration(asset.dir, 2, supplementV2)
 writeGeneration(asset.dir, 3, supplementV3)
 writeGeneration(asset.dir, 4, supplementV4)
+writeGeneration(asset.dir, 5, supplementV5)
 // 🔴 세대별 누락을 각각 재현한다. 하나도 없는 HOME_THIN 하나로는
-// v3 baseline 누락(v1 · v2 · v4 만 있음)과 v4 target 누락(v1 · v2 · v3 만 있음)을 구분해 검증할 수 없다.
+// v4 baseline 누락(v1 · v2 · v3 · v5 만 있음)과 v5 target 누락(v1 ~ v4 만 있음)을 구분해 검증할 수 없다.
 writeGeneration(assetNoBaseline.dir, 1, supplementV1)
 writeGeneration(assetNoBaseline.dir, 2, supplementV2)
-writeGeneration(assetNoBaseline.dir, 4, supplementV4)
+writeGeneration(assetNoBaseline.dir, 3, supplementV3)
+writeGeneration(assetNoBaseline.dir, 5, supplementV5)
 writeGeneration(assetNoTarget.dir, 1, supplementV1)
 writeGeneration(assetNoTarget.dir, 2, supplementV2)
 writeGeneration(assetNoTarget.dir, 3, supplementV3)
+writeGeneration(assetNoTarget.dir, 4, supplementV4)
 // 🔴 임시 cwd — 출력 `tmp/` 가 저장소에 생기지 않는다. 정본 Pool 문서만 그대로 연결한다
 const CWD = join(T, 'cwd')
 mkdirSync(join(CWD, 'docs'), { recursive: true })
@@ -282,8 +298,8 @@ try {
   bad('반례 6a — 승인 fixture SHA 불일치', cli(['--write']), 'CREATIVE_SHA_MISMATCH')
   rmSync(CWD_EXPANSION_FIXTURE)
   symlinkSync(join(REPO, expansionRef.path), CWD_EXPANSION_FIXTURE)
-  bad('반례 6b — 말투 v3 baseline 누락(v1 · v2 · v4 만 있음)', cli(['--write'], HOME_NO_BASELINE), 'VOICE_BASELINE_MISSING')
-  bad('반례 6c — 말투 v4 target 누락(v1 · v2 · v3 만 있음)', cli(['--write'], HOME_NO_TARGET), 'VOICE_BUNDLE_MISSING')
+  bad('반례 6b — 말투 v4 baseline 누락(v1 · v2 · v3 · v5 만 있음)', cli(['--write'], HOME_NO_BASELINE), 'VOICE_BASELINE_MISSING')
+  bad('반례 6c — 말투 v5 target 누락(v1 ~ v4 만 있음)', cli(['--write'], HOME_NO_TARGET), 'VOICE_BUNDLE_MISSING')
   bad('반례 6d — 말투 세대 모두 누락(합성 자산만 있음)', cli(['--write'], HOME_THIN), 'VOICE_BASELINE_MISSING')
   const mineOnly = { user: { name: { startsWith: NAME_PREFIX } } }
   await prisma.persona.updateMany({ where: mineOnly, data: { status: 'paused' } })
