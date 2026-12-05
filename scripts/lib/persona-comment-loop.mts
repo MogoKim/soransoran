@@ -48,7 +48,8 @@ import {
   gateInputOf, materializeTargets, type GateContext, type MaterializeResult, type TargetSource,
 } from './persona-comment-targets'
 import {
-  runEnqueuePipeline, type PipelineGate, type PipelineOutcome, type PipelineResult, type PipelineWriter,
+  PROVIDER_CREDIT_EXHAUSTED, runEnqueuePipeline,
+  type PipelineGate, type PipelineOutcome, type PipelineResult, type PipelineWriter,
 } from './persona-comment-pipeline'
 import { checkCommentCandidate } from './persona-comment-candidate.mjs'
 import { voiceCauseNote } from '../../src/lib/persona-voice-repeat'
@@ -57,6 +58,7 @@ import {
   attemptedComboKeys, attemptKeyOf, attemptOutcomeOf, failedAttemptCounts, voiceFailedPostPersonaKeys, type AttemptEntry, type AttemptOutcomeUpdate,
 } from '../../src/lib/persona-comment-attempt-policy'
 import type { AttemptStore } from './persona-comment-attempt-store.mjs'
+import { COMMENT_LEDGER_DIR_NAME } from './llm-ledger-store.mjs'
 import type { FollowupPhaseReport } from './persona-comment-followup-run.mjs'
 
 // ─────────────────────────────────────────────────────────
@@ -69,7 +71,7 @@ import type { FollowupPhaseReport } from './persona-comment-followup-run.mjs'
  *    댓글 지출이 공급 여력을 먹지 않는다(감사 전용 장부와 같은 결정 · 2026-09-28).
  */
 export function commentLoopLedgerDir(home: string = homedir()): string {
-  return join(home, 'Library', 'Application Support', 'soransoran', 'persona-comment-ledger')
+  return join(home, 'Library', 'Application Support', 'soransoran', COMMENT_LEDGER_DIR_NAME)
 }
 /** 🔴 잠금 디렉터리 — 정본은 `persona-comment-runner-template.commentLoopLockDir` 하나다(여기서는 다시 내보내기만) */
 export { commentLoopLockDir } from './persona-comment-runner-template'
@@ -495,11 +497,21 @@ async function runFirstCommentRound(i: {
       return { proceed: false, reason: `시도 기록 실패 [${w.kind}] ${w.reason}`, stopRound: w.kind === 'IO' }
     },
   })
+  /**
+   * 🔴 **선불 크레딧 소진(402)으로 멈춘 대상은 시도가 아니다** (2026-12-05) — 제공사가 돈 없이 거절했다. 마지막 결과가 그 대상이고,
+   *    그 시작 기록은 결과로 갱신하지 않고 지운다(충전 뒤 같은 window 안에서 처음처럼 다시 고른다). 지우지 못하면 시작 기록이 남아
+   *    그 조합은 window 동안 막힌 채다 — 조용히 넘기지 않고 경고한다.
+   */
+  const unsent = new Set<string>()
+  const last = result.outcomes.at(-1)
+  if (result.stoppedCode === PROVIDER_CREDIT_EXHAUSTED && last !== undefined && started.has(attemptKeyOf(last))) {
+    unsent.add(attemptKeyOf(last))
+  }
   // 🔴 결과를 같은 항목에 적는다. 실패해도 시작 기록이 남아 있어 같은 조합의 재시도는 막힌 채다 — 대신 조용히 넘기지 않는다
   const updates: AttemptOutcomeUpdate[] = []
   for (const o of result.outcomes) {
     const key = attemptKeyOf(o)
-    if (!started.has(key)) continue
+    if (!started.has(key) || unsent.has(key)) continue
     const summary = attemptOutcomeOf({
       step: o.step, gates: o.plan?.gates ?? [], blockCodes: o.plan?.blocks.map((b) => b.code) ?? [],
     })
@@ -508,6 +520,10 @@ async function runFirstCommentRound(i: {
   const done = deps.attemptStore.recordOutcomes(updates, nowMs)
   if (!done.ok) {
     i.warnings.push(`🔴 시도 결과를 갱신하지 못했다 [${done.kind}] ${done.reason} — 시작 기록은 남아 같은 조합은 다시 보내지 않는다`)
+  }
+  const forgot = deps.attemptStore.forgetStarts([...unsent], nowMs)
+  if (!forgot.ok) {
+    i.warnings.push(`🔴 크레딧 소진(402) 대상의 시작 기록을 지우지 못했다 [${forgot.kind}] ${forgot.reason} — 그 조합은 window 동안 다시 보내지 않는다`)
   }
   return { material, candidates, result, outcomesRecorded: done.ok }
 }

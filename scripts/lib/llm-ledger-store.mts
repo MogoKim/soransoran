@@ -31,6 +31,11 @@ import {
 } from '../../src/lib/llm-ledger'
 
 export const LEDGER_DIR_NAME = 'llm-ledger'
+/**
+ * 🔴 **댓글 루프 장부 디렉터리 이름** — 공급 장부(`llm-ledger`)의 형제다. 댓글 루프(`commentLoopLedgerDir`)와
+ *    공급 세션의 기본 알림 판정(`creditAlertDefaultOn`)이 이 이름 하나를 쓴다.
+ */
+export const COMMENT_LEDGER_DIR_NAME = 'persona-comment-ledger'
 
 /** 한 HOME 아래의 공급 장부 자리 — 🔴 어느 HOME 인지는 부르는 쪽이 정한다 */
 export function ledgerDirForHome(home: string): string {
