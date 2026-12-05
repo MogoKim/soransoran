@@ -149,8 +149,6 @@
     "micro-seed:adapt-input-check": "tsx scripts/micro-seed-adapt-input-check.mts",
     "micro-seed:navercafe-thin": "tsx scripts/micro-seed-navercafe-thin.mts",
     "micro-seed:navercafe-thin-check": "tsx scripts/micro-seed-navercafe-thin-check.mts",
-    "check:working-source": "tsx scripts/working-source-check.mts",
-    "check:working-source-mutation": "tsx scripts/working-source-mutation.mts",
     "check:source-times": "tsx scripts/source-times-check.mts",
     "check:d100-freshness": "tsx scripts/d100-freshness-check.mts",
     "check:crawl2": "tsx scripts/crawl2-check.mts",

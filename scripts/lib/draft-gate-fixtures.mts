@@ -419,8 +419,6 @@ export async function runFixturePath(fx: GateFixture, opt: { cachedAdopt?: boole
     artifactId: randomUUID().replace(/-/g, ''),
     // 🔴 러너와 같다 — 원천은 (사이트, id) 쌍이다(P0-B). fixture 는 사이트 하나만 쓴다
     sourceSite: 'navercafe:fixture', sourceArticleId: fx.source.id, title: fx.source.title, maskedBody: fx.source.body,
-    // 🔴 (quality-v35) 작업 본문 없음 — 앞판 길(저장 본문 · 걷기)을 그대로 본다
-    workingBody: null,
     // 🔴 (quality-v3) 러너와 같다 — 원천 사실은 채택 자리와 같은 함수에서 온다
     sourceMeta: sourceMetaOf(fx),
     personas: [persona], personaPoolSize: 1, voiceSourceDigest: 'asset000000000',

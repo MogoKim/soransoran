@@ -302,7 +302,8 @@ freshness TTL(§8.2)은 이 값을 **관측 시각 proxy**로 쓴다. 그래서
 따라서 `MicroSeedRawContent = 외부 원문 전용 Raw Vault`라고 설명하면 현재 DB와 맞지 않는다.
 스키마 분리 또는 명시적인 origin/type 계약 보강이 필요하다.
 
-Automated thin Lane은 외부 전문을 DB에 저장하지 않는다. 보관은 마스킹 뒤 300자 이하의 `bodyHead` 파일이고, 초안 입력용 작업 본문(마스킹본)은 수집 뒤 6시간만 따로 둔다 — 하류에서 생성된 후보 envelope가 DB에 들어간다.
+Automated thin Lane은 외부 전문을 DB에 저장하지 않는다. 수집 메모리에서 마스킹한 뒤
+300자 이하의 `bodyHead`만 파일로 남기고, 하류에서 생성된 후보 envelope가 DB에 들어간다.
 
 ### 4.2 현재 생성 순서
 
