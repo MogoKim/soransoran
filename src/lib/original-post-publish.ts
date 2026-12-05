@@ -97,6 +97,16 @@ export function personaAgeAt(input: { code: string; birthDate: string | null | u
 export const KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS: readonly string[] = [
   'auto-judge-v3',
   'auto-judge-v4',
+  'auto-judge-v6',
+]
+
+/**
+ * 🔴 **(되돌림 · 2026-12-06) v6 판정 뒤 v5 로 되돌린 판.** v6 이 운영에 돌아 적재된 READY 재고는 옛 판으로 읽는다 —
+ *    빼면 그 재고가 모르는 판이 되어 발행 0 이다. v6 의 진열 정보(주제 · 태그)는 v5 와 같은 모양이라 지금 판처럼 읽는다
+ *    (판정 출처 표식이 정확해야 한다). v6 이 더한 사진 물음 칸(readsWithoutPhoto)은 발행 경계가 읽지 않는다.
+ */
+export const SAME_DISPLAY_LEGACY_RULE_VERSIONS: readonly string[] = [
+  'auto-judge-v6',
 ]
 
 /** 🔴 autoJudge provenance 의 상태 — 호출부가 조건을 재구현하지 않도록 명시한다 */
@@ -170,7 +180,8 @@ export type PostDisplay = { topic: JudgeTopic; tags: TagSlug[] }
  */
 export function readPostDisplay(aj: AutoJudgeExtract): PostDisplay | null {
   if (aj.state === 'absent') return { topic: DEFAULT_TOPIC, tags: [] }
-  if (aj.state === 'known-legacy') {
+  const sameDisplay = aj.state === 'known-legacy' && aj.ruleVersion !== null && SAME_DISPLAY_LEGACY_RULE_VERSIONS.includes(aj.ruleVersion)
+  if (aj.state === 'known-legacy' && !sameDisplay) {
     if (aj.ruleVersion !== 'auto-judge-v4') return { topic: DEFAULT_TOPIC, tags: [] }
     if (aj.v4Topic !== 'MENOPAUSE' && aj.v4Topic !== 'FREE') return null
     return { topic: DEFAULT_TOPIC, tags: aj.v4Topic === 'MENOPAUSE' ? ['menopause'] : [] }
