@@ -7,12 +7,15 @@
  * 🔴 반환값에 원문 조각을 담지 않는다. 걸린 값을 그대로 담으면 그것이 곧 식별 정보다 — 카테고리 코드 · 개수만이다.
  */
 
-export type IdentStatus = 'pass' | 'review' | 'regenerate'
+export type IdentStatus = 'pass' | 'regenerate'
 
 // ══ ③ 식별 디테일 ═══════════════════════════════════
 //
 // 🔴 단일 카테고리는 허용한다. "집 근처 병원" · "50대 초반" 은 특정되지 않는다.
-//    위험한 것은 **결합**이다 — 2개 review · 3개 이상 regenerate(§3-③).
+//    위험한 것은 **결합**이다 — 3개 이상 regenerate(§3-③).
+// 🔴 2개 결합 review 는 지웠다(댓글 ③ · 2026-12-06). 이 관문이 보는 것은 Persona **자기** 댓글이다 — 원문 작성자를
+//    알아보게 하는 문장 옮기기는 ① (원문 20자 유출)이 막는다. 2개에서 버리면 「한의원 + 3만원」 같은 답이 통째로 사라졌다
+//    (숫자 든 댓글 꼴 풀 12.6% · 운영 0.7% · W1 감사). 카테고리 코드 · 개수는 그대로 남긴다.
 
 export type IdentCategory =
   | 'REGION'    // 시·구·동·읍·면
@@ -49,7 +52,7 @@ export function checkIdentifyingDetail(candidateText: string): IdentVerdict {
   const text = candidateText ?? ''
   const categories = IDENT_PATTERNS.filter((p) => p.re.test(text)).map((p) => p.cat)
   const n = categories.length
-  const status: IdentStatus = n >= 3 ? 'regenerate' : n === 2 ? 'review' : 'pass'
+  const status: IdentStatus = n >= 3 ? 'regenerate' : 'pass'
   return {
     status, categories,
     // 🔴 카테고리 이름만. 매치한 문자열은 절대 담지 않는다

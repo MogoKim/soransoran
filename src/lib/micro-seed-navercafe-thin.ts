@@ -16,6 +16,7 @@
  * 🔴 판정도 분류도 여기서 새로 만들지 않는다 — `classifyDetail` 과 `toThinRow` 를 그대로 쓴다.
  */
 import { toThinRow, type ThinRow } from './micro-seed-82cook-thin'
+import { RETAINED_SOURCE_CHARS } from './content-core/evidence'
 
 /** 수집기가 남긴 행 — 🔴 `rawBody` 는 **전문**이다. 이 파일 밖으로 내보내지 않는다 */
 export type CafeRow = {
@@ -233,11 +234,11 @@ export function outPathOf(dataDir: string, cafeId: string, runId: string): strin
 /**
  * 🔴 이 레인이 남기는 본문 길이 — 82cook 과 **같은 값**이어야 한다.
  *
- * `scripts/lib/micro-seed-raw-originality.mts` 의 `BODY_HEAD_CHARS` 가 정본이지만
- * `src/lib` 이 `scripts/lib` 을 import 하는 방향은 두지 않는다.
- * 대신 **fixture 가 두 값이 같은지 검사한다** — 한쪽만 늘어나면 거기서 걸린다.
+ * 🔴 (quality-v35) 값의 출처는 보관 상수 하나(`RETAINED_SOURCE_CHARS` · `src/lib/content-core/evidence.ts`)다 —
+ * `scripts/lib/micro-seed-raw-originality.mts` 의 `BODY_HEAD_CHARS` 도 같은 상수를 읽는다(`src/lib` 이 `scripts/lib` 을 import 하지 않는다).
+ * fixture 가 두 값이 같은지 계속 검사한다.
  */
-export const CAFE_BODY_HEAD_CHARS = 300
+export const CAFE_BODY_HEAD_CHARS = RETAINED_SOURCE_CHARS
 
 export type ThinStats = {
   total: number

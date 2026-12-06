@@ -2,7 +2,7 @@
  * 보드 정본 (SSoT) — 게시판을 더하거나 닫을 때 고칠 곳은 이 표 한 줄이다.
  *
  * IA 정본 (35+ 피벗 · 2026-12-01 · 설계 4판 A)
- *   30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 = 게시판 (지금 글을 쓰는 곳 — writable)
+ *   30대 · 40대 · 50대+ · 뷰티/패션 · 연예/뉴스 = 게시판 (지금 글을 쓰는 곳 — writable)
  *   갱년기톡 · 자유게시판                       = 옛 게시판 (옛 글이 주소 그대로 산다 · 쓰기 닫힘 · 메뉴 없음)
  *   전체글 · 베스트                             = 모아보기 영역 (게시판 아님)
  *   매거진                                      = 콘텐츠 영역 (게시판 아님)
@@ -137,7 +137,7 @@ export const BOARD_REGISTRY = [
   {
     type: 'BEAUTY',
     slug: 'beauty',
-    label: '뷰티/시술',
+    label: '뷰티/패션',
     href: '/community/beauty',
     isCommunity: true,
     writable: true,
@@ -322,7 +322,7 @@ export function isWritableBoardType(type: string): type is WritableBoardType {
  * 🔴 Record<BoardType, number> 로 둔다. 배열이면 새 보드를 넣고 여기 빠뜨려도
  *    조용히 맨 앞으로 가지만, Record 는 컴파일이 깨져 알려준다.
  *    한 줄로 두 스위치 상태를 다 맞춘다 — 꺼짐: 베스트 · 갱년기톡 · 자유게시판 · 매거진 /
- *    켬: 전체글 · 30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 · 매거진.
+ *    켬: 전체글 · 30대 · 40대 · 50대+ · 뷰티/패션 · 연예/뉴스 · 매거진.
  */
 const MENU_ORDER: Record<BoardType, number> = {
   BEST: 0,
@@ -402,7 +402,7 @@ const HOME_MENU_CELL: MenuCell = {
   iconTextVar: '--brand-strong',
 }
 
-/** 상단 메뉴가 그리는 칸 — 켬: 홈 · 전체글 · 30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 · 매거진 / 꺼짐: MENU_BOARDS 그대로 */
+/** 상단 메뉴가 그리는 칸 — 켬: 홈 · 전체글 · 30대 · 40대 · 50대+ · 뷰티/패션 · 연예/뉴스 · 매거진 / 꺼짐: MENU_BOARDS 그대로 */
 export const MENU_CELLS: readonly MenuCell[] = [
   ...(PIVOT_IA && MENU_HOME_ON_PIVOT ? [HOME_MENU_CELL] : []),
   ...MENU_BOARDS.map(({ type, label, href, icon, iconBgVar, iconStrokeVar, iconTextVar }) => ({

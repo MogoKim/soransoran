@@ -132,6 +132,7 @@ import { queueProfileOf, readStock } from '../src/lib/micro-seed-supply-autofill
 import { RELEASE_EXPIRED_PREFIX } from '../src/lib/release-expire'
 import { installFromEnv, describeScale } from '../src/lib/scale-runtime'
 import { DATA_DIR_NAME } from '../src/lib/micro-seed-82cook-thin-adapt'
+import { purgeWorkingSource } from './lib/working-source.mjs'
 import {
   ACTIVE_RECOVERY_DATE_ENV, ACTIVE_RECOVERY_DEADLINE_ENV, ACTIVE_RECOVERY_DEFICIT_ENV,
   ACTIVE_RECOVERY_NONCE_ENV, ACTIVE_RECOVERY_PAID_CUTOFF_MINUTE_KST,
@@ -754,6 +755,19 @@ async function main(proof: LeaseProof | null): Promise<number> {
     console.log(`① lock  🟢 커널 lease 안 (fd ${proof.fd})`
       + ` · 실행 token(shadow) ${tokenShadow?.ok === true ? `${tokenShadow.trigger} · 창 ${tokenShadow.budgetWindowShadow}` : tokenShadow?.ok === false ? `검증 실패 ${tokenShadow.code}` : '—'}`
       + ' — 🔴 예산 판정은 그대로다')
+  }
+
+  /**
+   * 🔴 **수명이 다한 작업 본문을 지운다** (quality-v35 · 수집 뒤 6시간) — 쓸 수 있는 실행 · lease 안에서만(관측 실행은 파일 write 0).
+   *    실패는 로그 한 줄 — 회차를 막지 않는다. 지우지 못해도 읽는 쪽(`loadWorkingBody`)이 수명을 다시 본다.
+   */
+  if (canWrite && proof !== null) {
+    try {
+      const p = purgeWorkingSource(new Date(), { dataDir: DATA_DIR })
+      console.log(`   작업 본문 정리 — 지움 ${p.removed} · 남김 ${p.kept} (수집 뒤 6시간)`)
+    } catch (e) {
+      console.log(`   ⚠️ 작업 본문 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
+    }
   }
 
   // ── ② 미처리 입력 ──

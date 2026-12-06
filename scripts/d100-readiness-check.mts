@@ -1452,7 +1452,7 @@ console.log('\n⑱ 🔴 🔴 단계별 사실 연결 — 남의 시각·남의 �
   check('🔴 ③-b **검수 미완료를 완료로 세지 않는다**', (() => {
     // 🔴 실제 artifacts 형식 — 완료는 `review.semanticCompletion.complete === true` 뿐이다
     const art = (complete: unknown): unknown => ({
-      artifactVersion: 'human-review-v9', sourceArticleId: 'x',
+      artifactVersion: 'human-review-v10', sourceArticleId: 'x',
       review: { deterministic: { pass: true }, semanticCompletion: { complete, reason: null, cause: null } },
     })
     const t = tallySemanticCompletion([

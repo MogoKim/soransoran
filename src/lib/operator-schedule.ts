@@ -22,7 +22,7 @@ import { AUTHOR_ROSTER } from './persona-cohort'
 import { firstCommentDelayMs } from './persona-comment-auto-lane'
 import { gapsOf } from './persona-thread-plan'
 import { checkPostContent } from './post-guard-check'
-import { isHtmlContent, postContentToText, sanitizePostHtml } from './post-html'
+import { hasPostPhoto, isHtmlContent, postContentToText, sanitizePostHtml } from './post-html'
 import { MAX_POST_CONTENT_LENGTH, MIN_POST_CONTENT_LENGTH, POST_CONTENT_TOO_LONG, POST_CONTENT_TOO_SHORT } from './post-policy'
 import { judgeRealMember } from './real-member-gate'
 
@@ -375,7 +375,7 @@ export function validateScheduleInput(input: ScheduleInput, nowMs: number): Sche
   if (new Set(tagSlugs).size !== tagSlugs.length) add({ field: 'tags', code: 'TAG_DUP', message: '같은 태그를 두 번 골랐습니다.' })
   if (tagSlugs.length > SCHEDULE_MAX_TAGS) add({ field: 'tags', code: 'TAG_MAX', message: `태그는 ${SCHEDULE_MAX_TAGS}개까지 고릅니다.` })
 
-  const hasImage = isHtmlContent(content) && /<img\b/i.test(content)
+  const hasImage = hasPostPhoto(content)
   if (hasImage && !input.photoRightsConfirmed) {
     add({ field: 'photo', code: 'PHOTO_RIGHTS', message: '사진을 써도 되는지(직접 찍음 · 허락받음 · 무료 라이선스) 확인해 주세요.' })
   }

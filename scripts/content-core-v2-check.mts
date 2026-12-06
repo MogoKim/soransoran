@@ -193,12 +193,14 @@ const run = (o: {
   poolSize?: number
   /** 🔴 수집기가 자르기 전 본문 길이 — 주지 않으면 모른다(`null`) */
   bodyLength?: number | null
+  /** 🔴 (quality-v35) 작업 본문 — 주지 않으면 없다(`null` · 앞판 길) */
+  workingBody?: string | null
 }): Promise<HumanReviewArtifact> => {
   SENT = []
   return runContentCore({
     // 🔴 fixture 도 회차마다 새 불투명 id 를 준다 — 원문에서 유도하지 않는다
     artifactId: randomUUID().replace(/-/g, ''),
-    sourceSite: FX_SITE, sourceArticleId: o.id, title: o.title, maskedBody: o.body,
+    sourceSite: FX_SITE, sourceArticleId: o.id, title: o.title, maskedBody: o.body, workingBody: o.workingBody ?? null,
     // 🔴 (quality-v3) 회차와 같은 날 올라온 커뮤니티 글 · 사진 수 미상 — 이 검사의 원문은 시점·출처 축을 부르지 않는다
     sourceMeta: { site: 'navercafe:fixture', postedAt: NOW, capturedAt: NOW, imageCount: null, bodyLength: o.bodyLength ?? null },
     personas: o.personas ?? ALL,
@@ -1115,7 +1117,7 @@ console.log('\n⑭ 🔴 🔴 449988 재현 — 카드 값 소유권은 코드에
   check('🔴 판 번호가 새 계약을 담는다',
     SPEAKER_PLAN_PROMPT_VERSION === 'speaker-plan-p8'
     && SPEAKER_PLAN_VERSION === 'speaker-plan-v8'
-    && ARTIFACT_VERSION === 'human-review-v9'
+    && ARTIFACT_VERSION === 'human-review-v10'
     && CONTENT_CORE_PROMPT_VERSION.includes(SPEAKER_PLAN_PROMPT_VERSION))
   check('🔴 🔴 **캐시 key 와 artifact 계약이 같은 함수에서 나온다**', (() => {
     const runner = readFileSync('scripts/micro-seed-auto-draft.mts', 'utf-8')
@@ -1305,8 +1307,8 @@ console.log('\n⑯ 🔴 🔴 단계별 출력 상한 · 말투는 체크리스�
       && readGenerationContract(null) === null)
   }
   check('🔴 판 번호가 새 계약을 담는다',
-    CONTENT_CORE_PIPELINE_VERSION === 'content-core-v2.6'
-    && V2_DRAFT_PROMPT_VERSION === 'v2-draft-p19'
+    CONTENT_CORE_PIPELINE_VERSION === 'content-core-v2.7'
+    && V2_DRAFT_PROMPT_VERSION === 'v2-draft-p20'
     && CONTENT_CORE_PROMPT_VERSION.includes(V2_DRAFT_PROMPT_VERSION))
   /**
    * 🔴 봉투 조립이 `candidate-envelope` 으로 옮겨졌다(2026-09-23) — **옮긴 자리에서**
