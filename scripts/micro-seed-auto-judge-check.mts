@@ -384,6 +384,9 @@ console.log('\n②-f 🔴 사진 물음(v6) — 「사진 없이, 글만으로 �
   check('🔴 지시문이 사진 수 칸을 설명하고 답 모양에 readsWithoutPhoto 가 있다',
     SYSTEM_PROMPT.includes('imageCount 는 원문에 붙어 있던 사진 수다') && SYSTEM_PROMPT.includes(' "readsWithoutPhoto":true|false}'))
   check('🔴 가입 인사 · 등업 신청은 같은 물음의 예(false)로 덮는다', /예\(false\)[^\n]*가입 인사 · 등업 신청/.test(SYSTEM_PROMPT))
+  // 🔴 같은 물음의 반대쪽 예 — 거짓 예만 보이면 판정 모델이 「사진 수 1 이상 = 거짓」으로 기운다(12-06 판정문 2-C+D 조건 ②)
+  const TRUE_EXAMPLE = '    예(true): 사진이 붙어 있었어도 글이 제 이야기를 다 하는 글("김장 40포기 했어요, 허리가 끊어질 것 같네요"). 🔴 사진 수만으로 false 라 답하지 않는다.'
+  check('🔴 사진 물음의 참 예 한 줄이 지시문에 문장 그대로 정확히 한 번 있다', SYSTEM_PROMPT.split(TRUE_EXAMPLE).length === 2)
   check('🔴 false → AUTO_HOLD · 사유 visualDependent 하나(버리지 않는다 · 새 사유 0)', (() => {
     const r = j({}, okSem({ readsWithoutPhoto: false }))
     return r.decision === 'AUTO_HOLD' && r.reasonCodes.join() === 'visualDependent'

@@ -92,6 +92,8 @@ const MUTATIONS: Mutation[] = [
   M('④ 상세 행의 사진 수를 판정 입력으로 옮기지 않음', JUDGE, JUDGE_CHECK, '    imageCount: imageCountOf(raw.imageCount),\n', ''),
   M('④ 지시문에서 물음 줄을 뺌', RUNNER, JUDGE_CHECK,
     "  '    물음은 하나다: 이 글은 사진 없이, 글만으로 우리 게시판의 글로 읽히는가. 읽히면 true, 아니면 false.',\n", ''),
+  M('④ 지시문에서 사진 물음의 참 예 줄을 뺌', RUNNER, JUDGE_CHECK,
+    "  '    예(true): 사진이 붙어 있었어도 글이 제 이야기를 다 하는 글(\"김장 40포기 했어요, 허리가 끊어질 것 같네요\"). 🔴 사진 수만으로 false 라 답하지 않는다.',\n", ''),
   M('④ 가입인사 통과 줄 되살림', RUNNER, JUDGE_CHECK,
     "  '    예: \"드라마 보다가 남편이랑 말다툼했어요\" (중심은 부부 사이)',\n",
     "  '    예: \"드라마 보다가 남편이랑 말다툼했어요\" (중심은 부부 사이)',\n  '    🔴 가입인사 · 자기소개 · 등업 양식 글도 LIFE 다. 막지 않는다(AUTO_SEED).',\n"),
