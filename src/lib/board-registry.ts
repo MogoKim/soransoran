@@ -2,7 +2,7 @@
  * 보드 정본 (SSoT) — 게시판을 더하거나 닫을 때 고칠 곳은 이 표 한 줄이다.
  *
  * IA 정본 (35+ 피벗 · 2026-12-01 · 설계 4판 A)
- *   30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 = 게시판 (지금 글을 쓰는 곳 — writable)
+ *   30대 · 40대 · 50대+ · 뷰티/패션 · 연예/뉴스 = 게시판 (지금 글을 쓰는 곳 — writable)
  *   갱년기톡 · 자유게시판                       = 옛 게시판 (옛 글이 주소 그대로 산다 · 쓰기 닫힘 · 메뉴 없음)
  *   전체글 · 베스트                             = 모아보기 영역 (게시판 아님)
  *   매거진                                      = 콘텐츠 영역 (게시판 아님)
@@ -137,7 +137,7 @@ export const BOARD_REGISTRY = [
   {
     type: 'BEAUTY',
     slug: 'beauty',
-    label: '뷰티/시술',
+    label: '뷰티/패션',
     href: '/community/beauty',
     isCommunity: true,
     writable: true,
@@ -264,6 +264,15 @@ export const COMMUNITY_BOARDS = BOARD_REGISTRY.filter(
 export type CommunityBoardType = CommunityBoardMeta['type']
 export const COMMUNITY_BOARD_TYPES: readonly CommunityBoardType[] = COMMUNITY_BOARDS.map((b) => b.type)
 
+/**
+ * 커뮤니티 글이 사는 게시판인가 — 매거진(콘텐츠) · 베스트 · 전체글(모아보기)은 false. 스위치와 무관(새 다섯 + 옛 둘).
+ * 🔴 「매거진 제외」 판정은 이 함수 하나로 한다 — 운영 댓글 · 운영 작성 게시판 · Persona 목소리가 같은 답을 낸다
+ *    (게시판이 늘어도 세 곳이 갈라지지 않게).
+ */
+export function isCommunityBoardType(type: string): type is CommunityBoardType {
+  return (COMMUNITY_BOARD_TYPES as readonly string[]).includes(type)
+}
+
 /** 스위치 어느 쪽에서든 글을 쓸 수 있는 보드의 메타 — 쓰는 자리의 좁은 타입 */
 type WritableBoardMeta = Extract<Row, { writable: true } | { legacy: { writable: true } }>
 
@@ -313,7 +322,7 @@ export function isWritableBoardType(type: string): type is WritableBoardType {
  * 🔴 Record<BoardType, number> 로 둔다. 배열이면 새 보드를 넣고 여기 빠뜨려도
  *    조용히 맨 앞으로 가지만, Record 는 컴파일이 깨져 알려준다.
  *    한 줄로 두 스위치 상태를 다 맞춘다 — 꺼짐: 베스트 · 갱년기톡 · 자유게시판 · 매거진 /
- *    켬: 전체글 · 30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 · 매거진.
+ *    켬: 전체글 · 30대 · 40대 · 50대+ · 뷰티/패션 · 연예/뉴스 · 매거진.
  */
 const MENU_ORDER: Record<BoardType, number> = {
   BEST: 0,
@@ -393,7 +402,7 @@ const HOME_MENU_CELL: MenuCell = {
   iconTextVar: '--brand-strong',
 }
 
-/** 상단 메뉴가 그리는 칸 — 켬: 홈 · 전체글 · 30대 · 40대 · 50대+ · 뷰티/시술 · 연예/뉴스 · 매거진 / 꺼짐: MENU_BOARDS 그대로 */
+/** 상단 메뉴가 그리는 칸 — 켬: 홈 · 전체글 · 30대 · 40대 · 50대+ · 뷰티/패션 · 연예/뉴스 · 매거진 / 꺼짐: MENU_BOARDS 그대로 */
 export const MENU_CELLS: readonly MenuCell[] = [
   ...(PIVOT_IA && MENU_HOME_ON_PIVOT ? [HOME_MENU_CELL] : []),
   ...MENU_BOARDS.map(({ type, label, href, icon, iconBgVar, iconStrokeVar, iconTextVar }) => ({

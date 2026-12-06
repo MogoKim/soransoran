@@ -3,7 +3,7 @@ import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import type { BoardMeta } from '@/lib/board-registry'
 import { getPostDetail } from '@/lib/queries/posts'
 import { isSearchIndexable, robotsMetaFor } from '@/lib/post-visibility'
-import { postContentToSummary } from '@/lib/post-html'
+import { postMetaDescription } from '@/lib/post-html'
 import { postHref, resolvePostRoute, type PostRouteRequest } from '@/lib/post-href'
 import { postLastModified } from '@/lib/post-last-modified'
 import { SITE } from '@/lib/brand'
@@ -66,9 +66,7 @@ export async function postDetailMetadata(request: PostRouteRequest, postId: stri
   //    원문 본문이 메타데이터로 구조화 노출되면 noindex 로도 막지 못한다.
   // 🔴 태그를 뺀 글자만 넣는다. 본문이 HTML 이 된 뒤로 그대로 자르면
   //    description 첫머리가 "<p><img src=..." 로 나간다 — 검색 결과에 그대로 보인다.
-  const description = indexable
-    ? postContentToSummary(post.content).slice(0, 120)
-    : undefined
+  const description = indexable ? postMetaDescription(post.content) : undefined
 
   // 공유 카드에 쓰는 절대 경로. canonical 과 같은 주소여야 한다 —
   // 카톡이 보여준 주소와 검색이 대표로 삼는 주소가 갈리면 같은 글이 둘로 읽힌다.

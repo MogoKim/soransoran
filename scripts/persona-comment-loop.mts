@@ -139,8 +139,9 @@ async function runPass(prisma: PrismaClient, now: Date, pass: number, proof: Lea
       // 🔴 말투 근거 · 꼴 풀 — Queue CLI 와 같은 규칙: 자산이 있으면 강제, 없으면 buildPrompt 가 판단한다
       const reference = bundlesForPersonas({ repoRoot: process.cwd(), personaCodes })
       return async ({ model, input, recentTexts }) => {
+        // 🔴 회차의 now — 첫 댓글 · 추가 댓글 모두 글 칸 맨 위에 [지금] 줄(댓글 ②). 호출마다 시계를 새로 읽지 않는다
         const prompt = buildPromptFromInput(input, recentTexts, reference.byCode.get(input.personaCode),
-          { requireReference: reference.byCode.size > 0, formPool: reference.formPool })
+          { requireReference: reference.byCode.size > 0, formPool: reference.formPool, nowMs: now.getTime() })
         if (!prompt.ok) return { ok: false, text: null, errorCode: 'PROMPT_BLOCKED' }
         // 🔴 장부를 지나서만 부른다 — 계산 → 예약 → 요청 → 정산
         const res = await via.call({

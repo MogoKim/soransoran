@@ -24,6 +24,7 @@ import { sourceIdentityOf } from './source-identity'
 import { HANJA_LANGUAGE_FIT } from './cjk-ideograph'
 import { isMemberGateText } from './naver-member-gate'
 import { readTags, type TagSlug } from './tags'
+import { RETAINED_SOURCE_CHARS } from './content-core/evidence'
 
 /** 🔴 사람 값과 절대 겹치지 않는 이름 */
 export const AUTO_DECISIONS = ['AUTO_SEED', 'AUTO_HOLD', 'AUTO_DROP'] as const
@@ -504,8 +505,8 @@ export function preSemanticGate(input: JudgeInput): ReasonCode[] {
   return dedupe(codes)
 }
 
-/** 🔴 입력으로 받을 수 있는 본문 머리 상한. 저장 계약과 같은 값이다 */
-export const BODY_HEAD_MAX = 300
+/** 🔴 입력으로 받을 수 있는 본문 머리 상한. 저장 계약과 같은 값이다 — 보관 상수 하나(`RETAINED_SOURCE_CHARS`)를 읽는다 */
+export const BODY_HEAD_MAX = RETAINED_SOURCE_CHARS
 
 /**
  * ③ deterministic post-gate — 🔴 **모델이 hardExclude 를 되돌릴 수 없다.**

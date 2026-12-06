@@ -84,8 +84,6 @@ const T0_10M = new Date(T0.getTime() + 10 * MIN_MS)
 const T0_2H = new Date(T0.getTime() + 2 * HOUR_MS)
 /** D+1 11:00 KST — 스냅 기준 시각 (25h 창 밖, 조용한 시간 밖) */
 const T0_26H = new Date(T0.getTime() + 26 * HOUR_MS)
-/** D+1 07:00 KST — 조용한 시간(06:30~08:30) 안 */
-const T_QUIET = new Date(T0.getTime() + 22 * HOUR_MS)
 
 // ── FK 순서 초기화 ─────────────────────────────────────────────────────────
 async function wipe(): Promise<void> {
@@ -553,16 +551,7 @@ async function main(): Promise<void> {
   // ══════════════════════════════════════════════════════════════════════
   // S2 — 거절 8가지
   // ══════════════════════════════════════════════════════════════════════
-  console.log('\n── S2: 거절 케이스')
-
-  // S2-A: 조용한 시간 창 (06:30~08:30 KST)
-  {
-    const r = await createPersonaVoiceCommentTx(prisma, {
-      personaId: p1.id, postId: postG.id, content: '조용한 시간', actorUserId: adminUser.id,
-      requestKey: 's2-quiet', now: T_QUIET,
-    })
-    check('S2-A 조용한 시간(07:00 KST) → blocked', r.kind === 'blocked', `kind=${r.kind}`)
-  }
+  console.log('\n── S2: 거절 케이스 (쉼 창은 L5 에서 지웠다)')
 
   // S2-B: 일시 정지 Persona (P03)
   {

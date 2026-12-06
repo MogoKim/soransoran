@@ -37,6 +37,7 @@ import { bundlesForPersonas } from './lib/persona-reference-store.mjs'
 import { buildPromptFromInput, describeGateInput } from './lib/persona-comment-bridge'
 import { gateInputOf, materializeTargets } from './lib/persona-comment-targets'
 import { makeDbTargetSource } from './lib/persona-comment-source-db'
+import { PRIOR_COMMENT_DIGEST_CHARS } from '../src/lib/persona-comment-context'
 import {
   judgeGateInputs, judgeRealPostExternalCall, REAL_POST_EXTERNAL_CALL_ALLOWED,
 } from '../src/lib/persona-comment-gate-report'
@@ -58,7 +59,6 @@ const MODEL: ProviderModel = 'claude-haiku-4.5'
 const OUT = 'tmp/persona-comment-shadow.json'
 /** 🔴 본문 요약 길이. 원문 전문을 프롬프트로 보내지 않는다 */
 const DIGEST_CHARS = 600
-const COMMENT_DIGEST_CHARS = 60
 
 await loadEnvLocal()
 const prisma = new PrismaClient()
@@ -135,7 +135,8 @@ const material = await materializeTargets({
   nowMs,
   windowMs: RATIO_WINDOW_DAYS * 86_400_000,
   digestChars: DIGEST_CHARS,
-  commentDigestChars: COMMENT_DIGEST_CHARS,
+  // 🔴 앞 댓글 발췌 — 운영 회차와 같은 상수(댓글 ②)
+  commentDigestChars: PRIOR_COMMENT_DIGEST_CHARS,
 })
 const plan = material.plan
 
@@ -228,7 +229,7 @@ if (WANT_SHADOW) {
      *    그것은 발화가 아니라 글자이고, ⑧ 은 그것으로 말끝·시작어절을 잰다.
      */
     const prompt = buildPromptFromInput(input, t.recentTexts, reference.byCode.get(input.personaCode),
-      { requireReference: reference.byCode.size > 0, formPool: reference.formPool })
+      { requireReference: reference.byCode.size > 0, formPool: reference.formPool, nowMs })
 
     /**
      * 🔴 후보 텍스트가 없으므로 Gate 를 돌릴 수는 없다 —

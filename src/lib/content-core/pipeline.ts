@@ -23,8 +23,10 @@
  *    생각이었고 12건이 2,000 상한을 생각으로 다 써 잘렸다(초안 지출의 35%).
  *    v2.6 (2026-11-22 · quality-v33) — 질문 없는 하소연 보류(`thinVentDraft`)를 지웠다. 그 사유로 끝난 옛 HOLD 를
  *    지금 계약의 결론으로 재사용하지 않는다.
+ *    v2.7 (2026-12-06 · quality-v35 보정) — 두 벌 걷기(`collapseRepeatedBody`)가 「상한에서 잘렸다」를 원래 길이로 본다.
+ *    전문의 끝 줄이 첫 줄을 되풀이해도 끝을 걷지 않는다(421 → 379 이던 것). 입력이 바뀌었으므로 옛 artifact 와 캐시를 재사용하지 않는다.
  */
-export const CONTENT_CORE_PIPELINE_VERSION = 'content-core-v2.6'
+export const CONTENT_CORE_PIPELINE_VERSION = 'content-core-v2.7'
 
 /**
  * 🔴 **p5 (2026-09-23)** — 계획 요청의 출력 계약이 바뀌었다.
@@ -93,8 +95,12 @@ export const SPEAKER_PLAN_PROMPT_VERSION = 'speaker-plan-p8'
  * 🔴 **v2-draft-p19 (quality-v34 · 배포 전 같은 판 고침)** — 병원 문장의 예시가 '강남 쪽 피부과'였다. 지역 · 진료과가 박힌 예시를
  * 모델이 그대로 옮기면 원문에 없는 더 구체적인 사실이 된다(실질 변경 계약 · Fable 12-04). 예시를 '다니던 병원'으로 바꾸고
  * "원문에 나온 만큼만" 을 붙였다. 다른 문장은 p18 그대로다. 막는 검사는 더하지 않았다.
+ *
+ * 🔴 **v2-draft-p20 (quality-v35)** — 제목 길이 줄을 바꿨다(더하지 않았다): 제목이 무슨 이야기인지 드러내면 지금처럼(0.7~1.3배) ·
+ * 드러내지 못하면 본문의 구체 이름(사람 · 프로그램 · 상품 · 제도 · 지명)이나 물음 하나를 넣고 30자까지. 같은 판에서 작업 묶음이
+ * 전문을 싣는다(보관 300 · 작업은 전문) — 「일부/전체」 문구는 그대로이고 묶음의 `truncated` 를 따른다. 막는 검사는 더하지 않았다.
  */
-export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p19'
+export const V2_DRAFT_PROMPT_VERSION = 'v2-draft-p20'
 /**
  * 🔴 **v2-review-p8 (2026-10-13 · quality-v8 보정)** — 생활사 모순에 구체적 가족 사실(자녀 수 · 자기 자녀 성별 · 나이대) 줄을 더했다
  *    (`REVIEW_FAMILY_SPECIFICS_LINES`). 다른 축 기준은 그대로다.

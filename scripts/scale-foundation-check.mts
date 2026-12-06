@@ -949,10 +949,17 @@ console.log('\n⑩ 소스 계약')
     !/hashOf|authorHash|VOICE_AUTHOR_HASH_SALT|soransoran-voice-v1/.test(tool))
   check('🔴 cohort 도구가 실회원 정본을 쓴다', /judgeRealMember/.test(tool))
   check('🔴 cohort 도구가 전체 seed 정합을 본다', /verifyPersonaSeed/.test(tool) && /verifySeedCard/.test(tool))
-  check('🔴 cohort 도구가 불변 테이블을 대조한다',
-    /post\.count/.test(tool) && /comment\.count/.test(tool)
-    && /originalPostApprovalQueue\.count/.test(tool) && /personaActivityLog\.count/.test(tool)
-    && /microSeedRawContent\.count/.test(tool))
+  // 🔴 L5(12-03 D5) — 전역 수가 아니라 이 cohort 의 행을 앞뒤로 대조한다(남의 쓰기에 깨지지 않게 · 쉼 창을 지운 근거)
+  check('🔴 cohort 도구가 그 cohort 행(글 · 댓글 · 큐 배정 · 활동 기록 · User · Persona)을 대조한다',
+    /persona\.findMany\(\{ where: \{ code: \{ in: \[\.\.\.M\.codes\] \} \}/.test(tool)
+    && /_count: \{ select: \{ posts: true, comments: true \} \}/.test(tool)
+    && /post\.count\(\{ where: byPersona \}\)/.test(tool) && /comment\.count\(\{ where: byPersona \}\)/.test(tool)
+    && /originalPostApprovalQueue\.count\(\{ where: \{ matchedPersonaId: \{ in: personaIds \} \} \}\)/.test(tool)
+    && /personaApprovalQueue\.count\(\{ where: \{ personaId: \{ in: personaIds \} \} \}\)/.test(tool)
+    && /personaActivityLog\.count\(\{ where: \{ personaId: \{ in: personaIds \} \} \}\)/.test(tool))
+  check('🔴 cohort 도구가 전역 수를 세지 않는다(인자 없는 count 0)', !/\.count\(\)/.test(tool))
+  check('🔴 cohort 도구가 원문 표(MicroSeedRawContent)에 쓰는 호출이 없다',
+    !/microSeedRawContent\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(/.test(tool))
   check('🔴 cohort 도구가 Raw SQL 을 쓰지 않는다', !/\$queryRaw|\$executeRaw/.test(tool))
   /**
    * 🔴 **트랜잭션 마감을 회차 크기에 맞춰 명시한다** (2026-09-09 실측 재현).

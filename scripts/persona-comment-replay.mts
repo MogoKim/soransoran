@@ -7,6 +7,8 @@
  *   npx tsx --tsconfig tsconfig.ops.json scripts/persona-comment-replay.mts --slots=... --out=... --call --max-calls=N --max-usd=X [--repeat=K]
  *       🔴 유료 — 상한 둘을 다 적어야 부른다. 넘기 전에 멈춘다
  *   npx tsx --tsconfig tsconfig.ops.json scripts/persona-comment-replay.mts --compare=<앞.json>,<뒤.json> --md=<표.md>
+ *   npx tsx --tsconfig tsconfig.ops.json scripts/persona-comment-replay.mts --prompt-diff=<앞.json>,<뒤.json> --md=<diff.md>
+ *       두 판(예: origin/main worktree 와 이 판)이 dry 로 만든 프롬프트를 자리마다 줄 단위로 나란히 — 빠진 줄 · 더한 줄만(DB · provider 0)
  *   npx tsx ... --slots=... --out=... --texts-from=<앞 판 결과.json>
  *       다른 판의 생성 글을 이 판의 관문으로 다시 잰다(호출 0)
  *   (공통) --env-from=<env 파일>  DB 주소 · 키를 그 파일에서 읽기만 한다(복사 · 출력 0). 없으면 정본 env 경로
@@ -45,6 +47,8 @@ import { AUTO_COMMENT_THINKING_LEVEL } from '../src/lib/persona-comment-auto-lan
 import { priceOf } from '../src/lib/llm-pricing'
 import { COMMENT_CALL_SHAPE } from '../src/lib/persona-comment-cost'
 import { buildPromptFromInput, formForInput } from './lib/persona-comment-bridge'
+import { firstPostOrdinalOf, threadPlanOf } from '../src/lib/persona-thread-plan'
+import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from '../src/lib/persona-thread-hot'
 import { followupInputPostOf } from './lib/persona-comment-followup-run.mjs'
 import { gateInputOf, sourceTextsOf, type GateContext } from './lib/persona-comment-targets'
 import { checkCommentCandidate } from './lib/persona-comment-candidate.mjs'
@@ -64,6 +68,7 @@ const CALL = process.argv.includes('--call')
 /** 말투 근거가 없는 자리도 근거 없이 프롬프트 모양만 세워 본다(보기 전용 · 유료 모드는 그 자리를 부르지 않는다) */
 const STRUCTURE = process.argv.includes('--structure')
 const COMPARE = argOf('compare')
+const PROMPT_DIFF = argOf('prompt-diff')
 /**
  * 다른 판이 만든 생성 글을 이 판의 관문으로 다시 잰다(호출 0) — 관문 코드가 같은 판끼리 막힘 칸(⑧ 등)을 같은 자로 맞춘다.
  * 앞 판 도구가 관문별 막힘을 적지 않았을 때 쓴다. 글 · 입력 · 관문 맥락은 이 판에서 다시 세운다.
@@ -197,6 +202,53 @@ function compare(aPath: string, bPath: string, mdPath: string | undefined): void
   console.log(`자리 ${a.rows.length} · 짝 ${lines.length - 2}${mdPath === undefined ? '' : ` → ${mdPath}`}`)
 }
 
+/** 줄 단위 차이 — 빠진 줄(-) · 더한 줄(+)만. 최장 공통 부분열(프롬프트는 수백 줄이라 그대로 센다) */
+export function lineDiffOf(before: string, after: string): string[] {
+  const a = before.split('\n')
+  const b = after.split('\n')
+  const L: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i -= 1) for (let j = b.length - 1; j >= 0; j -= 1) {
+    L[i]![j] = a[i] === b[j] ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!)
+  }
+  const out: string[] = []
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i += 1; j += 1 } else if (L[i + 1]![j]! >= L[i]![j + 1]!) { out.push(`- ${a[i]}`); i += 1 } else { out.push(`+ ${b[j]}`); j += 1 }
+  }
+  for (; i < a.length; i += 1) out.push(`- ${a[i]}`)
+  for (; j < b.length; j += 1) out.push(`+ ${b[j]}`)
+  return out
+}
+
+/**
+ * 🔴 **프롬프트 나란히(댓글 ② 전후 비교)** — 두 판의 dry 결과(같은 자리 파일)를 자리마다 줄 단위로 비교한다. DB · provider 0.
+ *    말버릇 절은 결과 파일에서 이미 지워져 있다(`redactReference`) — 원문은 이 표에도 없다.
+ */
+function promptDiff(aPath: string, bPath: string, mdPath: string | undefined): void {
+  const a = JSON.parse(readFileSync(aPath, 'utf-8')) as { variant: string; rows: ReplayRow[] }
+  const b = JSON.parse(readFileSync(bPath, 'utf-8')) as { variant: string; rows: ReplayRow[] }
+  const bOf = new Map(b.rows.map((r) => [r.commentId, r]))
+  const out: string[] = [`# 프롬프트 나란히 — ${a.variant} → ${b.variant}`, '']
+  let paired = 0
+  let changed = 0
+  for (const ra of a.rows) {
+    const rb = bOf.get(ra.commentId)
+    if (rb === undefined || ra.userPayload === null || rb.userPayload === null) continue
+    paired += 1
+    const sys = lineDiffOf(ra.systemPromptRedacted ?? '', rb.systemPromptRedacted ?? '')
+    const user = lineDiffOf(ra.userPayload, rb.userPayload)
+    if (sys.length + user.length > 0) changed += 1
+    out.push(`## ${ra.label} · ${ra.speaker ?? '—'} → ${ra.replyToWriter ?? '글'} · 「${ra.postTitle}」`, '',
+      `실제 공개: ${ra.published.replace(/\n/g, ' / ')}`, '',
+      '```diff', '# system', ...(sys.length === 0 ? ['(같음)'] : sys), '# user', ...(user.length === 0 ? ['(같음)'] : user), '```', '')
+  }
+  const head = `짝 ${paired} · 바뀐 자리 ${changed}`
+  out.splice(2, 0, head, '')
+  if (mdPath !== undefined) writeFileSync(mdPath, out.join('\n'))
+  console.log(`${head}${mdPath === undefined ? '' : ` → ${mdPath}`}`)
+}
+
 // ─────────────────────────────────────────────────────────
 // 재생성
 // ─────────────────────────────────────────────────────────
@@ -250,11 +302,13 @@ async function replay(): Promise<void> {
     const posts = await prisma.post.findMany({
       where: { id: { in: postIds } },
       select: {
-        id: true, title: true, content: true, boardType: true, personaId: true, sourceSite: true, ...POST_VISIBILITY_SELECT,
+        id: true, title: true, content: true, boardType: true, personaId: true, sourceSite: true, publishAt: true, createdAt: true, ...POST_VISIBILITY_SELECT,
         comments: { select: { id: true, parentId: true, createdAt: true, isDeleted: true, commentOrigin: true, personaId: true, content: true } },
       },
     })
     const pOf = new Map(posts.map((p) => [p.id, p]))
+    // 🔴 대화 계획(물음 답 자리 · 댓글 ②)은 회차와 같은 판독으로 세운다 — 뜨거운 글 재료도 같은 조회 모양(읽기만)
+    const hotOf = hotSourceByPost(await prisma.originalPostApprovalQueue.findMany({ where: hotQueueWhereOf(postIds), select: HOT_QUEUE_SELECT }))
     const personaIds = [...new Set(targets.flatMap((t) => (t.personaId === null ? [] : [t.personaId])))]
     const personas = await prisma.persona.findMany({
       where: { id: { in: personaIds } },
@@ -309,11 +363,13 @@ async function replay(): Promise<void> {
       const recentTexts = pe.comments.filter((c) => c.createdAt.getTime() < at)
         .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime()).map((c) => c.content)
       const ownPostTitles = pe.posts.filter((p) => p.id !== post.id && (p.publishAt ?? p.createdAt).getTime() < at).map((p) => p.title)
+      const publishedAtMs = (post.publishAt ?? post.createdAt).getTime()
       const inputPost = followupInputPostOf({
         post: { id: post.id, title: post.title, content: post.content, boardType: String(post.boardType) },
         liveComments: liveComments.map((c) => ({ id: c.id, commentOrigin: String(c.commentOrigin), personaId: c.personaId })),
         contentOf, seat: { ordinal, target, speaker },
         persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: post.personaId, ownPostTitles,
+        firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(post.id, publishedAtMs, isHotThread(hotOf.get(post.id) ?? null, publishedAtMs))),
       })
       const built = buildCommentInput({
         persona: {
@@ -337,10 +393,11 @@ async function replay(): Promise<void> {
       // 🔴 꼴은 프롬프트와 같은 함수로 따로 한 번 더 잰다 — 말투 근거가 없어 프롬프트가 막혀도 꼴은 보인다
       row.form = formForInput(input, reference.formPool)
       const bundle = reference.byCode.get(pe.code)
-      const real = buildPromptFromInput(input, recentTexts, bundle, { requireReference: reference.byCode.size > 0, formPool: reference.formPool })
+      // 🔴 [지금] — 그 댓글이 만들어지던 시각(`at`)으로 다시 세운다(댓글 ②)
+      const real = buildPromptFromInput(input, recentTexts, bundle, { requireReference: reference.byCode.size > 0, formPool: reference.formPool, nowMs: at })
       const onlyReference = !real.ok && real.blocks.every((b) => b.code === 'REFERENCE_MISSING')
       const prompt = real.ok || !STRUCTURE || !onlyReference ? real
-        : buildPromptFromInput(input, recentTexts, undefined, { requireReference: false, formPool: reference.formPool })
+        : buildPromptFromInput(input, recentTexts, undefined, { requireReference: false, formPool: reference.formPool, nowMs: at })
       if (!prompt.ok) { rows.push({ ...row, status: 'BLOCKED', reason: `프롬프트 ${prompt.blocks.map((b) => b.code).join(' · ')}` }); continue }
       row.referenceMissing = !real.ok
       row.status = 'BUILT'
@@ -413,7 +470,11 @@ async function replay(): Promise<void> {
   }
 }
 
-if (COMPARE !== undefined) {
+if (PROMPT_DIFF !== undefined) {
+  const [a, b] = PROMPT_DIFF.split(',')
+  if (a === undefined || b === undefined) { console.error('--prompt-diff=<앞.json>,<뒤.json>'); process.exit(2) }
+  promptDiff(a, b, argOf('md'))
+} else if (COMPARE !== undefined) {
   const [a, b] = COMPARE.split(',')
   if (a === undefined || b === undefined) { console.error('--compare=<앞.json>,<뒤.json>'); process.exit(2) }
   compare(a, b, argOf('md'))

@@ -21,8 +21,11 @@
  * 🔴 **사람 속도로 읽는다.** randomDelay(base, 0.8, 1.5) — 82cook 의 고정 2초와 다르다.
  *    이것은 자연화이지 우회가 아니다. UA 위장 · IP 로테이션 · robots 무시는 하지 않는다.
  *
- * 🔴 **원천 한 줄을 돈다.** 카페 · 게시판 · 하루 요청 수는 `src/lib/collect-sources.ts` 의 그 줄이고,
- *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 남은 예산 · 앞 바퀴 뒤 새 글).
+ * 🔴 **원천 한 줄을 돈다.** 카페 · 게시판 · 하루 요청 수 · 고르는 방식(`selection`)은 `src/lib/collect-sources.ts` 의 그 줄이고,
+ *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 남은 예산 · 고를 수 있는 글).
+ * 🔴 **`early-comments`(12-05)**: 목록은 로그인 없는 창(`navercafe-list:<cafe>` 장부 · 50줄 쪽 · 후보 창이 덮일 때까지) →
+ *    회원 확인 → 쓴 지 1h 넘은 앞 바퀴 뒤 글을 시간당 댓글 순으로 골라 **역순으로** 본문을 연다(계정 창). 목록 단계는
+ *    `lib/navercafe-list-lane.mts`. `newest` 는 옛 동작 그대로다(되돌림 한 칸).
  *    바퀴 시각은 `cycle-schedule.ts` 가 정하고, 원천을 차례로 부르는 것은 `micro-seed-navercafe-run.mts` 다.
  *
  * ⚠️ **브라우저는 `--live` 일 때만 뜬다.**
@@ -41,15 +44,18 @@
  * 사용법
  *   npx tsx scripts/micro-seed-collect-navercafe.mts --source=wgang           계획만
  *   npx tsx scripts/micro-seed-collect-navercafe.mts --source=wgang --live    🔴 실제 수집
+ *   npx tsx scripts/micro-seed-collect-navercafe.mts --source=wgang --live --list-probe
+ *       🔴 로그인 없는 창으로 목록만 읽고 꼴을 출력한다 — 계정 창 0 · 회원 확인 0 · 본문 0 · 파일 쓰기 0(보호장치 장부만).
+ *          배포 전 호스트에서 목록 화면(size=50 · 시각 라벨 · 조회 칸 · 고정 글)을 확인하는 자리다
  */
 import {
-  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
 } from 'node:fs'
 
 import { classifyDetail } from './lib/micro-seed-detail-classify.mjs'
 import { safetyReasonCodes } from './lib/micro-seed-safety-filter.mjs'
 import { maskSensitive, BODY_HEAD_CHARS } from './lib/micro-seed-raw-originality.mjs'
-import { stripCafeNoticeLines } from './lib/cafe-notice-lines.mjs'
+import { parseNoticeBook, stripCafeNoticeLinesWithBook, type NoticeHashBook } from './lib/cafe-notice-lines.mjs'
 import { violatesStorage } from '../src/lib/micro-seed-82cook-thin'
 import { keepAfterClassify, outPathOf, thinRowFromCollected } from '../src/lib/micro-seed-navercafe-thin'
 import { dirname, join } from 'node:path'
@@ -65,7 +71,7 @@ import {
   safeFrameLabel, diagnoseEmptyList, summarizeProbes, judgeLockRelease, type FrameProbe,
   runCollectorTerminationCleanup, type CollectorTerminationSignal,
   LIST_SELECTORS, runIdOf, runOutputPath, boardListUrl, isLoginWallUrl,
-  detectRowLabel, dedupeListRows,
+  detectRowLabel, dedupeListRows, parsePostedLabel, postedDayOfLabel,
   type CollectedCandidate, type NaverListItem,
 } from './lib/micro-seed-navercafe.mjs'
 import type { SessionShape } from '../src/lib/naver-session-canon'
@@ -78,9 +84,11 @@ import {
   BODY_RETRY_MAX, RUN_RECORD_DIR,
 } from './lib/collect-run-store.mjs'
 import {
-  ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, cycleDetailQuota, cyclesAfterMinute, expectedLaterNew, findSource,
-  isNewSince, kstMinuteOf, listMarkOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, postedAfterOf, readNextPage, sourceIdOf, type ListMark,
+  ACCOUNT_DAILY_REQUESTS, candidateWindowOf, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf, cyclesAfterMinute, earlyCandidateOf, expectedLaterNew, findSource,
+  isNewSince, kstMinuteOf, laneOf, listMarkOf, listSourceIdOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, postedAfterOf, sourceIdOf,
+  type CollectLane, type EarlyCandidate, type GuardSourceId, type ListMark, type ListRowTiming,
 } from '../src/lib/collect-sources'
+import { LoginWallStop, openAnonymousPage, openLanePages, runListPhase } from './lib/navercafe-list-lane.mjs'
 import {
   alertDueToday, isMemberGateText, judgeSessionExpiry, SESSION_EXPIRY_WARN_DAYS, SESSION_REISSUE_COMMAND,
   CAFE_HOME_URL, SESSION_ALERT, concludeFailedRun, judgeCafeMembership, judgeCollectTerminal, membershipFailureCode, needsMemberCheck,
@@ -89,6 +97,7 @@ import {
 import { buildMessage, send } from './lib/slack-notify.mjs'
 import { acquireLock, releaseLock, type LockHandle } from './lib/collect-lock.mjs'
 import { writeJsonlAtomic } from './lib/atomic-jsonl.mjs'
+import { purgeWorkingSource, writeWorkingSource, type WorkingSourceRow } from './lib/working-source.mjs'
 import {
   captureVoiceEvidence, evidenceRowProblems, readEvidenceSalt, voiceEvidenceDataDir, voiceEvidencePathOf,
   type CapturedComment, type VoiceEvidenceRow,
@@ -110,6 +119,8 @@ const arg = (n: string): string | undefined => {
   return hit ? hit.slice(n.length + 3) : undefined
 }
 const LIVE = argv.includes('--live')
+/** 🔴 로그인 없는 창 목록만 — 계정 창 · 회원 확인 · 본문 0 · 파일 쓰기 0(보호장치 장부만). 배포 전 목록 꼴 확인용 */
+const LIST_PROBE = argv.includes('--list-probe')
 /** 🔴 원천 한 줄 — `collect-sources` 의 id. 정기 수집은 runner 가 차례로 넘긴다 */
 const SOURCE_ARG = (arg('source') ?? '').trim()
 
@@ -258,9 +269,13 @@ const cafe = findSource(SOURCE_ARG)
 if (cafe === null) {
   fail(`모르는 원천: ${SOURCE_ARG === '' ? '(없음)' : SOURCE_ARG} — --source=<${COLLECT_SOURCES.map((c) => c.id).join(' | ')}>`)
 }
-/** 🔴 보호장치 · 회차 기록 · 원장이 같은 이름을 쓴다 */
+/** 🔴 보호장치 · 회차 기록 · 원장이 같은 이름을 쓴다 — 계정 창(본문 · 회원 확인 · `newest` 면 목록) */
 const GUARD_SOURCE = sourceIdOf(cafe!.id)
+/** 🔴 로그인 없는 창 목록의 장부 — 계정 하루 합 밖(`early-comments`) */
+const LIST_GUARD_SOURCE = listSourceIdOf(cafe!.id)
 const CAFE_ID: string = cafe!.id
+/** 표의 고르는 방식이 정한 길 — 회차 자동 대체는 실행 중에 `newest` 로 바뀐다 */
+const PLANNED_LANE: CollectLane = laneOf(cafe!)
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
@@ -277,6 +292,14 @@ function writeJsonl(path: string, rows: object[]) {
   writeJsonlAtomic(path, rows)
 }
 
+/** 작은 JSON 상태 파일 하나 — 임시 파일에 쓰고 rename(반쯤 쓴 장부를 남기지 않는다) */
+function writeJsonAtomic(path: string, value: object): void {
+  mkdirSync(dirname(path), { recursive: true })
+  const tmp = `${path}.tmp-${process.pid}`
+  writeFileSync(tmp, `${JSON.stringify(value)}\n`, 'utf-8')
+  renameSync(tmp, path)
+}
+
 function writeSecureJsonl(path: string, rows: object[]) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   chmodSync(dirname(path), 0o700)
@@ -291,14 +314,23 @@ async function main() {
   const sessionPath = process.env[SESSION_PATH_ENV] ?? null
 
   console.log('\n네이버 카페 Raw 수집 — 🔴 로컬 전용')
-  console.log(`  원천   ${CAFE_ID} (${cafe!.label}) · ${cafe!.boardLabel} (menuId=${cafe!.menuId}) · ${GUARD_SOURCE}`)
+  console.log(`  원천   ${CAFE_ID} (${cafe!.label}) · ${PLANNED_LANE.boardLabel} (menuId=${PLANNED_LANE.menuId}) · ${GUARD_SOURCE}`)
+  console.log(`  고르기 ${PLANNED_LANE.selection}${PLANNED_LANE.selection === 'early-comments'
+    ? ` — 목록은 로그인 없는 창(${LIST_GUARD_SOURCE} · 계정 300 밖) · 쓴 지 1h 넘은 앞 바퀴 뒤 글 · 시간당 댓글 순 · 본문은 역순으로`
+    : ' — 옛 동작(계정 창 목록 · 앞 바퀴 뒤 새 글 · 게시 시각 최신순)'}`)
   // 🔴 보호장치 상태를 **먼저** 말한다 — 막혀 있으면 계획을 읽기 전에 알아야 한다
   {
     const g = readGuard(GUARD_SOURCE, new Date())
     console.log(`  보호장치 ${describeGuard(g, Date.now())} · 남은 예산 ${budgetOf(g).remaining}건`
       + ` · 계정 전체 ${accountUsedToday(new Date())}/${ACCOUNT_DAILY_REQUESTS} (403·429·TCP 차단기 분리)`)
+    if (!PLANNED_LANE.listOnAccount) {
+      const lg = readGuard(LIST_GUARD_SOURCE, new Date())
+      console.log(`  보호장치 ${describeGuard(lg, Date.now())} · 남은 예산 ${budgetOf(lg).remaining}건 (로그인 없는 창 · 403·429 차단기는 두 창이 같이 본다)`)
+    }
   }
-  console.log(`  계획   목록 1~${cafe!.maxListPages}쪽(쪽이 전부 새 글이면 다음 쪽) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 앞 바퀴 뒤 새 글)`)
+  console.log(PLANNED_LANE.selection === 'early-comments'
+    ? `  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(${PLANNED_LANE.pageSize}줄 · 쪽의 가장 오래된 글이 후보 창보다 오래되면 멈춤) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 후보 수)`
+    : `  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(쪽이 전부 새 글이면 다음 쪽) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 앞 바퀴 뒤 새 글)`)
   console.log(`  간격   목록 ${DELAY_LIST_MS}ms · 상세 ${DELAY_ARTICLE_MS}ms · 🔴 ±jitter (사람 속도)`)
   console.log(`  kill switch ${KILL_SWITCH_ENV}=${enabled ? 'ON' : 'OFF'} · --live ${LIVE ? '있음' : '없음'}`)
   /**
@@ -313,7 +345,7 @@ async function main() {
   console.log(`  회원 확인 ${memberPlan.check ? '이번 회차에 한다' : '건너뛴다'} — ${memberPlan.reason} (${cafe!.memberCheck})`)
   console.log(`  세션   ${SESSION_PATH_ENV} ${sessionPath === null ? '🔴 없음' : '설정됨'}`)
   console.log('')
-  console.log('  🔴 DB write 없음 · Sheet 접근 없음 · Candidate 없음 · Post 없음 · Queue 없음 · 전문 저장 없음(앞 300자)')
+  console.log('  🔴 DB write 없음 · Sheet 접근 없음 · Candidate 없음 · Post 없음 · Queue 없음 · 보관 앞 300자(작업 본문은 마스킹본 · 수집 뒤 6시간)')
   {
     const salt = readEvidenceSalt(process.env)
     console.log(salt.ok
@@ -326,7 +358,8 @@ async function main() {
   // ── dry-run 종점 ────────────────────────────────────
   const live = LIVE && enabled
   if (!live) {
-    console.log(`  첫 목록 URL: ${boardListUrl(cafe!, 1)}`)
+    console.log(`  첫 목록 URL: ${boardListUrl({ cafeNo: cafe!.cafeNo, menuId: PLANNED_LANE.menuId, pageSize: PLANNED_LANE.pageSize }, 1)}`)
+    if (LIST_PROBE) console.log('  (--list-probe 는 --live 와 kill switch 가 있을 때만 목록을 연다)')
     console.log('\n  🔍 dry-run 종료. 브라우저 0 · 네트워크 0 · 파일 쓰기 0.')
     if (LIVE && !enabled) console.log(`     (--live 를 줬지만 ${KILL_SWITCH_ENV} 가 true 가 아니라 무시했다)`)
     console.log('')
@@ -334,6 +367,20 @@ async function main() {
   }
 
   // ── 여기서부터 live ─────────────────────────────────
+  if (LIST_PROBE) {
+    await listProbe()
+    return
+  }
+  /**
+   * 🔴 **수명이 다한 작업 본문을 먼저 지운다** (quality-v35 · 수집 뒤 6시간). dry-run 은 위에서 끝났다(파일 쓰기 0).
+   *    실패는 로그 한 줄 — 회차를 막지 않는다.
+   */
+  try {
+    const p = purgeWorkingSource(new Date(), { dataDir: DATA_DIR })
+    console.log(`  작업 본문 정리 — 지움 ${p.removed} · 남김 ${p.kept} (수집 뒤 6시간)`)
+  } catch (e) {
+    console.log(`  ⚠️ 작업 본문 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
+  }
   /**
    * 🔴 **회차 기록을 여기서 연다** (2026-09-10 정정).
    *
@@ -406,17 +453,20 @@ async function main() {
     doneIds.add(id)
   }
 
-  /** 🔴 앞 바퀴 목록의 표식 — 이 바퀴의 "새 글" 과 날짜만 아는 글의 하한이 여기서 나온다 */
-  const prevMark = readPreviousMark()
   /**
    * 🔴 **남은 예산이 회원 확인 · 목록 · 본문 1건도 안 되면 요청 0 으로 끝낸다.** 열어 놓고 중간에
    *    보호장치에 막히면 그 회차는 실패로 남고, 다음 바퀴의 목록 몫까지 먹는다.
+   *    `early-comments` 는 목록이 로그인 없는 창 장부라 그 장부에 1쪽이 남았는지도 본다.
    */
   {
     const left = Math.min(cafe!.dailyRequests - readGuard(GUARD_SOURCE, now).requestsToday,
       ACCOUNT_DAILY_REQUESTS - accountUsedToday(now))
     if (left < overheadPerCycle(cafe!) + memberExtra + 1) {
       console.log(`  ▸ 요청 0 — 남은 하루 예산 ${Math.max(0, left)}건이 이 바퀴 최소(회원 확인 · 목록 ${overheadPerCycle(cafe!) + memberExtra} + 본문 1)보다 적다`)
+      return
+    }
+    if (!PLANNED_LANE.listOnAccount && budgetOf(readGuard(LIST_GUARD_SOURCE, now)).remaining < 1) {
+      console.log(`  ▸ 요청 0 — 로그인 없는 창 하루 목록 상한(${budgetOf(readGuard(LIST_GUARD_SOURCE, now)).limit})을 다 썼다`)
       return
     }
   }
@@ -541,19 +591,11 @@ async function main() {
     const launchOpts = browserLaunchOptions({ channel: process.env[BROWSER_CHANNEL_ENV], headless: true })
     console.log(`  브라우저: ${launchOpts.channel ?? '번들 chromium'}`)
     browser = await chromium.launch(launchOpts)
-    const context = await browser.newContext({ storageState: sessionPath!, locale: 'ko-KR' })
-    const page = await context.newPage()
     /**
-     * 🔴 **요청 하나 = 보호장치 하나 + 로그인 화면 확인.** 글 대신 네이버 로그인 화면(nid.naver.com)으로
-     *    넘어가면 그 뒤 요청은 전부 같은 화면이다 — 차단으로 기록하고 멈춘다.
+     * 🔴 **창 둘**(`early-comments`) — 목록은 storageState 없는 context, 회원 확인 · 본문은 계정 context.
+     *    `newest` 는 계정 창 하나(옛 동작). page 를 나눠 쓰지 않는다(`openLanePages`).
      */
-    const open = async (url: string): Promise<void> => {
-      await guardedNavigate({
-        url, source: GUARD_SOURCE, now: () => new Date(),
-        goto: async (u) => (await page.goto(u, { waitUntil: 'domcontentloaded', timeout: 20_000 })) as NavigationResponse,
-      })
-      if (isLoginWallUrl(page.url())) throw new LoginWallStop(url)
-    }
+    const { listPage, accountPage } = await openLanePages(browser, { selection: PLANNED_LANE.selection, sessionPath: sessionPath! })
 
     /**
      * ── ⓪ 카페 회원 확인 (2026-10-07) ──
@@ -561,39 +603,43 @@ async function main() {
      *    카페 홈을 **보호장치를 지나** 1회 연다(요청 예산·차단기·간격에 들어간다).
      *    회원이 아니거나 확인할 수 없으면 목록·상세를 열지 않는다 — 요청을 쓰지 않고 실패로 끝낸다.
      *    🔴 `daily` 카페는 그날 첫 회차(와 세션 · 가입 화면 실패 뒤)에만 연다(`needsMemberCheck`).
+     *    🔴 `early-comments` 는 로그인 없는 목록 **뒤**에 한다(목록 → 회원 확인 → 본문) — 목록이 막힌 회차는 계정 요청 0 이다.
      */
-    if (memberPlan.check) {
-      await open(CAFE_HOME_URL(CAFE_ID))
-      await sleep(randomDelay(DELAY_LIST_MS))
-      const membership = judgeCafeMembership(await readPageText(page))
-      const stop = membershipFailureCode(membership)
-      console.log(`  회원   ${stop === null ? '🟢 카페 회원' : `🔴 ${membership === 'nonMember' ? '회원 아님(카페 가입하기)' : '확인 불가'}`}`)
-      if (stop !== null) throw new MembershipStop(stop, membership)
-      markRun({ memberCheck: 'ok' })
-    } else {
-      console.log('  회원   ⏭ 오늘 이미 확인했다 — 요청 0 · 본문 감지기가 가입 화면을 지킨다')
-      markRun({ memberCheck: 'skipped' })
+    const memberCheck = async (): Promise<void> => {
+      if (memberPlan.check) {
+        await open(accountPage, CAFE_HOME_URL(CAFE_ID), GUARD_SOURCE)
+        await sleep(randomDelay(DELAY_LIST_MS))
+        const membership = judgeCafeMembership(await readPageText(accountPage))
+        const stop = membershipFailureCode(membership)
+        console.log(`  회원   ${stop === null ? '🟢 카페 회원' : `🔴 ${membership === 'nonMember' ? '회원 아님(카페 가입하기)' : '확인 불가'}`}`)
+        if (stop !== null) throw new MembershipStop(stop, membership)
+        markRun({ memberCheck: 'ok' })
+      } else {
+        console.log('  회원   ⏭ 오늘 이미 확인했다 — 요청 0 · 본문 감지기가 가입 화면을 지킨다')
+        markRun({ memberCheck: 'skipped' })
+      }
     }
 
-    // ── ① 목록 — 1쪽부터, 그 쪽이 전부 새 글이면 다음 쪽(최대 `maxListPages`) ──
-    const items: NaverListItem[] = []
-    const allProbes: FrameProbe[] = []
-    for (let p = 1; ; p += 1) {
-      if (Date.now() - started > RUN_TIMEOUT_MS) throw new Error('실행 timeout')
-      await open(boardListUrl(cafe!, p))
-      await sleep(randomDelay(DELAY_LIST_MS))
-      const read = await readList(page, CAFE_ID, p)
-      items.push(...read.items)
-      allProbes.push(...read.probes)
-      console.log(`  목록 ${p}p → 누적 ${items.length}건`)
-      // 🔴 0건일 때는 프레임별로 무슨 일이 있었는지 즉시 보여준다.
-      //    한 줄짜리 "0건" 만 보고는 다음에 무엇을 고칠지 정할 수 없다.
-      if (read.items.length === 0) for (const line of summarizeProbes(read.probes)) console.log(`     · ${line}`)
-      if (!readNextPage({ pageRows: read.items, mark: prevMark, page: p, maxPages: cafe!.maxListPages })) break
-      await sleep(randomDelay(DELAY_LIST_MS))
-    }
+    // ── ① 목록 — 길(`laneOf`)마다 창 · 장부 · 쪽 규칙이 다르다. 로그인 없는 목록이 막히면 그 회차만 `newest` ──
+    const timingOf = (i: NaverListItem): ListRowTiming => ({
+      sourceArticleId: i.sourceArticleId, sourcePinned: i.sourcePinned,
+      sourcePostedAt: parsePostedLabel(i.sourcePostedLabel, new Date(listedAtIso)),
+      sourcePostedDay: postedDayOfLabel(i.sourcePostedLabel, new Date(listedAtIso)),
+    })
+    const phase = await runListPhase({
+      cafe: cafe!, selection: PLANNED_LANE.selection, listPage, accountPage,
+      navigate: open,
+      readList: (page, pageNo, lane) => readList(page, CAFE_ID, pageNo, lane),
+      timingOf, markOf: (lane) => readPreviousMark(lane.menuId), memberCheck,
+      now: () => new Date(listedAtIso), pause: () => sleep(randomDelay(DELAY_LIST_MS)),
+      log: (line) => console.log(line), timedOut: () => Date.now() - started > RUN_TIMEOUT_MS,
+    })
+    const lane = phase.lane
+    const prevMark = phase.mark
+    const items = phase.items
+    markRun({ selection: lane.selection, listFallback: phase.listFallback, listPages: phase.pagesRead })
     if (items.length === 0) {
-      const d = diagnoseEmptyList(allProbes)
+      const d = diagnoseEmptyList(phase.probes)
       throw new Error(`목록이 비었다 [${d.code}] — ${d.detail}`)
     }
 
@@ -617,12 +663,26 @@ async function main() {
     const eligible = listRows.filter((r) => r.sourceExcludeReason === null)
     const pinned = listRows.length - eligible.length
     /**
-     * 🔴 **앞 바퀴 뒤 새 글** — 앞 목록의 가장 큰 번호보다 큰 글. 앞 목록이 없으면(첫 회차)
-     *    아직 안 연 글을 전부 새 글로 본다. 이 수가 이 바퀴 몫의 상한이자 비율의 근거다.
+     * 🔴 **고를 수 있는 글** — 길마다 하나. 이 수가 이 바퀴 몫의 상한이자 비율의 근거다.
+     *    `early-comments`: 주 레인 후보(쓴 지 1h 이상 · 후보 창 안 · `earlyCandidateOf`) 가운데 아직 안 연 글.
+     *    `newest`: 앞 바퀴 뒤 새 글 — 앞 목록의 가장 큰 번호보다 큰 글. 앞 목록이 없으면(첫 회차) 아직 안 연 글을 전부 새 글로 본다.
      */
-    const newCount = prevMark === null
-      ? eligible.filter((r) => !doneIds.has(r.sourceArticleId)).length
-      : eligible.filter((r) => isNewSince(r, prevMark)).length
+    const candidates = new Map<string, EarlyCandidate>()
+    if (lane.selection === 'early-comments' && phase.window !== null) {
+      for (const r of eligible) {
+        const c = earlyCandidateOf({
+          sourceArticleId: r.sourceArticleId, sourcePinned: r.sourcePinned,
+          sourcePostedAt: r.sourcePostedAt, sourcePostedDay: r.sourcePostedDay,
+        }, phase.window)
+        if (c !== null) candidates.set(r.sourceArticleId, c)
+      }
+    }
+    const pool = lane.selection === 'early-comments' ? eligible.filter((r) => candidates.has(r.sourceArticleId)) : eligible
+    const newCount = lane.selection === 'early-comments'
+      ? pool.filter((r) => !doneIds.has(r.sourceArticleId)).length
+      : prevMark === null
+        ? eligible.filter((r) => !doneIds.has(r.sourceArticleId)).length
+        : eligible.filter((r) => isNewSince(r, prevMark)).length
     const nowAt = new Date()
     const nowMinute = kstMinuteOf(nowAt)
     const used = readGuard(GUARD_SOURCE, nowAt).requestsToday
@@ -630,42 +690,58 @@ async function main() {
       dailyLimit: cafe!.dailyRequests, usedToday: used,
       accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: accountUsedToday(nowAt),
       cyclesAfter: cyclesAfterMinute(nowMinute), overheadPerCycle: overheadPerCycle(cafe!),
-      newCount, expectedLater: expectedLaterNew(yesterdayNew(nowAt), nowMinute),
+      newCount, expectedLater: expectedLaterNew(cycleHistoryOf(collapseByRunId(readRunRecords(GUARD_SOURCE)), nowAt, lane.selection), nowMinute),
     })
     console.log(`  ▸ 바퀴 몫 ${q.quota}건 — ${q.reason} (오늘 사용 ${used}/${cafe!.dailyRequests} · 남은 바퀴 몫 ${q.reserve})`)
 
     const skippedSeen = eligible.filter((r) => doneIds.has(r.sourceArticleId)).length
     const plan = planAutoFetch(
-      eligible.map((r) => ({
+      pool.map((r) => ({
         sourceArticleId: r.sourceArticleId,
         score: selectionScore({ stage: r.qualitySignals.stage, flags: r.qualityFlags, signals: r.qualitySignals } as QualityAssessment),
         flags: r.qualityFlags,
         // 🔴 최신이 먼저 — 날짜만 알면 하한(앞 목록 시각)과 그날 00:00 중 늦은 쪽이다
-        postedFrom: r.sourcePostedAt ?? latestIso(r.sourcePostedAfter, postedWindowOfKstDay(r.sourcePostedDay)?.from ?? null),
+        //    `early-comments` 는 같은 시간당 댓글 · 조회 안에서만 쓴다(날짜만 알면 후보 구간의 가운데)
+        postedFrom: lane.selection === 'early-comments' && candidates.has(r.sourceArticleId)
+          ? new Date(candidates.get(r.sourceArticleId)!.postedMs).toISOString()
+          : r.sourcePostedAt ?? latestIso(r.sourcePostedAfter, postedWindowOfKstDay(r.sourcePostedDay)?.from ?? null),
         alreadyInVault: doneIds.has(r.sourceArticleId),
+        commentCount: r.sourceCommentCountRead ? r.sourceCommentCount : null,
+        viewCount: r.sourceViewCount,
+        ageHours: candidates.get(r.sourceArticleId)?.ageHours ?? null,
       })),
-      { max: q.quota },
+      { max: q.quota, order: lane.selection },
     )
     markRun({ listRows: listRows.length, skippedSeen, newSincePrevious: newCount })
     const skippedBy = (reason: string): number => plan.skipped.filter((x) => x.reason === reason).length
-    console.log(`  ▸ 목록 ${listRows.length}건 → 고정 글 ${pinned} · 이미 연 글 ${skippedBy('ALREADY_IN_VAULT')}`
+    console.log(`  ▸ 목록 ${listRows.length}건 → 고정 글 ${pinned}`
+      + `${lane.selection === 'early-comments' ? ` · 후보 창 밖 ${eligible.length - pool.length}` : ''}`
+      + ` · 이미 연 글 ${skippedBy('ALREADY_IN_VAULT')}`
       + ` · 한자 제목 ${skippedBy('SKIP_FLAG')} · 몫 밖 ${skippedBy('OVER_MAX')} → 본문 ${plan.picked.length}건`
-      + ` (새 글 ${newCount}${prevMark === null ? ' · 앞 목록 없음' : ''})`)
+      + ` (${lane.selection === 'early-comments' ? '후보' : '새 글'} ${newCount}${prevMark === null ? ' · 앞 목록 없음' : ''})`)
+    if (lane.selection === 'early-comments' && plan.picked.length > 0) {
+      const byId = new Map(pool.map((r) => [r.sourceArticleId, r]))
+      console.log(`  ▸ 고른 글(순위 순) ${plan.picked.slice(0, 8).map((id) => {
+        const r = byId.get(id)!
+        const age = candidates.get(id)!.ageHours
+        return `${id} 댓글 ${r.sourceCommentCountRead ? r.sourceCommentCount : '?'}/${age.toFixed(1)}h`
+      }).join(' · ')}${plan.picked.length > 8 ? ' …' : ''} — 🔴 본문은 역순으로 연다`)
+    }
 
     // ── ③ 상세 ──
     let detailRequests = 0
     /** 🔴 **연 것과 읽은 것은 다르다** — 셀렉터가 터지면 열어도 0 이다 */
     let bodyRows = 0
     const known = new Map(bounded.map((i) => [i.sourceArticleId, i]))
-    for (const [idx, id] of plan.picked.entries()) {
+    for (const [idx, id] of plan.openOrder.entries()) {
       if (Date.now() - started > RUN_TIMEOUT_MS) throw new Error('실행 timeout')
       if (idx > 0) await sleep(randomDelay(DELAY_ARTICLE_MS))
       // 🔴 상세를 **실제로 연 횟수**를 센다
       detailRequests += 1
       markRun({ detailRequests })
-      await open(ARTICLE_URL(CAFE_ID, id))
+      await open(accountPage, ARTICLE_URL(CAFE_ID, id), GUARD_SOURCE)
       await sleep(randomDelay(DELAY_ARTICLE_MS))
-      const read = await readArticleBody(page)
+      const read = await readArticleBody(accountPage)
       const body = read.body
       if (!body) {
         // 🔴 본문 실패도 조회는 끝났다 — 재시도 횟수 · 사유와 함께 남긴다
@@ -704,7 +780,7 @@ async function main() {
       collected.push(row)
       imagesById.set(id, read.imageCount)
       if (evidenceSalt.ok) {
-        const readComments = await readArticleComments(page)
+        const readComments = await readArticleComments(accountPage)
         const captured = captureVoiceEvidence({
           source: sourceSiteOf(CAFE_ID), articleId: id, comments: readComments.comments,
           runId: RUN_ID, now: new Date(),
@@ -745,10 +821,16 @@ async function main() {
   }
 
   if (collected.length > 0) {
-    // 🔴 **전문을 쓰지 않는다.** 메모리에서 곧바로 얇은 행을 만든다.
-    //    crash 나 부분 실패로 중간에 죽어도 전문 파일은 애초에 생기지 않는다 —
-    //    수집 루프는 메모리에만 쌓고, 파일 write 는 이 지점 한 번뿐이기 때문이다.
+    // 🔴 **얇은 행에 전문을 쓰지 않는다.** 메모리에서 곧바로 얇은 행을 만든다.
+    //    crash 나 부분 실패로 중간에 죽어도 날것 전문 파일은 애초에 생기지 않는다 —
+    //    수집 루프는 메모리에만 쌓고, 파일 write 는 이 아래 한 자리뿐이기 때문이다.
+    //    (quality-v35) 마스킹본 전문은 얇은 행 저장 뒤 작업 본문(별도 폴더 · 수집 뒤 6시간)으로만 남는다.
     const thinRows: Record<string, unknown>[] = []
+    /**
+     * 🔴 **작업 본문** (quality-v35) — 얇은 행이 된 글의 `masked`(공지 줄 걷기 → `maskSensitive` 뒤)만 담는다.
+     *    전문을 얇은 행에 넣지 않는다 — 별도 폴더 · 수집 뒤 6시간 · 초안 입력 전용(`working-source.mts`).
+     */
+    const workingRows: WorkingSourceRow[] = []
     let droppedThin = 0
     /** 버린 사유별 건수 — 사유 없이 사라지는 글을 만들지 않는다 */
     const dropReasons = new Map<string, number>()
@@ -756,9 +838,23 @@ async function main() {
      * 🔴 **카페 공지 줄을 먼저 걷는다** (12-03 · 모든 카페) — 이 회차에 읽은 이 카페의 본문 가운데 30% 이상 ·
      *    두 편 이상에 똑같이 나온 줄(`cafe-notice-lines`). 자르기 · 마스킹 · 분류 전에 걷어야 앞 글자를 공지가 차지하지 않는다.
      *    로그에는 수만 남긴다 — 줄 글자는 남기지 않는다.
+     *    🔴 12-05: 두 회차에서 회차 규칙으로 걸린 줄의 해시(`cafe-notice-lines-<cafe>.json` · 글자 0)도 공지로 본다 — 소금이 있을 때만.
      */
-    const noticeStrip = stripCafeNoticeLines(collected.map((r) => ({ id: String(r.sourceArticleId ?? ''), body: String(r.rawBody ?? '') })))
-    console.log(`  ▸ 카페 공지 줄 ${noticeStrip.noticeLineKinds}종 · 지운 줄 ${noticeStrip.removedLines}개 (본문 ${collected.length}편 기준)`)
+    const noticeBookPath = join(DATA_DIR, `cafe-notice-lines-${CAFE_ID}.json`)
+    const noticeBook = ((): NoticeHashBook | null => {
+      try { return parseNoticeBook(JSON.parse(readFileSync(noticeBookPath, 'utf-8'))) } catch { return null }
+    })()
+    const noticeStrip = stripCafeNoticeLinesWithBook(
+      collected.map((r) => ({ id: String(r.sourceArticleId ?? ''), body: String(r.rawBody ?? '') })),
+      noticeBook, { salt: evidenceSalt.ok ? evidenceSalt.salt : null, runId: RUN_ID, now: new Date() },
+    )
+    if (noticeStrip.book !== null) {
+      try { writeJsonAtomic(noticeBookPath, noticeStrip.book) } catch (e) {
+        console.log(`  ⚠️ 공지 줄 해시 장부를 쓰지 못했다 — 다음 회차는 배운 해시 없이 돈다 (${e instanceof Error ? e.message : String(e)})`)
+      }
+    }
+    console.log(`  ▸ 카페 공지 줄 ${noticeStrip.noticeLineKinds}종 · 지운 줄 ${noticeStrip.removedLines}개(배운 해시로 ${noticeStrip.removedByHash}) (본문 ${collected.length}편 기준)`
+      + `${noticeStrip.book === null ? ' · 해시 장부 꺼짐(소금 없음)' : ` · 해시 장부 ${noticeStrip.book.entries.length}줄`}`)
     for (const [at, r] of collected.entries()) {
       const masked = maskSensitive(noticeStrip.bodies[at] ?? '')
       const imageCount = imagesById.get(String(r.sourceArticleId ?? '')) ?? null
@@ -808,6 +904,10 @@ async function main() {
       const bad = violatesStorage(row, BODY_HEAD_CHARS)
       if (bad.length > 0) throw new Error(`저장 계약 위반: ${bad.join(' · ')}`)
       thinRows.push(row)
+      workingRows.push({
+        sourceSite: String(row.sourceSite ?? ''), sourceArticleId: String(row.sourceArticleId ?? ''),
+        capturedAt: String(row.sourceCapturedAt ?? ''), body: masked,
+      })
     }
     const thinPath = outPathOf(OUT_DIR, CAFE_ID, RUN_ID)
     /**
@@ -839,6 +939,16 @@ async function main() {
     if (!existsSync(thinPath)) {
       fail(`THIN_WRITE_FAILED — 산출물을 저장하지 못했다 (${thinPath})\n`
         + '   🔴 kept 를 확정하지 않았다. 다음 회차가 그 글을 다시 연다.', 'OTHER')
+    }
+    /**
+     * 🔴 **얇은 행 저장이 끝난 뒤에 작업 본문을 쓴다** (quality-v35). 실패해도 회차는 그대로다 —
+     *    작업 본문이 없으면 초안은 지금 길(저장된 머리)로 간다.
+     */
+    try {
+      const w = writeWorkingSource(workingRows, { cafeId: CAFE_ID, runId: RUN_ID }, { dataDir: DATA_DIR })
+      console.log(`  작업 본문 ${w.rows}행${w.path === null ? '' : ` → ${w.path}`} (마스킹본 · 수집 뒤 6시간 · 초안 입력 전용)`)
+    } catch (e) {
+      console.log(`  ⚠️ 작업 본문을 쓰지 못했다 — ${e instanceof Error ? e.message : String(e)} (초안은 저장된 머리로 간다)`)
     }
     if (evidenceSalt.ok) {
       const keptIds = new Set(thinRows.map((r) => String(r.sourceArticleId ?? r.id ?? '')))
@@ -877,7 +987,7 @@ async function main() {
     markRun({ thinRows: thinRows.length, newUniqueThinRows: newUnique, repeatedRows: repeated })
     console.log(`  신규 고유 ${newUnique}행 · 반복 ${repeated}행 (🔴 공급은 신규 고유 행이다)`)
     console.log(`\n  → ${thinPath} (${thinRows.length}건 · run ${RUN_ID})`)
-    console.log(`  🔴 전문을 저장하지 않았다 — 마스킹 후 앞 ${BODY_HEAD_CHARS}자만 남겼다`)
+    console.log(`  🔴 보관은 마스킹 후 앞 ${BODY_HEAD_CHARS}자 — 작업 본문은 수집 뒤 6시간만 따로 둔다`)
     if (droppedThin > 0) {
       console.log(`  ▸ 버림 ${droppedThin}건 — 얇은 사본도 만들지 않았다 · 사유 ${[...dropReasons].map(([c, n]) => `${c} ${n}`).join(' · ')}`)
     }
@@ -902,16 +1012,106 @@ async function main() {
   }
 }
 
-/** 🔴 글 대신 네이버 로그인 화면이 열렸다 — 차단으로 기록한다(`LOGIN_WALL`) */
-class LoginWallStop extends Error {
-  constructor(readonly url: string) { super(`로그인 화면으로 넘어갔다 (${url})`) }
+/**
+ * 🔴 **요청 하나 = 보호장치 하나 + 로그인 화면 확인.** 글 대신 네이버 로그인 화면(nid.naver.com)으로
+ *    넘어가면 그 뒤 요청은 전부 같은 화면이다 — 계정 창이면 차단으로 기록하고 멈춘다.
+ *    로그인 없는 창이면 목록 단계가 그 회차만 `newest` 로 돈다(`runListPhase`). 수집기의 이동은 전부 이 하나를 지난다.
+ */
+const open = async (page: NaverPage, url: string, source: GuardSourceId): Promise<void> => {
+  await guardedNavigate({
+    url, source, now: () => new Date(),
+    goto: async (u) => (await page.goto(u, { waitUntil: 'domcontentloaded', timeout: 20_000 })) as NavigationResponse,
+  })
+  if (isLoginWallUrl(page.url())) throw new LoginWallStop(url)
 }
 
 /**
- * 🔴 **앞 바퀴 목록의 표식** — 이 카페 · 이 게시판의 가장 최근 목록 파일에서.
- *    파일 이름의 회차 시각이 정렬 순서다. 다른 게시판 줄(옛 유머 게시판)은 세지 않는다. 못 읽으면 다음 파일을 본다.
+ * 🔴 **목록 꼴 확인(`--list-probe`)** — 배포 전 호스트에서 로그인 없는 창 목록이 실제로 어떻게 보이는지 본다.
+ *    · 창은 storageState 없는 context 하나뿐이다(`openAnonymousPage`) — 세션 파일을 읽지도 넘기지도 않는다
+ *    · 요청은 목록 쪽뿐이다 — 회원 확인 · 본문 · 댓글 요청 0. 로그인 없는 창 장부(`navercafe-list:<cafe>`)에만 센다
+ *    · 🔴 파일을 쓰지 않는다 — 목록 파일을 남기면 다음 정기 회차의 표식(`readPreviousMark`)이 바뀐다. 회차 기록도 남기지 않는다
+ *    · 쪽 수는 2쪽(표의 상한이 더 작으면 그만큼) — 하루 목록 상한(13 × 쪽 상한)의 여유 안이다. 글 제목 · 닉네임은 출력하지 않는다(꼴 · 수만)
  */
-function readPreviousMark(): ListMark | null {
+async function listProbe(): Promise<void> {
+  const lane = laneOf(cafe!, 'early-comments')
+  // 🔴 쪽 수는 표의 상한까지만이다 — 원천 줄 밖의 쪽 · 게시판 인자를 받지 않는다(수집기 계약)
+  const maxPages = Math.min(2, lane.maxListPages)
+  const lock = acquireLock(LOCK_PATH, Date.now(), LOCK_MAX_AGE_MS)
+  if (!lock.ok) {
+    console.error(`\n🛑 락이 잡혀 있다 — ${lock.reason} (정기 회차가 도는 중이면 끝난 뒤 다시)\n`)
+    process.exit(1)
+  }
+  lockHandle = lock.handle
+  /**
+   * 🔴 실패해도 Slack 세션 알림 · 회차 기록을 남기지 않는다 — 수집기 catch 로 던지지 않는다.
+   *    알림은 하루 한 번 키라, 확인 실행이 보내면 그날 정기 회차의 진짜 차단 알림이 묻힌다.
+   */
+  const browser = await (async () => {
+    try {
+      const chromium = await loadChromium()
+      return await chromium.launch(browserLaunchOptions({ channel: process.env[BROWSER_CHANNEL_ENV], headless: true }))
+    } catch (e) {
+      console.error(`\n🛑 목록 꼴 확인 — 브라우저를 못 띄웠다: ${e instanceof Error ? e.message : String(e)}\n`)
+      process.exitCode = 1
+      return null
+    }
+  })()
+  if (browser === null) return
+  const listedAt = new Date()
+  try {
+    const page = await openAnonymousPage(browser)
+    console.log(`  🔎 목록 꼴 확인 — 로그인 없는 창 · ${LIST_GUARD_SOURCE} · 1~${maxPages}쪽 · 계정 요청 0 · 본문 0`
+      + ` · 목록 파일 · 회차 기록 · 알림 0 (보호장치 장부 ${LIST_GUARD_SOURCE} 에 쪽마다 1건이 더해진다)`)
+    const items: NaverListItem[] = []
+    for (let p = 1; p <= maxPages; p += 1) {
+      if (p > 1) await sleep(randomDelay(DELAY_LIST_MS))
+      const url = boardListUrl({ cafeNo: cafe!.cafeNo, menuId: lane.menuId, pageSize: lane.pageSize }, p)
+      try {
+        await open(page, url, LIST_GUARD_SOURCE)
+      } catch (e) {
+        if (!(e instanceof LoginWallStop)) throw e
+        console.log(`  ${p}p 🔴 로그인 화면으로 넘어갔다 — 이 카페는 로그인 없는 목록을 못 읽는다(배포하면 회차마다 newest 로 대체된다)`)
+        process.exitCode = 1
+        return
+      }
+      await sleep(randomDelay(DELAY_LIST_MS))
+      const read = await readList(page, CAFE_ID, p, lane)
+      items.push(...read.items)
+      const regular = read.items.filter((i) => !i.sourcePinned)
+      const labels = read.items.map((i) => i.sourcePostedLabel ?? '')
+      const hm = labels.filter((l) => /^\d{1,2}:\d{2}$/.test(l.trim())).length
+      const day = read.items.filter((i) => postedDayOfLabel(i.sourcePostedLabel, listedAt) !== null).length
+      console.log(`  ${p}p 줄 ${read.items.length} · 고정 ${read.items.length - regular.length}`
+        + ` · 시각 라벨 HH:MM ${hm} · 날짜만 ${day} · 그 밖 ${labels.length - hm - day}`
+        + ` · 조회 칸 ${read.items.filter((i) => i.sourceViewCount !== null).length}`
+        + ` · 댓글 칸(행 찾음) ${read.items.filter((i) => i.sourceCommentCountRead).length}`
+        + ` · 라벨 예 ${[...new Set(labels.map((l) => l.replace(/\d/g, '9')))].slice(0, 4).join(' | ')}`)
+      if (read.items.length === 0) for (const line of summarizeProbes(read.probes)) console.log(`     · ${line}`)
+    }
+    const window = candidateWindowOf(listedAt, readPreviousMark(lane.menuId))
+    const timed = items.map((i) => ({
+      sourceArticleId: i.sourceArticleId, sourcePinned: i.sourcePinned,
+      sourcePostedAt: parsePostedLabel(i.sourcePostedLabel, listedAt), sourcePostedDay: postedDayOfLabel(i.sourcePostedLabel, listedAt),
+    }))
+    const cands = timed.map((t) => earlyCandidateOf(t, window)).filter((c): c is EarlyCandidate => c !== null)
+    console.log(`  ▸ 합 ${items.length}줄 · 후보 창(${new Date(window.fromMs).toISOString()} 뒤 · 쓴 지 1h 이상) 후보 ${cands.length}`
+      + ` · 댓글 읽은 후보 ${items.filter((i) => i.sourceCommentCountRead && timed.some((t) => t.sourceArticleId === i.sourceArticleId && earlyCandidateOf(t, window) !== null)).length}`)
+    console.log('  🔴 계정 창 0 · 회원 확인 0 · 본문 0 · 목록 파일 · 회차 기록 쓰기 0')
+  } catch (e) {
+    const how = e instanceof GuardedNavigationError ? ` [${e.blockedBy} · ${e.phase}]` : ''
+    console.error(`\n🛑 목록 꼴 확인 실패${how} — ${e instanceof Error ? e.message : String(e)}`
+      + '\n   (알림 · 회차 기록 0 — 이 카페는 로그인 없는 목록을 못 읽을 수 있다. 막혔으면 그 카페만 newest 로 배포)\n')
+    process.exitCode = 1
+  } finally {
+    await browser.close().catch(() => {})
+  }
+}
+
+/**
+ * 🔴 **앞 바퀴 목록의 표식** — 이 카페 · 이 게시판(`menuId` — 그 회차가 도는 길의 게시판)의 가장 최근 목록 파일에서.
+ *    파일 이름의 회차 시각이 정렬 순서다. 다른 게시판 줄(옛 유머 게시판 · 미즈넷 옛 전체글)은 세지 않는다. 못 읽으면 다음 파일을 본다.
+ */
+function readPreviousMark(menuId: string): ListMark | null {
   let names: string[] = []
   try { names = readdirSync(DATA_DIR) } catch { return null }
   const re = new RegExp(`^navercafe-${CAFE_ID}-\\d{8}-\\d{6}\\.list\\.jsonl$`)
@@ -919,23 +1119,13 @@ function readPreviousMark(): ListMark | null {
     try {
       const rows = readFileSync(join(DATA_DIR, name), 'utf-8').split('\n').filter((l) => l.trim() !== '')
         .map((l) => JSON.parse(l) as { sourceArticleId?: unknown; sourcePinned?: unknown; sourceMenuId?: unknown; sourceListedAt?: unknown })
-        .filter((r) => r.sourceMenuId === cafe!.menuId && typeof r.sourceArticleId === 'string')
+        .filter((r) => r.sourceMenuId === menuId && typeof r.sourceArticleId === 'string')
       const listedAt = typeof rows[0]?.sourceListedAt === 'string' ? rows[0].sourceListedAt : ''
       const mark = listMarkOf(rows.map((r) => ({ sourceArticleId: r.sourceArticleId as string, sourcePinned: r.sourcePinned === true })), listedAt)
       if (mark !== null) return mark
     } catch { /* 깨진 파일은 건너뛴다 — 다음 파일을 본다 */ }
   }
   return null
-}
-
-/** 🔴 어제(KST) 예약 바퀴들이 실제로 본 새 글 — 오늘 남은 바퀴의 예상(`expectedLaterNew`) 재료 */
-function yesterdayNew(at: Date): { minute: number; newSincePrevious: number }[] {
-  const day = (d: Date): string => new Date(d.getTime() + 9 * 3_600_000).toISOString().slice(0, 10)
-  const yesterday = day(new Date(at.getTime() - 86_400_000))
-  return collapseByRunId(readRunRecords(GUARD_SOURCE))
-    .filter((r) => r.trigger === 'schedule' && r.status === 'ok' && typeof r.newSincePrevious === 'number'
-      && day(new Date(r.startedAt)) === yesterday)
-    .map((r) => ({ minute: kstMinuteOf(new Date(r.startedAt)), newSincePrevious: r.newSincePrevious as number }))
 }
 
 const latestIso = (a: string | null, b: string | null): string | null =>
@@ -1010,6 +1200,7 @@ async function readList(
   page: NaverPage,
   cafeId: string,
   pageNo: number,
+  lane: CollectLane,
 ): Promise<{ items: NaverListItem[]; probes: FrameProbe[] }> {
   const frames = page.frames().filter((f) => f.url().includes('cafe.naver.com'))
   const probes: FrameProbe[] = []
@@ -1081,14 +1272,14 @@ async function readList(
           sourceViewCount: normalizeCount(r.views),
           // 🔴 개별 게시판 페이지에는 a.board_name 셀이 없다. 그때는 타깃의 label 을 쓴다 —
           //    앞 코드는 기본값 '전체글보기' 로 떨어져 쫑알쫑알 225건이 전부 잘못 기록됐다.
-          sourceBoardName: r.board || cafe!.boardLabel,
+          sourceBoardName: r.board || lane.boardLabel,
           sourcePage: pageNo,
           sourceRankOnPage: items.length + 1,
           // ── PR-S2-b-7 ──
           sourceRowLabel: label.label ?? label.unknown,
           sourcePinned: label.pinned,
-          sourceMenuId: cafe!.menuId,
-          sourceBoardKey: `${CAFE_ID}:${cafe!.menuId}`,
+          sourceMenuId: lane.menuId,
+          sourceBoardKey: `${CAFE_ID}:${lane.menuId}`,
         })
         // 🔴 모르는 라벨은 조용히 넘기지 않는다. 네이버가 문구를 바꾸면 여기서 드러난다
         if (label.unknown !== null) unknownLabels.add(label.unknown)

@@ -915,8 +915,9 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   check('⑪ 🔴 글쓴이가 세 번 답한 뒤에는 글쓴이 자리가 없다(계획이 글쓴이 답글이어도 다른 자리로)',
     seatsAt(authorAtMax, 8).length > 0 && !seatsAt(authorAtMax, 8).some((x) => x.speaker.kind === 'author'), shown(authorAtMax, 8))
   const third = seatsAt(fxFacts([first]), 3)[0]!
-  check('⑪ 역할 — 계획의 모양(3번: 경험으로 답)이 맨 앞이고, 입력이 안 서면 넘어갈 역할이 뒤에 있다',
-    third.target.kind === 'post' && third.roles[0] === 'experience' && new Set(third.roles).size === 4, third.roles.join(','))
+  // 🔴 댓글 ②(12-05) — 모양 표에 부드러운 다른 의견이 들어와 이 자리(같은 씨앗)의 모양이 경험 → 반박으로 옮겼다(크기 · 종류 · 간격은 그대로)
+  check('⑪ 역할 — 계획의 모양(3번: 부드러운 다른 의견)이 맨 앞이고, 입력이 안 서면 넘어갈 역할(반박 없이 넷)이 뒤에 있다',
+    third.target.kind === 'post' && third.roles[0] === 'rebuttal' && new Set(third.roles).size === 5 && !third.roles.slice(1).includes('rebuttal'), third.roles.join(','))
 
   // 6 · 총량 상한 — 글쓴이 답글도 글당 10건에 센다
   const full = fxFacts([
@@ -1227,7 +1228,8 @@ const normalizeDiffers = (a: string, b: string): boolean => {
     plans.every((p) => p.size < 3 || p.slots.slice(0, 2).some((x) => x.kind === 'post')))
   const all = plans.flatMap((p) => p.slots)
   // 🔴 모양 — 자리 종류가 허용하는 역할 안에서 실제 몫(`REAL_REACTION_SHARE`)으로 뽑는다. 첫 "글에 답"을 경험으로 몰지 않는다
-  const allowed: Record<string, readonly ReactionType[]> = { post: ['other', 'empathy', 'question', 'experience'], author: ['other', 'experience', 'question'], reply: ['other', 'empathy', 'question'] }
+  // 🔴 부드러운 다른 의견은 글에 답 · 답글 자리에만(댓글 ② · 글쓴이 자리 제외)
+  const allowed: Record<string, readonly ReactionType[]> = { post: ['other', 'empathy', 'question', 'experience', 'rebuttal'], author: ['other', 'experience', 'question'], reply: ['other', 'empathy', 'question', 'rebuttal'] }
   const shapeOff = Object.entries(allowed).flatMap(([kind, roles]) => {
     const xs = all.filter((x) => x.kind === kind)
     const total = roles.reduce((a, r) => a + (REAL_REACTION_SHARE[r] ?? 0), 0)
@@ -1241,8 +1243,8 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   const firstPostExp = plans.filter((p) => p.slots.find((x) => x.kind === 'post')?.shape === 'experience').length / plans.filter((p) => p.slots.some((x) => x.kind === 'post')).length
   check('⑭ 🔴 첫 "글에 답"을 경험으로 몰지 않는다 — 다른 자리와 같은 몫', firstPostExp < 0.03, `${(firstPostExp * 100).toFixed(1)}%`)
   check('⑭ 🔴 자리에 길이 칸이 없다 — 길이는 꼴(뽑은 실제 댓글의 길이)이 정한다', all.every((x) => !('length' in x)))
-  check('⑭ 모양은 배정 가능한 역할뿐 · 자리 종류는 셋뿐',
-    all.every((x) => ['other', 'empathy', 'question', 'experience'].includes(x.shape) && ['post', 'author', 'reply'].includes(x.kind)))
+  check('⑭ 모양은 추가 댓글이 설 수 있는 역할뿐(FOLLOWUP_REACTION_ROLES) · 자리 종류는 셋뿐',
+    all.every((x) => ['other', 'empathy', 'question', 'experience', 'rebuttal'].includes(x.shape) && ['post', 'author', 'reply'].includes(x.kind)))
   // 🔴 이미 댓글이 달린 글 — 살아 있는 Persona 댓글을 채운 자리로 세어 남은 자리만 잇는다(배포 전 글에도 같다)
   // 🔴 시나리오 글은 T0(첫 줄)에 공개됐다 — 계획도 그 시각으로 센다
   const small = ids.find((id) => threadPlanOf(id, T0, false).size === 2)!
@@ -1295,17 +1297,19 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   //    이 값이 바뀌면 첫 댓글 지시문이 바뀐 것이다 — 자리 칸만 고치려다 첫 댓글을 건드리지 않았는지 본다
   //    🔴 2026-11-29 다시 고정 — 꼴 절 말끝 줄에 "니다"면 "…니다/…습니다" 한 구절을 더했다(합쇼체 꼴이 반말 지시로 가던 것).
   //       그 한 줄 밖은 바이트 그대로다(persona-prompt.ts diff 1줄)
+  //    🔴 2026-12-06 다시 고정(댓글 ③) — 35세 이상 · other 지침 · 꼴 줄 · 조언 한계 두 줄 · 「사람이 한 말처럼」 두 줄. 줄마다 `comment3-check` 가 잠근다
   check('⑮ 🔴 자리 칸이 없으면(첫 댓글) 프롬프트가 꼴 판 고정 지문과 바이트 동일하다',
-    shaOf({ reactionType: 'other' }) === 'c472c381dcc7' && shaOf({ reactionType: 'experience' }) === '34545b1c5d26'
-    && shaOf({ reactionType: 'other', grounding: '작년에 무릎 수술을 받았다' }) === '72dd5fa928aa',
+    shaOf({ reactionType: 'other' }) === 'bdc9d28f8616' && shaOf({ reactionType: 'experience' }) === '60a4aca8d29d'
+    && shaOf({ reactionType: 'other', grounding: '작년에 무릎 수술을 받았다' }) === 'd9d55ab09f4d',
     `${shaOf({ reactionType: 'other' })} ${shaOf({ reactionType: 'experience' })} ${shaOf({ reactionType: 'other', grounding: '작년에 무릎 수술을 받았다' })}`)
   const seat = { ordinal: 3, postPersonaMarks: { openers: [], endings: [] }, selfFacts: ['자녀 2명 (고등학생)'], menopauseExperienced: false, spouseStrain: false, reply: true, ownPost: false }
   const text = JSON.stringify(built({ reactionType: 'experience', seat }))
   check('⑮ 🔴 자리 — 자기 사실과 가벼운 일상 경험을 말하게 한다("들려줄 이야기가 없다"가 아니다) · 길이 등급 · 경험담 권유가 없다',
     text.includes('- 자녀 2명 (고등학생)') && text.includes('가벼운 일상 경험')
     && !text.includes('들려줄 자기 이야기가 없습니다') && !text.includes('내 경우') && !text.includes('**한 줄**') && !text.includes('서너 문장'))
-  check('⑮ 🔴 자리 — 병명·약·시술·검사 수치와 제품·업체 권유는 그대로 막고, 갱년기를 안 겪은 사람은 자기 일로 말하지 않는다',
-    text.includes('병명 · 약 이름 · 시술 · 검사 수치') && text.includes('특정 제품 · 업체') && text.includes('갱년기를 직접 겪은 것처럼 말하지 않습니다')
+  // 🔴 댓글 ③(2026-12-06) — 제품 · 업체 이름 금지는 지웠다(질문 글의 답이 바로 그것). 의학 줄은 그대로다
+  check('⑮ 🔴 자리 — 병명·약·시술·검사 수치는 그대로 막고(제품·업체 금지는 지웠다), 갱년기를 안 겪은 사람은 자기 일로 말하지 않는다',
+    text.includes('병명 · 약 이름 · 시술 · 검사 수치') && !text.includes('특정 제품 · 업체') && text.includes('갱년기를 직접 겪은 것처럼 말하지 않습니다')
     && !JSON.stringify(built({ reactionType: 'experience', seat: { ...seat, menopauseExperienced: true } })).includes('갱년기를 직접 겪은 것처럼'))
   check('⑮ 🔴 답글 자리만 — 앞 댓글을 되받지 않게 한다(메아리 방지)',
     text.includes('되받아 쓰지 않습니다') && !JSON.stringify(built({ reactionType: 'other', seat: { ...seat, reply: false } })).includes('되받아 쓰지 않습니다'))
@@ -1391,8 +1395,14 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   const text = '저도 그 드라마 봤어요 주말에 몰아서 봤네요'
   const sevenOf = (input: CommentInput) => checkCommentCandidate(toGateInput({ input, text, sourceTexts: [input.post.title, input.post.bodyDigest] }))
     .gates.find((g) => g.gate === '⑦')?.outcome
-  check('⑯ 🔴 관문 ⑦ — 같은 말이 첫 댓글 입력에서는 막히고 자리 입력에서는 통과한다(배선 확인)',
-    sevenOf(base) === 'regenerate' && sevenOf(seated) === 'pass', `첫 댓글 ${sevenOf(base)} · 자리 ${sevenOf(seated)}`)
+  // 🔴 댓글 ③(2026-12-06) — 첫 댓글에도 일상 경험 판정을 건다(`everydaySeatOf`). 의학 사실은 첫 댓글에서도 근거가 있어야 한다
+  const medicalClaim = '저도 작년에 무릎 수술 받고 한동안 약 먹었어요'
+  const sevenMed = (input: CommentInput) => checkCommentCandidate(toGateInput({ input, text: medicalClaim, sourceTexts: [input.post.title, input.post.bodyDigest] }))
+    .gates.find((g) => g.gate === '⑦')?.outcome
+  check('⑯ 🔴 관문 ⑦ — 가벼운 일상 경험은 첫 댓글 · 자리 입력 모두 통과한다(댓글 ③ 배선 확인)',
+    sevenOf(base) === 'pass' && sevenOf(seated) === 'pass', `첫 댓글 ${sevenOf(base)} · 자리 ${sevenOf(seated)}`)
+  check('⑯ 🔴 관문 ⑦ — 근거 없는 의료 자기 주장은 첫 댓글 · 자리 입력 모두 막는다',
+    sevenMed(base) === 'regenerate' && sevenMed(seated) === 'regenerate', `첫 댓글 ${sevenMed(base)} · 자리 ${sevenMed(seated)}`)
 }
 
 // ═════════ ⑰ 뜨거운 글 판독기는 고객 번들 사슬 밖이다 (밤 4) ═════════

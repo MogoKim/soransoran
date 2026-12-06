@@ -97,10 +97,13 @@ console.log('\n══════ ② 반응 유형 (전수)')
     const per = persona()
     // rebuttal 은 금지 역할이라 따로 본다
     const p = buildPrompt({ persona: per, post: post(), reactionType: rt, reference: refBundle(), form: formEx() })
-    const want = rt !== 'rebuttal'
+    // 🔴 information 은 지침이 없다(댓글 ③) — 어느 계획도 배정하지 않는 역할이라 REACTION_TYPE_INVALID 로 돌아온다
+    const want = rt !== 'rebuttal' && rt !== 'information'
     if (p.ok !== want) offenders.push(`${rt}=${p.ok}`)
   }
-  expect(`${REACTION_TYPES.length}종 전수 — 금지 역할만 차단`, offenders.join(' / '), '')
+  expect(`${REACTION_TYPES.length}종 전수 — 금지 역할 · 지침 없는 역할(information)만 차단`, offenders.join(' / '), '')
+  const info = buildPrompt({ persona: persona(), post: post(), reactionType: 'information', reference: refBundle(), form: formEx() })
+  expect('🔴 information → REACTION_TYPE_INVALID(지침 없음)', codes(info).includes('REACTION_TYPE_INVALID'), true)
   expect('isReactionType(알 수 없는 값)', isReactionType('sarcasm'), false)
 
   const bad = buildPrompt({ persona: persona(), post: post(), reactionType: 'sarcasm', reference: refBundle(), form: formEx() })
@@ -244,8 +247,10 @@ console.log('\n══════ ⑫ 🔴 Wave E — 억지 생활 장면 유�
   expect('🟢 참고 댓글의 경험은 내 경험이 아니라고 말한다',
     sys.includes('그 사람들의 경험은 당신의 경험이 아닙니다'), true)
   expect('🟢 진단·처방 금지는 남는다', sys.includes('진단·처방'), true)
-  expect('🟢 방법 안내 금지는 남는다', sys.includes('방법을 알려주지 않습니다'), true)
-  expect('🟢 판단 금지는 남는다', sys.includes('판단하지 않습니다'), true)
+  // 🔴 댓글 ③(2026-12-06) — 방법 · 판단 금지는 지웠다(질문 글의 답이 바로 그것). 의학 줄 · 단정 줄은 남는다
+  expect('🔴 방법 안내 금지는 지웠다', sys.includes('방법을 알려주지 않습니다'), false)
+  expect('🔴 판단 금지는 지웠다', sys.includes('판단하지 않습니다'), false)
+  expect('🟢 단정 금지는 남는다', sys.includes('지시하거나 단정하지 않습니다'), true)
   const missingCliche = CLICHE_COMFORT_PHRASES.filter((w) => !sys.includes(w))
   expect(`🟢 상투적 위로 ${CLICHE_COMFORT_PHRASES.length}종은 남는다 (실측 0~0.70%)`,
     missingCliche.join(','), '')
@@ -314,8 +319,8 @@ console.log('\n══════ ⑨ 🔴 #9 실패(② 원문 공유)를 겨�
   expect('  낱말을 받는 것은 괜찮다고 말한다', sys.includes('글에 나온 낱말을 받아서 말하는 것은 괜찮습니다'), true)
   expect('  글 내용 요약 금지', sys.includes('글 내용을 다시 요약하지 않습니다.'), true)
   expect('🔴 "한 조각도" · "내 안에 남은 느낌만" 이 없다', sys.includes('한 조각도 그대로') || sys.includes('내 안에 남은 느낌만'), false)
-  expect('방법 안내 금지가 명시된다', sys.includes('방법을 알려주지 않습니다'), true)
-  expect('  판단 금지가 명시된다', sys.includes('판단하지 않습니다'), true)
+  expect('🔴 "답하는 자리가 아니라 곁에 있는 자리" 가 없다(댓글 ③)', sys.includes('곁에 있는 자리'), false)
+  expect('🔴 제품 · 업체 이름 금지가 없다(댓글 ③)', sys.includes('특정 제품'), false)
 }
 
 console.log('\n══════ ⑤ 응답 파싱')

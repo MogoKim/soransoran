@@ -75,6 +75,12 @@ export type CommentInputPost = {
   /** 이미 달린 댓글의 **문맥** — 원문이 아니라 짧은 요약이다 */
   existingCommentDigests: readonly string[]
   /**
+   * 🔴 **이 글에 사진이 있다** (댓글 ③ · 2026-12-06) — 본문 **전체**를 `hasPostPhoto` 로 잰 사실. 없으면 사진 없는 글이다.
+   *    예약 글(/admin/compose)은 Persona 글이라 자동 댓글이 붙고 실사진이 들어간다 — 그 글에 「사진이 없습니다」는 틀린 사실이다.
+   *    모델은 사진을 받지 않는다 — 프롬프트는 「있지만 당신에게는 보이지 않는다」고만 말한다(`PHOTO_UNSEEN_LINE`).
+   */
+  hasPhoto?: true
+  /**
    * 🔴 **추가 댓글 답글 대상의 짧은 요약** (2026-10-14 · PR #704). 첫 댓글에는 **없다** —
    *    없으면 프롬프트가 한 글자도 바뀌지 않는다(`persona-comment-followup-check` 가 바이트 동일을 본다).
    */
@@ -111,6 +117,11 @@ export type ThreadSeat = {
   menopauseExperienced: boolean
   /** 부부 사이가 틀어졌거나 갈라섰는가(`hasSpouseStrain`) — 아니면 부부 불화를 자기 일로 말하지 않는다 */
   spouseStrain: boolean
+  /**
+   * 🔴 이 자리가 대화 계획의 **첫 "글에 답" 자리**인가(댓글 ② · `firstPostOrdinalOf`). 그때만 글의 물음에 답하라는 한 줄이 붙을 수 있다.
+   *    아니면 칸이 없다 — 없으면 프롬프트가 한 글자도 바뀌지 않는다.
+   */
+  firstPostSeat?: true
 }
 
 /** 한 글에서 넘기는 앞 Persona 댓글 표지의 상한(시작 · 끝 각각) */
