@@ -32,7 +32,6 @@ import {
 import { COMMENT_REACTION_ROLES, isAdviceForbidden } from '../../src/lib/persona-reaction-roles'
 import { PRIOR_COMMENT_DIGEST_CHARS, PRIOR_COMMENT_DIGEST_MAX } from '../../src/lib/persona-comment-context'
 import { hasPostPhoto } from '../../src/lib/post-content-format'
-import { postContentToText } from '../../src/lib/post-text'
 import { judgeSourceContext } from '../../src/lib/persona-comment-source-context'
 import { dedupKeyOf } from '../../src/lib/persona-comment-queue'
 import { judgeRealMember } from '../../src/lib/real-member-gate'
@@ -427,8 +426,7 @@ export async function materializeTargets(args: {
       id: pr.id,
       title: pr.title,
       // 🔴 원문 앞부분이다. 개인정보 판정을 통과한 글만 provider 로 간다
-      // 🔴 글자만 자른다 — 에디터 글(예약 글 · 회원 글)은 HTML 이라 태그 · 사진 주소가 모델 입력에 실렸다(12-06). 평문은 그대로
-      bodyDigest: postContentToText(pr.content).slice(0, digestChars),
+      bodyDigest: pr.content.slice(0, digestChars),
       // 🔴 사진 사실은 잘라 낸 요약이 아니라 본문 전체로 잰다(댓글 ③ — 뒤쪽에만 사진이 있는 긴 글)
       ...(hasPostPhoto(pr.content) ? { hasPhoto: true as const } : {}),
       boardLabel: pr.boardType,
