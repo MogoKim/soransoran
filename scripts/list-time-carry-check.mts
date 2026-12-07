@@ -43,7 +43,7 @@ const prevRows = asRecords([
   listRow(item('899', '22:55'), L2350),
   listRow(item('900', '23:10'), L2350),
   listRow(item('901', '23:40'), L2350),
-  listRow(item('120', '2026.01.02.', { sourcePinned: true, sourceRowLabel: '공지' }), L2350),
+  listRow(item('120', '23:00', { sourcePinned: true, sourceRowLabel: '공지' }), L2350),
 ])
 const prev = previousListOf(prevRows, MENU)
 
