@@ -85,10 +85,11 @@ import {
 } from './lib/collect-run-store.mjs'
 import {
   ACCOUNT_DAILY_REQUESTS, candidateWindowOf, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf, cyclesAfterMinute, earlyCandidateOf, expectedLaterNew, findSource,
-  isNewSince, kstMinuteOf, laneOf, listMarkOf, listSourceIdOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, postedAfterOf, sourceIdOf,
-  type CollectLane, type EarlyCandidate, type GuardSourceId, type ListMark, type ListRowTiming,
+  isNewSince, kstMinuteOf, laneOf, listSourceIdOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, postedAfterOf, sourceIdOf,
+  type CollectLane, type EarlyCandidate, type GuardSourceId, type ListRowTiming,
 } from '../src/lib/collect-sources'
 import { LoginWallStop, openAnonymousPage, openLanePages, runListPhase } from './lib/navercafe-list-lane.mjs'
+import { previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
 import {
   alertDueToday, isMemberGateText, judgeSessionExpiry, SESSION_EXPIRY_WARN_DAYS, SESSION_REISSUE_COMMAND,
   CAFE_HOME_URL, SESSION_ALERT, concludeFailedRun, judgeCafeMembership, judgeCollectTerminal, membershipFailureCode, needsMemberCheck,
@@ -621,16 +622,17 @@ async function main() {
     }
 
     // ── ① 목록 — 길(`laneOf`)마다 창 · 장부 · 쪽 규칙이 다르다. 로그인 없는 목록이 막히면 그 회차만 `newest` ──
-    const timingOf = (i: NaverListItem): ListRowTiming => ({
+    // 🔴 쪽 규칙도 앞 목록에서 이어 받은 시각으로 본다(`withCarriedTime`) — 후보 판정과 같은 시각이어야 쪽을 일찍 멈추지 않는다
+    const timingOf = (i: NaverListItem): ListRowTiming => withCarriedTime({
       sourceArticleId: i.sourceArticleId, sourcePinned: i.sourcePinned,
       sourcePostedAt: parsePostedLabel(i.sourcePostedLabel, new Date(listedAtIso)),
       sourcePostedDay: postedDayOfLabel(i.sourcePostedLabel, new Date(listedAtIso)),
-    })
+    }, previousListFor(i.sourceMenuId))
     const phase = await runListPhase({
       cafe: cafe!, selection: PLANNED_LANE.selection, listPage, accountPage,
       navigate: open,
       readList: (page, pageNo, lane) => readList(page, CAFE_ID, pageNo, lane),
-      timingOf, markOf: (lane) => readPreviousMark(lane.menuId), memberCheck,
+      timingOf, markOf: (lane) => previousListFor(lane.menuId)?.mark ?? null, memberCheck,
       now: () => new Date(listedAtIso), pause: () => sleep(randomDelay(DELAY_LIST_MS)),
       log: (line) => console.log(line), timedOut: () => Date.now() - started > RUN_TIMEOUT_MS,
     })
@@ -645,11 +647,15 @@ async function main() {
 
     // ── ② 고르기 ──
     // 🔴 목록을 **본** 시각과 상세를 여는 시각은 다르다 — time lag 조사가 그 차이를 쓴다.
-    //    날짜만 보이는 새 글에는 앞 목록을 읽은 시각을 하한으로 붙인다(`postedAfterOf`).
+    //    날짜만 보이는 줄이 앞 목록에 정확한 시각으로 있었으면 그 시각을 이어 받는다(`withCarriedTime` · 조건 11).
+    //    이어 받지 못한 날짜만 보이는 새 글에는 앞 목록을 읽은 시각을 하한으로 붙인다(`postedAfterOf`).
+    //    🔴 목록 행 · 본문 행이 같은 `rowOf` 를 지난다 — 한쪽만 이어 받으면 후보와 얇은 행의 시각이 갈린다.
+    const rowOf = (i: NaverListItem, body: string, capturedAtIso: string) =>
+      withCarriedTime(buildCollected(CAFE_ID, i, body, capturedAtIso, listedAtIso), previousListFor(i.sourceMenuId))
     const bounded = items.map((i) => ({
-      ...i, sourcePostedAfter: postedAfterOf(buildCollected(CAFE_ID, i, '', listedAtIso, listedAtIso), prevMark),
+      ...i, sourcePostedAfter: postedAfterOf(rowOf(i, '', listedAtIso), prevMark),
     }))
-    const rawRows = bounded.map((i) => buildCollected(CAFE_ID, i, '', listedAtIso, listedAtIso))
+    const rawRows = bounded.map((i) => rowOf(i, '', listedAtIso))
 
     // 🔴 크롤 중 새 글이 올라오면 같은 글이 두 페이지에 걸린다 (실측: 225건 중 1건) — 세기 전에 지운다
     const dedup = dedupeListRows(rawRows)
@@ -768,7 +774,7 @@ async function main() {
         console.log(`  🛑 ${id} — 본문 대신 카페 가입 안내가 나왔다. 이 세션은 ${cafe!.label} 회원이 아니다 — 상세 요청을 멈춘다`)
         break
       }
-      const row = buildCollected(CAFE_ID, known.get(id)!, body, new Date().toISOString(), listedAtIso)
+      const row = rowOf(known.get(id)!, body, new Date().toISOString())
       assertNaverCandidate(row)
       bodyRows += 1
       markRun({ bodyRows })
@@ -1029,7 +1035,7 @@ const open = async (page: NaverPage, url: string, source: GuardSourceId): Promis
  * 🔴 **목록 꼴 확인(`--list-probe`)** — 배포 전 호스트에서 로그인 없는 창 목록이 실제로 어떻게 보이는지 본다.
  *    · 창은 storageState 없는 context 하나뿐이다(`openAnonymousPage`) — 세션 파일을 읽지도 넘기지도 않는다
  *    · 요청은 목록 쪽뿐이다 — 회원 확인 · 본문 · 댓글 요청 0. 로그인 없는 창 장부(`navercafe-list:<cafe>`)에만 센다
- *    · 🔴 파일을 쓰지 않는다 — 목록 파일을 남기면 다음 정기 회차의 표식(`readPreviousMark`)이 바뀐다. 회차 기록도 남기지 않는다
+ *    · 🔴 파일을 쓰지 않는다 — 목록 파일을 남기면 다음 정기 회차의 앞 목록(`readPreviousList`)이 바뀐다. 회차 기록도 남기지 않는다
  *    · 쪽 수는 2쪽(표의 상한이 더 작으면 그만큼) — 하루 목록 상한(13 × 쪽 상한)의 여유 안이다. 글 제목 · 닉네임은 출력하지 않는다(꼴 · 수만)
  */
 async function listProbe(): Promise<void> {
@@ -1088,13 +1094,16 @@ async function listProbe(): Promise<void> {
         + ` · 라벨 예 ${[...new Set(labels.map((l) => l.replace(/\d/g, '9')))].slice(0, 4).join(' | ')}`)
       if (read.items.length === 0) for (const line of summarizeProbes(read.probes)) console.log(`     · ${line}`)
     }
-    const window = candidateWindowOf(listedAt, readPreviousMark(lane.menuId))
-    const timed = items.map((i) => ({
+    // 🔴 정기 회차와 같은 앞 목록 · 같은 이어 받기로 센다 — 확인 실행의 후보 수가 정기 회차와 같아야 한다
+    const prev = previousListFor(lane.menuId)
+    const window = candidateWindowOf(listedAt, prev?.mark ?? null)
+    const timed = items.map((i) => withCarriedTime({
       sourceArticleId: i.sourceArticleId, sourcePinned: i.sourcePinned,
       sourcePostedAt: parsePostedLabel(i.sourcePostedLabel, listedAt), sourcePostedDay: postedDayOfLabel(i.sourcePostedLabel, listedAt),
-    }))
+    }, prev))
     const cands = timed.map((t) => earlyCandidateOf(t, window)).filter((c): c is EarlyCandidate => c !== null)
     console.log(`  ▸ 합 ${items.length}줄 · 후보 창(${new Date(window.fromMs).toISOString()} 뒤 · 쓴 지 1h 이상) 후보 ${cands.length}`
+      + ` · 앞 목록 시각 이어 받음 ${timed.filter((t) => t.sourcePostedAtCarriedFrom !== null).length}`
       + ` · 댓글 읽은 후보 ${items.filter((i) => i.sourceCommentCountRead && timed.some((t) => t.sourceArticleId === i.sourceArticleId && earlyCandidateOf(t, window) !== null)).length}`)
     console.log('  🔴 계정 창 0 · 회원 확인 0 · 본문 0 · 목록 파일 · 회차 기록 쓰기 0')
   } catch (e) {
@@ -1108,24 +1117,34 @@ async function listProbe(): Promise<void> {
 }
 
 /**
- * 🔴 **앞 바퀴 목록의 표식** — 이 카페 · 이 게시판(`menuId` — 그 회차가 도는 길의 게시판)의 가장 최근 목록 파일에서.
+ * 🔴 **앞 바퀴 목록** — 이 카페 · 이 게시판(`menuId` — 그 회차가 도는 길의 게시판)의 가장 최근 목록 파일에서
+ *    표식(가장 큰 글 번호 · 읽은 시각)과 이어 받을 시각(글 번호 → 그 목록이 본 정확한 시각)을 **같은 파일에서** 함께 읽는다(`previousListOf`).
  *    파일 이름의 회차 시각이 정렬 순서다. 다른 게시판 줄(옛 유머 게시판 · 미즈넷 옛 전체글)은 세지 않는다. 못 읽으면 다음 파일을 본다.
  */
-function readPreviousMark(menuId: string): ListMark | null {
+function readPreviousList(menuId: string): PreviousList | null {
   let names: string[] = []
   try { names = readdirSync(DATA_DIR) } catch { return null }
   const re = new RegExp(`^navercafe-${CAFE_ID}-\\d{8}-\\d{6}\\.list\\.jsonl$`)
   for (const name of names.filter((n) => re.test(n)).sort().reverse().slice(0, 20)) {
     try {
       const rows = readFileSync(join(DATA_DIR, name), 'utf-8').split('\n').filter((l) => l.trim() !== '')
-        .map((l) => JSON.parse(l) as { sourceArticleId?: unknown; sourcePinned?: unknown; sourceMenuId?: unknown; sourceListedAt?: unknown })
-        .filter((r) => r.sourceMenuId === menuId && typeof r.sourceArticleId === 'string')
-      const listedAt = typeof rows[0]?.sourceListedAt === 'string' ? rows[0].sourceListedAt : ''
-      const mark = listMarkOf(rows.map((r) => ({ sourceArticleId: r.sourceArticleId as string, sourcePinned: r.sourcePinned === true })), listedAt)
-      if (mark !== null) return mark
+        .map((l) => JSON.parse(l) as Record<string, unknown>)
+      const prev = previousListOf(rows, menuId)
+      if (prev !== null) return prev
     } catch { /* 깨진 파일은 건너뛴다 — 다음 파일을 본다 */ }
   }
   return null
+}
+
+/**
+ * 🔴 **한 회차에 앞 목록은 한 번만 읽는다** — 이 회차가 자기 목록 파일을 쓴 뒤(본문 행을 만들 때) 다시 읽으면
+ *    자기 파일을 「앞 목록」으로 집는다. 게시판마다 처음 부른 값을 끝까지 쓴다. 게시판을 모르면(옛 줄) 앞 목록 없음.
+ */
+const previousLists = new Map<string, PreviousList | null>()
+function previousListFor(menuId: string | null | undefined): PreviousList | null {
+  if (typeof menuId !== 'string' || menuId === '') return null
+  if (!previousLists.has(menuId)) previousLists.set(menuId, readPreviousList(menuId))
+  return previousLists.get(menuId) ?? null
 }
 
 const latestIso = (a: string | null, b: string | null): string | null =>
