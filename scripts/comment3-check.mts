@@ -13,9 +13,11 @@
  *            ③ 2개 통과 3개 regenerate · 첫 댓글 ⑦ 일상 경험 통과 · 의료 자기 주장은 막음
  *   ⑤ 그대로 두는 것 — 진단 · 처방 · 약 · 용량 줄 · 출처 이름 · 브랜드 금지어 · 원문 옮겨 적기 금지
  *   ⑥ 사진 사실 — 실사진이 든 글은 「있지만 보이지 않는다」 · 판정은 본문 전체 · 평문 `<img` 글자는 사진 아님
+ *   ⑦ 요약은 글자만 — 에디터 HTML 글의 태그 · 사진 주소 0 · 평문 바이트 그대로 · 러너 조건 import(12-06)
  *
  * 🔴 변이(`comment3-mutation.mts`)가 저장소 사본에서 옛 문구를 되살려 이 검사가 FAIL 하는지 본다.
  */
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -308,6 +310,39 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
   const schedSrc = readFileSync(join(here, '..', 'src', 'lib', 'operator-schedule.ts'), 'utf8')
   check('🔴 예약 글 사진 권리 확인이 같은 함수를 쓴다(판정식 두 벌 0)',
     schedSrc.includes('const hasImage = hasPostPhoto(content)') && !schedSrc.includes('/<img\\b/i'))
+
+  // ─────────────────────────────────────────────────────────
+  console.log('\n⑦ 본문 요약은 글자만 — 에디터 글(예약 글 · 회원 글)의 태그 · 사진 주소가 모델 입력에 실리지 않는다 (12-06)')
+  // ─────────────────────────────────────────────────────────
+  const ENT_HTML = '<p>김장 40포기 &amp; 깍두기</p><p><img src="https://example.invalid/a.jpg" alt="배추"></p><p>허리가 끊어질 것 같네요<br>내일은 쉬어요</p>'
+  const mEnt = await firstInputOf(ENT_HTML)
+  const fuEnt = followupInputPostOf({
+    post: { id: 'c3-fu-ent', title: Q_TITLE, content: ENT_HTML, boardType: 'THIRTIES' },
+    liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
+    persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
+    authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
+  })
+  const tagFree = (s: string | undefined): boolean => s !== undefined && !/<\/?[a-z][^>]*>/i.test(s) && !s.includes('example.invalid')
+  for (const [k, d] of [['first', mPhoto?.bodyDigest], ['followup', fu.bodyDigest], ['first-ent', mEnt?.bodyDigest], ['followup-ent', fuEnt.bodyDigest]] as const) {
+    check(`🔴 HTML 글 요약에 태그 · 사진 주소 0 — ${k}`, tagFree(d), String(d).slice(0, 80))
+  }
+  check('🔴 HTML 글 요약 — 사람이 쓴 문장은 남는다 · 엔티티는 풀린다(첫 댓글 · 추가 댓글 같은 값)',
+    mEnt?.bodyDigest === '김장 40포기 & 깍두기  허리가 끊어질 것 같네요 내일은 쉬어요' && fuEnt.bodyDigest === mEnt?.bodyDigest, String(mEnt?.bodyDigest))
+  check('🔴 HTML 글 — 사진 사실은 그대로(요약을 글자로 바꿔도 hasPhoto 는 본문 전체로)', mEnt?.hasPhoto === true && fuEnt.hasPhoto === true)
+  // 평문 글 — 바이트까지 예전과 같다(평문 안의 `<img` 글자도 그대로 남는다)
+  check('🔴 평문 글 요약 바이트 그대로 — 첫 댓글 · 추가 댓글', mText?.bodyDigest === IMG_TEXT && fuText.bodyDigest === IMG_TEXT)
+  const fuPlain = followup({ ordinal: 3, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } }, 3)
+  check('🔴 평문 글 요약 바이트 그대로 — 기존 추가 댓글 fixture', fuPlain.bodyDigest === Q_BODY)
+
+  // 🔴 운영 러너는 `npx tsx` 를 tsconfig 지정 없이 돌린다 — server-only 를 부르는 모듈이 섞이면 회차가 통째로 죽는다
+  //    🔴 부모 tsx 는 `--tsconfig tsconfig.ops.json` 을 `TSX_TSCONFIG_PATH` 로 자식에게 물려준다 — 그대로 두면 자식도
+  //       server-only shim 을 풀어 이 시험이 늘 통과한다(변이가 살아남아 잡은 죽은 방어 · 12-06). 러너처럼 그 변수 없이 띄운다
+  const repo = join(here, '..')
+  const runnerEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'TSX_TSCONFIG_PATH'))
+  for (const f of ['scripts/lib/persona-comment-targets.ts', 'scripts/lib/persona-comment-followup-run.mts']) {
+    const r = spawnSync('npx', ['tsx', '-e', `import('./${f}').then(() => process.exit(0), (e) => { console.error(String(e)); process.exit(3) })`], { cwd: repo, env: runnerEnv, encoding: 'utf-8' })
+    check(`🔴 러너 조건(tsconfig 지정 없음)에서 import 된다 — ${f}`, r.status === 0, (r.stderr ?? '').split('\n').find((l) => l.includes('Error')) ?? '')
+  }
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} ${pass} pass · ${fail} fail — DB 0 · provider 0 · env 0`)

@@ -5,7 +5,7 @@ import {
 } from '../../src/lib/persona-reference-supplement'
 import type { VoiceReferenceBundle } from '../../src/lib/persona-voice-reference'
 import {
-  planAppendOnlyBundles, planBundles, type LocalComment, type VoiceBandCap,
+  planAppendOnlyBundles, planBundles, type LocalComment, type PopulationVoiceBands, type VoiceBandCap,
 } from './persona-reference-store.mjs'
 import {
   assignmentDigest, serializeSupplementAsset, serializeSupplementManifest, sha256,
@@ -28,6 +28,11 @@ export function planSupplementSnapshot(input: {
    *    다른 상한으로 다시 계획하면 묶음이 우연히 같아도 digest 가 달라져 apply 가 멈춘다.
    */
   evidenceUntil?: string
+  /**
+   * 🔴 기존 집단 voiceBand(판정과 같은 정의) — 주면 새 묶음이 집단 상한도 지킨다(`planAppendOnlyBundles` ①′).
+   *    측정(`persona:expansion`)과 기록(`persona:reference-supplement-build`)이 같은 값을 넘겨야 카드 말투와 apply 묶음이 같다.
+   */
+  populationVoiceBands?: PopulationVoiceBands
 }): {
   ok: boolean
   problems: string[]
@@ -56,6 +61,7 @@ export function planSupplementSnapshot(input: {
     productionCodes: occupiedCodes,
     newCodes,
     occupiedBundles: frozenBundles,
+    ...(input.populationVoiceBands === undefined ? {} : { populationVoiceBands: input.populationVoiceBands }),
   })
   const problems: string[] = []
   if (overlap.length > 0) problems.push(`FROZEN_NEW_OVERLAP:${overlap.join(',')}`)
