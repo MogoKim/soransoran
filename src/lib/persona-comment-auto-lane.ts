@@ -229,17 +229,29 @@ export const COMMENT_LOOP_BUDGET_ENV = {
  *      창업자 11-19 승인 D30 총비용 $3.00 안 — 공급 승인 천장 $1.80 + 댓글 $0.90 + 감사 $0.30 = $3.00.
  *    · `d50` $1.50 — 그날 결정이 D50 인 날만(창업자 11-24 승인 · 평균 7 + 뜨거운 글의 장부 기대 $0.66~0.96 위에 예약금 여유).
  *      D50 총비용 $5.00 안 — $1.80 + $1.50 + $0.30 = $3.60.
+ *    · `d100` — 그날 결정이 D100 인 날만(2026-12-07 칸 · FABLE-1207 판정 4 ③). 칸이 없으면 d100 날이 base $0.90 으로
+ *      떨어져 첫 댓글 100건을 사지 못한다. 값은 창업자 몫이라, 답이 오기 전에는 승인된 가장 높은 칸(d50)을 넘지 않는다.
  */
-export const COMMENT_DAILY_USD_CAP = { base: 0.9, d50: 1.5 } as const
+export const COMMENT_DAILY_USD_CAP = {
+  base: 0.9,
+  d50: 1.5,
+  // 창업자 승인 대기 · 12-09 메인 (그 전에는 d50 칸 값)
+  d100: 1.5,
+} as const satisfies { base: number } & Partial<Record<RuntimeStage, number>>
+
+/** 단계 이름 → 그 단계 칸. 칸이 없는 단계(d1~d30)는 표에 없다 — 아래 조회가 base 로 읽는다 */
+const COMMENT_STAGE_CAP: Readonly<Partial<Record<RuntimeStage, number>>> = COMMENT_DAILY_USD_CAP
 
 /**
- * 🔴 **그날 단계의 댓글 천장.** `d50` 이면 d50 칸, 그 밖(d1~d30 · 모름 = null)은 base — 🔴 null 을 내지 않는다.
+ * 🔴 **그날 단계의 댓글 천장 — 「그 단계의 칸」 조회.** 칸이 있는 단계(d50 · d100)는 그 칸, 그 밖(d1~d30 · 모름 = null)은
+ *    base — 🔴 null 을 내지 않는다. (2026-12-07) `stage === 'd50'` 직접 비교를 지웠다 — 다음 단계가 생길 때마다
+ *    그 단계가 base 로 떨어졌다. 이제 단계를 더하는 일은 위 표에 칸 한 줄이다.
  *    모름을 null 로 닫으면 오늘 그대로 도는 첫 댓글까지 멈추고(`missingBudgetEnvNames`), 비용 신호는 `NO_BUDGET` →
  *    `COST_UNKNOWN` 이라 하루 증거가 PASS 가 되지 못한다. 단계는 부르는 쪽이 넘긴다 — 러너는 그날 결정 판독(`followupStageOf`),
  *    컨트롤러는 **판정하는 그날**의 결정 단계다(지난 날을 오늘 단계로 다시 재지 않는다).
  */
 export const commentDailyCapOf = (stage: RuntimeStage | null): number =>
-  stage === 'd50' ? COMMENT_DAILY_USD_CAP.d50 : COMMENT_DAILY_USD_CAP.base
+  (stage === null ? undefined : COMMENT_STAGE_CAP[stage]) ?? COMMENT_DAILY_USD_CAP.base
 /** env 가 없을 때의 기본값 — 🔴 D10까지 쓰던 $0.20을 유지한다. D20은 실측 뒤 env를 명시해야 한다 */
 export const COMMENT_LOOP_DAILY_USD_DEFAULT = 0.2
 /**

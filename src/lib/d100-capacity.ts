@@ -98,12 +98,14 @@ export type D100Plan = {
  *    앞판은 `publishSlotCount` 를 계획값으로만 적어 두었다. 실제 슬롯은 **러너 프로필
  *    `scale-profile.RUNTIME_PROFILES` 하나**가 정본이다 (2026-09-29 generic scheduler 배선).
  *    · d1·d3·d5·d10 — `PROFILES` 그대로(launchd 발행 러너 — 2026-09-30 GitHub 예약 제거)
- *    · d20·d30·d50 — 파생 슬롯(로컬 heartbeat 10분 격자). 🔴 감당한다는 뜻이지 열렸다는 뜻이 아니다 —
- *      시험은 D20+ preflight 의 hard gate(슬롯 물리 발행 용량 · Persona · 비용 · runner 등)가 막는다(별도 승인 천장 없음)
- *    · d100 — 러너 프로필이 없다. 지금 러너 용량·댓글 예산으로는 열 수 없다(열 수 있는 천장 d50) → `supported: false`
+ *    · d20·d30·d50·d100 — 파생 슬롯(로컬 heartbeat 격자). 🔴 감당한다는 뜻이지 열렸다는 뜻이 아니다 —
+ *      시험은 D20+ preflight 의 hard gate(슬롯 물리 발행 용량 · Persona · 비용 · runner 등)가 막고,
+ *      사다리가 스스로 오르는 맨 위 칸은 `LADDER_TOP_STAGE`(지금 d50)다
+ *    · d100 — (2026-12-07) 러너 프로필이 생겼다. 지금 격자(한 틱 한 건)로는 바퀴 몫이 담기지 않아 자리가 0 이다 →
+ *      `slotsInsufficient`. 격자 작업이 자리를 담으면 같은 식이 저절로 `supported` 가 된다
  */
 export type SchedulerSupport = {
-  /** 대응하는 러너 단계 — 없으면 `null` (d100) */
+  /** 대응하는 러너 단계 — 없으면 `null` (D100 표에는 있지만 러너 목록에 없는 단계 · 지금은 없다) */
   releaseStage: RuntimeStage | null
   /** 하루 예약된 회차 수 — 프로필이 없으면 `null` */
   scheduledSlotsPerDay: number | null

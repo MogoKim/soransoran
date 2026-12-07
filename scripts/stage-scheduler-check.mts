@@ -54,7 +54,7 @@ import {
 } from '../src/lib/stage-evidence'
 import { auditTarget } from '../src/lib/auto-ready-v2'
 import {
-  validateStoredDecision, nextStage, STAGE_DECISION_VERSION, DECISION_WRITER,
+  validateStoredDecision, nextStage, STAGE_DECISION_VERSION, DECISION_WRITER, LADDER_TOP_STAGE,
   type ValidatedStageDecision, type StageDecision,
 } from '../src/lib/stage-decision-contract'
 import {
@@ -111,8 +111,8 @@ const SIDE_OK: EvidenceSideSignals = {
 
 // ─────────────────────────────────────────────────────────
 section('① 단계 목록 · 목표')
-check('러너 단계 = RELEASE_STAGES(d1·d3·d5·d10) + d20·d30·d50 · 표현 단계는 그 위 d100',
-  RELEASE_STAGES.every((s, i) => RUNTIME_STAGES[i] === s) && RUNTIME_STAGES.join(',') === 'd1,d3,d5,d10,d20,d30,d50'
+check('러너 단계 = RELEASE_STAGES(d1·d3·d5·d10) + d20·d30·d50·d100 (2026-12-07 D100 배선) · 관문 단계도 같은 목록',
+  RELEASE_STAGES.every((s, i) => RUNTIME_STAGES[i] === s) && RUNTIME_STAGES.join(',') === 'd1,d3,d5,d10,d20,d30,d50,d100'
   && GENERIC_STAGES.join(',') === 'd1,d3,d5,d10,d20,d30,d50,d100')
 check('🔴 RELEASE_STAGES · PROFILES 는 d1~d10 그대로다(GitHub 예약 합집합 불변 · D100 용량표 슬롯은 RUNTIME_PROFILES 를 읽는다)',
   RELEASE_STAGES.join(',') === 'd1,d3,d5,d10' && Object.keys(PROFILES).join(',') === 'd1,d3,d5,d10')
@@ -121,14 +121,15 @@ for (const s of ['d20', 'd30', 'd50', 'd100'] as const) {
   check(`${s} 목표 ${genericDailyTarget(s)} = 창업자 계획 publicPostsPerDay ${d100Plan(s).publicPostsPerDay}`,
     genericDailyTarget(s) === d100Plan(s).publicPostsPerDay)
 }
-check('d100 은 러너 단계가 아니다(표현만)', !isRuntimeStage('d100') && HIGHEST_RUNTIME_STAGE === 'd50')
+check('d100 은 러너 단계다 · 그러나 사다리가 스스로 오르는 천장은 d50 이다(LADDER_TOP_STAGE)',
+  isRuntimeStage('d100') && HIGHEST_RUNTIME_STAGE === 'd100' && LADDER_TOP_STAGE === 'd50')
 check('다음 칸(저장 계약 정본) d10 → d20 · d30 → d50 · d50 → 없음',
   nextStage('d10') === 'd20' && nextStage('d30') === 'd50' && nextStage('d50') === null)
 check('표현 사다리 d50 → d100 · d100 → 없음', genericNextStage('d50') === 'd100' && genericNextStage('d100') === null)
 
 // ─────────────────────────────────────────────────────────
 section('② 🔴 승인 천장 env 없음 — 러너 단계 해석만')
-check('러너 env 해석 — d20 은 d20 · d100 은 러너 밖이라 d1', resolveRuntimeStage('d20').stage === 'd20' && resolveRuntimeStage('d100').stage === 'd1')
+check('러너 env 해석 — d20 은 d20 · d100 은 d100(d1 로 떨어지지 않는다)', resolveRuntimeStage('d20').stage === 'd20' && resolveRuntimeStage('d100').stage === 'd100')
 check('🔴 🔴 **천장 해석(resolveCeiling) · D20 전용 관문(needsExtendedGate) 이 없다 — D3~D100 한 관문**', (() => {
   const src = readFileSync('src/lib/stage-ladder-generic.ts', 'utf-8')
   return !/export function resolveCeiling|export function needsExtendedGate|export function extendedTrialBlocks/.test(src)
@@ -167,7 +168,8 @@ for (const m of [23 * 60 + 30, 23 * 60 + 50]) {
   check(`🔴 ${cycleLabel(m)} 자리 — 60분 안 댓글 시도 ${c.runs}회 = ${GRID.attempts}회 (자정 넘는 회차 포함 · 첫 대기 ${c.firstWait}분)`,
     c.runs === GRID.attempts && c.firstWait !== null && c.firstWait <= COMMENT_RUNNER_MAX_GAP_MINUTES)
 }
-for (const s of RUNTIME_STAGES) {
+// 🔴 d100 은 바퀴 몫이 지금 격자에 담길 때만 같은 계약으로 본다 — 담기지 않는 동안의 막힘은 아래 [blocker 실측] 이 본다
+for (const s of RUNTIME_STAGES.filter((st) => st !== 'd100' || cycleSlotsOf(genericDailyTarget(st)).ok)) {
   const p = profileOf(s)
   const probs = verifyGenericProfile(p, GRID)
   const mins = p.slots.map(minuteOfDay)
@@ -1080,12 +1082,14 @@ for (const [mode, code] of [['human', 'PUBLISH_SHORT'], ['manualRun', 'PUBLISH_S
 
 // S11 — D100 용량표는 러너 프로필과 같다 · 승격은 TRIAL → 증거 PASS 하나뿐
 {
-  check('🔴 S11 D100 용량표 = 러너 프로필 — d20·d30·d50 감당(슬롯 = RUNTIME_PROFILES) · d100 은 schedulerUnsupported',
+  check('🔴 S11 D100 용량표 = 러너 프로필 — d20·d30·d50 감당(슬롯 = RUNTIME_PROFILES) · d100 은 자기 프로필 자리 수(담기지 않으면 slotsInsufficient)',
     (['d20', 'd30', 'd50'] as const).every((s) => {
       const sc = schedulerSupportOf(s)
       return sc.supported && sc.releaseStage === s && sc.scheduledSlotsPerDay === RUNTIME_PROFILES[s].slots.length
         && sc.actualDailyPublishable === d100Plan(s).publicPostsPerDay
-    }) && !schedulerSupportOf('d100').supported && schedulerSupportOf('d100').reason === 'schedulerUnsupported')
+    }) && schedulerSupportOf('d100').releaseStage === 'd100'
+    && schedulerSupportOf('d100').scheduledSlotsPerDay === RUNTIME_PROFILES.d100.slots.length
+    && (RUNTIME_PROFILES.d100.slots.length >= 100 || schedulerSupportOf('d100').reason === 'slotsInsufficient'))
   check('🔴 🔴 S11 지속 승격(judgePromotion → SUSTAIN) 경로가 없다 — v5 는 SUSTAIN 을 저장하지 않는다', (() => {
     const cap = readFileSync('src/lib/d100-capacity.ts', 'utf-8')
     const v = validateStoredDecision({ row: {
@@ -1114,8 +1118,9 @@ for (const [mode, code] of [['human', 'PUBLISH_SHORT'], ['manualRun', 'PUBLISH_S
   check('🔴 계약 — TRIAL d20 이 기반 d5 에서 뛰면 거절 · 근거 없으면 거절', !V(trial({ trialBase: 'd5' })) && !V(trial({ basis: undefined })))
   check('🔴 계약 — TRIAL 에 PREFLIGHT_FAIL · PREFLIGHT_UNKNOWN · LATE_START 가 붙으면 거절',
     (['PREFLIGHT_FAIL', 'PREFLIGHT_UNKNOWN', 'LATE_START'] as const).every((code) => !V({ ...trial({}), blocks: [{ code, reason: 'x' }] })))
-  check('🔴 계약 — 공개가 천장 위(d30 > d20)면 거절 · d100 은 저장 단계가 아니다',
-    !V({ release: 'd30' }) && !V({ capacity: 'd100' }) && !V({ release: 'd100', capacity: 'd100' }))
+  check('🔴 계약 — 공개가 천장 위(d30 > d20)면 거절 · 준비 칸 d100 은 사다리 천장(d50) 위라 거절 · 공개 = 준비 = d100(예행)은 읽는다',
+    !V({ release: 'd30' }) && !V({ capacity: 'd100' }) && !V({ state: 'PREPARE', release: 'd50', capacity: 'd100' })
+    && V({ state: 'HOLD', release: 'd100', capacity: 'd100' }))
 }
 
 // ─────────────────────────────────────────────────────────

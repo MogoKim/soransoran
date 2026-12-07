@@ -634,10 +634,12 @@ console.log('\n⑫ 🔴 🔴 필수 행동 17 — 고치면 반드시 여기서 
   })())
 
   /**
-   * ⑩ D20·D30·D50 은 러너 프로필(`RUNTIME_PROFILES` · heartbeat 격자)로 감당한다 · D100 은 러너 밖이다 (2026-09-29 계약 정렬).
-   *    🔴 감당한다 ≠ 열렸다 — 승인 천장(지금 d10)과 D20+ preflight 가 막는다(`stage:scheduler-check` S2·S7·S11).
+   * ⑩ D20·D30·D50 은 러너 프로필(`RUNTIME_PROFILES` · heartbeat 격자)로 감당한다 (2026-09-29 계약 정렬).
+   *    D100 은 (2026-12-07) 러너 프로필을 갖는다 — 감당 여부는 그 자리 수가 정한다. 지금 격자(한 틱 한 건)는 바퀴 몫을 담지 못해
+   *    자리 0 · `slotsInsufficient` 이고, 격자 작업이 담으면 같은 식이 `supported` 가 된다(손으로 적은 판정이 아니다).
+   *    🔴 감당한다 ≠ 열렸다 — 사다리 천장(`LADDER_TOP_STAGE` · d50)과 D20+ preflight 가 막는다(`d100-stage-wiring-check` ④).
    */
-  check('🔴 ⑩ **D20·D30·D50 은 러너 슬롯으로 감당한다 · D100 은 schedulerUnsupported (러너 용량·예산 밖)**', (() => {
+  check('🔴 ⑩ **D20·D30·D50 은 러너 슬롯으로 감당한다 · D100 은 러너 프로필 자리 수로 판정한다(담기지 않으면 slotsInsufficient)**', (() => {
     const ok = (['d20', 'd30', 'd50'] as const).every((st) => {
       const sc = schedulerSupportOf(st)
       return sc.supported && sc.reason === null && sc.releaseStage === st
@@ -645,8 +647,9 @@ console.log('\n⑫ 🔴 🔴 필수 행동 17 — 고치면 반드시 여기서 
         && sc.actualDailyPublishable === d100Plan(st).publicPostsPerDay
     })
     const sc100 = schedulerSupportOf('d100')
-    return ok && !sc100.supported && sc100.reason === 'schedulerUnsupported'
-      && sc100.scheduledSlotsPerDay === null && sc100.releaseStage === null
+    const slots100 = RUNTIME_PROFILES.d100.slots.length
+    return ok && sc100.releaseStage === 'd100' && sc100.scheduledSlotsPerDay === slots100
+      && (slots100 >= 100 ? sc100.supported && sc100.reason === null : !sc100.supported && sc100.reason === 'slotsInsufficient')
   })())
 
   // ⑪ d3·d5·d10 은 실제 cron 으로 감당한다
@@ -1578,10 +1581,9 @@ console.log('\n⑳ 🔴 🔴 Persona 두 목표 — canary 하한과 지속 다�
     (['d3', 'd5', 'd10'] as const).every((st) => PERSONA_CANARY_FLOOR[st] === PERSONA_SUSTAINED_TARGET[st])
     && (['d20', 'd30', 'd50', 'd100'] as const).every((st) => PERSONA_SUSTAINED_TARGET[st] > PERSONA_CANARY_FLOOR[st]))
 
-  // 🔴 D20+ 는 지속 목표를 **지금** 보고한다 — 러너 프로필이 없는 D100 도 마찬가지다
-  check('🔴 🔴 **D20+ 는 지속 목표를 보고한다 — 러너 프로필이 없는 D100 포함**',
-    schedulerSupportOf('d100').releaseStage === null
-    && (['d20', 'd30', 'd50', 'd100'] as const).every((st) => {
+  // 🔴 D20+ 는 지속 목표를 **지금** 보고한다 — 아직 열리지 않은 D100(러너 프로필은 있고 자리는 격자 작업 뒤)도 마찬가지다
+  check('🔴 🔴 **D20+ 는 지속 목표를 보고한다 — 열리지 않은 D100 포함**',
+    (['d20', 'd30', 'd50', 'd100'] as const).every((st) => {
       const r = personaTargetReport(st, 0)
       return r.sustainedTarget === SUSTAINED[st] && r.sustainedGap === SUSTAINED[st]
     }))

@@ -61,7 +61,7 @@ import {
 } from './lib/persona-comment-runner-template'
 import { DEPLOY_QUIESCE_JOBS } from './lib/runtime-quiesce-jobs'
 import { auditLedgerDir } from './lib/auto-ready-semantic-provider.mjs'
-import { RUNTIME_STAGES } from '../src/lib/scale-profile'
+import { RUNTIME_STAGES, type RuntimeStage } from '../src/lib/scale-profile'
 import { decisionStageEnv } from '../src/lib/scale-runtime'
 import { followupStageOf } from '../src/lib/persona-comment-followup'
 import { kstDateString } from '../src/lib/release-canary'
@@ -166,15 +166,17 @@ console.log('\n③ 예산 env — 기본값 · 그날 단계 천장 · 잘못 �
     d.limits.runRequestCap === 2 * BOOTSTRAP_SLOTS_PER_POST, `${d.limits.runRequestCap}`)
   check('🟢 기본값은 그날 단계로 올라가지 않는다 — D50 날도 env 가 없으면 기본값', commentLoopLimitsFromEnv({}, 'd50').limits.dailyUsd === d.limits.dailyUsd)
   // 🔴 천장 값은 상수에서 읽는다(값 고정은 stage-scheduler-check 의 비용 상한 정본 한 줄) — 여기는 단계 → 칸의 갈림만 본다
-  check('🔴 🔴 **그날 단계 천장 — d50 만 d50 칸 · d1~d30 과 모름(null)은 base 칸 · null 을 내지 않는다**',
-    commentDailyCapOf('d50') === COMMENT_DAILY_USD_CAP.d50
-    && [...RUNTIME_STAGES.filter((s) => s !== 'd50'), null].every((s) => commentDailyCapOf(s) === COMMENT_DAILY_USD_CAP.base)
+  // (2026-12-07) 칸은 d50 · d100 둘이다(`d100-stage-wiring-check` ③ 이 d100 칸을 따로 본다)
+  const stageCap = (s: RuntimeStage | null): number =>
+    s === 'd50' ? COMMENT_DAILY_USD_CAP.d50 : s === 'd100' ? COMMENT_DAILY_USD_CAP.d100 : COMMENT_DAILY_USD_CAP.base
+  check('🔴 🔴 **그날 단계 천장 — d50 · d100 은 제 칸 · d1~d30 과 모름(null)은 base 칸 · null 을 내지 않는다**',
+    commentDailyCapOf('d50') === COMMENT_DAILY_USD_CAP.d50 && commentDailyCapOf('d100') === COMMENT_DAILY_USD_CAP.d100
+    && [...RUNTIME_STAGES.filter((s) => s !== 'd50' && s !== 'd100'), null].every((s) => commentDailyCapOf(s) === COMMENT_DAILY_USD_CAP.base)
     && COMMENT_DAILY_USD_CAP.d50 > COMMENT_DAILY_USD_CAP.base)
   check('🔴 단계는 기본값 없는 필수 인자다(부르는 곳마다 그날 단계를 넘긴다)', commentLoopLimitsFromEnv.length === 2)
   for (const s of [...RUNTIME_STAGES, null]) {
     const v = commentLoopLimitsFromEnv(daily('2.0'), s).limits.dailyUsd
-    check(`🔴 env $2.00 · 단계 ${s ?? '모름'} → ${s === 'd50' ? 'd50' : 'base'} 칸으로 내린다`,
-      v === (s === 'd50' ? COMMENT_DAILY_USD_CAP.d50 : COMMENT_DAILY_USD_CAP.base), String(v))
+    check(`🔴 env $2.00 · 단계 ${s ?? '모름'} → ${s === 'd50' || s === 'd100' ? s : 'base'} 칸으로 내린다`, v === stageCap(s), String(v))
   }
   const atCap = commentLoopLimitsFromEnv(daily(String(COMMENT_DAILY_USD_CAP.base)), 'd30')
   check('🟢 env = base 천장이면 그대로 읽는다', atCap.limits.dailyUsd === COMMENT_DAILY_USD_CAP.base)

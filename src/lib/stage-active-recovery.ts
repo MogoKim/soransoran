@@ -29,8 +29,8 @@ export const ACTIVE_RECOVERY_FINAL_WRITE_ATTEMPTS = 3
 export const ACTIVE_RECOVERY_COMPLETION_DEADLINE_MINUTE_KST = 7 * 60 + 50
 /** 07:00에 시작해도 07:50까지 기존 공급 본체가 결말 기록을 닫을 수 있다. */
 export const ACTIVE_RECOVERY_MAX_RUNTIME_MS = 50 * 60_000
-// RuntimeStage가 실제로 배선된 단계만 연다. d100은 GenericStage 문서 단계이지만
-// 아직 controller runtime target이 아니므로 별도 scheduler/profile 배선 전에는 열지 않는다.
+// 제한 복구가 받는 시험 대상 단계. d100 은 (2026-12-07) 러너 단계가 됐지만 사다리 천장(`LADDER_TOP_STAGE` · d50) 밖이라
+// 시험 대상이 되지 않는다 — 천장을 d100 으로 여는 PR 이 이 목록에 d100 을 넣을지 함께 정한다.
 const ACTIVE_RECOVERY_TARGETS = new Set<RuntimeStage>(['d20', 'd30', 'd50'])
 
 export function kstMinuteOf(d: Date): number {
