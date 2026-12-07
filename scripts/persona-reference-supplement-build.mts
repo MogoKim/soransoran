@@ -18,7 +18,9 @@ import { fileURLToPath } from 'node:url'
 
 import { PrismaClient } from '@prisma/client'
 
-import { checkCohortKeys, COHORT_EXPANSION_FIXTURES, COHORTS, RUNNABLE_COHORTS } from '../src/lib/persona-cohort'
+import { checkCohortKeys, COHORT_EXPANSION_FIXTURES, COHORTS, PRODUCTION_PERSONA_CODES, RUNNABLE_COHORTS } from '../src/lib/persona-cohort'
+import { axisCounts, populationExistingSubjects } from '../src/lib/persona-expansion'
+import { parsePoolDoc } from '../src/lib/persona-pool-card'
 import {
   activeSupplementPaths, previousSupplementGeneration, SUPPLEMENT_LATEST_GENERATION,
 } from '../src/lib/persona-reference-supplement'
@@ -31,6 +33,7 @@ import {
 } from './lib/voice-evidence-capture.mjs'
 import { readUsableVoiceEvidence } from './lib/voice-evidence-status.mjs'
 import { loadCanonAsset, planBundles } from './lib/persona-reference-store.mjs'
+import { PERSONA_POOL_DOC } from './lib/voice-runtime.mjs'
 import { planSupplementSnapshot } from './lib/persona-reference-supplement-plan.mjs'
 import {
   assignmentDigest, readSupplementSnapshot, writeSupplementSnapshot,
@@ -186,6 +189,14 @@ try {
 if (evidence.status.insecureFiles > 0) fail(`권한이 느슨한 evidence 파일 ${evidence.status.insecureFiles}개`)
 const generatedAt = new Date().toISOString()
 const reasonText = REASON === '' ? 'dry-run' : REASON
+// 🔴 기존 집단 voiceBand — 측정(`persona:expansion` ④)의 판정이 세는 집단과 같은 정의 · 같은 값(운영 universe − 이번 새 코드의 정본 카드).
+//    측정과 기록이 다른 값을 넘기면 카드 말투(측정)와 apply 묶음(기록)이 갈린다
+const pool = parsePoolDoc(readFileSync(join(process.cwd(), PERSONA_POOL_DOC), 'utf-8'))
+if (pool.problems.length > 0) fail(`정본 카드를 읽지 못했다: ${pool.problems.join(' / ')}`)
+const newCodeSet = new Set(newCodes)
+const populationExisting = populationExistingSubjects({
+  cards: pool.cards, productionCodes: PRODUCTION_PERSONA_CODES.filter((code) => !newCodeSet.has(code)),
+})
 const plan = planSupplementSnapshot({
   canonRows: canon.rows,
   extraRows: evidence.rows,
@@ -195,6 +206,7 @@ const plan = planSupplementSnapshot({
   baseSourceDigest: canonDigest,
   saltId: validSalt.saltId,
   generatedAt,
+  populationVoiceBands: axisCounts(populationExisting, 'voiceBand'),
   // 🔴 manifest 사유에 상한을 남긴다 — 어떤 근거 창으로 묶음을 고정했는지가 기록에 남는다
   reason: EVIDENCE_UNTIL.iso === null ? reasonText : `${reasonText} · evidence-until=${EVIDENCE_UNTIL.iso}`,
   ...(EVIDENCE_UNTIL.iso === null ? {} : { evidenceUntil: EVIDENCE_UNTIL.iso }),
@@ -204,6 +216,7 @@ console.log('\nPersona reference supplement - read-only plan')
 console.log(`generation active v${activeSupplementPaths().generation} / frozen v${FROZEN_GENERATION} / write v${WRITE_GENERATION}`)
 console.log(`fixture ${FIXTURE} (${validFixture.cohort})`)
 console.log(`base ${validFrozen.asset.baseCodes.length} / frozen ${validFrozen.asset.bundles.length} / new ${newCodes.length}`)
+console.log(`population voice-band existing ${populationExisting.length} — ${[...axisCounts(populationExisting, 'voiceBand').counts].map(([b, n]) => `${b} ${n}`).join(' · ')}`)
 console.log(`evidence-until ${EVIDENCE_UNTIL.iso ?? '없음 — 지금까지 쌓인 근거 전부'}`)
 console.log(`evidence files ${evidence.status.files} / usable ${evidence.status.usableRows} / after-until ${evidence.status.dropped.AFTER_EVIDENCE_UNTIL}`)
 console.log(`speakers ${evidence.status.speakers} / eligible ${evidence.status.eligible} / near-miss ${evidence.status.nearMiss}`)
