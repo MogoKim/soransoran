@@ -482,24 +482,6 @@ async function main(): Promise<void> {
     check('🟢 대조 — 같은 상태에서 seed 를 다 세면 추가 댓글 유료 호출이 난다', f2.calls() > 0 && r2.providerCalls > 0, JSON.stringify(r2.lines))
   }
 
-  console.log('\n③-b2 🔴 ⑥-A 표시명(실회원 · Persona)을 못 읽었다 — 회차 전체 유료 호출 0 (2026-12-07)')
-  {
-    await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
-    const a = await persona('P01'); const b = await persona('P02'); await persona('P03'); await persona('P04')
-    const pid = await post(a, 200); await autoFirst(b, pid, 180)
-    for (const field of ['knownNames', 'personaNames'] as const) {
-      const f = fakeGen()
-      const r = await phase(f.gen, { source: { ...source(), [field]: async () => undefined } })
-      check(`🔴 ${field} 를 못 읽으면 유료 호출 0 · 추가 댓글 0 · 사유를 남긴다`,
-        f.calls() === 0 && r.providerCalls === 0 && (await personaRows(pid)).length === 1 && r.lines.some((l) => l.includes(field)),
-        `${f.calls()} · ${JSON.stringify(r.lines)}`)
-    }
-    const f2 = fakeGen()
-    const r2 = await phase(f2.gen)
-    check('🟢 대조 — 두 집합을 다 읽으면 추가 댓글 유료 호출이 난다', f2.calls() > 0 && r2.providerCalls > 0, JSON.stringify(r2.lines))
-    followupOn(false)
-  }
-
   console.log('\n③-c 🔴 카드 상한 — 고르는 순간에 발행 트랜잭션과 같은 planCap 으로 뺀다 (2026-11-21)')
   {
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)

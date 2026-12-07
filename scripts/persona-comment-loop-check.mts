@@ -414,7 +414,7 @@ console.log('\n⑥ 오케스트레이터 — 단계·모델 관문 · 관문 정
     memory: { has: false, note: '' }, fingerprint: 'f',
   } as unknown as CommentInput
   const ctx: GateContext = {
-    sourceTexts: [input.post.title, input.post.bodyDigest], knownNames: [], personaNames: [],
+    sourceTexts: [input.post.title, input.post.bodyDigest], knownNames: [],
     priorTexts: [], seedUseCount: 1, adviceForbidden: true, sourceIsCafeOperational: false, sourceContextReason: 'x',
   }
   const gate = makeCanonGate(() => ctx)
@@ -733,7 +733,6 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
     openDedupKeys: async () => [],
     recentRoleCounts: async () => ({}),
     knownNames: async () => ['홍길동'],
-    personaNames: async () => [],
     seedUseCount: async () => 1,
     // 🔴 카드 상한 — 넉넉한 상한 · 사용 0(상한 판정은 아래 전용 검사가 본다)
     capStates: async () => new Map(personas.map((p) => [p.code, { limits: { dailyCap: 99, weeklyCap: 999 }, used: { usedToday: 0, usedWeek: 0 } }])),

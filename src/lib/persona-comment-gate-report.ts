@@ -326,13 +326,12 @@ export function bootstrapPhaseOver(priorTextCount: number): boolean {
  *    돌린 뒤 `notRun` 을 세는 것과, 돌리기 전에 "이건 못 돈다" 를 아는 것은 다르다.
  *    후자를 알면 코퍼스를 못 읽은 회차를 아예 후보로 만들지 않을 수 있다.
  *
- * 🔴 `knownNames`(실회원) · `personaNames`(Persona 계정)는 **없는 것과 빈 배열이 다르다.**
- *    빈 배열은 "그 표시명이 하나도 없다(조회했다)" 이고,
- *    `undefined` 는 "조회하지 않았다" 다 — 후자에서 ⑥-A 는 그 집합을 아무것도 막지 못한다.
+ * 🔴 `knownNames` 는 **없는 것과 빈 배열이 다르다.**
+ *    빈 배열은 "회원 표시명이 하나도 없다(조회했다)" 이고,
+ *    `undefined` 는 "조회하지 않았다" 다 — 후자에서 ⑥-A 는 아무것도 막지 못한다.
  */
 export function judgeGateInputs(input: {
   knownNames: readonly string[] | undefined
-  personaNames: readonly string[] | undefined
   identity: unknown
   noGoTopics: readonly string[] | undefined
   noGoExpressions: readonly string[] | undefined
@@ -362,10 +361,6 @@ export function judgeGateInputs(input: {
   if (input.knownNames === undefined) {
     missing.push('knownNames (⑥-A 회원 표시명 대조 — 빈 배열과 구별한다)')
     willNotRun.push('⑥')
-  }
-  if (input.personaNames === undefined) {
-    missing.push('personaNames (⑥-A Persona 표시명 대조 — 빈 배열과 구별한다)')
-    if (!willNotRun.includes('⑥')) willNotRun.push('⑥')
   }
   if (input.identity === undefined || input.identity === null) {
     missing.push('identity (⑦ 설정 모순)')

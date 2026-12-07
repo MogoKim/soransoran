@@ -21,7 +21,7 @@
  *      ① 20자 유출        assertNoSourceLeak 재사용
  *      ③ 식별 디테일      checkIdentifyingDetail — 단일 허용 · 결합이 위험
  *      ⑤ 금지 호칭 + §5 조언 제한  🔴 근거는 둘이지만 관문은 하나다
- *      ⑥-A 닉네임 혼입    실회원 표시명은 본문에 들어 있으면 · Persona 닉네임은 이름으로 불렸을 때만(`calledByName`)
+ *      ⑥-A 닉네임 혼입    author/회원 닉네임이 본문에 섞였는가
  *      ⑦ Persona Consistency  checkPersonaConsistency + 금지 역할 — 근거 둘, 관문 하나
  *      ⑧ Voice Fingerprint    checkVoiceFingerprint — 구조 · 반복 · seed 재사용
  *      ⑨ 출처 marker      checkSourceMarker
@@ -93,13 +93,8 @@ export type CandidateInput = {
   text: string
   /** ① 대조용 source 텍스트 (원문 본문 · 원댓글) */
   sourceTexts: readonly string[]
-  /** ⑥-A 대조용 — **실회원** 표시명(nickname · name). 🔴 본문에 글자 그대로 들어 있으면 regenerate */
+  /** ⑥-A 대조용 — 회원 표시명 · 크롤 author 원문 (있으면) */
   knownNames?: readonly string[]
-  /**
-   * ⑥-A 대조용 — **Persona 계정** 표시명. 🔴 이름으로 불렸을 때만 regenerate(`calledByName`).
-   *    Persona 닉네임은 일부러 흔한 낱말로 지었다(「하지」 · 「겨울」 · 「진짜로」) — 포함으로 보면 낱말을 못 쓴다.
-   */
-  personaNames?: readonly string[]
   /** 페르소나가 맡지 않는 역할 — forbiddenReactionRoles */
   forbiddenRoles?: readonly string[]
   /** ⑤ 조언 검사를 돌리는가 — 운영은 늘 true 다(`isAdviceForbidden` · 글 유형별이 아니라 전면). 걸리는 것은 단정형 · 의학 표지뿐이다 */
@@ -174,30 +169,6 @@ const ADVICE_MARKS =
 const ADVICE_ASSERTIVE =
   /(하셔야\s*(합니다|해요|됩니다|돼요)|받으셔야|드셔야|가셔야|해야\s*(합니다|돼요|됩니다)|\b꼭\s*(하|가|드)|반드시)/u
 
-/**
- * ⑥-A **Persona 닉네임이 이름으로 불렸는가** — `@이름` · `이름님` · `이름 님` · `이름씨` · `이름 씨`.
- *
- * 🔴 왜 포함이 아닌가 (2026-12-07 실측). Persona 닉네임은 흔한 두세 글자 낱말이다(Pool 설계 §3-2).
- *    포함으로 보면 「하지」(P149)가 생긴 12-02 뒤로 「하지만」이 든 Persona 댓글이 0개가 됐고(그전 1.1%),
- *    12-07 후속 댓글 260 시도 중 35 가 ⑥ 하나로만 막혀 생성비를 버렸다. 공개 댓글에 실제로 섞인 것도 전부
- *    낱말이었다. 그래서 Persona 이름은 **부르는 꼴**에서만 막는다. 실회원 표시명은 지금처럼 포함으로 막는다.
- *
- * 🔴 경계 둘.
- *    · 앞: 이름 앞이 글자(한글 · 영문 · 숫자)면 다른 낱말의 꼬리다 — 「…하지님」은 보지 않는다. `@` 꼴은 앞을 보지 않는다
- *    · 뒤(「씨」만): 「여름 씨앗」 · 「진짜로 씨름」 은 낱말이다. 씨 뒤가 글이 끝나거나 · 한글이 아니거나 · 조사
- *      첫 글자(`SSI_PARTICLE`)일 때만 부르는 꼴로 본다. 「님」 뒤에 낱말이 이어지는 꼴은 없어 보지 않는다
- *    · 영문 닉네임(soon · mango)은 대소문자를 가리지 않는다
- */
-const SSI_PARTICLE = '가는도의께랑를와만요에한처네들'
-export function calledByName(text: string, name: string): boolean {
-  const n = name.trim()
-  if (n === '') return false
-  const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(
-    `@${e}|(?<![가-힣A-Za-z0-9])${e}\\s?(?:님|씨(?:(?![가-힣])|(?=[${SSI_PARTICLE}])))`, 'iu',
-  ).test(text)
-}
-
 /** 후보 하나를 판정한다. 🔴 순수 함수 */
 export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   const text = (input.text ?? '').trim()
@@ -226,15 +197,12 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   }
 
   // ── ⑥-A 닉네임 혼입 — 🔴 이름 하나가 아니라 본문을 본다 (⑥-B 와 다른 갈래) ──
-  //    🔴 실회원은 포함 · Persona 는 부르는 꼴 — 두 목록을 합치지 않는다(합치면 한쪽 기준이 다른 쪽을 덮는다)
-  const memberHits = (input.knownNames ?? []).filter((n) => n.trim() !== '' && text.includes(n.trim())).length
-  const personaHits = (input.personaNames ?? []).filter((n) => calledByName(text, n)).length
-  const nameHits = memberHits + personaHits
+  const nameHits = (input.knownNames ?? []).filter((n) => n.trim() !== '' && text.includes(n.trim()))
   gates.push({
     gate: '⑥',
-    outcome: nameHits > 0 ? 'regenerate' : 'pass',
+    outcome: nameHits.length > 0 ? 'regenerate' : 'pass',
     // 🔴 어떤 이름인지 담지 않는다. 개수만
-    detail: nameHits > 0 ? `닉네임 혼입 ${nameHits}건 (회원 ${memberHits} · Persona 호명 ${personaHits})` : '닉네임 혼입 없음',
+    detail: nameHits.length > 0 ? `닉네임 혼입 ${nameHits.length}건` : '닉네임 혼입 없음',
   })
 
   // ── ⑨ 출처 커뮤니티 marker ──
