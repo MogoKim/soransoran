@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 /**
  * 🔴 **수집 재설계 검사**(12-05 · 지시서 2판 §3) — 주 레인(로그인 없는 목록 · 쪽 규칙 · 시간당 댓글 순 · 장부 분리) ·
- *    A(사진이 본문인 짧은 글) · 공지 줄 해시 · 되돌림 한 칸.
+ *    A(사진 글은 수로만 · 12-06 판정 v6 뒤) · 공지 줄 해시 · 되돌림 한 칸.
  *    네트워크 0 · DB 0 · 운영 HOME 0 — 보호장치 장부는 임시 디렉터리(`setGuardRoot`)에만 쓴다. 가짜 browser · 가짜 page.
  *    변이 하네스: `scripts/crawl2-mutation.mts`.
  */
@@ -25,7 +25,7 @@ import {
 import { compareEarlyComments, planAutoFetch, type AutoFetchInput } from './lib/micro-seed-supply.mjs'
 import { boardListUrl, isLoginWallUrl, parsePostedLabel, postedDayOfLabel, type NaverListItem } from './lib/micro-seed-navercafe.mjs'
 import { LoginWallStop, openLanePages, runListPhase, type LaneBrowser } from './lib/navercafe-list-lane.mjs'
-import { safetyFilter, shortPhotoQuestionOf, VISUAL_SHORT_PHOTO_MAX_CHARS } from './lib/micro-seed-safety-filter.mjs'
+import { safetyFilter } from './lib/micro-seed-safety-filter.mjs'
 import {
   emptyNoticeBook, lineKey, NOTICE_HASH_TTL_DAYS, stripCafeNoticeLinesWithBook, type NoticeHashBook,
 } from './lib/cafe-notice-lines.mjs'
@@ -376,26 +376,20 @@ check('수집기 · 목록 단계에 인기글 요청이 없다', !/popular|Week
 check('카페 표에 popularLane 칸이 없다', !/popularLane/.test(readFileSync('src/lib/collect-sources.ts', 'utf8')))
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑥ A — 사진이 본문인 짧은 글(세 번째 갈래 · 같은 사유)')
+console.log('\n⑥ A — 사진 글은 수로만 가른다(낱말 규칙 · 세 번째 갈래는 지웠다 · 사진 물음은 판정 v6 한 곳)')
 // ─────────────────────────────────────────────────────────
 {
-  const vis = (title: string, body: string, imageCount: number): boolean =>
-    safetyFilter({ title, body, imageCount }).reasons.some((x) => x.code === 'visualDependent')
+  const vis = (title: string, body: string, imageCount: number, qualityFlags: string[] = []): boolean =>
+    safetyFilter({ title, body, imageCount, qualityFlags }).reasons.some((x) => x.code === 'visualDependent')
   const q100 = '이거 무슨 꽃인지 아시는 분 계세요? 산책하다가 길가에 예쁘게 피어 있어서 한 장 찍어 왔는데 이름을 도무지 모르겠어요. 색이 참 곱고 향도 은은하네요.'
-  const good120 = '요즘 새로 산 전기 주전자예요. 이게 좋긴 하네 싶은 게 물이 금방 끓고 소리도 조용해요. 예전 것은 소리가 너무 커서 아침마다 식구들이 깼거든요. 손잡이도 덜 뜨겁고요.'
-  check('사진 1 · 「이게 뭔지 아시는 분」(지시서 예) → visualDependent', vis('이게 뭔지 아시는 분', '이게 뭔지 아시는 분 계세요? 집 앞 화단에 올라온 건데 처음 보는 거라서요.', 1))
-  check('🔴 사진 1 · 「이거 무슨 …」 물음 100자 안팎 → visualDependent(세 번째 갈래)', vis('꽃 이름', q100, 1) && shortPhotoQuestionOf({ title: '꽃 이름', body: q100, imageCount: 1 }), String(q100.length))
-  check('사진 1 · 「이게 좋긴 하네」 120자 안팎 → 통과(물음 아님)', !vis('주전자', good120, 1), String(good120.length))
-  check('🔴 사진 0 · 같은 물음 글 → 통과', !vis('꽃 이름', q100, 0))
-  check('사진 1 · 200자 물음 글 → 통과', !vis('꽃 이름', `${q100} ${'오늘은 날이 맑아서 동네 한 바퀴를 더 돌았어요. '.repeat(3)}`, 1))
-  check('사진 1 · 25자 → visualDependent(옛 규칙)', vis('점심', '오늘 점심 먹은 거예요 맛있었어요 진짜로', 1))
-  check('🔴 사진 3 · 「사진엔 없지만」 나눔 글 130자 안팎 → 통과(맨 낱말 「사진」은 가리킴이 아니다 · 12-05 호스트 오탐)',
-    !vis('쿠키 구워서 나눔', '남편 회사에서 단체 티타임이 있다고 해서 오랜만에 오븐 돌렸어요. 쿠키 네 가지와 사진엔 없지만 초콜릿 쿠키도 구웠어요. 다들 맛있게 드셨대요.', 3))
-  check('사진을 가리키는 말(보시면) · 사진 1 · 짧은 글 → visualDependent', vis('색', '보시면 아시겠지만 색이 너무 예쁘게 나왔어요. 다들 어떠세요?', 1))
-  check('문턱은 150자 미만', VISUAL_SHORT_PHOTO_MAX_CHARS === 150)
+  check('사진 1 · 25자 → visualDependent(사진 1+ · 30자 미만 · 수로 확실한 것)', vis('점심', '오늘 점심 먹은 거예요 맛있었어요 진짜로', 1))
+  check('🔴 사진 1 · imageLikelyBody(50자 미만 · 2줄 이하) → visualDependent', vis('색', '색이 너무 예쁘게 나왔어요. 다들 어떠세요? 저는 좋아요', 1, ['imageLikelyBody']))
+  check('🔴 사진 0 · imageLikelyBody 짧은 글 → 통과(사진 없는 짧은 글을 「사진 의존」이라는 틀린 사유로 버리지 않는다)',
+    !vis('하소연', '오늘 너무 피곤하네요. 다들 어떠세요? 저는 좀 쉬어야겠어요', 0, ['imageLikelyBody']))
+  check('🔴 사진 1 · 「이거 무슨 …」 물음 100자 안팎 → 원천 필터는 통과(판정이 「사진 없이 읽히는가」를 묻는다)', !vis('꽃 이름', q100, 1), String(q100.length))
+  check('🔴 낱말(「이 사진」「글씨체」「이미지」)로 버리지 않는다', !vis('이 사진 보세요', '이미지 관리 이야기예요. 글씨체 바꾸는 법도 궁금하고요. 요즘 다들 어떻게 하시나 싶어서 적어 봐요. 저는 동네 문화센터에서 배우고 있어요.', 0))
   const lib = strip(readFileSync('scripts/lib/micro-seed-safety-filter.mts', 'utf8'))
-  check('🔴 켜고 끄는 상수 하나 — 끄면 세 번째 갈래 0', /export const VISUAL_SHORT_PHOTO_BRANCH = (true|false)/.test(lib)
-    && /if \(!VISUAL_SHORT_PHOTO_BRANCH\) return false/.test(lib))
+  check('🔴 낱말 규칙 · 세 번째 갈래가 없다', !/VISUAL_DEPENDENT|shortPhotoQuestionOf|VISUAL_SHORT_PHOTO/.test(lib))
 }
 
 // ─────────────────────────────────────────────────────────

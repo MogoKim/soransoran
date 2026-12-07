@@ -32,6 +32,7 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '실행 — --execute 만 있으면 계획으로 조용히 바꾼다', edits: [{ file: F.lib, find: "  if (!budget.ok) return { mode: 'refuse', reason: `--execute 를 거부한다 — ${budget.reason}` }", replace: "  if (!budget.ok) return { ...base, mode: 'dry', budgetUsd: null, note: null }" }] },
   { name: '실행 — CLI 가 계획만 갈래를 지운다', edits: [{ file: F.cli, find: "  if (args.mode === 'dry') {", replace: "  if (args.mode !== 'execute' && false) {" }] },
   // ④ 입력 · 결과 파일
+  { name: '입력 — 초안 제목 가림 kind 를 뺀다(운영과 다르게 잰다)', edits: [{ file: F.lib, find: "      title: maskSensitive(m.title, 'title'), maskedBody: m.bodyHead,", replace: '      title: maskSensitive(m.title), maskedBody: m.bodyHead,' }] },
   { name: '입력 — 같은 원천 두 번을 받는다', edits: [{ file: F.lib, find: '    if (seen.has(key)) return', replace: '    if (false) return' }] },
   { name: '결과 — 저장소 안 폴더를 허용', edits: [{ file: F.lib, find: '  if (!insideOrSame(d, root)) return null', replace: '  return null' }] },
   { name: '결과 — 0600 을 끈다', edits: [{ file: F.lib, find: "  writeFileSync(tmp, text, { encoding: 'utf-8', mode: 0o600 })\n  chmodSync(tmp, 0o600)", replace: "  writeFileSync(tmp, text, { encoding: 'utf-8', mode: 0o644 })\n  chmodSync(tmp, 0o644)" }] },

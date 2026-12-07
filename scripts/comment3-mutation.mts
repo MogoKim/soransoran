@@ -27,6 +27,7 @@ const FILES = {
   targets: 'scripts/lib/persona-comment-targets.ts',
   followupRun: 'scripts/lib/persona-comment-followup-run.mts',
   sched: 'src/lib/operator-schedule.ts',
+  postText: 'src/lib/post-text.ts',
 } as const
 type Key = keyof typeof FILES
 type Mutation = { name: string; file: Key; from: string; to: string }
@@ -59,6 +60,11 @@ const MUTATIONS: Mutation[] = [
     from: "...(input.seat?.ownPost === true ? [] : ['🔴 쓸 상황이 없으면",
     to: "...(input.seat?.ownPost === true ? ['🔴 쓸 상황이 없으면 만들지 말고, **댓글에 직접 답하면 됩니다.**', ''] : ['🔴 쓸 상황이 없으면" },
   { name: '🔴 글쓴이 한 줄을 뺀다', file: 'prompt', from: '        AUTHOR_REPLY_LINE,\n', to: '' },
+  // ── 지움 — 글쓴이 답글 두 구절(판정 0 B1 · 2026-12-07) ──
+  { name: '🔴 글쓴이 — 「그 뒤 소식」을 되살린다', file: 'prompt',
+    from: "'글쓴이로서 고마움 · 되묻기 가운데 하나로 답합니다.", to: "'글쓴이로서 고마움 · 그 뒤 소식 · 되묻기 가운데 하나로 답합니다." },
+  { name: '🔴 글쓴이 — 새 사실 금지를 「큰 사실(병 · 가족 · 사건)」로 좁힌다', file: 'prompt',
+    from: '글에 없던 사실은 새로 만들지 않습니다.', to: '글에 없던 큰 사실(병 · 가족 · 사건)은 새로 만들지 않습니다.' },
   { name: '🔴 글쓴이 user 칸 — 새 사실 금지 구절', file: 'bridge',
     from: "'[이 글은 당신이 쓴 글입니다 — 글쓴이로서 위 댓글에 답합니다]'", to: "'[이 글은 당신이 쓴 글입니다 — 글쓴이로서 위 댓글에 답합니다. 글에 없는 사실을 새로 더하지 않습니다]'" },
   // ── 합침 — 첫 댓글 ──
@@ -83,6 +89,17 @@ const MUTATIONS: Mutation[] = [
     from: 'hasPostPhoto(pr.content)', to: 'hasPostPhoto(pr.content.slice(0, digestChars))' },
   { name: '🔴 추가 댓글 입력이 잘라 낸 요약으로 사진을 잰다', file: 'followupRun',
     from: 'hasPostPhoto(post.content)', to: 'hasPostPhoto(post.content.slice(0, DIGEST_CHARS))' },
+  // ── 사실 — 요약은 글자만 (12-06) ──
+  { name: '🔴 첫 댓글 입력 요약이 HTML 그대로(옛 판)', file: 'targets',
+    from: 'bodyDigest: postContentToText(pr.content).slice(0, digestChars),', to: 'bodyDigest: pr.content.slice(0, digestChars),' },
+  { name: '🔴 추가 댓글 입력 요약이 HTML 그대로(옛 판)', file: 'followupRun',
+    from: 'bodyDigest: postContentToText(post.content).slice(0, DIGEST_CHARS),', to: 'bodyDigest: post.content.slice(0, DIGEST_CHARS),' },
+  { name: '🔴 첫 댓글 입력이 server-only 모듈(post-html)에서 글자 함수를 부른다', file: 'targets',
+    from: "import { postContentToText } from '../../src/lib/post-text'", to: "import { postContentToText } from '../../src/lib/post-html'" },
+  { name: '🔴 추가 댓글 입력이 server-only 모듈(post-html)에서 글자 함수를 부른다', file: 'followupRun',
+    from: "import { postContentToText } from '../../src/lib/post-text'", to: "import { postContentToText } from '../../src/lib/post-html'" },
+  { name: '🔴 글자 함수가 평문도 손댄다(평문 바이트가 바뀐다)', file: 'postText',
+    from: '  if (!isHtmlContent(content)) return content\n', to: "  if (!isHtmlContent(content)) return content.replace(/</g, '')\n" },
   { name: '🔴 평문 안의 `<img` 글자도 사진으로 본다', file: 'photo',
     from: 'return isHtmlContent(content) && /<img\\b/i.test(content)', to: 'return /<img\\b/i.test(content)' },
   { name: '🔴 예약 글 사진 확인이 판정식을 따로 베낀다(두 벌)', file: 'sched',

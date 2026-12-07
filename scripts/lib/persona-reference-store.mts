@@ -27,7 +27,7 @@ import {
   type VoiceReferenceBundle,
 } from '../../src/lib/persona-voice-reference'
 import { voiceBandOfBundle } from '../../src/lib/persona-autogen'
-import { batchMonocultureProblem } from '../../src/lib/persona-expansion'
+import { batchMonocultureProblem, populationAxisProblem } from '../../src/lib/persona-expansion'
 import type { LengthBand } from '../../src/lib/original-post-persona-match'
 import { FORM_POOL_MAX_CHARS, FORM_POOL_MIN_CHARS } from '../../src/lib/persona-comment-form'
 import {
@@ -448,6 +448,12 @@ export function planAppendOnlyBundles(input: {
   /** 이미 동결·배정된 묶음. 같은 근거 화자를 다음 세대에 다시 주지 않는다. */
   occupiedBundles?: readonly VoiceReferenceBundle[]
   target?: number
+  /**
+   * 🔴 기존 집단의 voiceBand 값 수 · 분모 — 판정(`judgeExpansionBatch`)이 기존 집단을 세는 것과 같은 정의
+   *    (`axisCounts(populationExistingSubjects(…), 'voiceBand')`). 주면 새 묶음 voiceBand 가 집단 상한(`populationAxisProblem`)도 지킨다.
+   *    주지 않으면 묶음 상한만 본다(옛 판 그대로 — 판정에 기존 집단이 없는 쓰임).
+   */
+  populationVoiceBands?: PopulationVoiceBands
 }): {
   byCode: Map<string, VoiceReferenceBundle>
   fromCanon: string[]
@@ -495,6 +501,7 @@ export function planAppendOnlyBundles(input: {
   // ── ③′ 새 묶음 voiceBand 상한 — 판정이 막는 것을 고르는 단계에서 같은 식으로 피한다 ──
   const voiceBandCap = capNewVoiceBands({
     byCode, fromCanon, fromExtra, ranked: extraRanked, digest,
+    population: input.populationVoiceBands,
     // 🔴 운영 묶음 = 판정의 문체 거리 기준과 같은 집합 — 이미 동결·배정된 묶음이 이기고, 없으면 정본 배정(①)
     operating: () => {
       const occupiedBy = new Map((input.occupiedBundles ?? []).map((bundle) => [bundle.personaCode, bundle]))
@@ -514,6 +521,9 @@ export function planAppendOnlyBundles(input: {
   }
 }
 
+/** 🔴 기존 집단의 voiceBand 값 수 · 분모(값 없는 사람은 분모에서 뺀다) — 판정과 같은 셈(`axisCounts`) */
+export type PopulationVoiceBands = { counts: ReadonlyMap<string, number>; total: number }
+
 /** 🔴 새 묶음 voiceBand 상한의 결과 — 코드 · 밴드 · 수만 담는다(원문 · 화자 id 0) */
 export type VoiceBandCap = {
   /** 상한을 넘어 바꾼 자리 — 코드순 */
@@ -530,8 +540,8 @@ export type VoiceBandCap = {
    * 운영 묶음이 2개 미만이어도 null — 그때는 통과를 보일 수 없어 바꾸지 않는다(판정도 VOICE_SEPARATION_UNMEASURED)
    */
   baseline: number | null
-  /** 🔴 바꿀 화자가 모자라 남은 넘침 — 판정(`judgePopulationDiversity`)과 같은 식 · 같은 코드(BATCH_MONOCULTURE) */
-  problems: { rule: 'BATCH_MONOCULTURE'; detail: string }[]
+  /** 🔴 바꿀 화자가 모자라 남은 넘침 — 판정(`judgePopulationDiversity`)과 같은 식 · 같은 코드(BATCH_MONOCULTURE · POPULATION_AXIS_DOMINANT) */
+  problems: { rule: 'BATCH_MONOCULTURE' | 'POPULATION_AXIS_DOMINANT'; detail: string }[]
 }
 
 /**
@@ -554,6 +564,10 @@ export type VoiceBandCap = {
  *       fixture 에서 뺄 때마다 뒤 코드가 한 칸씩 다른 화자를 받아 새로 막힌다(12-02 실측: 66→61 에서 막힌 넷이 바뀌었다).
  *       그래서 같은 상대로 재서 가까운 보충 자리만 ② 와 같은 방식(다음 순위 여분 · 상한 안 밴드 · 판정과 같은 식)으로 다시 앉힌다.
  *       판정을 통과하던 입력에서는 아무것도 바꾸지 않는다 — 기존 세대(v1~v3)의 배정 바이트는 그대로다.
+ *    ①′ (2026-12-05 · wave10-d100) **상한은 집단 식도 본다.** 판정은 묶음 상한과 함께 합친 집단 축 쏠림(`populationAxisProblem`)도 막는다.
+ *       기존 보통 101/169 에 새 묶음 보통 28/40 이면 묶음 상한(70%)은 통과하고 집단(62% > 60%)이 막혔다(12-05 측정).
+ *       `population`(판정과 같은 정의로 센 기존 집단 voiceBand)이 있으면 자리 하나를 셀 때마다 두 식을 다 본다 — 문턱 · 규칙 변화 0.
+ *       최종 분모(기존 + 이번 묶음 전체)로 세므로, 판정을 통과하던 배정은 어느 자리에서도 두 식에 걸리지 않는다(바이트 그대로).
  *    🔴 운영 코드 · 동결 묶음 · 정본에서 받은 새 코드는 건드리지 않는다 — 바꾸는 것은 이번 세대 보충 자리뿐이다.
  */
 function capNewVoiceBands(input: {
@@ -565,6 +579,8 @@ function capNewVoiceBands(input: {
   digest: (b: VoiceReferenceBundle | undefined) => string
   /** 운영 묶음 — 바꿀 자리가 있을 때만 잰다 */
   operating: () => VoiceReferenceBundle[]
+  /** 기존 집단 voiceBand — 있으면 집단 식도 본다(①′) */
+  population?: PopulationVoiceBands
 }): VoiceBandCap {
   const bandAt = (code: string): LengthBand | null => {
     const bundle = input.byCode.get(code)
@@ -576,8 +592,15 @@ function capNewVoiceBands(input: {
   const total = seats.filter((code) => bandAt(code) !== null).length
   const count = new Map<LengthBand, number>()
   const take = (band: LengthBand): void => { count.set(band, (count.get(band) ?? 0) + 1) }
+  // 🔴 집단 식 — 판정과 같은 함수 · 같은 분모(기존 + 이번 묶음 전체)
+  const pop = input.population
+  const populationProblem = (band: LengthBand, n: number) => pop === undefined ? null : populationAxisProblem({
+    axis: 'voiceBand', value: band, count: (pop.counts.get(band) ?? 0) + n, total: pop.total + total,
+    existingCount: pop.counts.get(band) ?? 0, existingTotal: pop.total,
+  })
   const roomFor = (band: LengthBand): boolean =>
     batchMonocultureProblem({ axis: 'voiceBand', value: band, count: (count.get(band) ?? 0) + 1, total }) === null
+    && populationProblem(band, (count.get(band) ?? 0) + 1) === null
 
   // ① 넘는 자리 — 정본 자리는 먼저 센다(바꾸지 않는다) · 보충 자리는 코드순이라 앞 자리가 남는다
   for (const code of input.fromCanon) { const band = bandAt(code); if (band !== null) take(band) }
@@ -677,10 +700,14 @@ function capNewVoiceBands(input: {
   }
 
   // ③ 남은 넘침 — 판정과 같은 식 · 같은 코드
-  const problems = [...count.entries()].flatMap(([value, n]) => {
+  const problems: VoiceBandCap['problems'] = [...count.entries()].flatMap(([value, n]) => {
     const p = batchMonocultureProblem({ axis: 'voiceBand', value, count: n, total })
     return p === null ? [] : [p]
   })
+  for (const [value, n] of count) {
+    const p = populationProblem(value, n)
+    if (p !== null) problems.push(p)
+  }
   // 🔴 기준은 무엇을 바꿨을 때만 보고한다(바꾼 것이 없으면 null — 옛 보고 그대로)
   return { replaced, skipped, reseated, baseline: replaced.length + reseated.length > 0 ? separation : baseline, problems }
 }

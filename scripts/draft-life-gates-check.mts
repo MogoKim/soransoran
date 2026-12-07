@@ -660,9 +660,9 @@ console.log('\n⑧ fixture 카드 = 정본 카드')
     // 🔴 (quality-v35) 걷은 머리는 `gateHead` 한 값 — 전문을 읽은 초안(`scope === 'full'`)만 원래 길이를 그 머리 길이로 넘긴다(`gateBodyLengthOf`)
     check('🔴 🔴 **pickV2 초안 게이트 context 가 같은 함수 · 같은 원문 · 회차 시각(RUN_AT)**',
       /const gateHead = closedCutBody\(meta\.bodyHead,\s*meta\.bodyLength\)/.test(code)
-      && /context:\s*\{\s*at:\s*RUN_AT,\s*source:\s*\{\s*title:\s*maskSensitive\(meta\.title\),\s*body:\s*gateHead,\s*\.\.\.gateSourceMetaOf\(meta\),\s*bodyLength:\s*gateBodyLengthOf\(scope,\s*gateHead,\s*meta\.bodyLength\)\s*\}/.test(code))
+      && /context:\s*\{\s*at:\s*RUN_AT,\s*source:\s*\{\s*title:\s*maskSensitive\(meta\.title, 'title'\),\s*body:\s*gateHead,\s*\.\.\.gateSourceMetaOf\(meta\),\s*bodyLength:\s*gateBodyLengthOf\(scope,\s*gateHead,\s*meta\.bodyLength\)\s*\}/.test(code))
     check('🔴 runContentCore 는 같은 원문(maskSensitive(meta.title) · meta.bodyHead)을 받는다',
-      /title:\s*maskSensitive\(meta\.title\),\s*maskedBody:\s*meta\.bodyHead/.test(code))
+      /title:\s*maskSensitive\(meta\.title, 'title'\),\s*maskedBody:\s*meta\.bodyHead/.test(code))
     check('🔴 gateSourceMetaOf 는 postedAt 을 sourcePostedAt 에서만 읽는다(capturedAt 으로 대신하지 않는다)',
       // 🔴 칸 끝(`,`)까지 본다 — `isoOrNull(m.sourcePostedAt) ?? isoOrNull(m.sourceCapturedAt)` 같은 대체를 놓치지 않는다(변이 M18)
       /postedAt:\s*isoOrNull\(m\.sourcePostedAt\),/.test(code) && /capturedAt:\s*isoOrNull\(m\.sourceCapturedAt\),/.test(code))
