@@ -10,8 +10,9 @@
  *      (`scripts/fixtures/d100-wiring-d50-baseline.json`)을 지금 코드로 다시 찍어 한 칸씩 대조한다(`lib/d50-wiring-snapshot`)
  *   ③ 기준 3 — 댓글 한도는 「그 단계의 칸」을 읽는다(d100 칸 · 모르는 단계는 가장 낮은 값). 공급 한도는 날짜 표다(판정문 물음 1-4)
  *      — D100 날에도 내려가지 않는다. Persona 간격 · 주 상한은 d100 프로필 칸에서 읽는다
+ *      (2026-12-07 창업자 승인 · Fable 판정 4 ④ — d100 칸만 간격 0 · 주 7 · 명단 140 × 7 ÷ 7 = 140 ≥ 100 × 1.4 · d1~d50 칸은 그대로)
  *   ④ 열림 천장 — 단계 목록에 d100 이 들어가도 사다리 · 컨트롤러 · 저장 행 검증이 d100 을 스스로 열지 않는다(`LADDER_TOP_STAGE` = d50)
- *   ⑤ 창업자 값 자리 — 값이 비어 있는 칸마다 「창업자 승인 대기 · 12-09 메인」 표시가 있다
+ *   ⑤ 창업자 값 자리 — 값이 비어 있는 칸(비용 둘)마다 「창업자 승인 대기 · 12-09 메인」 표시 · 승인된 칸(Persona 둘)은 승인 표시
  *
  *   기준 5(변이 — 단계 이름 d100 → d1000 이면 빨강)는 `d100-stage-wiring-mutation.mts` 가 이 검사를 다시 돌려 본다.
  *
@@ -40,6 +41,7 @@ import { genericDailyTarget, genericProfileOf, type PreflightVerdict } from '../
 import { followupStageOf } from '../src/lib/persona-comment-followup'
 import { decisionStageEnv, releaseStageCeiling, boundedReleaseStage, resolveScale, STAGE_DECISION_MARK_ENV } from '../src/lib/scale-runtime'
 import { ladderRowOf } from '../src/lib/ladder-table'
+import { AUTHOR_ROSTER, PRODUCTION_PERSONA_CODES } from '../src/lib/persona-cohort'
 import { RUNNER_GRID } from './lib/stage-preflight-facts.mjs'
 import { d50WiringSnapshot } from './lib/d50-wiring-snapshot.mjs'
 
@@ -162,9 +164,18 @@ console.log('③ 기준 3 — 한도는 그 단계의 칸을 읽는다 · 모르
 
   const caps = releaseCapsOf(profileOf(D100))
   const d50 = releaseCapsOf(profileOf('d50'))
-  check('Persona — d100 간격 · 주 상한은 d100 프로필 칸에서 나온다(지금은 d50 과 같은 값 · 동작 변화 0)',
-    profileOf(D100).postsPerWeek === caps.postsPerWeek && profileOf(D100).minDaysBetween === caps.minDaysBetween
-    && caps.postsPerWeek === d50.postsPerWeek && caps.minDaysBetween === d50.minDaysBetween, JSON.stringify(caps))
+  check('Persona — d100 간격 · 주 상한은 d100 프로필 칸에서 나온다(2026-12-07 창업자 승인 — 간격 0 · 주 7)',
+    profileOf(D100).postsPerWeek === 7 && profileOf(D100).minDaysBetween === 0
+    && caps.postsPerWeek === 7 && caps.minDaysBetween === 0, JSON.stringify(caps))
+  check('Persona — 승인값은 d100 칸에만 있다(d20~d50 은 d10 운영값 주 5 · 간격 1 그대로)',
+    (['d20', 'd30', 'd50'] as const).every((s) => {
+      const c = releaseCapsOf(profileOf(s))
+      return c.postsPerWeek === d50.postsPerWeek && c.minDaysBetween === d50.minDaysBetween
+    }) && d50.postsPerWeek === 5 && d50.minDaysBetween === 1, JSON.stringify(d50))
+  const usable = AUTHOR_ROSTER.filter((c) => PRODUCTION_PERSONA_CODES.includes(c)).length
+  const perDay = Math.floor((usable * caps.postsPerWeek) / 7)
+  check(`Persona — 명단 ${usable} × 주 ${caps.postsPerWeek} ÷ 7 = ${perDay} ≥ 하루 ${profileOf(D100).dailyTarget} × 1.4(여유 40%)`,
+    perDay * 10 >= profileOf(D100).dailyTarget * 14, `${perDay}`)
   check('Persona — d100 프로필의 간격 · 상한은 계약 안이다(자리 말고는 verifyProfile 문제 없음)',
     verifyProfile(profileOf(D100)).every((p) => /slots|슬롯 합/.test(p)), JSON.stringify(verifyProfile(profileOf(D100))))
   check('사다리 표에 d100 행이 있다(Persona 하한)', ladderRowOf('d100') !== null)
@@ -216,7 +227,9 @@ console.log('⑤ 창업자 값 자리 — 값이 오기 전 칸마다 표시가 
 {
   const MARK = '창업자 승인 대기 · 12-09 메인'
   const count = (rel: string): number => read(rel).split(MARK).length - 1
-  check('Persona 주 상한 · 간격 — scale-profile 두 칸', count('src/lib/scale-profile.ts') === 2)
+  const APPROVED = '2026-12-07 창업자 승인 · Fable 판정 4 ④'
+  check('Persona 주 상한 · 간격 — 승인됐다(scale-profile 대기 표시 0 · 승인 표시 두 칸)',
+    count('src/lib/scale-profile.ts') === 0 && read('src/lib/scale-profile.ts').split(APPROVED).length - 1 >= 2)
   check('댓글 하루 한도 d100 칸 — persona-comment-auto-lane 한 칸', count('src/lib/persona-comment-auto-lane.ts') === 1)
   check('공급 하루 한도 D100 행 자리 — supply-cost-envelope 한 줄', count('src/lib/supply-cost-envelope.ts') === 1)
 }

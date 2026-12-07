@@ -176,16 +176,16 @@ export type RuntimeStage = (typeof RUNTIME_STAGES)[number]
 const EXTENDED_CAPS = { postsPerWeek: PROFILES.d10.postsPerWeek, minDaysBetween: PROFILES.d10.minDaysBetween }
 
 /**
- * 🔴 **D100 Persona 발행 간격 — 칸만 따로 둔다** (2026-12-07 · 판정 4 ④ 명단 여유 0).
- *    글 쓰는 사람 140명 × 주 5편 ÷ 7 = 정확히 100 — 여유가 0 이다. 판정문 추천은 「하루 간격 0 + 주 7」(창업자 물음 3).
- *    값은 창업자 몫이라 답이 오기 전에는 D20~D50 과 같은 값이다(동작 변화 0). 발행 트랜잭션 · 러너 · 관문이
- *    `releaseCapsOf(profileOf('d100'))` 하나로 이 칸을 읽는다 — 다른 파일에 다시 적지 않는다.
+ * 🔴 **D100 Persona 발행 간격 — d100 칸에만 둔다** (2026-12-07 창업자 승인 · Fable 판정 4 ④ · 140×7÷7=140 여유 40%).
+ *    글 쓰는 사람 140명 × 주 5편 ÷ 7 = 정확히 100 이라 D20~D50 값이면 여유가 0 이다 → 한 사람 하루 간격 0 · 주 상한 7.
+ *    D1~D50 값은 그대로다(`EXTENDED_CAPS`). 발행 트랜잭션 · 러너 · 관문이 `releaseCapsOf(profileOf('d100'))` 하나로
+ *    이 칸을 읽는다 — 다른 파일에 다시 적지 않는다. 명단(`AUTHOR_ROSTER`)을 줄이면 여유를 다시 잰다(`author-roster-check` ③).
  */
 const D100_CAPS = {
-  // 창업자 승인 대기 · 12-09 메인 (판정문 추천 7)
-  postsPerWeek: EXTENDED_CAPS.postsPerWeek,
-  // 창업자 승인 대기 · 12-09 메인 (판정문 추천 0)
-  minDaysBetween: EXTENDED_CAPS.minDaysBetween,
+  // 2026-12-07 창업자 승인 · Fable 판정 4 ④ · 140×7÷7=140 여유 40%
+  postsPerWeek: 7,
+  // 2026-12-07 창업자 승인 · Fable 판정 4 ④ · 한 사람 하루 간격 0
+  minDaysBetween: 0,
 }
 
 export type SlotDerivation =
