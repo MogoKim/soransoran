@@ -37,10 +37,15 @@ const MUTATIONS: Mutation[] = [
   M('공급 지연이 커서 첫 공급 회차의 유료 창 뒤에 미룰 결정 예약이 남지 않는다', CYCLE, 'export const SUPPLY_AFTER_COLLECT_MINUTES = 15', 'export const SUPPLY_AFTER_COLLECT_MINUTES = 50'),
   M('새벽 바퀴에는 공급 회차가 없다', CONTRACT, 'SUPPLY_CYCLE_MINUTES.map((m) => Object.freeze(', 'SUPPLY_CYCLE_MINUTES.slice(2).map((m) => Object.freeze('),
   M('회차 창을 두 시간으로 늘린다', CONTRACT, 'export const SUPPLY_RUN_WINDOW_MS = 45 * 60 * 1000', 'export const SUPPLY_RUN_WINDOW_MS = 120 * 60 * 1000'),
-  // 그날 결정 — 공급을 기다릴 예약(기준 02:20 + 오프셋)
-  //   (2026-12-07) 기준이 02:20 으로 밀려 첫 공급 회차의 유료 창(01:15~02:00)이 첫 결정 예약 전에 끝난다 — supply-cycle-check ③ 의
+  // 🔴 (2026-12-07 Fable 판정 3 조건 3 · 7) 23:50 바퀴의 공급 — 00:05 로 접는다 · 회차 순번은 바퀴 순번 그대로
+  M('공급 분을 접지 않는다(23:50 바퀴 공급이 24:05 — launchd 에 없는 24시)', CYCLE,
+    'CYCLES.map((c) => (c.minute + SUPPLY_AFTER_COLLECT_MINUTES) % (24 * 60)),', 'CYCLES.map((c) => c.minute + SUPPLY_AFTER_COLLECT_MINUTES),'),
+  M('접은 공급 시각을 시각순으로 정렬해 바퀴 순번을 잃는다', CYCLE,
+    'CYCLES.map((c) => (c.minute + SUPPLY_AFTER_COLLECT_MINUTES) % (24 * 60)),', 'CYCLES.map((c) => (c.minute + SUPPLY_AFTER_COLLECT_MINUTES) % (24 * 60)).sort((a, b) => a - b),'),
+  // 그날 결정 — 공급을 기다릴 예약(기준 02:50 + 오프셋)
+  //   (2026-12-07) 기준이 02:50 으로 밀려 결정 전 공급 회차(00:05 · 01:15)의 유료 창이 첫 결정 예약 전에 끝난다 — supply-cycle-check ③ 의
   //   「창 뒤에 미룰 예약이 남는다」 는 첫 예약 하나로 늘 참이라 아래 두 변이를 못 잡는다. 예약 목록 · 최종 판정 시각은
-  //   ops-loop-check 가 숫자로 잰다(02:20 02:40 03:00 03:15 03:18 · FINAL 03:15) — 그 검사로 잡는다.
+  //   ops-loop-check 가 숫자로 잰다(02:50 03:10 03:30 03:45 03:48 · FINAL 03:45) — 그 검사로 잡는다.
   M('결정 예약에서 가운데 재시도를 뺀다', LOOP,
     'const STAGE_CONTROLLER_OFFSETS: readonly number[] = [0, 20, 40, FINAL_DECISION_OFFSET_MINUTES, FINAL_DECISION_OFFSET_MINUTES + 3]',
     'const STAGE_CONTROLLER_OFFSETS: readonly number[] = [0, FINAL_DECISION_OFFSET_MINUTES, FINAL_DECISION_OFFSET_MINUTES + 3]', LOOP_CHECK),

@@ -151,15 +151,16 @@ console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 
   const ceilings = COLLECT_SOURCES.map((s) => detailCeilingPerDay(s))
   const members = COLLECT_SOURCES.map((s) => CYCLES.length * overheadPerCycle(s) + memberChecksPerDay(s))
   check('🔴 early-comments 바퀴 몫에 목록이 없다(회원 확인만)', COLLECT_SOURCES.every((s) => overheadPerCycle(s) === (s.memberCheck === 'everyCycle' ? 1 : 0)))
-  check('🔴 계정 본문 상한 272(레몬 109 · 미즈넷 67 · 파우더룸 57 · 우갱 39) + 회원 확인 28 = 300',
-    ceilings.join() === '109,67,57,39' && members.reduce((a, b) => a + b, 0) === 28
+  // (2026-12-07 23:50 바퀴) 바퀴마다 회원 확인하는 미즈넷 · 파우더룸이 하루 한 번씩 더 확인한다 — 계정 합 300 은 그대로 · 본문 272 → 270
+  check('🔴 계정 본문 상한 270(레몬 109 · 미즈넷 66 · 파우더룸 56 · 우갱 39) + 회원 확인 30 = 300',
+    ceilings.join() === '109,66,56,39' && members.reduce((a, b) => a + b, 0) === 30
       && ceilings.reduce((a, b) => a + b, 0) + members.reduce((a, b) => a + b, 0) === ACCOUNT_DAILY_REQUESTS,
     `${ceilings.join()} · 회원 ${members.join()}`)
-  check('로그인 없는 창 하루 상한 = 13 × 쪽 상한(레몬 78 · 나머지 26)', COLLECT_SOURCES.map(listDailyRequestsOf).join() === '78,26,26,26')
+  check('로그인 없는 창 하루 상한 = 14바퀴 × 쪽 상한(레몬 84 · 나머지 28)', CYCLES.length === 14 && COLLECT_SOURCES.map(listDailyRequestsOf).join() === '84,28,28,28')
   check('🔴 목록 source 는 SOURCE_IDS(계정 합 · 공급 원천) 밖이다',
     COLLECT_SOURCES.every((s) => !(SOURCE_IDS as readonly string[]).includes(listSourceIdOf(s.id))) && SOURCE_IDS.length === COLLECT_SOURCES.length)
 
-  // 13바퀴 모의 — 실제 보호장치(임시 장부)로 목록 · 회원 확인 · 본문을 보낸다
+  // 14바퀴 모의 — 실제 보호장치(임시 장부)로 목록 · 회원 확인 · 본문을 보낸다
   const dir = mkdtempSync(join(tmpdir(), 'crawl2-quota-'))
   setGuardRoot(dir)
   try {
@@ -191,12 +192,12 @@ console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 
     const accTotal = accountUsedToday(end)
     const bodies = [...perCafe.values()].reduce((n, t) => n + t.body, 0)
     console.log(`     모의(가장 바쁜 날 · 후보 넘침): ${[...perCafe].map(([id, t]) => `${id} 목록 ${t.list} · 회원 ${t.member} · 본문 ${t.body}`).join(' / ')} · 계정 ${accTotal}`)
-    check('🔴 13바퀴 모의 — 계정 하루 ≤ 300 · 목록 요청은 계정 합에 안 들어간다', accTotal <= ACCOUNT_DAILY_REQUESTS
+    check('🔴 14바퀴 모의 — 계정 하루 ≤ 300 · 목록 요청은 계정 합에 안 들어간다', accTotal <= ACCOUNT_DAILY_REQUESTS
       && accTotal === [...perCafe.values()].reduce((n, t) => n + t.body + t.member, 0), String(accTotal))
-    check('🔴 카페마다 계정 창 ≤ dailyRequests · 목록 ≤ 13 × 쪽 상한',
+    check('🔴 카페마다 계정 창 ≤ dailyRequests · 목록 ≤ 바퀴 수 × 쪽 상한',
       COLLECT_SOURCES.every((s) => readGuard(sourceIdOf(s.id), end).requestsToday <= s.dailyRequests
         && readGuard(listSourceIdOf(s.id), end).requestsToday <= listDailyRequestsOf(s)))
-    check('본문 합이 272 에 가깝다(놀리지 않는다)', bodies >= 268 && bodies <= 272, String(bodies))
+    check('본문 합이 270 에 가깝다(놀리지 않는다)', bodies >= 266 && bodies <= 270, String(bodies))
   } finally {
     resetGuardRoot()
     rmSync(dir, { recursive: true, force: true })
@@ -436,7 +437,8 @@ console.log('\n⑧ 되돌림 — selection: newest 면 목록 · 쪽 · 고르�
       === `https://cafe.naver.com/f-e/cafes/${s.cafeNo}/menus/${oldMenu[s.id]}?viewType=L&page=1` && lane.maxListPages === 1
       && lane.listContext === 'account' && lane.listOnAccount
   }))
-  check('newest 몫 상한 = 옛 값(96 · 54 · 44 · 26)', back.map((s) => detailCeilingPerDay(s)).join() === '96,54,44,26', back.map((s) => detailCeilingPerDay(s)).join())
+  // (2026-12-07) 14바퀴 — 바퀴 하나가 계정 창 목록 · 회원 확인을 한 번 더 쓴다(13바퀴 때 96 · 54 · 44 · 26)
+  check('newest 몫 상한(14바퀴) = 95 · 52 · 42 · 25', back.map((s) => detailCeilingPerDay(s)).join() === '95,52,42,25', back.map((s) => detailCeilingPerDay(s)).join())
   // origin/main 120fec32 의 planAutoFetch 가 같은 입력에 낸 결과(이 PR 을 만들 때 옛 코드로 뽑아 박았다)
   const rows: AutoFetchInput[] = [
     { sourceArticleId: '5101', score: 40, flags: [], postedFrom: '2026-12-05T04:10:00.000Z', commentCount: 1, viewCount: 30, ageHours: 0.5 },

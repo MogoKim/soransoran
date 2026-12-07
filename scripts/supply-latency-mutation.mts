@@ -50,10 +50,10 @@ const MUTATIONS: Mutation[] = [
     'return nowMinute < CYCLES[0]!.minute ? w.end - DAY_MINUTES : w.end', 'return w.end', 'parity'),
   M('지평 끝', '다음 창 첫 자리 1칸을 사지 않는다', STOCK,
     '...(nextWindowFirst === undefined ? [] : [nextWindowFirst])]', ']', 'parity'),
-  // (2026-12-07) 「자정을 넘는 창의 내일 몫을 빼먹는다」 변이를 지웠다 — 자리를 창 앞에서부터 놓은 뒤(판정 3) 지금 바퀴 비중에서는
-  //   22:20 바퀴 몫이 16 이하라 00:00~01:19 자리가 어느 단계에도 없다 → `crossing` 이 늘 빈 배열이라 이 변이는 어떤 검사로도 잡히지 않는다(죽은 방어).
-  //   바퀴 몫을 원천 분포로 바꿔 그 바퀴가 16편을 넘으면(시간대 설계 B) 00:xx 자리를 쓰는 parity 사례와 함께 되살린다.
-  //   자리 쪽 자정 감기는 `cycle-schedule-check`(몫 주입) · `day-window-mutation` 이 잰다.
+  // (2026-12-07 Fable 판정 3) 되살렸다 — 23:50 바퀴의 자리는 전부 다음 날 00:10~ 라 23:50~23:59 의 지평에 내일 몫이 실제로 있다
+  //   (`supply-stock-parity-check` ②-b 23:52 · 23:57 사례). 이 변이가 잡히지 않으면 그 사례가 죽은 것이다.
+  M('지평 끝', '자정을 넘는 창의 내일 몫(23:50 바퀴 00:10~00:25)을 빼먹는다', STOCK,
+    'const crossing = tomorrow.filter((d) => minuteOf(d) < end)', 'const crossing: Date[] = []', 'parity'),
   // ② 6시간
   M('6시간', '수집 뒤 6시간 판정을 지운다', RELEASE,
     "  if (!(i.slotAt.getTime() - captured.getTime() < CAPTURE_AGE_LIMIT_HOURS * HOUR_MS)) return out('ineligible', 'CAPTURED_TOO_OLD_AT_SLOT')\n", '', 'release'),

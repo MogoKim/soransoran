@@ -74,7 +74,7 @@ console.log('\n② heartbeat 판 — 트리거만 다르다')
 const hb = renderPublishHeartbeatPlist(INPUT)
 const wakes = heartbeatWakeTimes()
 {
-  check('🔴 간격은 5분이다(2026-12-07 판정 4 — D100 몫이 13바퀴 전부 담긴다)', HEARTBEAT_INTERVAL_MINUTES === 5)
+  check('🔴 간격은 5분이다(2026-12-07 판정 4 — D100 몫이 14바퀴 전부 담긴다)', HEARTBEAT_INTERVAL_MINUTES === 5)
   // 🔴 (2026-11-23) 하루 전체 · (2026-12-07) 5분 격자 — 00:00 부터 마지막 틱 23:55 까지 288개(옛 10분 144개 · 옛 08:00~22:00 85개)
   check('🔴 깨우는 시각 288개 — 00:00 부터 23:55 까지(하루 전체 창)', wakes.length === 288
     && minuteOfDay(wakes[0]!) === 0 && minuteOfDay(wakes.at(-1)!) === 23 * 60 + 55

@@ -22,6 +22,7 @@ import {
   MACHINE_PROMPT_VERSION, MACHINE_MODEL, MACHINE_SITE_PREFIX, MACHINE_PROFILE,
 } from '../src/lib/micro-seed-supply-autofill'
 import { CAPACITY_ENV, RELEASE_ENV, profileOf } from '../src/lib/scale-profile'
+import { cycleQuotas } from '../src/lib/cycle-schedule'
 import { resolveScale } from '../src/lib/scale-runtime'
 import { currentQualityContract, QUALITY_CONTRACT_KEY } from '../src/lib/quality-contract'
 import { MACHINE_REVIEWED_BY } from '../src/lib/original-post-auto-publish'
@@ -59,15 +60,21 @@ const kst = (day: string, hm: string): Date => new Date(`${day}T${hm}:00+09:00`)
 const TODAY = '2026-11-18'
 const TOMORROW = '2026-11-19'
 /**
- * 저녁 회차 22:35(22:20 바퀴 공급 · 창 22:40~다음 날 01:20) · 운영 창이 끝난 뒤 23:57(마지막 틱 23:55 뒤 — 창은 하루 전체 · 2026-11-23)
+ * 저녁 회차 22:35(22:20 바퀴 공급 · 창 22:40~다음 날 00:10) · 운영 창이 끝난 뒤 23:57(마지막 틱 23:55 뒤 — 창은 하루 전체 · 2026-11-23)
  * 🔴 (2026-11-25 밤 4) 지평이 "지금 창 끝 + 다음 창 첫 자리 1칸"이 되었다 — 옛 낮 회차(17:15)의 지평은 17:20 · 18:20 두 칸이라
  *    쓸 사람(2명)이 모자라는 모양이 생기지 않는다. 같은 숫자(오늘 빈 자리 4 · 내일 1)를 내는 저녁 회차로 옮겼다.
  * 🔴 (2026-12-07 앞에서부터 · 5분 격자) d20 자리 …17:40 · 18:40 · 20:40 · 22:40 — 22:35 에 도래 19 · 발행 16 → 밀린 몫 3
- *    (22:35 · 22:40 · 22:45 틱) + 22:40 자리(22:50 틱) = 오늘 4 + 다음 창 첫 자리(내일 01:20) 1.
- *    마지막 바퀴의 창만 다음 창 첫 자리가 내일이다 — 그래서 22:20 바퀴 회차를 쓴다(옛 판 20:35).
+ *    (22:35 · 22:40 · 22:45 틱) + 22:40 자리(22:50 틱) = 오늘 4 + 다음 창 첫 자리(내일 00:10 · 23:50 바퀴) 1.
+ *    다음 창 첫 자리가 내일인 바퀴는 22:20 · 23:50 둘이다 — 그래서 22:20 바퀴 회차를 쓴다(옛 판 20:35).
+ *    🔴 (2026-12-07 판정 3 · 14바퀴) 23:57 은 23:50 바퀴 안이다 — 지평 = 그 창(내일 00:10~)의 몫 + 다음 창(01:00 바퀴) 첫 자리 1.
  */
 const NOON = kst(TODAY, '22:35')
 const EVENING = kst(TODAY, '23:57')
+/** 23:57 지평 — 23:50 바퀴 d20 몫(내일 00:10~) + 01:00 바퀴 첫 자리 1. 손값이 아니라 바퀴 몫에서 읽는다(weight 를 다시 뽑아도 묶이지 않는다) */
+const D20_QUOTAS = cycleQuotas(20)
+const LATE_QUOTA = D20_QUOTAS.at(-1)!
+if (D20_QUOTAS[0]! < 1) throw new Error('fixture — 01:00 바퀴 d20 몫이 0 이면 다음 창 첫 자리가 01:20 이 아니다')
+const LATE_HORIZON = LATE_QUOTA + 1
 /** 🔴 하루 20편 단계 — 오늘 16편이 나갔다. 22:35 에 남은 공개 기회는 4개(d20 슬롯 17~20번째 · 셋은 밀렸다) + 내일 첫 자리 */
 const E = markedStageEnv({ [RELEASE_ENV]: 'd20', [CAPACITY_ENV]: 'd20' }, TODAY)
 /**
@@ -177,7 +184,7 @@ async function main(): Promise<void> {
     Object.entries(load.byCode).filter(([, r]) => (r.attemptCapacity ?? 0) > 0).map(([c]) => c).sort()
 
   // ─────────────────────────────────────────────────────────
-  console.log('① 저녁 회차(22:35) — 오늘 빈 자리 4개(밀린 셋 + 22:40 자리) + 다음 창 첫 자리(내일 01:20) 1개')
+  console.log('① 저녁 회차(22:35) — 오늘 빈 자리 4개(밀린 셋 + 22:40 자리) + 다음 창 첫 자리(내일 00:10) 1개')
   // ─────────────────────────────────────────────────────────
   {
     const snap = await snapshot(prisma, { env: E, now: NOON })
@@ -208,7 +215,7 @@ async function main(): Promise<void> {
   }
 
   // ─────────────────────────────────────────────────────────
-  console.log('\n② 운영 창이 끝난 뒤(23:57) — 오늘 회수 기회 0 · 지평은 다음 창 첫 자리(내일 01:20) 1칸 — 22:20 바퀴의 내일 몫은 지금 비중에서 0')
+  console.log(`\n② 운영 창이 끝난 뒤(23:57) — 오늘 회수 기회 0 · 지평은 내일 자리 ${LATE_HORIZON}칸(23:50 바퀴 몫 ${LATE_QUOTA} + 01:00 바퀴 첫 자리 1)`)
   // ─────────────────────────────────────────────────────────
   {
     /**
@@ -219,10 +226,11 @@ async function main(): Promise<void> {
     await draft('P05', 'machine:auto-draft-v5', EVENING)
     const snap = await snapshot(prisma, { env: E, now: EVENING })
     const jit = snap.jit
-    check('fixture — 지평 1자리(내일 01:20) · 빈 자리 1', jit !== null && jit.slots === 1 && jit.unfilled.length === 1
+    check(`fixture — 지평 ${LATE_HORIZON}자리(전부 내일) · 빈 자리 ${LATE_HORIZON}`, jit !== null && jit.slots === LATE_HORIZON && jit.unfilled.length === LATE_HORIZON
       && jit.horizon.every((d) => kstDateString(d) === TOMORROW), JSON.stringify(jit?.horizon.map((d) => d.toISOString())))
-    check('수요 1 — 내일 자리 하나만 산다', jit !== null && jit.fillable.length === 1
-      && judgeJitDemand({ slots: jit.slots, readyFilled: jit.readyFilled, writable: jit.fillable.length }).upTo === 1)
+    check(`수요 ${LATE_HORIZON} — 내일 자리만 산다(쓸 사람 17명이 넉넉하다)`, jit !== null && jit.fillable.length === LATE_HORIZON
+      && jit.fillable.every((d) => kstDateString(d) === TOMORROW)
+      && judgeJitDemand({ slots: jit.slots, readyFilled: jit.readyFilled, writable: jit.fillable.length }).upTo === LATE_HORIZON)
     const load = await buildSpeakerLoad(prisma, 'sw-evening', { env: E, now: EVENING, scale })
     const pool = poolOf(load)
     check('🔴 🔴 **내일 자리는 내일 쓸 수 있는 사람에게** — 오늘 쓴 사람(P03 · F01~F14)도 내일은 쓸 수 있다',
