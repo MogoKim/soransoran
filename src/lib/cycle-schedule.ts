@@ -156,14 +156,19 @@ export type CycleSlots =
  *    앞에서부터 놓으면 catch-up(`도래 자리 − 오늘 발행`)이 준비되는 대로 한 틱에 한 편씩 낸다 — 「글은 쓰인 시간대에 나간다」.
  *    잃는 것: 글이 창 앞에 몰리고 창 뒤가 빈다(01:00 바퀴 d50 몫 4편이 01:20~01:35).
  *    한 틱에는 한 건이다 — 몫이 틱 수보다 큰 바퀴가 있으면 담을 수 없다(`ok: false` · 늦은 자리로 메우지 않는다).
- *    옛 판의 「1440 이상인 자리를 그 달력일 앞자리로 감기」를 지웠다 — 앞에서부터 놓으면 마지막 바퀴(22:20 · 32틱)의 몫이
- *    16 을 넘어야 자정을 넘는데, 그때는 3/30 비중 바퀴의 몫이 이미 12틱 창을 넘어 `ok: false` 다. 담기는 목표에서는
- *    00:00~01:19 자리가 없다(`cycle-schedule-check` 가 1~목표 상한 전부에서 0 ≤ 자리 < 1440 을 잰다).
+ *    1440 이상인 자리는 1440 을 빼 그 달력일 앞자리로 감는다 — 00:xx 자리는 전날 22:20 바퀴 몫이고,
+ *    매일 같은 꼴이라 하루 합은 정확히 n 이다(하루 상한 · catch-up 은 달력일 그대로).
+ *    지금 비중(22:20 바퀴 몫 16 이하)에서는 자정을 넘는 자리가 없지만, 바퀴 몫을 원천 분포로 바꾸면(12-07 시간대 설계 B)
+ *    마지막 바퀴(22:40~01:15 · 32틱)가 16편을 넘을 수 있다 — 감기가 없으면 그 자리가 어느 달력일에도 도래하지 않는다.
  *    🔴 결과는 분 오름차순이다 — 첫 슬롯 문구와 검사 대조가 이 순서를 쓴다.
  */
 export function cycleSlots(dailyTarget: number): CycleSlots {
   if (!Number.isInteger(dailyTarget) || dailyTarget < 1) return { ok: false, problems: [`목표 ${dailyTarget} — 1 이상 정수여야 한다`] }
-  const quotas = cycleQuotas(dailyTarget)
+  return placeCycleSlots(cycleQuotas(dailyTarget))
+}
+
+/** 바퀴별 몫을 자리로 놓는다 — `cycleSlots` 의 본체. 몫을 직접 받는 것은 검사가 자정을 넘는 몫을 재기 위해서다. */
+export function placeCycleSlots(quotas: readonly number[]): CycleSlots {
   const minutes: number[] = []
   const problems: string[] = []
   for (let i = 0; i < CYCLES.length; i += 1) {
@@ -175,7 +180,10 @@ export function cycleSlots(dailyTarget: number): CycleSlots {
         + ` 의 ${ticks}틱 — 한 틱 한 건으로 담을 수 없다`)
       continue
     }
-    for (let k = 0; k < q; k += 1) minutes.push(w.start + HEARTBEAT_INTERVAL_MINUTES * k)
+    for (let k = 0; k < q; k += 1) {
+      const m = w.start + HEARTBEAT_INTERVAL_MINUTES * k
+      minutes.push(m >= DAY_MINUTES ? m - DAY_MINUTES : m)
+    }
   }
   if (problems.length > 0) return { ok: false, problems }
   return { ok: true, minutes: minutes.sort((a, b) => a - b) }

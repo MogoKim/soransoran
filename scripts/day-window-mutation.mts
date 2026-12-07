@@ -46,8 +46,10 @@ const M = (name: string, file: string, from: string, to: string, caughtBy: Check
 const MUTATIONS: Mutation[] = [
   // ① 바퀴 비중 자리 — 앞에서부터 한 틱 한 건(2026-12-07 판정 3) · 5분 격자(판정 4) · 창 시작 · 몫 > 틱
   M('자리를 옛 「창 안에 고르게」 식으로 되돌린다', CYCLE,
-    'minutes.push(w.start + HEARTBEAT_INTERVAL_MINUTES * k)',
-    'minutes.push(w.start + HEARTBEAT_INTERVAL_MINUTES * Math.floor(((2 * k + 1) * ticks) / (2 * q)))', 'cycle'),
+    'const m = w.start + HEARTBEAT_INTERVAL_MINUTES * k',
+    'const m = w.start + HEARTBEAT_INTERVAL_MINUTES * Math.floor(((2 * k + 1) * ticks) / (2 * q))', 'cycle'),
+  M('자정 넘는 자리를 그 달력일 앞자리로 감지 않는다(00:xx 자리가 어느 날에도 도래하지 않는다)', CYCLE,
+    'minutes.push(m >= DAY_MINUTES ? m - DAY_MINUTES : m)', 'minutes.push(m)', 'cycle'),
   M('격자를 10분으로 되돌린다(D100 몫이 네 바퀴에서 넘친다)', CYCLE,
     'export const HEARTBEAT_INTERVAL_MINUTES = 5', 'export const HEARTBEAT_INTERVAL_MINUTES = 10', 'cycle'),
   M('한 틱에 두 건을 낸다(같은 분 두 편)', CATCHUP, 'export const PER_RUN_MAX = 1', 'export const PER_RUN_MAX = 2', 'catchup'),

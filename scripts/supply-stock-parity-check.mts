@@ -318,7 +318,7 @@ console.log('\n②-b 🔴 🔴 판정서 §2.1 반례 표 — D50 자리표 (지
     const h = upcomingSlots({ now: at('26', hm), publishedToday: before(hm), release: d50 })
     check(label, hms(h) === hms(expect), `${hm} → ${hms(h)}`)
   }
-  // 🔴 (2026-12-07) 앞에서부터 · 5분 격자 — 바퀴 몫이 창 시작부터 5분씩이라 00:00~01:19 자리가 없다(22:20 바퀴 몫은 22:40 · 22:45 · 22:50)
+  // 🔴 (2026-12-07) 앞에서부터 · 5분 격자 — 바퀴 몫이 창 시작부터 5분씩이라 00:00~01:19 자리가 없다(지금 비중 · 22:20 바퀴 몫은 22:40 · 22:45 · 22:50)
   check('D50 자리표 확인 — 50칸 · 첫 자리 01:20 · 22:20 바퀴 몫 22:40 · 22:45 · 22:50 · 01:20 전 자리 0', d50.slots.length === 50
     && ['01:20', '22:40', '22:45', '22:50'].every((hm) => d50.slots.some((s) => s.hour === Number(hm.slice(0, 2)) && s.minute === Number(hm.slice(3))))
     && d50.slots.every((s) => s.hour * 60 + s.minute >= 80))

@@ -2,7 +2,7 @@
 /** 하루 13바퀴 시간표 검사 — 🔴 순수 함수만. DB 0 · 네트워크 0 · 변이 시험은 `day-window-mutation.mts` */
 import {
   CYCLES, CYCLE_MINUTES, HEARTBEAT_INTERVAL_MINUTES, cycleIndexAt, cycleLabel, cycleLengthMinutes, cyclePublishWindow,
-  cycleQuotas, cycleSlots,
+  cycleQuotas, cycleSlots, placeCycleSlots,
 } from '../src/lib/cycle-schedule'
 
 let pass = 0; let fail = 0
@@ -88,7 +88,7 @@ console.log('\n④ 공개 자리 — 바퀴 몫을 그 바퀴의 공개 창 앞�
       s + (c.band === b ? mins.filter((m) => inWindow(m, windows[i]!)).length : 0), 0)
     check('D30 시간대 — 새벽 3 · 아침 8 · 점심 6 · 오후 7 · 저녁 6', ['dawn', 'morning', 'noon', 'afternoon', 'evening'].map(band).join(',') === '3,8,6,7,6')
   }
-  // 🔴 자정 감기를 지웠다 — 담기는 목표 전부에서 자리가 그 달력일 안이고(0 ≤ 자리 < 1440) 하루 합이 정확히 목표다
+  // 🔴 담기는 목표 전부에서 자리가 그 달력일 안이고(0 ≤ 자리 < 1440) 하루 합이 정확히 목표다
   {
     const okTargets: number[] = []
     const bad: string[] = []
@@ -104,6 +104,17 @@ console.log('\n④ 공개 자리 — 바퀴 몫을 그 바퀴의 공개 창 앞�
   const d123 = cycleSlots(123)
   check('🔴 123편 — 11:20 바퀴 몫 13편 > 12틱이라 담지 못한다(한 틱 한 건 · 늦은 자리로 메우지 않는다)',
     !d123.ok && d123.problems.length === 1 && d123.problems[0]!.startsWith('11:20 바퀴'), d123.ok ? '' : d123.problems.join(' / '))
+  // 🔴 자정 감기 — 지금 비중에서는 마지막 바퀴 몫이 16 이하라 닿지 않는다. 바퀴 몫이 원천 분포로 바뀌면 닿는다(시간대 설계 B)
+  {
+    const q = (last: number): number[] => CYCLES.map((_, i) => (i === CYCLES.length - 1 ? last : 0))
+    const w20 = placeCycleSlots(q(20))
+    const m20 = w20.ok ? w20.minutes : []
+    check('🔴 마지막 바퀴 몫 20 → 22:40~23:55 16자리 + 00:00 · 00:05 · 00:10 · 00:15 4자리(그 달력일 앞자리로 감는다)',
+      m20.length === 20 && m20.slice(0, 4).join(',') === '0,5,10,15' && m20[4] === 22 * 60 + 40 && m20.at(-1) === 23 * 60 + 55
+      && m20.every((m) => m >= 0 && m < 1440), m20.join(','))
+    check('마지막 바퀴 몫 32(창 22:40~01:15 전부) → 담긴다 · 33 → 담지 못한다',
+      placeCycleSlots(q(32)).ok && !placeCycleSlots(q(33)).ok)
+  }
   check('0 · 소수 · 음수 목표 → 만들지 않는다', [0, 2.5, -1].every((n) => !cycleSlots(n).ok))
 }
 
