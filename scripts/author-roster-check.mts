@@ -5,7 +5,7 @@
  *   npx tsx scripts/author-roster-check.mts
  *
  * 🔴 정책은 "명단 구성이 곧 비율" 이다. 런타임은 나이를 보지 않는다 — 여기서 명단의 생일로 나이를 세어 잰다.
- *    ① 명단 100 · 중복 0 · 전원 정본 카드가 있는 production Persona
+ *    ① 명단 = 목표 표 합 · 중복 0 · 전원 정본 카드가 있는 production Persona
  *    ② 나이 구성 = `AUTHOR_ROSTER_COMPOSITION`(44세 이하 칸은 상한 · 45세 이상 칸은 하한 —
  *       44세 이하 칸이 모자라면 그 나이의 production Persona 는 전원 명단에 있어야 하고, 모자란 만큼을 45세 이상이 채운다)
  *    ③ 명단 크기 ≥ 하루 편수 × 7 ÷ 주 상한(러너 단계 중 가장 큰 하루 편수)
@@ -33,12 +33,14 @@ const check = (name: string, ok: boolean, detail = ''): void => {
 console.log('\n══ 글 쓰는 명단 ══\n')
 
 // ─────────────────────────────────────────────────────────
-console.log('① 명단 — 100 · 중복 0 · 정본 카드가 있는 production Persona')
+console.log('① 명단 — 목표 표 합 · 중복 0 · 정본 카드가 있는 production Persona')
 // ─────────────────────────────────────────────────────────
 const pool = parsePoolDoc(readFileSync(PERSONA_POOL_DOC, 'utf-8'))
 const cardOf = new Map(pool.cards.map((c) => [c.code, c]))
 const production = new Set(PRODUCTION_PERSONA_CODES)
-check('명단 100명', AUTHOR_ROSTER.length === 100, `${AUTHOR_ROSTER.length}명`)
+// 🔴 크기는 목표 표(`AUTHOR_ROSTER_COMPOSITION`) 합과 대조한다 — 명단 목록과 표는 원천이 다르다(한쪽만 고치면 잡힌다)
+const ROSTER_TARGET = AUTHOR_ROSTER_COMPOSITION.reduce((a, b) => a + b.count, 0)
+check(`명단 ${AUTHOR_ROSTER.length}명 = 목표 표 합 ${ROSTER_TARGET}`, AUTHOR_ROSTER.length === ROSTER_TARGET, `${AUTHOR_ROSTER.length}명`)
 check('중복 0', new Set(AUTHOR_ROSTER).size === AUTHOR_ROSTER.length)
 const outside = AUTHOR_ROSTER.filter((c) => !production.has(c) || !cardOf.has(c))
 check('전원 production universe 안 · 정본 카드 있음 — 자리를 받을 수 없는 코드 0', outside.length === 0, outside.join(','))
@@ -54,7 +56,6 @@ const bucketOf = (age: number): (typeof AUTHOR_ROSTER_COMPOSITION)[number] | und
   AUTHOR_ROSTER_COMPOSITION.find((b) => age >= b.from && age <= b.to)
 const noAge = AUTHOR_ROSTER.filter((c) => { const a = ageOf(c); return a === null || bucketOf(a) === undefined })
 check('명단 전원 나이를 읽고 표의 칸에 든다', noAge.length === 0, noAge.join(','))
-check('표 합 = 100', AUTHOR_ROSTER_COMPOSITION.reduce((a, b) => a + b.count, 0) === 100)
 
 /** 🔴 판정 — 표 · 명단 · 그날 production 나이를 받아 문제 목록을 낸다(반례가 같은 함수를 부른다) */
 function judgeComposition(roster: readonly string[], comp: typeof AUTHOR_ROSTER_COMPOSITION): { problems: string[]; rows: string[]; short: number } {

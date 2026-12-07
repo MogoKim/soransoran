@@ -13,7 +13,11 @@ import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 
+import { AUTHOR_ROSTER_AS_OF, AUTHOR_ROSTER_COMPOSITION } from '../src/lib/persona-cohort'
+
 type Edit = { file: string; find: string; replace: string }
+// 🔴 겨냥 문장은 지금 정본 값에서 만든다 — 명단 · 표를 다음 판으로 올려도 변이가 무효(문장 0회)가 되지 않는다
+const C0 = AUTHOR_ROSTER_COMPOSITION[0]!
 const F = {
   cohort: 'src/lib/persona-cohort.ts',
   supply: 'scripts/supply-process.mts',
@@ -38,16 +42,16 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
     edits: [{ file: F.supply, find: 'dataDir: DATA_DIR, slotEligible: authorEligibleSet(now) })', replace: 'dataDir: DATA_DIR, slotEligible: null })' }] },
   { name: '그림자 회차가 명단을 건너뛴다',
     edits: [{ file: F.shadow, find: 'dataDir, slotEligible: authorEligibleSet(now) })', replace: 'dataDir, slotEligible: null })' }] },
-  { name: '명단 한 명을 뺀다(99)',
+  { name: '명단 한 명을 뺀다(표 합 − 1)',
     edits: [{ file: F.cohort, find: "export const AUTHOR_ROSTER: readonly string[] = [\n  'P01', ", replace: "export const AUTHOR_ROSTER: readonly string[] = [\n  " }] },
-  { name: '명단에 한 명을 더한다(101)',
+  { name: '명단에 한 명을 더한다(표 합 + 1)',
     edits: [{ file: F.cohort, find: 'export const AUTHOR_ROSTER: readonly string[] = [\n', replace: "export const AUTHOR_ROSTER: readonly string[] = [\n  'P104',\n" }] },
   { name: '44세 이하 한 명을 명단 밖 예비로 바꾼다',
     edits: [{ file: F.cohort, find: '\n]\n\n/**\n * 🔴 **자리를 받을 수 있는 사람', replace: "\n].map((c) => (c === 'P103' ? 'P104' : c))\n\n/**\n * 🔴 **자리를 받을 수 있는 사람" }] },
-  { name: '목표 표를 바꾼다(30~34 8 → 7)',
-    edits: [{ file: F.cohort, find: "{ label: '30~34', from: 30, to: 34, count: 8, fill: false },", replace: "{ label: '30~34', from: 30, to: 34, count: 7, fill: false }," }] },
+  { name: `목표 표를 바꾼다(${C0.label} ${C0.count} → ${C0.count - 1})`,
+    edits: [{ file: F.cohort, find: `{ label: '${C0.label}', from: ${C0.from}, to: ${C0.to}, count: ${C0.count}, fill: ${C0.fill} },`, replace: `{ label: '${C0.label}', from: ${C0.from}, to: ${C0.to}, count: ${C0.count - 1}, fill: ${C0.fill} },` }] },
   { name: '나이 세는 날을 옮긴다 — 표에 없는 나이(30세 미만)가 생긴다',
-    edits: [{ file: F.cohort, find: "export const AUTHOR_ROSTER_AS_OF = '2026-12-03'", replace: "export const AUTHOR_ROSTER_AS_OF = '2020-12-03'" }] },
+    edits: [{ file: F.cohort, find: `export const AUTHOR_ROSTER_AS_OF = '${AUTHOR_ROSTER_AS_OF}'`, replace: "export const AUTHOR_ROSTER_AS_OF = '2020-12-03'" }] },
 ]
 
 const CHECKS = ['scripts/author-roster-check.mts'] as const

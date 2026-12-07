@@ -3,6 +3,7 @@ import sanitize from 'sanitize-html'
 import { isOwnPublicUrl } from '@/lib/r2-public'
 import { safeHttpsUrl } from '@/lib/url-policy'
 import { isHtmlContent, plainTextToHtml } from '@/lib/post-content-format'
+import { postContentToText } from '@/lib/post-text'
 
 export { hasPostPhoto, isHtmlContent, plainTextToHtml, toEditorHtml } from '@/lib/post-content-format'
 
@@ -169,31 +170,10 @@ export function toSafePostHtml(content: string): string {
 }
 
 /**
- * 본문에서 글자만 뽑는다 — 길이 검사·미리보기·description 용.
- *
- * 🔴 길이·금칙어를 HTML 그대로 재면 안 된다.
- *    이미지 URL 하나가 100 자를 넘어 사진 몇 장이면 5000 자 상한에 걸리고,
- *    content-guard 의 URL 개수 판정(3개)은 사진 세 장에서 "링크가 너무 많습니다" 가 된다.
- *    사람이 쓴 글자만 세는 것이 원래 의도다.
+ * 본문에서 글자만 뽑는 함수는 `post-text.ts` 에 있다(server-only 밖 · 운영 러너도 부른다).
+ * 여기서는 다시 내보내기만 한다 — 화면 · 액션의 import 자리는 그대로다.
  */
-export function postContentToText(content: string): string {
-  if (!isHtmlContent(content)) return content
-  return sanitize(
-    // 🔴 블록 태그를 먼저 공백으로 바꾼다.
-    //    그냥 태그를 떼면 "<p>첫 문단</p><p>둘째 문단</p>" 이 "첫 문단둘째 문단" 이 된다 —
-    //    목록 미리보기에서 문장이 붙어 읽히지 않는다. 실제로 그렇게 나왔다.
-    content.replace(/<\/(?:p|div|h[1-6]|li|blockquote)>|<br\s*\/?>/gi, ' '),
-    { allowedTags: [], allowedAttributes: {} },
-  )
-    // 🔴 &amp; 를 마지막에 푼다. 먼저 풀면 "&amp;lt;" 가 "&lt;" 를 거쳐 "<" 가 된다.
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-    .trim()
-}
+export { postContentToText }
 
 /**
  * 요약에서 지우는 주소 표기.

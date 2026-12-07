@@ -202,6 +202,8 @@ const JUDGE_PAYLOAD = {
   // 진열 정보(auto-judge-v5) — 기본 fixture 는 일반 생활 글이다
   topic: 'LIFE',
   tags: [],
+  // 사진 물음(auto-judge-v6) — 실제 모델도 이 칸을 참거짓으로 답한다. 기본 fixture 는 글만으로 읽히는 글이다
+  readsWithoutPhoto: process.env.FAKE_PROVIDER_JUDGE_READS_WITHOUT_PHOTO !== '0',
 }
 
 // 🔴 prefill 뒤를 이어 쓰는 모양 — 여는 `{` 를 뺀다 (Anthropic 전용)
