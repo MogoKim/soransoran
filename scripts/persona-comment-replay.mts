@@ -51,6 +51,7 @@ import { firstPostOrdinalOf, threadPlanOf } from '../src/lib/persona-thread-plan
 import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from '../src/lib/persona-thread-hot'
 import { followupInputPostOf } from './lib/persona-comment-followup-run.mjs'
 import { gateInputOf, sourceTextsOf, type GateContext } from './lib/persona-comment-targets'
+import { loadMemberNames, loadPersonaDisplayNames } from './lib/persona-name-collision-sets.mjs'
 import { checkCommentCandidate } from './lib/persona-comment-candidate.mjs'
 import { bundlesForPersonas, referenceSeedShareCount } from './lib/persona-reference-store.mjs'
 import { callProvider, type ProviderModel } from './lib/voice-m3-provider.mjs'
@@ -320,9 +321,9 @@ async function replay(): Promise<void> {
       },
     })
     const peOf = new Map(personas.map((p) => [p.id, p]))
-    const knownNames = CALL || TEXTS_FROM !== undefined
-      ? (await prisma.user.findMany({ select: { nickname: true, name: true } }))
-        .flatMap((u) => [u.nickname, u.name]).filter((v): v is string => v !== null && v.trim() !== '')
+    // 🔴 ⑥-A 두 집합 — 운영 회차와 같은 읽기로 실회원 · Persona 를 가른다
+    const names = CALL || TEXTS_FROM !== undefined
+      ? { knownNames: await loadMemberNames(prisma), personaNames: await loadPersonaDisplayNames(prisma) }
       : undefined
     // 🔴 다시 잴 글 — 우리 산출물(생성 글)만 담긴 앞 판 결과 파일
     const priorRows = new Map(TEXTS_FROM === undefined ? []
@@ -412,7 +413,7 @@ async function replay(): Promise<void> {
           visibility: pickPostVisibility(post), sourceSite: post.sourceSite, boardType: String(post.boardType), title: post.title, body: post.content,
         })
         const gateCtx: GateContext = {
-          sourceTexts: sourceTextsOf(input), knownNames, priorTexts: recentTexts,
+          sourceTexts: sourceTextsOf(input), knownNames: names?.knownNames, personaNames: names?.personaNames, priorTexts: recentTexts,
           seedUseCount: referenceSeedShareCount(reference.byCode, pe.code), adviceForbidden: isAdviceForbidden(pe.forbiddenReactionRoles),
           sourceIsCafeOperational: ctxSource.operational, sourceContextReason: ctxSource.reason,
         }
