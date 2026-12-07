@@ -206,7 +206,7 @@ npx tsx scripts/micro-seed-navercafe-run.mts
 |---|---|---|
 | `navercafe-collect` | 네이버 카페 수집(원천 목록을 차례로) | 바퀴 시각 — `cycle-schedule.ts` 의 `CYCLES` |
 | `supply-process` | 공급 처리(글 만들기) | 바퀴마다 수집 시작 뒤 `SUPPLY_AFTER_COLLECT_MINUTES` 분 — `cycle-schedule.ts` |
-| `stage-controller` | 그날 단계 결정 | 01:50 · 02:10 · 02:30 · 02:45 · 02:48 (5회 — 결정은 하루 한 번만 저장된다 · 기준은 `cycle-schedule.ts` 의 `STAGE_DECISION_BASE_MINUTE`) |
+| `stage-controller` | 그날 단계 결정 | 01:20 · 01:40 · 02:00 · 02:15 · 02:18 (5회 — 결정은 하루 한 번만 저장된다 · 기준은 `cycle-schedule.ts` 의 `STAGE_DECISION_BASE_MINUTE`) |
 | `original-post-runner` | 글 발행 | 00:00~23:55 5분마다 (288회 · 한 회차 1편 · 자리는 바퀴 창 앞에서부터 `cycleSlots`) |
 | `persona-comment-runner` | 첫 댓글 · 추가 댓글 | 하루 24시간 :07 · :27 · :47 (72회) |
 | `auto-ready-audit` | 발행 뒤 감사 | 00:10~23:40 30분마다 (48회) |
