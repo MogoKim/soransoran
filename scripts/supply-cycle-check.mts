@@ -5,8 +5,8 @@
  * 재는 것 (정책 하나에 절 하나):
  *   ① 공급 회차는 바퀴마다 한 번, 그 바퀴의 수집 뒤 · 다음 바퀴의 수집 전에 뜬다 — 시각은 바퀴 표에서 계산된다
  *   ② 그 시각에 뜬 회차를 러너가 정기 회차로 판정한다 · 회차 창은 겹치지 않고 자정을 넘지 않는다
- *   ③ 그날 결정(controller · 01:20 = 첫 공개 창 시작)이 직전 공급 회차를 기다렸다가 판정할 예약을 갖고 있다 ·
- *      결정 전에 나가는 오늘 자리가 없다(있다면 그 감사가 한 번 다시 돈 뒤에 결정한다)
+ *   ③ 그날 결정(controller · 01:50)이 직전 공급 회차를 기다렸다가 판정할 예약을 갖고 있다 ·
+ *      결정 전 새벽 자리의 감사가 한 번 다시 돈 뒤에 결정한다
  *   ④ 예산은 남은 예산 ÷ 남은 회차다 — 회차 수가 바뀌어도 식이 그대로다
  *   ⑤ 새 시각표로 하루를 정상 운영한 장부는 비용 증거가 모름(COST_UNKNOWN)이 아니다 ·
  *      시각표를 바꾸기 전날의 장부도 그대로 읽힌다 · 손 실행 · 다른 회차 표식은 여전히 모름으로 닫힌다
@@ -102,11 +102,9 @@ console.log('\n③ 그날 결정은 직전 공급 회차를 기다렸다가 판�
   check('공급이 도는 동안의 결정 예약은 미룬다(HOLD 아님)',
     controller.filter((m) => m < lastEnd).every((m) => stageControllerLeaseDisposition('busy', at(DAY, m)) === 'defer'))
   /**
-   * 🔴 결정 기준은 결정 전에 나간 새벽 자리의 감사가 **한 번 다시 돈 뒤**다 — 재시도 회차 + 한 틱 ≤ 기준.
+   * 🔴 결정 기준(01:50)은 결정 전에 나간 새벽 자리의 감사가 **한 번 다시 돈 뒤**다 — 재시도 회차 + 한 틱 ≤ 기준.
    *    재시도 가능 감사 실패 한 건은 그날 품질 신호를 나쁨으로 만든다(`qualitySignalOf`). 첫 감사가 제공사 일시 오류로
    *    한 번 실패해도 재시도가 결정 전에 끝나야 그 한 번이 그날 단계를 굳히지 않는다. 자리는 정본(profileOf) · 감사는 정본 예약표.
-   *    (2026-12-07) 자리를 창 앞에서부터 놓은 뒤로 결정 기준 = 첫 공개 창 시작(01:20)이라 결정 전 자리가 아예 없다 —
-   *    관계는 헛돌지 않게 「결정 전 자리 0」을 따로 재고, 기준이 옛 01:50 으로 돌아가면 01:20~01:35 자리의 재시도(02:10)가 잡힌다.
    */
   {
     const audits = auditRunnerSlots().map((s) => s.hour * 60 + s.minute)
@@ -121,10 +119,8 @@ console.log('\n③ 그날 결정은 직전 공급 회차를 기다렸다가 판�
         }
       }
     }
-    const firstSlot = Math.min(...(['d20', 'd30', 'd50'] as const).flatMap((st) => profileOf(st).slots.map((s) => s.hour * 60 + s.minute)))
-    check('결정 첫 예약 = 결정 기준(STAGE_DECISION_BASE_MINUTE) = 오늘 첫 자리(d20·d30·d50) · 결정 전에 나가는 오늘 자리 0',
-      controller[0] === STAGE_DECISION_BASE_MINUTE && firstSlot === STAGE_DECISION_BASE_MINUTE && seen.length === 0,
-      `기준 ${cycleLabel(STAGE_DECISION_BASE_MINUTE)} · 첫 자리 ${cycleLabel(firstSlot)} · 결정 전 ${seen.join(' · ')}`)
+    check('결정 첫 예약 = 결정 기준(STAGE_DECISION_BASE_MINUTE) · 결정 전에 나가는 새벽 자리가 실제로 있다(관계가 헛돌지 않는다)',
+      controller[0] === STAGE_DECISION_BASE_MINUTE && seen.length > 0, seen.join(' · '))
     check('🔴 결정 기준은 결정 전 새벽 자리(d20·d30·d50)의 감사 재시도 + 한 틱 뒤다 — 감사 한 번의 일시 실패가 그날 단계를 굳히지 않는다',
       late.length === 0, late.join(' · '))
   }

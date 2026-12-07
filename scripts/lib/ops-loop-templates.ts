@@ -1,7 +1,7 @@
 /**
  * 🔴 **무인 운영 루프 launchd 템플릿 셋 — 문자열만 만든다. 등록 0 · 파일 write 0** (2026-09-28)
  *
- *   ① `com.soransoran.stage-controller` 하루 단계 결정(01:20 · 01:40 · 02:00 · 02:15 · 02:18 — 전날 마지막 바퀴가 닫힌 순간 · 오늘 첫 자리 전)
+ *   ① `com.soransoran.stage-controller` 하루 단계 결정(01:50 · 02:10 · 02:30 · 02:45 · 02:48 — 전날 마지막 바퀴가 닫힌 뒤)
  *   ② `com.soransoran.runner-recover`   실패·누락 회차 복구(30분마다 · 기본 dry-run 아님 → `--apply` 로 등록)
  *   ③ `com.soransoran.keep-awake`       `caffeinate -i -s` 로 **유휴·AC 전원 잠자기**를 막는다
  *   ④ `com.soransoran.ops-shadow-observer` 자연 공급 회차가 끝나면 shadow 계획을 한 번 관측해 감사 장부에 적는다

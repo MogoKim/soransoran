@@ -583,7 +583,7 @@ function inputs(o: Partial<ControllerInputs>): ControllerInputs {
       && /disposition === 'safe-hold'[\s\S]{0,150}holdForSupplyLease/.test(mainSrc)
       && /supplyLease === 'busy' \? 0 : 1/.test(mainSrc))
   {
-    // 🔴 예약 시각은 정본(stageControllerSlots)에서 읽는다 — 01:20 첫 예약 · 02:15 최종
+    // 🔴 예약 시각은 정본(stageControllerSlots)에서 읽는다 — 01:50 첫 예약 · 02:45 최종
     const kstAt = (minute: number): Date => new Date(Date.parse('2026-10-30T00:00:00+09:00') + minute * 60_000)
     const [first, second] = stageControllerSlots().map((s) => s.hour * 60 + s.minute)
     const FINAL = STAGE_CONTROLLER_FINAL_DECISION_MINUTE_KST
@@ -594,7 +594,7 @@ function inputs(o: Partial<ControllerInputs>): ControllerInputs {
       && stageControllerLeaseDisposition('busy', kstAt(FINAL)) === 'safe-hold'
       && stageControllerLeaseDisposition('unknown', kstAt(FINAL + 6)) === 'safe-hold'
       && stageControllerLeaseDisposition('busy', kstAt(FINAL + 21)) === 'safe-hold'
-      && FINAL === 2 * 60 + 15)
+      && FINAL === 2 * 60 + 45)
   }
   const holdStart = cli.indexOf('async function holdForSupplyLease(')
   const holdEnd = cli.indexOf('async function evidenceOnly(', holdStart)
@@ -679,9 +679,9 @@ console.log('\n⑤ 템플릿 — keep-awake · controller · 복구')
   const input = { runtimeRoot: '/r', npxPath: '/n/npx', logDir: '/l', nodeBinDir: '/n' }
   const sc = renderStageControllerPlist(input)
   const slots = stageControllerSlots().map((s) => s.hour * 60 + s.minute)
-  // 🔴 (2026-11-23 · 2026-12-07) 결정은 전날이 닫힌 순간 — 기준(STAGE_DECISION_BASE_MINUTE = 첫 공개 창 시작) 01:20 + [0,20,40,55,58]
-  check('🔴 controller 는 01:20 · 01:40 · 02:00 · 02:15(최종) · 02:18(fallback) — 기준 시각에서 · 오름차순 · 다섯 번',
-    slots.map(cycleLabel).join(' ') === '01:20 01:40 02:00 02:15 02:18'
+  // 🔴 (2026-11-23) 결정은 전날이 닫힌 뒤 — 기준(STAGE_DECISION_BASE_MINUTE) 01:50 + [0,20,40,55,58]
+  check('🔴 controller 는 01:50 · 02:10 · 02:30 · 02:45(최종) · 02:48(fallback) — 기준 시각에서 · 오름차순 · 다섯 번',
+    slots.map(cycleLabel).join(' ') === '01:50 02:10 02:30 02:45 02:48'
     && slots[0] === STAGE_DECISION_BASE_MINUTE && slots.at(-2) === STAGE_CONTROLLER_FINAL_DECISION_MINUTE_KST
     && slots.every((m, i) => i === 0 || m > slots[i - 1]!), slots.map(cycleLabel).join(' '))
   check('🔴 결정 기준은 전날 마지막 바퀴(22:20)의 공개 창이 닫힌 뒤다 — 자정을 넘는 전날 몫이 다 나간 다음',
