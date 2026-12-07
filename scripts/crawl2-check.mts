@@ -271,7 +271,7 @@ const makeBrowser = () => {
     /await open\(accountPage, ARTICLE_URL\(CAFE_ID, id\), GUARD_SOURCE\)/.test(COLLECTOR)
       && /await open\(accountPage, CAFE_HOME_URL\(CAFE_ID\), GUARD_SOURCE\)/.test(COLLECTOR)
       && /readArticleBody\(accountPage\)/.test(COLLECTOR))
-  const probe = COLLECTOR.slice(COLLECTOR.indexOf('async function listProbe'), COLLECTOR.indexOf('function readPreviousList'))
+  const probe = COLLECTOR.slice(COLLECTOR.indexOf('async function listProbe'), COLLECTOR.indexOf('function readPreviousMark'))
   check('🔴 --list-probe 는 로그인 없는 창 목록만 — 계정 창 · 회원 확인 · 본문 · 파일 쓰기 0',
     probe.length > 0 && /openAnonymousPage\(browser\)/.test(probe) && /open\(page, url, LIST_GUARD_SOURCE\)/.test(probe)
       && !/openLanePages|storageState|sessionPath|ARTICLE_URL|CAFE_HOME_URL|\bGUARD_SOURCE\b|writeJsonl|appendRunRecord|appendDetailLedger|markRun/.test(probe.replace(/LIST_GUARD_SOURCE/g, 'L')))
