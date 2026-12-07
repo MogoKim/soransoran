@@ -249,36 +249,36 @@ console.log('\n② 🔴 가까운 수요 지평 — 지금 창 끝까지의 실�
   const tomorrowFirst = (p: (typeof PROFILES)[keyof typeof PROFILES]): string =>
     new Date(`2026-10-13T${String(p.slots[0]!.hour).padStart(2, '0')}:${String(p.slots[0]!.minute).padStart(2, '0')}:00+09:00`).toISOString()
   const hms = (xs: readonly Date[]): string => xs.map((d) => new Date(d.getTime() + 9 * 3_600_000).toISOString().slice(5, 16)).join(',')
-  // 반례④ d5 공개 · d10 준비 — 07:00(06:30 바퀴 · 창 끝 08:50) 지금 창의 d5 08:10 + 다음 창 첫 자리 10:50 = 2
+  // 반례④ d5 공개 · d10 준비 — 07:00(06:30 바퀴 · 창 끝 08:40) 지금 창의 d5 08:10 + 다음 창 첫 자리 10:50 = 2
   //   (옛 하루 끝 지평: 오늘 5 + 내일 첫 1 = 6 · 그 전: 오늘 5 + 내일 d10 10 = 15) — 내일 d10 을 끌어오지 않는다
   const morning = upcomingSlots({ now: at('07:00'), publishedToday: 0, release: PROFILES.d5 })
   check('🔴 🔴 반례④ d5 공개 · d10 준비 07:00 — 지평 2(지금 창 08:10 + 다음 창 첫 자리 10:50) · 내일 칸을 끌어오지 않는다',
     hms(morning) === hms([at('08:10'), at('10:50')]), hms(morning))
   const afternoon = upcomingSlots({ now: at('14:00'), publishedToday: 3, release: PROFILES.d5 })
-  check('반례④ 14:00 · 3편 낸 뒤(13:20 바퀴 · 창 끝 15:50) — 지금 창에 남은 자리 0 + 다음 창 첫 자리 16:10 = 1 · 옛 3',
+  check('반례④ 14:00 · 3편 낸 뒤(13:20 바퀴 · 창 끝 15:40) — 지금 창에 남은 자리 0 + 다음 창 첫 자리 16:10 = 1 · 옛 3',
     hms(afternoon) === hms([at('16:10')]), hms(afternoon))
   // 목표를 다 채웠으면 다음 첫 기회 하나만
   const night = upcomingSlots({ now: at('21:15'), publishedToday: 5, release: PROFILES.d5 })
   check('🔴 🔴 반례⑤ 오늘 d5 슬롯 끝(21:15 · 5편) — 지평 1(다음 첫 기회만) · 옛 10',
     night.length === 1 && night[0]!.toISOString() === tomorrowFirst(PROFILES.d5), `${night.length}`)
   const shortDay = upcomingSlots({ now: at('21:15'), publishedToday: 2, release: PROFILES.d5 })
-  check('🔴 반례③ 21:15 · 2/5 — 발행기와 같은 catch-up 3회 + 다음 첫 기회 = 지평 4',
+  check('🔴 반례③ 21:15 · 2/5 — 발행기와 같은 catch-up 3회(21:15 틱부터 5분마다) + 다음 첫 기회 = 지평 4',
     shortDay.length === 4
-    && shortDay.slice(0, 3).map((d) => d.toISOString()).join(',') === ['21:20', '21:30', '21:40']
+    && shortDay.slice(0, 3).map((d) => d.toISOString()).join(',') === ['21:15', '21:20', '21:25']
       .map((hm) => at(hm).toISOString()).join(','), `${shortDay.map((d) => d.toISOString()).join(',')}`)
-  // 🔴 (2026-11-23) 운영 창은 하루 전체 — 22:00 뒤에도 catch-up 이 23:50 틱까지 이어진다
-  const evening = upcomingSlots({ now: at('21:55'), publishedToday: 3, release: PROFILES.d5 })
-  check('🔴 22시 직전 3/5 — 창이 이어지므로 22:00 · 22:10 두 건을 회수 기회로 센다 + 다음 첫 기회',
-    evening.length === 3 && evening.slice(0, 2).map((d) => d.toISOString()).join(',') === ['22:00', '22:10'].map((hm) => at(hm).toISOString()).join(',')
+  // 🔴 (2026-11-23) 운영 창은 하루 전체 — 22:00 뒤에도 catch-up 이 마지막 틱(23:55)까지 이어진다
+  const evening = upcomingSlots({ now: at('21:58'), publishedToday: 3, release: PROFILES.d5 })
+  check('🔴 22시 직전(21:58) 3/5 — 창이 이어지므로 22:00 · 22:05 두 건을 회수 기회로 센다 + 다음 첫 기회',
+    evening.length === 3 && evening.slice(0, 2).map((d) => d.toISOString()).join(',') === ['22:00', '22:05'].map((hm) => at(hm).toISOString()).join(',')
     && evening[2]!.toISOString() === tomorrowFirst(PROFILES.d5), `${evening.map((d) => d.toISOString()).join(',')}`)
-  const nearClose = upcomingSlots({ now: at('23:45'), publishedToday: 3, release: PROFILES.d5 })
-  check('🔴 운영 창 직전 3/5 — 마지막 틱(23:50) 한 건만 회수하고 나머지는 다음 날로 넘긴다',
-    nearClose.length === 2 && nearClose[0]!.toISOString() === at('23:50').toISOString()
+  const nearClose = upcomingSlots({ now: at('23:53'), publishedToday: 3, release: PROFILES.d5 })
+  check('🔴 운영 창 직전(23:53) 3/5 — 마지막 틱(23:55) 한 건만 회수하고 나머지는 다음 날로 넘긴다',
+    nearClose.length === 2 && nearClose[0]!.toISOString() === at('23:55').toISOString()
     && nearClose[1]!.toISOString() === tomorrowFirst(PROFILES.d5), `${nearClose.length}`)
-  const afterClose = upcomingSlots({ now: at('23:55'), publishedToday: 3, release: PROFILES.d5 })
-  check('🔴 운영 창 뒤(23:55) 부족분은 되살리지 않는다 — 다음 첫 기회만',
+  const afterClose = upcomingSlots({ now: at('23:57'), publishedToday: 3, release: PROFILES.d5 })
+  check('🔴 운영 창 뒤(23:57) 부족분은 되살리지 않는다 — 다음 첫 기회만',
     afterClose.length === 1 && afterClose[0]!.toISOString() === tomorrowFirst(PROFILES.d5), `${afterClose.length}`)
-  // 반례⑥ 열린 d10 증명일 — 지금 창(11:20 바퀴 · 끝 12:50)의 d10 자리 + 다음 창 첫 자리. 내일 d20 을 끌어오지 않는다
+  // 반례⑥ 열린 d10 증명일 — 지금 창(11:20 바퀴 · 끝 12:40)의 d10 자리 + 다음 창 첫 자리. 내일 d20 을 끌어오지 않는다
   const proof = upcomingSlots({ now: at('12:00'), publishedToday: 3, release: PROFILES.d10 })
   check('🔴 🔴 반례⑥ 열린 d10 증명일 12:00 · 3편 — 지평 2(지금 창 12:10 + 다음 창 첫 자리 13:30) · 옛 8 · 그 전 27',
     hms(proof) === hms([at('12:10'), at('13:30')]), hms(proof))
@@ -295,13 +295,13 @@ console.log('\n② 🔴 가까운 수요 지평 — 지금 창 끝까지의 실�
     return s15.capacityStage === 'd5' && s15.releaseStage === 'd1' && sameProfile(s15.releaseProfile, PROFILES.d1)
       && sameProfile(s15.capacityProfile, RUNTIME_PROFILES.d5)
   })())
-  check('모든 release 단계 — 07:00 · 0편 지평 = 지금 창(~08:50) 안 자리 + 다음 창 첫 자리 1 · 마지막 칸은 창 끝 뒤 첫 정규 자리',
+  check('모든 release 단계 — 07:00 · 0편 지평 = 지금 창(~08:40) 안 자리 + 다음 창 첫 자리 1 · 마지막 칸은 창 끝 뒤 첫 정규 자리',
     RELEASE_STAGES.every((st) => {
       const h = upcomingSlots({ now: at('07:00'), publishedToday: 0, release: PROFILES[st] })
       const minutes = PROFILES[st].slots.map((s) => s.hour * 60 + s.minute).sort((a, b) => a - b)
-      const inWindow = minutes.filter((m) => m >= 7 * 60 && m < 8 * 60 + 50).length
-      const first = minutes.find((m) => m >= 8 * 60 + 50)!
-      return h.length === inWindow + 1 && h.slice(0, -1).every((d) => d.getTime() < at('08:50').getTime())
+      const inWindow = minutes.filter((m) => m >= 7 * 60 && m < 8 * 60 + 40).length
+      const first = minutes.find((m) => m >= 8 * 60 + 40)!
+      return h.length === inWindow + 1 && h.slice(0, -1).every((d) => d.getTime() < at('08:40').getTime())
         && hms(h.slice(-1)) === hms([at(`${String(Math.floor(first / 60)).padStart(2, '0')}:${String(first % 60).padStart(2, '0')}`)])
     }))
 }
@@ -318,23 +318,25 @@ console.log('\n②-b 🔴 🔴 판정서 §2.1 반례 표 — D50 자리표 (지
     const h = upcomingSlots({ now: at('26', hm), publishedToday: before(hm), release: d50 })
     check(label, hms(h) === hms(expect), `${hm} → ${hms(h)}`)
   }
-  check('D50 자리표 확인 — 50칸 · 첫 자리 00:10 · 22:20 바퀴 몫 23:10 · 00:10 · 01:00', d50.slots.length === 50
-    && ['00:10', '01:00', '23:10'].every((hm) => d50.slots.some((s) => s.hour === Number(hm.slice(0, 2)) && s.minute === Number(hm.slice(3)))))
-  row('00:20', [at('26', '01:00'), at('26', '01:50')],
-    '🔴 🔴 **00:20(바퀴 12 · 끝 01:30) — 오늘 01:00 + 다음 창 첫 자리 01:50 · 하루 끝까지가 아니다(검토 R1)**')
-  row('01:15', [at('26', '01:50'), at('26', '02:30'), at('26', '03:20'), at('26', '04:00'), at('26', '05:00')],
-    '🔴 🔴 **01:15(바퀴 0 · 끝 04:30) — 01:50 · 02:30 · 03:20 · 04:00 + 다음 창 첫 자리 05:00**')
-  row('22:35', [at('26', '23:10'), at('27', '00:10'), at('27', '01:00'), at('27', '01:50')],
-    '🔴 🔴 **22:35(바퀴 12 · 끝 01:30) — 오늘 23:10 · 내일 00:10 · 01:00 + 내일 01:50**')
-  row('23:55', [at('27', '00:10'), at('27', '01:00'), at('27', '01:50')],
-    '🔴 🔴 **23:55(운영 창 뒤) — 내일 00:10 · 01:00 + 내일 01:50**')
-  // 🔴 밀린 몫 — 06:55 · 0편: 07:00~08:40 열한 틱이 밀린 8칸 + 창 안 4칸 중 11칸을 받고, 창 끝 틱(08:50)은 다음 창 몫이다
+  // 🔴 (2026-12-07) 앞에서부터 · 5분 격자 — 바퀴 몫이 창 시작부터 5분씩이라 00:00~01:19 자리가 없다(22:20 바퀴 몫은 22:40 · 22:45 · 22:50)
+  check('D50 자리표 확인 — 50칸 · 첫 자리 01:20 · 22:20 바퀴 몫 22:40 · 22:45 · 22:50 · 01:20 전 자리 0', d50.slots.length === 50
+    && ['01:20', '22:40', '22:45', '22:50'].every((hm) => d50.slots.some((s) => s.hour === Number(hm.slice(0, 2)) && s.minute === Number(hm.slice(3))))
+    && d50.slots.every((s) => s.hour * 60 + s.minute >= 80))
+  row('00:20', [at('26', '01:20')],
+    '🔴 🔴 **00:20(바퀴 12 · 끝 01:20) — 지금 창에 남은 자리 0 + 다음 창 첫 자리 01:20 · 하루 끝까지가 아니다(검토 R1)**')
+  row('01:15', [at('26', '01:20'), at('26', '01:25'), at('26', '01:30'), at('26', '01:35'), at('26', '04:20')],
+    '🔴 🔴 **01:15(바퀴 0 · 끝 04:20) — 01:20 · 01:25 · 01:30 · 01:35 + 다음 창 첫 자리 04:20**')
+  row('22:35', [at('26', '22:40'), at('26', '22:45'), at('26', '22:50'), at('27', '01:20')],
+    '🔴 🔴 **22:35(바퀴 12 · 끝 다음 날 01:20) — 오늘 22:40 · 22:45 · 22:50 + 내일 01:20(창 끝 = 열린 끝)**')
+  row('23:57', [at('27', '01:20')],
+    '🔴 🔴 **23:57(운영 창 뒤) — 내일 01:20 하나**')
+  // 🔴 밀린 몫 — 06:55 · 0편: 06:55~07:40 열 틱이 밀린 8칸 + 창 안 2칸(07:00 · 07:05)을 받고, 창 끝 틱(08:40)은 다음 창 몫이다
   const backlog = upcomingSlots({ now: at('26', '06:55'), publishedToday: 0, release: d50 })
-  const ticks = Array.from({ length: 11 }, (_, k) => new Date(at('26', '07:00').getTime() + k * 10 * 60_000))
-  check('🔴 🔴 **밀린 몫은 지금 창의 빈 틱이 받는다 — 창 끝 틱(08:50)은 열린 끝이라 세지 않는다 · 다음 창 첫 자리 09:00**',
-    hms(backlog) === hms([...ticks, at('26', '09:00')]), hms(backlog))
-  check('🔴 바퀴를 모르는 시각(자정 기준 분이 범위 밖)은 없다 — 하루 모든 10분 시각에서 지평이 비지 않는다(D50)',
-    Array.from({ length: 144 }, (_, k) => k * 10).every((m) => upcomingSlots({
+  const ticks = Array.from({ length: 10 }, (_, k) => new Date(at('26', '06:55').getTime() + k * 5 * 60_000))
+  check('🔴 🔴 **밀린 몫은 지금 창의 빈 틱이 받는다 — 창 끝 틱(08:40)은 열린 끝이라 세지 않는다 · 다음 창 첫 자리 08:40**',
+    hms(backlog) === hms([...ticks, at('26', '08:40')]), hms(backlog))
+  check('🔴 바퀴를 모르는 시각(자정 기준 분이 범위 밖)은 없다 — 하루 모든 5분 시각에서 지평이 비지 않는다(D50)',
+    Array.from({ length: 288 }, (_, k) => k * 5).every((m) => upcomingSlots({
       now: new Date(at('26', '00:00').getTime() + m * 60_000), publishedToday: before(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`), release: d50,
     }).length >= 1))
 }

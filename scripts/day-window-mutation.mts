@@ -33,6 +33,7 @@ const CHECKS = {
   cycle: ['tsx', 'scripts/cycle-schedule-check.mts'],
   scheduler: ['tsx', '--tsconfig', 'tsconfig.ops.json', 'scripts/stage-scheduler-check.mts'],
   ladder: ['tsx', 'scripts/stage-ladder-check.mts'],
+  catchup: ['tsx', 'scripts/publish-slot-catchup-check.mts'],
   loop: ['tsx', 'scripts/ops-loop-check.mts'],
   audit: ['tsx', 'scripts/auto-ready-audit-check.mts'],
   supplyCycle: ['tsx', 'scripts/supply-cycle-check.mts'],
@@ -43,14 +44,16 @@ type CheckName = keyof typeof CHECKS
 type Mutation = { name: string; file: string; from: string; to: string; caughtBy: CheckName }
 const M = (name: string, file: string, from: string, to: string, caughtBy: CheckName): Mutation => ({ name, file, from, to, caughtBy })
 const MUTATIONS: Mutation[] = [
-  // ① 바퀴 비중 자리 — 창 가운데 · 자정 감기 · 창 시작 · 몫 > 틱
-  M('자리를 창 가운데가 아니라 창 시작 쪽에 몰아 둔다', CYCLE,
-    'Math.floor(((2 * k + 1) * ticks) / (2 * q))', 'Math.floor((k * ticks) / q)', 'cycle'),
-  M('자정을 넘는 자리를 그 달력일 앞자리로 감지 않는다', CYCLE,
-    'minutes.push(m >= DAY_MINUTES ? m - DAY_MINUTES : m)', 'minutes.push(m)', 'cycle'),
+  // ① 바퀴 비중 자리 — 앞에서부터 한 틱 한 건(2026-12-07 판정 3) · 5분 격자(판정 4) · 창 시작 · 몫 > 틱
+  M('자리를 옛 「창 안에 고르게」 식으로 되돌린다', CYCLE,
+    'minutes.push(w.start + HEARTBEAT_INTERVAL_MINUTES * k)',
+    'minutes.push(w.start + HEARTBEAT_INTERVAL_MINUTES * Math.floor(((2 * k + 1) * ticks) / (2 * q)))', 'cycle'),
+  M('격자를 10분으로 되돌린다(D100 몫이 네 바퀴에서 넘친다)', CYCLE,
+    'export const HEARTBEAT_INTERVAL_MINUTES = 5', 'export const HEARTBEAT_INTERVAL_MINUTES = 10', 'cycle'),
+  M('한 틱에 두 건을 낸다(같은 분 두 편)', CATCHUP, 'export const PER_RUN_MAX = 1', 'export const PER_RUN_MAX = 2', 'catchup'),
   M('바퀴 공개 창이 공급 회차 뒤 첫 틱이 아니라 공급 분에서 시작한다', CYCLE,
     '(CYCLES[j]!.minute + SUPPLY_AFTER_COLLECT_MINUTES + HEARTBEAT_INTERVAL_MINUTES)', '(CYCLES[j]!.minute + SUPPLY_AFTER_COLLECT_MINUTES)', 'cycle'),
-  M('몫이 틱보다 큰 바퀴를 막지 않는다(d100 이 담긴 척한다)', CYCLE, '    if (q > ticks) {', '    if (false) {', 'cycle'),
+  M('몫이 틱보다 큰 바퀴를 막지 않는다(123편이 담긴 척한다)', CYCLE, '    if (q > ticks) {', '    if (false) {', 'cycle'),
   // 하루 전체 창 · 자정 넘는 댓글 회차(R1)
   M('발행 창을 옛 08:00 시작으로 되돌린다', CATCHUP,
     'export const PUBLISH_WINDOW_START_MINUTE = 0', 'export const PUBLISH_WINDOW_START_MINUTE = 8 * 60', 'scheduler'),

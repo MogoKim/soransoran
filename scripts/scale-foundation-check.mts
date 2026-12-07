@@ -634,12 +634,12 @@ console.log('\n④ 슬롯 → 발행 예약(launchd 러너)')
         { hour: 8, minute: 10 }, { hour: 9, minute: 30 }, { hour: 12, minute: 10 },
         { hour: 16, minute: 10 }, { hour: 19, minute: 0 },
       ], 5))
-    // 🔴 창은 하루 전체 — 밤 배치(02:10 · 23:30)는 유효하고, 마지막 틱(23:50) 뒤만 창 밖이다.
-    //    23:55 는 첫 댓글(다음 날 00:07 · 12분)은 지키므로 창 판정 하나로만 막힌다
+    // 🔴 창은 하루 전체 — 밤 배치(02:10 · 23:30)는 유효하고, 마지막 틱(23:55 · 5분 격자) 뒤만 창 밖이다.
+    //    23:57 은 첫 댓글(다음 날 00:07 · 10분)은 지키므로 창 판정 하나로만 막힌다
     check('🟢 밤 배치(02:10 · 23:30)도 계약을 만족한다 — 첫 댓글은 자정 넘는 회차까지 센다',
       satisfiesContract([{ hour: 2, minute: 10 }, { hour: 23, minute: 30 }], 2))
-    check('🔴 창 밖 배치(23:55 — 마지막 틱 뒤)는 여전히 막는다',
-      !satisfiesContract([{ hour: 23, minute: 55 }], 1) && (firstWaitOf(23 * 60 + 55) ?? 999) <= FIRST_COMMENT_MAX_MINUTES)
+    check('🔴 창 밖 배치(23:57 — 마지막 틱 23:55 뒤)는 여전히 막는다',
+      !satisfiesContract([{ hour: 23, minute: 57 }], 1) && (firstWaitOf(23 * 60 + 57) ?? 999) <= FIRST_COMMENT_MAX_MINUTES)
     check('🔴 슬롯 수가 dailyTarget 과 다르면 막는다',
       !satisfiesContract([{ hour: 9, minute: 30 }], 3))
   }

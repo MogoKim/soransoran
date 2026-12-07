@@ -910,11 +910,11 @@ console.log('\n⑦ 발행 재등록 — 배포 뒤 never exited 는 마지막 �
     && pf(PRINT_NEVER, rec(0), new Date(ago(9 * MIN).getTime() + PUBLISH_RUN_MAX_AGE_MS + MIN)) === null)
   // 🔴 (2026-11-23) 발행 창이 하루 전체라 창 밖 공백은 마지막 틱(23:50) 뒤 10분뿐 — 최대 나이 = 그 공백 + 두 틱 = 30분
   {
-    const lastTick = rec(0, new Date('2026-09-29T23:51:00+09:00'))
-    check('창 밖 공백 + 두 틱 = 최대 나이 30분 — 23:51 에 끝난 회차를 다음 날 00:20 판정은 읽고 00:22 판정은 모른다',
-      PUBLISH_RUN_MAX_AGE_MS === 30 * MIN
-      && pf(PRINT_NEVER, lastTick, new Date('2026-09-30T00:20:00+09:00')) === false
-      && pf(PRINT_NEVER, lastTick, new Date('2026-09-30T00:22:00+09:00')) === null)
+    const lastTick = rec(0, new Date('2026-09-29T23:56:00+09:00'))
+    check('창 밖 공백 + 두 틱 = 최대 나이 15분(5분 격자) — 23:56 에 끝난 회차를 다음 날 00:11 판정은 읽고 00:12 판정은 모른다',
+      PUBLISH_RUN_MAX_AGE_MS === 15 * MIN
+      && pf(PRINT_NEVER, lastTick, new Date('2026-09-30T00:11:00+09:00')) === false
+      && pf(PRINT_NEVER, lastTick, new Date('2026-09-30T00:12:00+09:00')) === null)
   }
   check('🔴 재등록 + 다른 label 기록(수동 실행 등) → 모름(null)', pf(PRINT_NEVER, rec(0, undefined, 'application.com.x.1')) === null)
   check('🔴 재등록 + 미래에 끝난 기록 → 모름(null)', pf(PRINT_NEVER, rec(0, new Date(NOW7.getTime() + 10 * MIN))) === null)

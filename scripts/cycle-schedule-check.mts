@@ -37,37 +37,48 @@ for (const t of [1, 20, 30, 50, 100]) check(`${t}편 — 합이 정확히 ${t}`,
 check('0 · 음수 · 소수 → 전부 0', [cycleQuotas(0), cycleQuotas(-3), cycleQuotas(2.5)].every((q) => sum(q) === 0))
 check('같은 입력 → 같은 답', cycleQuotas(47).join(',') === cycleQuotas(47).join(','))
 
-console.log('\n④ 공개 자리 — 바퀴 몫을 그 바퀴의 공개 창에 편다 (2026-11-23 · 하루 전체 창)')
+console.log('\n④ 공개 자리 — 바퀴 몫을 그 바퀴의 공개 창 앞에서부터 한 틱에 한 건 (2026-12-07 판정 3 · 4)')
 {
+  check('🔴 격자 5분 — 단계와 무관하게 하나(판정 4)', HEARTBEAT_INTERVAL_MINUTES === 5, String(HEARTBEAT_INTERVAL_MINUTES))
   const windows = CYCLES.map((_, i) => cyclePublishWindow(i)!)
-  const inWindow = (m: number, w: { start: number; end: number }): boolean =>
-    (m >= w.start && m < w.end) || (m + 1440 >= w.start && m + 1440 < w.end)
-  // 창 시작 = (공급 + 한 틱)을 격자 위로 · 끝 = 다음 바퀴 창 시작(마지막은 다음 날 01:30)
-  check('창 시작 — 공급 회차 뒤 첫 틱',
-    windows.map((w) => cycleLabel(w.start)).join(' ') === '01:30 04:30 07:00 08:50 10:30 11:50 12:50 13:50 15:50 17:50 18:50 20:50 22:50',
+  const inWindow = (m: number, w: { start: number; end: number }): boolean => m >= w.start && m < w.end
+  // 창 시작 = (공급 + 한 틱)을 격자 위로 · 끝 = 다음 바퀴 창 시작(마지막은 다음 날 01:20)
+  check('창 시작 — 공급 회차 뒤 첫 틱(공급 +5분)',
+    windows.map((w) => cycleLabel(w.start)).join(' ') === '01:20 04:20 06:50 08:40 10:20 11:40 12:40 13:40 15:40 17:40 18:40 20:40 22:40',
     windows.map((w) => cycleLabel(w.start)).join(' '))
-  check('창 틱 수 18·15·11·10·8·6·6·12·12·6·12·12·16 · 합 = 하루 틱 144 · 마지막 창은 다음 날 첫 창 시작에서 끝난다',
-    windows.map((w) => (w.end - w.start) / HEARTBEAT_INTERVAL_MINUTES).join(',') === '18,15,11,10,8,6,6,12,12,6,12,12,16'
+  // 🔴 판정문(12-07 판정 4 물음 1-2)의 손 계산 「36·30·22·20·16·12·12·24·24·12·24·24·32」 를 코드로 재현한다
+  check('🔴 창 틱 수 36·30·22·20·16·12·12·24·24·12·24·24·32 · 합 = 하루 틱 288 · 마지막 창은 다음 날 첫 창 시작에서 끝난다',
+    windows.map((w) => (w.end - w.start) / HEARTBEAT_INTERVAL_MINUTES).join(',') === '36,30,22,20,16,12,12,24,24,12,24,24,32'
     && sum(windows.map((w) => w.end - w.start)) === 1440 && windows[12]!.end === windows[0]!.start + 1440
-    && cyclePublishWindow(13) === null)
+    && cyclePublishWindow(13) === null, windows.map((w) => (w.end - w.start) / HEARTBEAT_INTERVAL_MINUTES).join(','))
   const labels = (n: number): string => { const d = cycleSlots(n); return d.ok ? d.minutes.map(cycleLabel).join(' ') : `불가 ${d.problems.join(' / ')}` }
-  // 🔴 명세(밤 3 §2)의 D30 "후" 목록 · 검토(REVIEW 부록 A)의 D20 · D50 목록 — 손계산과 함수 출력이 같다
-  const D30 = '00:50 02:10 03:40 05:40 07:20 08:20 09:00 09:40 10:10 10:40 11:10 11:30 12:00 12:20 12:40 13:00 13:20 13:40 14:20 15:20 16:10 16:50 17:30 18:00 18:30 19:20 20:20 21:20 22:20 23:30'
-  const D20 = '00:10 02:10 03:40 05:40 07:20 08:20 09:10 10:00 10:50 11:30 12:00 12:30 13:00 13:30 14:50 16:20 17:20 18:20 19:50 21:50'
-  const D50 = '00:10 01:00 01:50 02:30 03:20 04:00 05:00 06:20 07:10 07:40 08:00 08:30 09:00 09:20 09:40 10:00 10:20 10:30 10:50 11:10'
-    + ' 11:20 11:40 11:50 12:00 12:20 12:30 12:40 12:50 13:00 13:20 13:30 13:40 14:10 14:50 15:30 16:00 16:20 16:50 17:10 17:30'
-    + ' 18:00 18:20 18:40 19:10 19:50 20:30 21:10 21:50 22:30 23:10'
-  check('🔴 D30 자리 — 00:50(전날 22:20 바퀴 몫) · 02:10 · 03:40 · 05:40 … 23:30 (30칸)', labels(30) === D30, labels(30))
+  // 🔴 손계산 — 바퀴마다 창 시작부터 5분씩 몫만큼(D20 몫 2·1·2·2·2·2·2·1·2·1·1·1·1 · D30 = weight · D50 4·2·4·5·5·5·5·3·5·3·3·3·3)
+  const D20 = '01:20 01:25 04:20 06:50 06:55 08:40 08:45 10:20 10:25 11:40 11:45 12:40 12:45 13:40 15:40 15:45 17:40 18:40 20:40 22:40'
+  const D30 = '01:20 01:25 04:20 06:50 06:55 08:40 08:45 08:50 10:20 10:25 10:30 11:40 11:45 11:50 12:40 12:45 12:50 13:40 13:45'
+    + ' 15:40 15:45 15:50 17:40 17:45 18:40 18:45 20:40 20:45 22:40 22:45'
+  const D50 = '01:20 01:25 01:30 01:35 04:20 04:25 06:50 06:55 07:00 07:05 08:40 08:45 08:50 08:55 09:00 10:20 10:25 10:30 10:35 10:40'
+    + ' 11:40 11:45 11:50 11:55 12:00 12:40 12:45 12:50 12:55 13:00 13:40 13:45 13:50 15:40 15:45 15:50 15:55 16:00 17:40 17:45 17:50'
+    + ' 18:40 18:45 18:50 20:40 20:45 20:50 22:40 22:45 22:50'
   check('🔴 D20 자리 (20칸)', labels(20) === D20, labels(20))
-  check('🔴 D50 자리 (50칸)', labels(50) === D50, labels(50))
-  // 🔴 바퀴마다 몫만큼 · 그 바퀴 창 안 · 한 틱 한 건 · 분 오름차순
-  for (const n of [20, 30, 50]) {
+  check('🔴 D30 자리 (30칸)', labels(30) === D30, labels(30))
+  check('🔴 D50 자리 (50칸) — 01:00 바퀴 몫 4편이 01:20~01:35', labels(50) === D50, labels(50))
+  // 🔴 (b) D100 — 판정문 몫 7·3·7·10·10·10·10·7·10·7·7·6·6 이 13바퀴 전부 몫 ≤ 틱 · 100칸이 담긴다
+  const q100 = cycleQuotas(100)
+  check('🔴 D100 몫 = 판정문 7·3·7·10·10·10·10·7·10·7·7·6·6', q100.join(',') === '7,3,7,10,10,10,10,7,10,7,7,6,6', q100.join(','))
+  check('🔴 D100 — 13바퀴 전부 몫 ≤ 틱(가장 빡빡한 11:20 · 12:20 · 17:20 이 12틱에 10·10·7편) · 100칸',
+    q100.every((q, i) => q <= (windows[i]!.end - windows[i]!.start) / HEARTBEAT_INTERVAL_MINUTES)
+    && (() => { const d = cycleSlots(100); return d.ok && d.minutes.length === 100 })(), labels(100).slice(0, 120))
+  // 🔴 (a)(d) 바퀴마다 몫만큼 · 그 바퀴 창 안 · k 번째 자리 = 창 시작 + 5분 × k · 같은 분 없음 · 오름차순
+  for (const n of [20, 30, 50, 100]) {
     const d = cycleSlots(n)
     const mins = d.ok ? d.minutes : []
-    const inside = windows.map((w) => mins.filter((m) => inWindow(m, w)).length)
-    check(`${n}편 — 바퀴별 자리 수 = 몫 · 격자 위 · 같은 분 없음 · 오름차순`,
-      d.ok && inside.join(',') === cycleQuotas(n).join(',') && mins.every((m) => m % HEARTBEAT_INTERVAL_MINUTES === 0)
-      && new Set(mins).size === n && mins.every((m, i) => i === 0 || m > mins[i - 1]!), inside.join(','))
+    const q = cycleQuotas(n)
+    const front = windows.every((w, i) => {
+      const own = mins.filter((m) => inWindow(m, w))
+      return own.length === q[i] && own.every((m, k) => m === w.start + HEARTBEAT_INTERVAL_MINUTES * k)
+    })
+    check(`🔴 ${n}편 — 13바퀴 전부 담김 · 바퀴별 자리 = 창 시작 + 5분 × k(k < 몫) · 같은 분 없음 · 오름차순`,
+      d.ok && front && new Set(mins).size === n && mins.every((m, i) => i === 0 || m > mins[i - 1]!))
   }
   {
     // D30 시간대 몫(창 기준) — 새벽 3 · 아침 8 · 점심 6 · 오후 7 · 저녁 6
@@ -77,11 +88,22 @@ console.log('\n④ 공개 자리 — 바퀴 몫을 그 바퀴의 공개 창에 �
       s + (c.band === b ? mins.filter((m) => inWindow(m, windows[i]!)).length : 0), 0)
     check('D30 시간대 — 새벽 3 · 아침 8 · 점심 6 · 오후 7 · 저녁 6', ['dawn', 'morning', 'noon', 'afternoon', 'evening'].map(band).join(',') === '3,8,6,7,6')
   }
-  const d100 = cycleSlots(100)
-  check('🔴 100편 — 몫이 틱보다 큰 바퀴(10:00 · 11:20 · 12:20 · 17:20)가 있어 담지 못한다',
-    !d100.ok && d100.problems.length === 4
-    && ['10:00', '11:20', '12:20', '17:20'].every((l) => d100.problems.some((p) => p.startsWith(`${l} 바퀴`))),
-    d100.ok ? '' : d100.problems.join(' / '))
+  // 🔴 자정 감기를 지웠다 — 담기는 목표 전부에서 자리가 그 달력일 안이고(0 ≤ 자리 < 1440) 하루 합이 정확히 목표다
+  {
+    const okTargets: number[] = []
+    const bad: string[] = []
+    for (let n = 1; n <= 200; n += 1) {
+      const d = cycleSlots(n)
+      if (!d.ok) continue
+      okTargets.push(n)
+      if (d.minutes.length !== n || !d.minutes.every((m) => m >= 0 && m < 1440)) bad.push(String(n))
+    }
+    check('🔴 담기는 목표 = 1~122 전부(빈틈 없음) · 자리가 전부 그날 안 · 하루 합 = 목표',
+      okTargets.length === 122 && okTargets.at(-1) === 122 && bad.length === 0, `${okTargets.length}개 · 끝 ${okTargets.at(-1)} · 어긋남 ${bad.join(',')}`)
+  }
+  const d123 = cycleSlots(123)
+  check('🔴 123편 — 11:20 바퀴 몫 13편 > 12틱이라 담지 못한다(한 틱 한 건 · 늦은 자리로 메우지 않는다)',
+    !d123.ok && d123.problems.length === 1 && d123.problems[0]!.startsWith('11:20 바퀴'), d123.ok ? '' : d123.problems.join(' / '))
   check('0 · 소수 · 음수 목표 → 만들지 않는다', [0, 2.5, -1].every((n) => !cycleSlots(n).ok))
 }
 
