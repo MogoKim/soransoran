@@ -65,7 +65,8 @@ export const PUBLISH_WINDOW_END_MINUTE = 24 * 60 - HEARTBEAT_INTERVAL_MINUTES
  *
  *    backlog 가 3이어도 한 번에 3건을 쏟지 않는다. 같은 분에 세 편이 올라오면
  *    타임라인이 사람의 것으로 보이지 않는다 — 그것이 막으려는 바로 그 일이다.
- *    밀린 것은 **다음 run 이 이어서** 낸다. 예약은 하루 10번 오므로 창 안에서 따라잡는다.
+ *    밀린 것은 **다음 run 이 이어서** 낸다. D20 이상은 heartbeat 가 5분마다(하루 288번) 깨고 바퀴 몫이 창 틱 수 이하라
+ *    다음 틱들이 따라잡는다(2026-12-07 · 옛 문장 「예약은 하루 10번」 은 d10 손 표 시절 수).
  */
 export const PER_RUN_MAX = 1
 

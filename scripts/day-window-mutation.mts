@@ -5,7 +5,7 @@
  *   npx tsx scripts/day-window-mutation.mts
  *
  *   하루 전체 발행 창 · 바퀴 비중 자리(`cycleSlots`) · 자정 넘는 댓글 회차 · 발행도 그날 결정 전에는 전날 결정으로 ·
- *   결정 기준 01:50 · 감사 24시간(결정 전 새벽 자리의 감사 재시도) · 자정 넘는 첫 댓글 예산 — 고친 줄을 하나씩 되돌리거나 바꾸면
+ *   결정 기준 02:20 · 감사 24시간(결정 전 새벽 자리의 감사 재시도) · 자정 넘는 첫 댓글 예산 — 고친 줄을 하나씩 되돌리거나 바꾸면
  *   그 계약을 재는 검사가 반드시 FAIL 해야 한다.
  *   한 변이라도 살아남으면 exit 1.
  *
@@ -69,9 +69,9 @@ const MUTATIONS: Mutation[] = [
   M('발행 consumer 가 이어 가기 갈래를 건너뛴다', EXEC,
     "    if (!outcome.ok && outcome.code === 'NO_DECISION' && prisma !== null) {",
     "    if (BY !== 'publish' && !outcome.ok && outcome.code === 'NO_DECISION' && prisma !== null) {", 'ladder'),
-  // ④ 결정 기준 01:50
+  // ④ 결정 기준 02:20(2026-12-07 Fable 판정 2 · 옛 01:50)
   M('결정 기준을 옛 07:00 으로 되돌린다', CYCLE,
-    'export const STAGE_DECISION_BASE_MINUTE = at(1, 50)', 'export const STAGE_DECISION_BASE_MINUTE = at(7, 0)', 'loop'),
+    'export const STAGE_DECISION_BASE_MINUTE = at(2, 20)', 'export const STAGE_DECISION_BASE_MINUTE = at(7, 0)', 'loop'),
   // ③ 감사 24시간 · R5 결정 기준은 결정 전 새벽 자리의 감사 재시도 뒤
   M('감사 예약을 옛 08:10 시작으로 되돌린다', AUDIT,
     'for (let m = AUDIT_PHASE_MINUTE; m < DAY_MINUTES; m += AUDIT_INTERVAL_MINUTES) {',
@@ -79,10 +79,12 @@ const MUTATIONS: Mutation[] = [
   M('감사 계약이 자정 넘는 빈 시간을 보지 않는다', AUDIT,
     '  const gaps = mins.map((m, i) => ({ from: m, gap: (i + 1 < mins.length ? mins[i + 1]! : mins[0]! + DAY_MINUTES) - m }))',
     '  const gaps = mins.slice(0, -1).map((m, i) => ({ from: m, gap: mins[i + 1]! - m }))', 'audit'),
-  M('감사 위상을 :20 · :50 으로 늦춘다(00:50 자리의 재시도가 결정 뒤로 밀린다)', AUDIT,
+  M('감사 위상을 :20 · :50 으로 늦춘다(01:35 자리의 재시도 02:20 이 결정 뒤로 밀린다)', AUDIT,
     'export const AUDIT_PHASE_MINUTE = 10', 'export const AUDIT_PHASE_MINUTE = 20', 'supplyCycle'),
-  M('결정 기준을 감사 재시도 전(01:30)으로 당긴다', CYCLE,
-    'export const STAGE_DECISION_BASE_MINUTE = at(1, 50)', 'export const STAGE_DECISION_BASE_MINUTE = at(1, 30)', 'supplyCycle'),
+  M('결정 기준을 감사 재시도 전(02:10)으로 당긴다', CYCLE,
+    'export const STAGE_DECISION_BASE_MINUTE = at(2, 20)', 'export const STAGE_DECISION_BASE_MINUTE = at(2, 10)', 'supplyCycle'),
+  M('결정 기준을 옛 01:50 으로 되돌린다(앞에서부터 놓은 01:20~01:35 자리의 감사 재시도 02:10 이 결정 뒤)', CYCLE,
+    'export const STAGE_DECISION_BASE_MINUTE = at(2, 20)', 'export const STAGE_DECISION_BASE_MINUTE = at(1, 50)', 'supplyCycle'),
   // ⑤ 자정 근처 첫 댓글 — 예산 하한 = min(KST 자정, 지금 − 60분)
   M('첫 댓글 예산 하한을 KST 자정으로 되돌린다(23:55 글이 00:05 회차 예산에서 빠진다)', BOOTSTRAP,
     "      where: { status: 'PUBLISHED', createdAt: { gte: from, lte: now } },",
