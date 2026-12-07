@@ -145,6 +145,9 @@ console.log('\n② 합침 — 조언 한계 두 줄 · 물음 답 줄 · 일상 
   const au = SEATS.author.system
   check('🔴 글쓴이 답글 — 한 줄이 정확히 한 번', au.split('\n').filter((l) => l === AUTHOR_REPLY_LINE).length === 1)
   check('글쓴이 한 줄은 글쓴이 자리에만', ![SEATS.first, SEATS.onPost, SEATS.reply].some((p) => p.system.includes(AUTHOR_REPLY_LINE)))
+  // 🔴 판정 0 B1(2026-12-07) — 「그 뒤 소식」 허용 · 「큰 사실」 한정 안에서 사진 속 간식 · 없던 정정을 지어냈다. 두 구절을 지웠다
+  check('🔴 글쓴이 답글 — 「그 뒤 소식」을 허락하지 않는다', !au.includes('뒤 소식'))
+  check('🔴 글쓴이 답글 — 새 사실 금지를 「큰」 사실로 좁히지 않는다', !au.includes('큰 사실') && au.includes('글에 없던 사실은 새로 만들지 않습니다.'))
   check('남의 댓글에 답글 — 「새로 보탤 한 가지」 줄은 그대로', SEATS.reply.system.includes('새로 보탤 한 가지'))
   check('글쓴이 답글 — user 칸 한 줄에서도 새 사실 금지 구절을 뺐다', SEATS.author.user.includes('[이 글은 당신이 쓴 글입니다 — 글쓴이로서 위 댓글에 답합니다]'))
 }
