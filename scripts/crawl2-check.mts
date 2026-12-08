@@ -151,12 +151,12 @@ console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 
   const ceilings = COLLECT_SOURCES.map((s) => detailCeilingPerDay(s))
   const members = COLLECT_SOURCES.map((s) => CYCLES.length * overheadPerCycle(s) + memberChecksPerDay(s))
   check('🔴 early-comments 바퀴 몫에 목록이 없다(회원 확인만)', COLLECT_SOURCES.every((s) => overheadPerCycle(s) === (s.memberCheck === 'everyCycle' ? 1 : 0)))
-  // (2026-12-07 23:50 바퀴) 바퀴마다 회원 확인하는 미즈넷 · 파우더룸이 하루 한 번씩 더 확인한다 — 계정 합 300 은 그대로 · 본문 272 → 270
-  check('🔴 계정 본문 상한 270(레몬 109 · 미즈넷 66 · 파우더룸 56 · 우갱 39) + 회원 확인 30 = 300',
+  // (2026-12-07 23:50 바퀴) 바퀴마다 회원 확인하는 출처 B · C 가 하루 한 번씩 더 확인한다 — 계정 합 300 은 그대로 · 본문 272 → 270
+  check('🔴 계정 본문 상한 270(출처 A 109 · B 66 · C 56 · D 39) + 회원 확인 30 = 300',
     ceilings.join() === '109,66,56,39' && members.reduce((a, b) => a + b, 0) === 30
       && ceilings.reduce((a, b) => a + b, 0) + members.reduce((a, b) => a + b, 0) === ACCOUNT_DAILY_REQUESTS,
     `${ceilings.join()} · 회원 ${members.join()}`)
-  check('로그인 없는 창 하루 상한 = 14바퀴 × 쪽 상한(레몬 84 · 나머지 28)', CYCLES.length === 14 && COLLECT_SOURCES.map(listDailyRequestsOf).join() === '84,28,28,28')
+  check('로그인 없는 창 하루 상한 = 14바퀴 × 쪽 상한(출처 A 84 · 나머지 28)', CYCLES.length === 14 && COLLECT_SOURCES.map(listDailyRequestsOf).join() === '84,28,28,28')
   check('🔴 목록 source 는 SOURCE_IDS(계정 합 · 공급 원천) 밖이다',
     COLLECT_SOURCES.every((s) => !(SOURCE_IDS as readonly string[]).includes(listSourceIdOf(s.id))) && SOURCE_IDS.length === COLLECT_SOURCES.length)
 
