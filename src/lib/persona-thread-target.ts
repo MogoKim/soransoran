@@ -14,11 +14,7 @@ const HOUR = 60 * MIN
  * 🔴 **뜨거운 글** (2026-11-25 밤 4 · 창업자 11-24 승인) — 원천에서 댓글이 많이 달린 글은 대화를 더 길게 계획한다.
  *    뜨거운가 = 그 글 원천의 댓글 수 상대 위치(`sourceStats.commentsPct`)가 `commentsPctMin` 이상(판독은 `persona-thread-hot`).
  *    크기 = `sizeMin` + 이항(`sizeMax − sizeMin`, ½) — 보통 글과 같은 씨앗이다(`persona-thread-plan`).
- *    🔴 **문턱은 공개된 글 중 뜨거운 몫이 약 10% 가 되는 값이다.** 공개 선정(`source-slot-release` 의 순위)도 같은 값으로
- *    고르므로, 선정이 바뀌면 공개된 글의 이 값 분포가 바뀐다 — 그때 공개된 글 기준으로 다시 재고 줄을 덧붙인다.
- *    · 0.85(11-26 줄) — 11-25 실측 최근 14일 공개 344편 중 9.3%. 12-05 밤 수집 재설계 뒤 공개 글의 63~79% 가 되어 근거를 잃었다
- *      (하루 계획 수요가 약 640 으로 하루 댓글 상한 500 을 넘었다).
- *    · 0.99(12-10 줄) — 12-08 실측 12-06~08 공개 132편 중 12%(하루 6~16%).
+ *    문턱 0.85 의 근거: 최근 14일 공개 344편 중 9.3% — D50(50편)이면 하루 약 4.7편(11-25 아침 호스트 읽기 전용 실측).
  */
 export type ThreadHot = { commentsPctMin: number; sizeMin: number; sizeMax: number }
 
@@ -31,7 +27,6 @@ export type ThreadHot = { commentsPctMin: number; sizeMin: number; sizeMax: numb
 export const THREAD_TARGETS: readonly { since: string; meanSize: number; hot?: ThreadHot }[] = [
   { since: '2026-11-19T22:00:00+09:00', meanSize: 6 },
   { since: '2026-11-26T00:00:00+09:00', meanSize: 7, hot: { commentsPctMin: 0.85, sizeMin: 12, sizeMax: 20 } },
-  { since: '2026-12-10T00:00:00+09:00', meanSize: 7, hot: { commentsPctMin: 0.99, sizeMin: 12, sizeMax: 20 } },
 ]
 /** 🔴 대화 마감 — 공개 뒤 이 시간이 지나면 새 자리를 열지 않는다. 간격이 이것에서 역산된다 */
 export const THREAD_DEADLINE_MS = 8 * HOUR
