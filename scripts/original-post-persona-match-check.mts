@@ -92,13 +92,14 @@ console.log('\n══ Persona 매칭 규칙 fixture ══\n')
   // 🔴 반례 — 새 낱말이 다른 말을 자녀로 읽지 않는다
   want('속이 타요', '애가 타서 잠이 안 와요', false, null)
   want('연애가 어렵네요', '연애가 이렇게 힘든 줄', false, null)
+  want('공황장애가 왔어요', '장애가 와서 한동안 쉬었어요', false, null)
   want('아기자기한 소품', '아기자기한 컵을 샀어요', false, null)
   // 🔴 배정이 실제로 막는다 — 무자녀 카드는 신생아 글을 못 쓴다
   const noKid = P({ childrenCount: 0, childrenAgeBands: [] })
   const codes = codesOf(noKid, '신생아 방 온도', '신생아 방 온도 몇 도로 하세요?')
   if (codes.length === 0) offenders.push('무자녀 카드가 신생아 글에 걸리지 않음')
   if (offenders.length) bad('(v36) 가족 사전 한 벌', offenders.join(' / '))
-  else ok('(v36) 가족 사전 한 벌', `신생아 · 조리원 · 아기 · 애가 · 중학교 읽음 · 애가 타 · 연애가 · 아기자기 안 읽음 · 무자녀 차단 ${codes.join(',')}`)
+  else ok('(v36) 가족 사전 한 벌', `신생아 · 조리원 · 아기 · 애가 · 중학교 읽음 · 애가 타 · 연애가 · 장애가 · 아기자기 안 읽음 · 무자녀 차단 ${codes.join(',')}`)
 }
 
 // ── ② 🔴 자녀 나이대 충돌 (창업자 예시) ──
