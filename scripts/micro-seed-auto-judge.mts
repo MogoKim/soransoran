@@ -184,7 +184,7 @@ export const JUDGE_MAX_TOKENS = 700
 
 /**
  * 🔴 **원문 전문을 보내지 않는다.** 제목과 마스킹된 앞 300자뿐이다.
- *    이 프롬프트가 커질수록 전문이 새어 들어갈 자리가 생긴다 — 필드를 늘리지 마라.
+ *    이 프롬프트가 커질수록 전문이 새어 들어갈 자리가 생긴다 — 글자 필드를 늘리지 마라(사진 수 같은 숫자 사실은 전문이 아니다).
  */
 export const SYSTEM_PROMPT = [
   '너는 30대부터 50대까지 여성들이 모인 커뮤니티의 소재 검수자다.',
@@ -212,14 +212,19 @@ export const SYSTEM_PROMPT = [
   '    예: "리프팅 받고 한 달 됐는데 붓기가 안 빠져요"',
   '- ENT: 드라마 · 예능 · 연예인 · 영화 · 유튜브 · 뉴스 이슈가 중심이다',
   '    예: "어제 그 드라마 결말 보신 분 계세요"',
-  '- LIFE: 그 밖의 모든 글 — 가족 · 육아 · 부부 · 직장 · 돈 · 건강 · 갱년기 · 살림 · 인간관계 · 가입인사 등. 애매하면 LIFE',
+  '- LIFE: 그 밖의 모든 글 — 가족 · 육아 · 부부 · 직장 · 돈 · 건강 · 갱년기 · 살림 · 인간관계 등. 애매하면 LIFE',
   '    예: "드라마 보다가 남편이랑 말다툼했어요" (중심은 부부 사이)',
-  '    🔴 가입인사 · 자기소개 · 등업 양식 글도 LIFE 다. 막지 않는다(AUTO_SEED).',
   '🔴 **출처 사이트로 추론하지 않는다.** 글의 중심이 무엇인가만 본다.',
   '',
   `🔴 **태그(tags)** — 아래 목록에서 글 내용과 바로 맞는 것을 0~${MAX_POST_TAGS}개 고른다. 앞의 영문 이름으로 적는다.`,
   '    목록에 없는 말을 만들지 않는다. 맞는 것이 없으면 빈 배열이다.',
   `    ${TAGS.map((t) => `${t.slug}(${t.label})`).join(' · ')}`,
+  '',
+  '🔴 **사진 없이 읽히는가(readsWithoutPhoto)** — 우리는 원문의 사진을 가져오지 않는다. imageCount 는 원문에 붙어 있던 사진 수다(null 은 모름).',
+  '    물음은 하나다: 이 글은 사진 없이, 글만으로 우리 게시판의 글로 읽히는가. 읽히면 true, 아니면 false.',
+  '    예(false): 사진을 봐야 뜻이 서는 글("이렇게 생긴 거", "사진에 있는 것", "이런 손톱") · 그 카페 안에서만 뜻이 서는 글(가입 인사 · 등업 신청).',
+  '    예(true): 사진이 붙어 있었어도 글이 제 이야기를 다 하는 글("김장 40포기 했어요, 허리가 끊어질 것 같네요"). 🔴 사진 수만으로 false 라 답하지 않는다.',
+  '    🔴 위험 넷과 따로 답한다 — risks 에 넣지 않고 decision 을 바꾸지 않는다.',
   '',
   '🔴 **판정(decision)** — 셋 중 하나다. 글의 길이·형식·종류는 묻지 않는다(그것은 우리가 정한다).',
   '- AUTO_SEED: 위 넷에 해당하지 않는다. 소재로 쓸 수 있다',
@@ -232,7 +237,8 @@ export const SYSTEM_PROMPT = [
   ' "risks":["위 이름 중 해당하는 것. 없으면 빈 배열"],',
   ' "communityAngle":"우리 커뮤니티에서 어떤 이야기가 될지 한 줄. 40자 이내",',
   ' "topic":"BEAUTY|ENT|LIFE",',
-  ' "tags":["위 목록의 영문 이름. 없으면 빈 배열"]}',
+  ' "tags":["위 목록의 영문 이름. 없으면 빈 배열"],',
+  ' "readsWithoutPhoto":true|false}',
 ].join('\n')
 
 /** 🔴 보내는 것이 이게 전부다. 전문 필드가 없다 */
@@ -245,6 +251,8 @@ export function buildPayload(t: JudgeInput): string {
     assetAxes: S(t.assetAxes),
     commentCount: Number(t.commentCount ?? 0),
     bodyLength: Number(t.bodyLength ?? 0),
+    // 🔴 사진 수는 사실 한 줄이다(v6) — 사진 주소 · 사진 자체는 없다. 모르면 null
+    imageCount: t.imageCount ?? null,
   })
 }
 
@@ -367,13 +375,16 @@ type CacheEntry = {
   /** 진열 정보 — 성공한 판정만 캐시하므로 늘 있다. 읽을 때 다시 기본값 규칙을 지난다 */
   topic: string
   tags: string[]
+  /** 사진 물음(v6) — 참거짓이 아닌 항목은 캐시에 없는 것으로 본다(다시 묻는다 · 답을 지어내지 않는다) */
+  readsWithoutPhoto?: boolean
 }
 /**
  * 🔴 캐시 열쇠 — **원천 (사이트, id)** 를 담는다(2026-09-30 야간 P0-B). 앞판은 id 만 담아 같은 번호 다른 사이트 글이
  *    지문까지 같으면 한쪽 판정을 다른 쪽이 받았다. 옛 열쇠는 자연히 빗나간다(다시 묻는다 — 공짜 판정을 지어내지 않는다).
  */
 function cacheKey(t: JudgeInput): string {
-  return `${S(t.sourceSite)}|${S(t.sourceArticleId)}|${inputHashOf(t)}|${RULE_VERSION}|${PROMPT_VERSION}|${JUDGE_MODEL}`
+  // 🔴 사진 수도 물음의 입력이다(v6) — 같은 글이라도 사진 수가 다르면 다시 묻는다
+  return `${S(t.sourceSite)}|${S(t.sourceArticleId)}|${inputHashOf(t)}|img:${t.imageCount ?? 'null'}|${RULE_VERSION}|${PROMPT_VERSION}|${JUDGE_MODEL}`
 }
 function loadCache(): Map<string, CacheEntry> {
   try {
@@ -491,13 +502,13 @@ async function main(): Promise<void> {
     const k = cacheKey(t)
     const c = cache.get(k)
     let outcome: SemanticOutcome
-    if (c !== undefined) {
+    if (c !== undefined && typeof c.readsWithoutPhoto === 'boolean') {
       hit += 1
       outcome = {
         verdict: c.semanticStatus === 'ok'
           ? { decision: c.decision as never, confidence: c.confidence ?? 0,
             risks: c.semanticRisks as never[], communityAngle: c.communityAngle,
-            topic: readTopic(c.topic), tags: readTags(c.tags) }
+            topic: readTopic(c.topic), tags: readTags(c.tags), readsWithoutPhoto: c.readsWithoutPhoto }
           : null,
         status: c.semanticStatus as SemanticStatus,
         attemptCount: c.attemptCount, providerErrorCode: null, model: JUDGE_MODEL,
@@ -512,6 +523,7 @@ async function main(): Promise<void> {
           decision: outcome.verdict?.decision ?? '', confidence: outcome.verdict?.confidence ?? null,
           semanticRisks: outcome.verdict?.risks ?? [], communityAngle: outcome.verdict?.communityAngle ?? '',
           topic: outcome.verdict?.topic ?? 'LIFE', tags: outcome.verdict?.tags ?? [],
+          readsWithoutPhoto: outcome.verdict?.readsWithoutPhoto,
           semanticStatus: outcome.status, attemptCount: outcome.attemptCount,
         })
       }
@@ -550,13 +562,13 @@ async function main(): Promise<void> {
     if (!blocked && !pre) {
       const k = cacheKey(t)
       const c = cache.get(k)
-      if (c !== undefined) {
+      if (c !== undefined && typeof c.readsWithoutPhoto === 'boolean') {
         hit += 1
         outcome = {
           verdict: c.semanticStatus === 'ok'
             ? { decision: c.decision as never, confidence: c.confidence ?? 0,
               risks: c.semanticRisks as never[], communityAngle: c.communityAngle,
-              topic: readTopic(c.topic), tags: readTags(c.tags) }
+              topic: readTopic(c.topic), tags: readTags(c.tags), readsWithoutPhoto: c.readsWithoutPhoto }
             : null,
           status: c.semanticStatus as SemanticStatus,
           attemptCount: c.attemptCount, providerErrorCode: null, model: JUDGE_MODEL,
@@ -569,6 +581,7 @@ async function main(): Promise<void> {
             decision: outcome.verdict?.decision ?? '', confidence: outcome.verdict?.confidence ?? null,
             semanticRisks: outcome.verdict?.risks ?? [], communityAngle: outcome.verdict?.communityAngle ?? '',
             topic: outcome.verdict?.topic ?? 'LIFE', tags: outcome.verdict?.tags ?? [],
+            readsWithoutPhoto: outcome.verdict?.readsWithoutPhoto,
             semanticStatus: outcome.status, attemptCount: outcome.attemptCount,
           })
         }

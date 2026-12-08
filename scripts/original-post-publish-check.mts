@@ -13,7 +13,7 @@ import {
   PUBLISHABLE_STATUSES, FIRST_PUBLISH_VERDICT, DAILY_PUBLISH_CAP,
   PUBLISH_BLOCK_CODES, PUBLISH_BLOCK_LABEL,
   AUTO_POST_BOARD_TYPES, AGE_UNKNOWN_BOARD, routeBoard, personaAgeAt, readAutoJudgeFromGateResults, readPostDisplay,
-  KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS,
+  KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS, SAME_DISPLAY_LEGACY_RULE_VERSIONS,
   buildOriginalPostData, assertOriginalPostData, judgePublish, kstDayStart,
   type PublishCandidate, type PublishBlockCode,
 } from '../src/lib/original-post-publish'
@@ -102,15 +102,18 @@ console.log('\n══ 발행 규칙 fixture ══\n')
   // ─── 신뢰 경계 — 추출 상태 ───
   const CUR = CURRENT_AUTO_JUDGE_RULE_VERSION
   const ex = (gateResults: unknown) => readAutoJudgeFromGateResults(gateResults, { currentRuleVersion: CUR })
-  if (CUR !== 'auto-judge-v5') offenders.push(`🔴 지금 판이 v5 가 아니다 (${CUR})`)
-  if (JSON.stringify(KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS) !== JSON.stringify(['auto-judge-v3', 'auto-judge-v4'])) offenders.push('🔴 옛 판은 v3 · v4 둘이다')
+  if (CUR !== 'auto-judge-v6') offenders.push(`🔴 지금 판이 v6 이 아니다 (${CUR})`)
+  // 🔴 v6 전환(12-06) — v5 를 옛 판에 넣지 않으면 이미 적재된 v5 READY 재고가 모르는 판이 되어 발행 0 이다
+  if (JSON.stringify(KNOWN_LEGACY_AUTO_JUDGE_RULE_VERSIONS) !== JSON.stringify(['auto-judge-v3', 'auto-judge-v4', 'auto-judge-v5'])) offenders.push('🔴 옛 판은 v3 · v4 · v5 셋이다')
+  if (JSON.stringify(SAME_DISPLAY_LEGACY_RULE_VERSIONS) !== JSON.stringify(['auto-judge-v5'])) offenders.push('🔴 진열 모양이 같은 옛 판은 v5 하나다')
+  if (ex({ autoJudge: { ruleVersion: 'auto-judge-v5', provenance: AUTO_PROVENANCE, topic: 'BEAUTY' } }).state !== 'known-legacy') offenders.push('🔴 v5 는 known-legacy')
   if (ex(null).state !== 'absent') offenders.push('🔴 null gateResults 는 absent')
   if (ex({}).state !== 'absent') offenders.push('🔴 autoJudge 칸 없음 → absent')
   if (ex({ autoJudge: null }).state !== 'unknown') offenders.push('🔴 autoJudge=null 은 malformed unknown')
   if (ex({ autoJudge: { ruleVersion: CUR } }).state !== 'current') offenders.push('🔴 current state 미인식')
   if (ex({ autoJudge: { ruleVersion: 'auto-judge-v3' } }).state !== 'known-legacy') offenders.push('🔴 v3 는 known-legacy')
   if (ex({ autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: 'MENOPAUSE' } }).state !== 'known-legacy') offenders.push('🔴 v4 는 known-legacy')
-  for (const rv of ['auto-judge-v1', 'auto-judge-v2c', 'auto-judge-v6', 'random-string', '']) {
+  for (const rv of ['auto-judge-v1', 'auto-judge-v2c', 'auto-judge-v7', 'random-string', '']) {
     if (ex({ autoJudge: { ruleVersion: rv } }).state !== 'unknown') offenders.push(`🔴 ${JSON.stringify(rv)} 는 unknown (fail-closed)`)
   }
   if (ex({ autoJudge: {} }).state !== 'unknown') offenders.push('🔴 ruleVersion 결여는 unknown (fail-closed)')
@@ -134,6 +137,13 @@ console.log('\n══ 발행 규칙 fixture ══\n')
     ['v4 + boardTopic 이상값(MAGAZINE)', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: 'MAGAZINE' } }, 'null'],
     ['v4 + boardTopic 없음', { autoJudge: { ruleVersion: 'auto-judge-v4' } }, 'null'],
     ['v4 + boardTopic null', { autoJudge: { ruleVersion: 'auto-judge-v4', boardTopic: null } }, 'null'],
+    // ②-b 🔴 v5 — 진열 모양이 지금 판과 같다. 뷰티 · 연예 재고가 LIFE 로 새지 않고, 판정 출처 표식은 지금 판처럼 본다
+    ['v5 BEAUTY + 태그(옛 판 READY 재고)', { autoJudge: { ruleVersion: 'auto-judge-v5', provenance: AUTO_PROVENANCE, topic: 'BEAUTY', tags: ['skin'] } }, 'BEAUTY[skin]'],
+    ['v5 ENT', { autoJudge: { ruleVersion: 'auto-judge-v5', provenance: AUTO_PROVENANCE, topic: 'ENT', tags: [] } }, 'ENT[]'],
+    ['v5 topic 누락', { autoJudge: { ruleVersion: 'auto-judge-v5', provenance: AUTO_PROVENANCE } }, 'LIFE[]'],
+    ['v5 provenance 없음', { autoJudge: { ruleVersion: 'auto-judge-v5', topic: 'BEAUTY' } }, 'null'],
+    ['v5 provenance 사람 값(founder)', { autoJudge: { ruleVersion: 'auto-judge-v5', provenance: 'founder', topic: 'LIFE' } }, 'null'],
+    ['v5 + 옛 칸 boardTopic MENOPAUSE — v4 처럼 읽지 않는다', { autoJudge: { ruleVersion: 'auto-judge-v5', provenance: AUTO_PROVENANCE, boardTopic: 'MENOPAUSE' } }, 'LIFE[]'],
     // ③ 지금 판 — 읽은 값 · 진열 정보는 모르면 기본값
     ['current BEAUTY + 태그', cur({ topic: 'BEAUTY', tags: ['skin', 'lifting'] }), 'BEAUTY[skin,lifting]'],
     ['current ENT', cur({ topic: 'ENT', tags: [] }), 'ENT[]'],
@@ -147,7 +157,7 @@ console.log('\n══ 발행 규칙 fixture ══\n')
     ['current provenance 공백 섞임', cur({ provenance: ` ${AUTO_PROVENANCE} ` }), 'null'],
     ['current provenance 사람 값(founder)', cur({ provenance: 'founder' }), 'null'],
     // ④ 모르는 판
-    ['unknown v6', { autoJudge: { ruleVersion: 'auto-judge-v6', provenance: AUTO_PROVENANCE, topic: 'LIFE' } }, 'null'],
+    ['unknown v7(미래 판)', { autoJudge: { ruleVersion: 'auto-judge-v7', provenance: AUTO_PROVENANCE, topic: 'LIFE' } }, 'null'],
     ['unknown + MENOPAUSE', { autoJudge: { ruleVersion: 'random', boardTopic: 'MENOPAUSE' } }, 'null'],
     ['unknown malformed []', { autoJudge: [] }, 'null'],
     ['unknown null', { autoJudge: null }, 'null'],

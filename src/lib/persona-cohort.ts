@@ -15,7 +15,7 @@
 import { isPersonaCode, PERSONA_CODE_MAX, sortPersonaCodes } from './persona-code'
 
 export type CohortId =
-  | 'wave1-mvp' | 'wave2' | 'wave3-scale' | 'wave4-depth' | 'wave5-d10' | 'wave6-d20-canary' | 'wave7-d30' | 'wave8-d50' | 'wave9-pivot'
+  | 'wave1-mvp' | 'wave2' | 'wave3-scale' | 'wave4-depth' | 'wave5-d10' | 'wave6-d20-canary' | 'wave7-d30' | 'wave8-d50' | 'wave9-pivot' | 'wave10-d100'
 
 export type CohortManifest = {
   id: CohortId
@@ -152,6 +152,25 @@ export const COHORTS: Readonly<Record<CohortId, CohortManifest>> = {
     ],
     requires: ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50'],
   },
+  /**
+   * 🔴 **D100 보충 회차** (2026-12-05 메인 · canary 하한 180 · 글 쓰는 명단 140). 사람이 설계한 카드를 append-only 로 더한다.
+   *    40장 초안(P173~P212 · 12-07 만 나이 30~34 4 · 35~39 16 · 40~44 20) 중 호스트 측정(운영 DB read-only)에서 ready 인 사람만 싣는다 —
+   *    막힌 번호는 비워 두고 다시 쓰지 않는다(P31 · P33 선례). 대상은 승인 fixture `scripts/__fixtures__/persona-expansion-d100.json` 의 코드와 같아야 한다.
+   *    fixture 가 생활사 · creative · 표시명의 정본이고, 말투 묶음은 보충 v5 스냅샷이 정본이다.
+   *    🔴 이 manifest 만으로 DB 행을 만들거나 활성화하지 않는다 — create → seed → check → activate 는 각각 회차 전원을
+   *       한 Serializable 트랜잭션으로, 같은 배포 창에서 이어서 한다.
+   */
+  'wave10-d100': {
+    id: 'wave10-d100',
+    purpose: 'D100 보충 — 35~44 중심 신규 카드 · 명단 140',
+    codes: [
+      'P173', 'P174', 'P175', 'P176', 'P177', 'P178', 'P179', 'P180', 'P181', 'P182',
+      'P183', 'P184', 'P185', 'P186', 'P187', 'P188', 'P189', 'P190', 'P191', 'P192',
+      'P193', 'P194', 'P195', 'P196', 'P197', 'P198', 'P199', 'P200', 'P201', 'P202',
+      'P203', 'P204', 'P205', 'P206', 'P207', 'P208', 'P209', 'P210', 'P211', 'P212',
+    ],
+    requires: ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50', 'wave9-pivot'],
+  },
 }
 
 /** 🔴 P09 를 뺀 이유 — 코드에 적어 둔다. 다음 사람이 "왜 없지" 하고 채우지 않게 */
@@ -176,6 +195,10 @@ export const COHORT_EXPANSION_FIXTURES: Readonly<Partial<Record<CohortId, { path
   'wave9-pivot': {
     path: 'scripts/__fixtures__/persona-expansion-pivot.json',
     sha256: '9e868dc2f2cda1efafea93617a6816342bf2b639acac2e42610475e8fd6b1932',
+  },
+  'wave10-d100': {
+    path: 'scripts/__fixtures__/persona-expansion-d100.json',
+    sha256: '60118a2d6052d33fabc204106cfadcfd10261ecb8d609a96227784d53654b20a',
   },
 }
 
@@ -360,23 +383,23 @@ export function judgeArgs(input: {
  *    이미 켜진 wave1·wave2 를 대상으로 `--apply` 를 돌리는 실수를 막으려면
  *    "지금 열려 있는 회차" 를 코드로 좁혀야 한다. 다음 회차는 여기에 추가한다 — 커밋으로 남는다.
  */
-export const RUNNABLE_COHORTS: readonly CohortId[] = ['wave9-pivot']
+export const RUNNABLE_COHORTS: readonly CohortId[] = ['wave10-d100']
 
 /**
  * 🔴 이미 끝난 회차 — 도구가 다시 만지지 않는다.
- *    wave1~wave8 103명은 운영 active 다(12-02 호스트 측정 universe 103).
- *    wave8 을 닫는 것은 이 커밋의 코드 경계일 뿐 — 운영 상태를 새로 바꾸지 않는다.
+ *    wave1~wave9 169명은 운영 active 다(12-02 wave9 활성화 · universe 169).
+ *    wave9 를 닫는 것은 이 커밋의 코드 경계일 뿐 — 운영 상태를 새로 바꾸지 않는다.
  */
 export const CLOSED_COHORTS: readonly CohortId[] = [
-  'wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50',
+  'wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50', 'wave9-pivot',
 ]
 
 /**
- * 🔴 **목표 인원 = 회차 코드 합(정본 universe)** — 운영 103(wave1~wave8) + wave9-pivot 66 = 169 (2026-12-02 메인 결정).
+ * 🔴 **목표 인원 = 회차 코드 합(정본 universe)** — 운영 169(wave1~wave9) + wave10-d100 40 = 209 (2026-12-05 메인 결정).
  *    숫자를 손으로 적지 않는다: 측정에서 막힌 사람을 회차에서 빼면 이 값이 따라 바뀐다.
  *    🔴 그래서 "회차 합 = 목표" 는 검사가 아니다(자기 자신과 같다). 검사는 다른 원천과 대조한다 —
  *       정본 Pool 문서 파서의 카드 수 − `EXCLUDED_CODES`(P09) · 승인 fixture 길이 · 운영 DB active 수(호스트).
- *    🔴 코드상 준비 인원이다 — 운영 active 는 wave9 활성화가 성공하기 전까지 103명이다.
+ *    🔴 코드상 준비 인원이다 — 운영 active 는 wave10 활성화가 성공하기 전까지 169명이다.
  */
 export const TARGET_PERSONA_COUNT = PRODUCTION_PERSONA_CODES.length
 
@@ -391,34 +414,39 @@ export const TARGET_PERSONA_COUNT = PRODUCTION_PERSONA_CODES.length
  *    45세 이상 기존 Persona 로 채우고 다음 밤에 바꾼다(비율보다 하루 편수가 먼저다).
  */
 export const AUTHOR_ROSTER_COMPOSITION: readonly { label: string; from: number; to: number; count: number; fill: boolean }[] = [
-  { label: '30~34', from: 30, to: 34, count: 8, fill: false },
-  { label: '35~39', from: 35, to: 39, count: 35, fill: false },
-  { label: '40~44', from: 40, to: 44, count: 35, fill: false },
-  { label: '45~50', from: 45, to: 50, count: 15, fill: true },
-  { label: '51~55', from: 51, to: 55, count: 6, fill: true },
+  { label: '30~34', from: 30, to: 34, count: 11, fill: false },
+  { label: '35~39', from: 35, to: 39, count: 49, fill: false },
+  { label: '40~44', from: 40, to: 44, count: 49, fill: false },
+  { label: '45~50', from: 45, to: 50, count: 21, fill: true },
+  { label: '51~55', from: 51, to: 55, count: 9, fill: true },
   { label: '56+', from: 56, to: 200, count: 1, fill: true },
 ]
 
 /** 🔴 명단 나이를 세는 날(KST 만 나이 · `materializePersonaAt` 과 같은 계산). 명단을 바꿀 때 같이 고친다 */
-export const AUTHOR_ROSTER_AS_OF = '2026-12-03'
+export const AUTHOR_ROSTER_AS_OF = '2026-12-07'
 
 /**
- * 🔴 **글 쓰는 명단 — 원문 글의 화자 자리를 받을 수 있는 Persona 100명.** 댓글은 이 명단과 무관하다.
+ * 🔴 **글 쓰는 명단 — 원문 글의 화자 자리를 받을 수 있는 Persona 140명.** 댓글은 이 명단과 무관하다.
  *    그 밤에 실제로 자리를 받을 수 있는 사람(정본 카드 · 말투 근거가 선 production Persona)으로만 채운다.
- *    지금 판: wave9-pivot 66명 + 44세 이하 기존 12명 전원 + 45세 이상 22명(45~50 15 · 51~55 6 · 56+ 1 — 칸마다 코드순).
+ *    지금 판(2026-12-07): 12-03 판 100명 그대로 + 44세 이하 칸은 wave10-d100 에서 목표까지 코드순 + 45세 이상 칸은 명단 밖에서 코드순.
+ *    wave10-d100 중 명단에 들지 않은 사람은 명단 밖 여유다 — 44세 이하 칸이 생일로 비면 그 칸 코드순으로 바꿔 넣는다.
  *    구성이 표(`AUTHOR_ROSTER_COMPOSITION`)와 같다. 44세 이하 칸이 모자란 밤에는 모자란 만큼 45세 이상으로 채운다.
  */
 export const AUTHOR_ROSTER: readonly string[] = [
   'P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08', 'P10', 'P11',
-  'P12', 'P21', 'P22', 'P24', 'P25', 'P26', 'P27', 'P28', 'P32', 'P35',
-  'P38', 'P44', 'P45', 'P59', 'P94', 'P95', 'P96', 'P97', 'P98', 'P99',
-  'P100', 'P101', 'P102', 'P103', 'P107', 'P108', 'P109', 'P110', 'P111', 'P112',
-  'P113', 'P114', 'P115', 'P116', 'P117', 'P118', 'P119', 'P120', 'P121', 'P122',
-  'P123', 'P124', 'P125', 'P126', 'P127', 'P128', 'P129', 'P130', 'P131', 'P132',
-  'P133', 'P134', 'P135', 'P136', 'P137', 'P138', 'P139', 'P140', 'P141', 'P142',
-  'P143', 'P144', 'P145', 'P146', 'P147', 'P148', 'P149', 'P150', 'P151', 'P152',
-  'P153', 'P154', 'P155', 'P156', 'P157', 'P158', 'P159', 'P160', 'P161', 'P162',
-  'P163', 'P164', 'P165', 'P166', 'P167', 'P168', 'P169', 'P170', 'P171', 'P172',
+  'P12', 'P21', 'P22', 'P24', 'P25', 'P26', 'P27', 'P28', 'P32', 'P34',
+  'P35', 'P38', 'P39', 'P42', 'P44', 'P45', 'P50', 'P53', 'P56', 'P59',
+  'P64', 'P65', 'P66', 'P94', 'P95', 'P96', 'P97', 'P98', 'P99', 'P100',
+  'P101', 'P102', 'P103', 'P107', 'P108', 'P109', 'P110', 'P111', 'P112', 'P113',
+  'P114', 'P115', 'P116', 'P117', 'P118', 'P119', 'P120', 'P121', 'P122', 'P123',
+  'P124', 'P125', 'P126', 'P127', 'P128', 'P129', 'P130', 'P131', 'P132', 'P133',
+  'P134', 'P135', 'P136', 'P137', 'P138', 'P139', 'P140', 'P141', 'P142', 'P143',
+  'P144', 'P145', 'P146', 'P147', 'P148', 'P149', 'P150', 'P151', 'P152', 'P153',
+  'P154', 'P155', 'P156', 'P157', 'P158', 'P159', 'P160', 'P161', 'P162', 'P163',
+  'P164', 'P165', 'P166', 'P167', 'P168', 'P169', 'P170', 'P171', 'P172', 'P173',
+  'P174', 'P175', 'P177', 'P178', 'P179', 'P180', 'P181', 'P182', 'P183', 'P184',
+  'P185', 'P186', 'P187', 'P188', 'P189', 'P190', 'P193', 'P194', 'P195', 'P196',
+  'P197', 'P198', 'P199', 'P200', 'P201', 'P202', 'P203', 'P204', 'P205', 'P206',
 ]
 
 /**

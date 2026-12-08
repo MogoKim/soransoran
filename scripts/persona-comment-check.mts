@@ -99,6 +99,36 @@ const SOURCE = ['시어머니 모시는 게 이렇게 힘든 줄 몰랐어요 �
   else ok('⑥-A 닉네임 혼입', 'case', 'regenerate · 개수만 보고')
 }
 
+// ── ⑥-A 실회원은 포함 · Persona 는 부르는 꼴만 (2026-12-07) ──────────
+//    🔴 Persona 닉네임은 흔한 낱말이다 — 「하지만」 · 「겨울이라」 · 「진짜로」 를 막으면 말을 못 한다.
+//       실회원 표시명은 넓게 막는다. 두 목록을 합치지 않는다. 이름은 전부 지어낸 값이다
+{
+  const PERSONA = ['하지', '겨울', '진짜로', 'soon']
+  const six = (text: string, names: { knownNames?: readonly string[]; personaNames?: readonly string[] }) =>
+    checkCommentCandidate({ personaCode: 'P05', text, sourceTexts: SOURCE, ...names }).gates.find((x) => x.gate === '⑥')?.outcome
+  const cases: Array<[string, string, { knownNames?: readonly string[]; personaNames?: readonly string[] }, 'pass' | 'regenerate']> = [
+    ['Persona 낱말 「하지만」', '하지만 오늘은 좀 나아요', { knownNames: [], personaNames: PERSONA }, 'pass'],
+    ['Persona 낱말 「겨울이라」', '겨울이라 추워요', { knownNames: [], personaNames: PERSONA }, 'pass'],
+    ['Persona 낱말 「진짜로」', '진짜로 맛있어요', { knownNames: [], personaNames: PERSONA }, 'pass'],
+    ['Persona 낱말 「씨앗」 앞', '겨울 씨앗을 심었어요', { knownNames: [], personaNames: PERSONA }, 'pass'],
+    ['영문 낱말 soon', 'see you soon 이라더니', { knownNames: [], personaNames: PERSONA }, 'pass'],
+    ['Persona 호명 「하지님」', '하지님 말씀처럼 저도 그래요', { knownNames: [], personaNames: PERSONA }, 'regenerate'],
+    ['Persona 호명 「@겨울」', '@겨울 고마워요', { knownNames: [], personaNames: PERSONA }, 'regenerate'],
+    ['Persona 호명 「진짜로 씨」', '진짜로 씨', { knownNames: [], personaNames: PERSONA }, 'regenerate'],
+    ['Persona 호명 「겨울 님」', '겨울 님도 그러셨군요', { knownNames: [], personaNames: PERSONA }, 'regenerate'],
+    ['영문 호명 「Soon님」', 'Soon님 반가워요', { knownNames: [], personaNames: PERSONA }, 'regenerate'],
+    ['실회원은 낱말로 써도 막는다', '겨울이라 추워요', { knownNames: ['겨울'], personaNames: [] }, 'regenerate'],
+    ['실회원 · Persona 같은 이름이면 실회원 기준', '하지만 오늘은', { knownNames: ['하지'], personaNames: ['하지'] }, 'regenerate'],
+    ['둘 다 빈 배열이면 통과', '하지님 말씀처럼', { knownNames: [], personaNames: [] }, 'pass'],
+  ]
+  const offenders = cases.filter(([, text, names, want]) => six(text, names) !== want).map(([name]) => name)
+  if (offenders.length > 0) bad('⑥-A 실회원 포함 · Persona 호명', 'case', `🔴 ${offenders.join(' · ')}`)
+  else ok('⑥-A 실회원 포함 · Persona 호명', 'case', `${cases.length}건 — Persona 낱말 pass · 호명 regenerate · 실회원 포함 regenerate`)
+  const v = checkCommentCandidate({ personaCode: 'P05', text: '하지님 말씀처럼', sourceTexts: SOURCE, knownNames: [], personaNames: ['하지'] })
+  if (/하지/.test(JSON.stringify(v))) bad('⑥-A Persona 호명', 'guard', '🔴 반환값에 닉네임이 있다')
+  else ok('⑥-A Persona 호명', 'guard', '반환값에 이름 없음 · 개수만')
+}
+
 // ── 금지 역할 — 🔴 스킵하지 않는다 ──────────────────
 //    이전 판은 분류가 기대와 다르면 "케이스 성립 안 함" 으로 성공 처리했다.
 //    그러면 금지 역할이 동작하지 않아도 fixture 가 통과한다.

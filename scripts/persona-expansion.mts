@@ -26,8 +26,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { modeCadence, RETIRED_AUTOGEN_CODES } from '../src/lib/persona-autogen'
 import { COHORTS, PRODUCTION_PERSONA_CODES, RUNNABLE_COHORTS } from '../src/lib/persona-cohort'
 import {
-  activityConcentration, codeCeiling, codeLimitsToLift, codeOrderSafe, codeRoom, EXPANSION_STEPS,
-  expansionFixtureComparisonInputs, judgeExpansionFixtureScope, planExpansionStep, PROPOSED_COHORTS,
+  activityConcentration, axisCounts, codeCeiling, codeLimitsToLift, codeOrderSafe, codeRoom, EXPANSION_STEPS,
+  expansionFixtureComparisonInputs, judgeExpansionFixtureScope, planExpansionStep, populationExistingSubjects, PROPOSED_COHORTS,
   type ActivityConcentration, type ExpansionResources,
 } from '../src/lib/persona-expansion'
 import { parsePoolDoc } from '../src/lib/persona-pool-card'
@@ -151,17 +151,6 @@ if (USE_VOICE_EVIDENCE) {
   supplementalRows = evidence.rows
   supplementalStatus = evidence.status
 }
-const voice = voicePoolFor({ repoRoot, newCodes: batchCodes, supplementalRows })
-// 🔴 자산을 못 열었거나(화자 0) 운영 배정이 흔들리면 남은 수를 모른다 — 0 으로 쓰지 않는다
-const voiceFree = voice.eligibleSpeakers > 0 && voice.drift.length === 0
-  ? Math.max(0, voice.eligibleSpeakers - voice.assignedSpeakers) : null
-const takenNames = facts?.nameSets.personaNames ?? []
-const memberNames = facts?.nameSets.memberNames ?? null
-// 🔴 canary 후보 이름도 이미 쓰인 것으로 본다 — 그 뒤 단계가 쓸 공간이다
-const names = nameSpaceCapacity({
-  takenNames: [...takenNames, ...fixture.candidates.map((c) => c.displayName)],
-  memberNames: memberNames === null ? null : [...memberNames],
-})
 const poolCodes = pool.cards.map((card) => card.code)
 const dbCodes = facts?.dbCodes ?? []
 const usedCodes = [...poolCodes, ...dbCodes]
@@ -175,6 +164,22 @@ const comparison = comparisonResult.ok
   ? comparisonResult
   : fail(comparisonResult.reason)
 const existingCardCodeSet = new Set(comparison.existingCardCodes)
+// 🔴 판정(④ `judgeExpansionBatch`)이 받는 기존 카드 · 기존 코드와 같은 값 — 말투 배정의 voiceBand 집단 상한도 이 집단으로 센다
+const existingCards = pool.cards.filter((card) => existingCardCodeSet.has(card.code))
+const populationExisting = populationExistingSubjects({ cards: existingCards, productionCodes: baselineCodes })
+const voice = voicePoolFor({
+  repoRoot, newCodes: batchCodes, supplementalRows, populationVoiceBands: axisCounts(populationExisting, 'voiceBand'),
+})
+// 🔴 자산을 못 열었거나(화자 0) 운영 배정이 흔들리면 남은 수를 모른다 — 0 으로 쓰지 않는다
+const voiceFree = voice.eligibleSpeakers > 0 && voice.drift.length === 0
+  ? Math.max(0, voice.eligibleSpeakers - voice.assignedSpeakers) : null
+const takenNames = facts?.nameSets.personaNames ?? []
+const memberNames = facts?.nameSets.memberNames ?? null
+// 🔴 canary 후보 이름도 이미 쓰인 것으로 본다 — 그 뒤 단계가 쓸 공간이다
+const names = nameSpaceCapacity({
+  takenNames: [...takenNames, ...fixture.candidates.map((c) => c.displayName)],
+  memberNames: memberNames === null ? null : [...memberNames],
+})
 const ceiling = codeCeiling()
 const room = codeRoom({ usedCodes, retiredCodes: Object.keys(RETIRED_AUTOGEN_CODES), ceiling })
 const orderSafeAll = codeOrderSafe([...baselineCodes, ...batchCodes])
@@ -232,7 +237,7 @@ console.log('')
 const cadence = facts === null ? null : modeCadence(facts.cadences)
 const batch = judgeExpansionBatch({
   fixture,
-  existingCards: pool.cards.filter((card) => existingCardCodeSet.has(card.code)),
+  existingCards,
   productionCodes: baselineCodes,
   takenCodes: comparison.takenCodes,
   voiceByCode: voice.byCode,
@@ -258,7 +263,7 @@ console.log(`  ready ${counts.ready} · blocked ${counts.blocked} · unmeasured 
 if (reasonCount.size > 0) console.log(`  사유  ${[...reasonCount.entries()].sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} ${n}`).join(' · ')}`)
 console.log(`  creative 묶음 품질 ${batch.creativeQuality.status}`)
 for (const p of batch.creativeQuality.problems) console.log(`      ${p}`)
-console.log(`  집단 다양성 ${batch.diversity.ok ? 'OK' : 'FAIL'} — 30 + ${fixture.candidates.length}`)
+console.log(`  집단 다양성 ${batch.diversity.ok ? 'OK' : 'FAIL'} — 기존 ${populationExisting.length} + 새 ${fixture.candidates.length}`)
 for (const p of batch.diversity.problems) console.log(`      ${p.rule}: ${p.detail}`)
 console.log(`      합친 집단 최빈 점유  ${batch.diversity.merged.map((s) => `${s.axis}=${s.value} ${pct(s.share)}`).join(' · ')}`)
 console.log(`      묶음 최빈 점유      ${batch.diversity.batch.map((s) => `${s.axis}=${s.value} ${s.count}/${s.total}`).join(' · ')}`)

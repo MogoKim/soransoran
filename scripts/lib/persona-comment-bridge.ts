@@ -227,10 +227,10 @@ export function buildPromptFromInput(
  *
  * 🔴 그래서 여기서 **CommentInput 이 이미 들고 있는 것은 자동으로 잇는다** —
  *    identity · No-Go · forbiddenRoles 는 호출부가 다시 넘길 필요가 없다.
- *    호출부가 넘겨야 하는 것은 그 밖에서 오는 것들뿐이다(회원 표시명 · 이전 발화).
+ *    호출부가 넘겨야 하는 것은 그 밖에서 오는 것들뿐이다(회원 · Persona 표시명 · 이전 발화).
  *
  * 🔴 `sourceTexts` 는 **파일에 저장하지 않고 런타임에 다시 읽는다**(기존 계약).
- * 🔴 `knownNames` 는 `undefined` 와 `[]` 를 구별해 넘긴다 —
+ * 🔴 `knownNames` · `personaNames` 는 `undefined` 와 `[]` 를 구별해 넘긴다 —
  *    빈 배열은 "조회했는데 없었다", `undefined` 는 "조회하지 않았다" 다.
  */
 export function toGateInput(args: {
@@ -238,8 +238,10 @@ export function toGateInput(args: {
   text: string
   /** 대상 글 원문·기존 댓글 — 🔴 유출 대조용. 저장하지 않는다 */
   sourceTexts: readonly string[]
-  /** ⑥-A 회원 표시명. 🔴 조회하지 않았으면 넘기지 않는다(빈 배열과 다르다) */
+  /** ⑥-A 실회원 표시명. 🔴 조회하지 않았으면 넘기지 않는다(빈 배열과 다르다) */
   knownNames?: readonly string[]
+  /** ⑥-A Persona 계정 표시명. 🔴 같은 계약 — 조회하지 않았으면 넘기지 않는다 */
+  personaNames?: readonly string[]
   /** ⑧ 같은 persona 의 이전 발화 — 운영은 삭제되지 않은 공개 댓글 전체(반복 축은 후보 귀속 판정이라 영구 잠금이 없다) */
   priorTexts?: readonly string[]
   /** ⑧ seed 재사용 횟수 — 전체 단위 */
@@ -264,6 +266,7 @@ export function toGateInput(args: {
     text: args.text,
     sourceTexts: args.sourceTexts,
     ...(args.knownNames === undefined ? {} : { knownNames: args.knownNames }),
+    ...(args.personaNames === undefined ? {} : { personaNames: args.personaNames }),
     // 🔴 CommentInput 이 들고 있는 것은 자동으로 잇는다 — 호출부가 잊을 자리를 없앤다
     forbiddenRoles: p.forbiddenReactionRoles,
     identity: (p.identity ?? null) as CandidateInput['identity'],
@@ -289,6 +292,7 @@ export function toGateInput(args: {
 export function describeGateInput(gi: CandidateInput): Parameters<typeof judgeGateInputs>[0] {
   return {
     knownNames: gi.knownNames,
+    personaNames: gi.personaNames,
     identity: gi.identity,
     noGoTopics: gi.noGoTopics,
     noGoExpressions: gi.noGoExpressions,
