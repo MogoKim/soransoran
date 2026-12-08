@@ -28,7 +28,7 @@ import {
 } from './stage-evidence'
 import { decisionStageEnv } from './scale-runtime'
 import { OPEN_STATUSES } from './persona-comment-queue'
-import { BOOTSTRAP_DAILY_MAX } from './persona-comment-bootstrap-budget'
+import { firstCommentReserveOf, followupDailyCapOf, laneAllowanceCapOf } from './persona-comment-bootstrap-budget'
 import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from './persona-thread-hot'
 
 /**
@@ -387,6 +387,7 @@ export async function publishCandidateTx(
       let followupParentId: string | null = null
       let followupPersonaRepeatAllowed = false
       let followupDailyRemaining: number | null = null
+      let followupDayCap: number | null = null
       if (followupLane) {
         if (post === null) return { kind: 'blocked', blocks: [{ code: 'FOLLOWUP_LANE', message: '대상 글이 없다' }] }
         const rows = await tx.comment.findMany({
@@ -437,6 +438,8 @@ export async function publishCandidateTx(
             })),
           }),
         }))
+        // 🔴 그날 단계는 consumer 가 넣은 결정 env 로만 — 러너·트랜잭션은 결정 표를 직접 읽지 않는다(두 번째 판독 금지)
+        const runtimeStage = followupStageOf(decisionStageEnv(process.env), now).stage
         const fu = judgeFollowupPublish({
           switch: readFollowupSwitch(process.env),
           commentStage: stage.stage,
@@ -455,8 +458,7 @@ export async function publishCandidateTx(
           candidatePersonaId: row.persona.id,
           otherOpenQueue: otherOpen > 0,
           profile: readFollowupProfileRaw(process.env, (p) => readFileSync(p, 'utf-8')),
-          // 🔴 그날 단계는 consumer 가 넣은 결정 env 로만 — 러너·트랜잭션은 결정 표를 직접 읽지 않는다(두 번째 판독 금지)
-          runtimeStage: followupStageOf(decisionStageEnv(process.env), now).stage,
+          runtimeStage,
           followupsTodayInTx: fuToday,
           personaFollowupsTodayInTx: fuPersonaToday,
           nowMs: now.getTime(),
@@ -466,6 +468,14 @@ export async function publishCandidateTx(
         }
         if (fu.profileDailyRemaining === null) {
           return { kind: 'blocked', blocks: [{ code: 'FOLLOWUP_LANE', message: '추가 댓글 profile 잔량을 계산하지 못했다(fail-closed)' }] }
+        }
+        /**
+         * 🔴 **첫 댓글 몫을 먼저 뗀 하루 상한** (2026-12-08) — 이 트랜잭션 안에서 다시 센 관리형 글(`managed`)과 그날 단계로 센다.
+         *    밖에서 센 몫은 그 사이 공개된 글을 모른다. 몫을 모르면 추가 댓글만 막는다(첫 댓글은 `judgeBootstrapBudget` 그대로).
+         */
+        followupDayCap = followupDailyCapOf(firstCommentReserveOf(managed, runtimeStage))
+        if (followupDayCap === null) {
+          return { kind: 'blocked', blocks: [{ code: 'FOLLOWUP_LANE', message: '첫 댓글 몫을 세지 못했다 — 추가 댓글 0(fail-closed · 첫 댓글은 그대로)' }] }
         }
         followupPersonaRepeatAllowed = fu.personaRepeatAllowed
         followupDailyRemaining = fu.profileDailyRemaining
@@ -504,12 +514,15 @@ export async function publishCandidateTx(
         // 🔴 **총 상한**을 넘긴다. 남은 수량은 트랜잭션이 사용량으로 다시 뺀다.
         // 🔴 첫 댓글과 추가 댓글은 서로 다른 글당 예산이다. 추가 댓글에 bootstrap 예산(글당 5)을
         // 다시 적용하면 구조 상한이 더 커도 다섯 번째 Persona 댓글에서 영구 정지한다.
-        // profile 잔량을 공통 재검사의 총 상한 모양으로 변환하되, 두 레인이 공유하는 하루 절대 상한 500은 유지한다.
-        allowanceCap: followupLane
-          ? (followupDailyRemaining === null
-              ? Number.NaN
-              : Math.min(BOOTSTRAP_DAILY_MAX, publishedTodayInTx + followupDailyRemaining))
-          : commentReadiness.allowance.cap,
+        // profile 잔량을 공통 재검사의 총 상한 모양으로 변환하되, 하루 천장은 500 이 아니라 **500 − 첫 댓글 몫**이다
+        // (`followupDailyCapOf`). 첫 댓글 레인은 `commentReadiness` 로 500 끝까지 쓴다 — 떼어 둔 몫은 첫 댓글 것이다.
+        allowanceCap: laneAllowanceCapOf({
+          followupLane,
+          bootstrapCap: commentReadiness.allowance.cap,
+          publishedToday: publishedTodayInTx,
+          followupProfileRemaining: followupDailyRemaining,
+          followupDailyCap: followupDayCap,
+        }),
         stage: stage.stage,
         publishedTodayInTx,
         lifeConflict: lifeBlocks.length > 0,
