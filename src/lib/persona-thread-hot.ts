@@ -3,6 +3,7 @@
  *
  * 원천에서 댓글이 많이 달린 글(같은 원천 · 같은 관측 구간 안 댓글 수 상대 위치가 문턱 이상)은 대화를 더 길게 계획한다
  * (`persona-thread-plan` 의 `threadPlanOf(…, hot)`). 이 파일은 "이 글이 뜨거운가" 하나만 판독한다.
+ * 🔴 공개 선정도 같은 값(`commentsPct`)으로 순위를 매긴다 — 문턱은 원천 전체가 아니라 **공개된 글** 기준으로 잰다(`persona-thread-target` 의 `hot`).
  *
  * 🔴 **고객 번들에 들어가지 않는 파일이다.** 원천 판독기(`source-slot-release`)가 `node:crypto` 를 쓰므로
  *    고객·운영 화면이 읽는 목표 숫자 파일(`persona-thread-target` · import 0)에 두지 않았다.
