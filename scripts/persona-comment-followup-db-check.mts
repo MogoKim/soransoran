@@ -67,9 +67,7 @@ const { SupplyLlmSession } = await import('./lib/supply-llm-call.mjs')
 const { judgeCommentCall } = await import('./lib/persona-comment-call.mjs')
 const { readLedgerToday } = await import('./lib/ops-signals.mjs')
 const { commentLoopLimitsFromEnv } = await import('../src/lib/persona-comment-auto-lane')
-const { BOOTSTRAP_DAILY_MAX, firstCommentReserveOf, followupDailyCapOf } = await import('../src/lib/persona-comment-bootstrap-budget')
-const { countManagedPostsToday } = await import('../src/lib/persona-comment-bootstrap-source')
-const { dedupKeyOf } = await import('../src/lib/persona-comment-queue')
+const { BOOTSTRAP_DAILY_MAX } = await import('../src/lib/persona-comment-bootstrap-budget')
 type TargetSource = import('./lib/persona-comment-targets').TargetSource
 type FollowupGenerate = import('./lib/persona-comment-followup-run.mjs').FollowupGenerate
 type FollowupPhaseReport = import('./lib/persona-comment-followup-run.mjs').FollowupPhaseReport
@@ -880,62 +878,16 @@ async function main(): Promise<void> {
       isDeleted: true, createdAt: new Date(Date.now() - MIN),
     })) })
     const cappedQueue = await injectFollowup(a, pid, stamp(pid, 2, first), 2)
-    const cappedNow = new Date()
-    // 🔴 추가 댓글의 하루 천장은 500 이 아니라 500 − 첫 댓글 몫이다 — 트랜잭션과 같은 함수 · 같은 조회로 그 값을 읽는다
-    const cappedCap = followupDailyCapOf(firstCommentReserveOf(await countManagedPostsToday(prisma, new Date(kstDayStartMs(cappedNow.getTime())), cappedNow), STAGE))
-    const capped = await publishCandidateTx(prisma, { id: cappedQueue, now: cappedNow, followupLane: true })
+    const capped = await publishCandidateTx(prisma, { id: cappedQueue, now: new Date(), followupLane: true })
     const cappedRow = await prisma.personaApprovalQueue.findUniqueOrThrow({
       where: { id: cappedQueue }, select: { status: true, publishedCommentId: true },
     })
-    check('🔴 추가 댓글 하루 상한(500 − 첫 댓글 몫) — 삭제된 과거 500건도 재사용하지 않음',
-      capped.kind === 'blocked' && cappedCap !== null && cappedCap < BOOTSTRAP_DAILY_MAX
-      && capped.blocks.some((x) => x.message.includes(`오늘 상한 ${cappedCap}건`))
+    check('🔴 첫 댓글·추가 댓글 공용 하루 500 상한 — 삭제된 과거 500건도 재사용하지 않음',
+      capped.kind === 'blocked'
+      && capped.blocks.some((x) => x.message.includes(`오늘 상한 ${BOOTSTRAP_DAILY_MAX}건`))
       && cappedRow.status === 'PENDING' && cappedRow.publishedCommentId === null
       && (await personaRows(pid)).length === 1,
-      `추가 상한 ${cappedCap} · ${JSON.stringify(capped)}`)
-
-    /**
-     * 🔴 **첫 댓글 몫 — 12-07 재현** (2026-12-08). 오늘 사용이 추가 댓글 상한(500 − 몫)에 닿으면 추가 댓글은 막히고,
-     *    방금 공개돼 첫 댓글을 기다리는 글은 떼어 둔 몫으로 무인 첫 댓글을 받는다(합 ≤ 500).
-     */
-    await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
-    const ra = await persona('P01'); const rb = await persona('P02'); const rc = await persona('P03'); const rf = await persona('P04')
-    const rPid = await post(ra, 200); const rFirst = await autoFirst(rb, rPid, 180)
-    const rFiller = await post(rf, 160)
-    const rWaiting = await post(ra, 5)
-    const rNow = new Date()
-    const rDayStart = new Date(kstDayStartMs(rNow.getTime()))
-    const rReserve = firstCommentReserveOf(await countManagedPostsToday(prisma, rDayStart, rNow), STAGE)
-    const rCap = followupDailyCapOf(rReserve)
-    const usedBefore = await prisma.comment.count({ where: { commentOrigin: 'PERSONA', createdAt: { gte: rDayStart } } })
-    check('🔴 첫 댓글 몫 — 5분 전 공개 글이 기다리는 글로 든다(트랜잭션과 같은 조회)',
-      rReserve !== null && rReserve.awaiting === 1 && rCap !== null && rCap === BOOTSTRAP_DAILY_MAX - rReserve.reserve, rReserve?.detail ?? 'null')
-    const fill = (rCap ?? 0) - usedBefore
-    await prisma.comment.createMany({ data: Array.from({ length: Math.max(0, fill) }, (_, i) => ({
-      postId: rFiller, authorId: rf.userId, content: `오늘 추가 댓글 상한 fixture ${i}`,
-      source: 'SYSTEM' as const, commentOrigin: 'PERSONA' as const, personaId: rf.id,
-      isDeleted: true, createdAt: new Date(rNow.getTime() - MIN),
-    })) })
-    const rFuQueue = await injectFollowup(ra, rPid, stamp(rPid, 2, rFirst), 2)
-    const rFu = await publishCandidateTx(prisma, { id: rFuQueue, now: new Date(), followupLane: true })
-    check('🔴 🔴 오늘 사용 = 500 − 몫 → 추가 댓글은 막힌다(떼어 둔 몫을 쓰지 않는다)',
-      rFu.kind === 'blocked' && rFu.blocks.some((x) => x.message.includes(`오늘 상한 ${rCap}건`)), JSON.stringify(rFu))
-    const rAutoQueue = (await prisma.personaApprovalQueue.create({
-      data: {
-        personaId: rc.id, targetPostId: rWaiting, status: 'PENDING',
-        candidateText: '읽으면서 고개가 계속 끄덕여졌어요. 그런 밤은 괜히 마음이 싱숭생숭하죠. 오늘은 푹 주무셨으면 좋겠네요~',
-        reactionType: 'empathy', gateStatus: 'pass',
-        gateResults: GATE_CODES.map((g) => ({ gate: g, outcome: 'pass', detail: 'fx' })),
-        dedupKey: dedupKeyOf(rWaiting, rc.code, 'empathy'),
-        generatedModel: PROV.model, canonRunId: PROV.canonRunId, canonDigest: PROV.canonDigest,
-      },
-      select: { id: true },
-    })).id
-    const rAuto = await publishCandidateTx(prisma, { id: rAutoQueue, now: new Date(), autoLane: true })
-    const usedAfter = await prisma.comment.count({ where: { commentOrigin: 'PERSONA', createdAt: { gte: rDayStart } } })
-    check('🔴 🔴 같은 순간 첫 댓글은 떼어 둔 몫으로 발행된다 · 합 ≤ 500',
-      rAuto.kind === 'published' && usedAfter === (rCap ?? 0) + 1 && usedAfter <= BOOTSTRAP_DAILY_MAX,
-      `사용 ${usedBefore} → ${usedAfter} · ${JSON.stringify(rAuto)}`)
+      JSON.stringify(capped))
 
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const aa = await persona('P01'); const bb = await persona('P02')

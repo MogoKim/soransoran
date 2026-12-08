@@ -22,9 +22,6 @@
  *    지금 정본은 **모든 관리형 글에 자리를 열고, 댓글 0 인 글을 먼저 채운다**.
  */
 
-// 🔴 순수 표만 가져온다(그날 공개 목표) — scale-profile 은 시계 · DB 를 읽지 않는다
-import { isRuntimeStage, profileOf } from './scale-profile'
-
 /**
  * 🔴 **bootstrap 운영 예산의 글당 자리 기준.** 구조 상한과 분리한다 (2026-11-04).
  *
@@ -42,10 +39,6 @@ export const BOOTSTRAP_SLOTS_PER_POST = 5
  *
  *    공개 글 100/day · 운영 예산 기준 5건의 곱이 500 이다.
  *    구조 상한이 커져도 이 값을 올리지 않는다. 실제 추가 댓글은 별도 승인 profile 이 더 좁게 막는다.
- *
- * 🔴 **첫 댓글과 추가 댓글이 같은 500 을 나눠 쓴다 — 첫 댓글 몫을 먼저 뗀다** (2026-12-08).
- *    첫 댓글은 500 끝까지 쓴다(`judgeBootstrapBudget`). 추가 댓글 · 답글은 `followupDailyCapOf`(500 − 첫 댓글 몫)까지만 쓴다.
- *    옛 판은 두 레인이 500 을 먼저 온 순서대로 썼다 — 12-07 19시쯤 500 이 차 저녁 공개 6편이 첫 댓글 0 이었다(FIRST_COMMENT_SHORT 43/50).
  */
 export const BOOTSTRAP_DAILY_MAX = 500
 
@@ -65,15 +58,7 @@ export type ManagedPostFacts = {
    *    "4건 있으니 1자리 남았다" 를 말할 수 없었다 — 글당 1건 계약의 잔재다.
    */
   personaCommentCount: number | null
-  /** 글이 공개된 시각(`publishAt ?? createdAt`). 첫 댓글 몫(`countManagedPosts` 의 `clock`)을 셀 때만 쓴다. 모르면 null */
-  publishedAtMs?: number | null
 }
-
-/**
- * 🔴 첫 댓글 몫을 세는 시계 — 부르는 쪽(DB 판독)이 넣는다. 이 파일은 시계를 읽지 않는다.
- *    `awaitingWindowMs` 는 무인 첫 댓글 시한(`AUTO_FIRST_COMMENT_WINDOW_MS` 60분)이다 — 그 안의 글만 첫 댓글을 기다린다.
- */
-export type ManagedClock = { nowMs: number; dayStartMs: number; awaitingWindowMs: number }
 
 export type ManagedCount = {
   /** 댓글 자리가 하나라도 남은 글 수 */
@@ -82,14 +67,6 @@ export type ManagedCount = {
   openSlots: number
   /** 왜 빠졌는가 — 🔴 회차를 죽이지 않고 **그 글만** 뺀다 */
   excluded: Readonly<Record<string, number>>
-  /**
-   * 🔴 **첫 댓글을 기다리는 글 수** — 첫 댓글 시한(60분) 안에 공개됐고 Persona 댓글이 0 인 관리형 글.
-   *    읽는 중 지연(3~9분 · `firstCommentDelayMs`)과 무관하게 센다 — 지연이 안 지난 글도 곧 첫 댓글 자리가 필요하다.
-   *    `clock` 없이 세면 null(모름).
-   */
-  awaitingFirstComment: number | null
-  /** 오늘(KST) 공개된 **Persona 작성** 관리형 글 수 — 그날 공개 목표와 대조한다. `clock` 없이 세면 null */
-  personaPostsToday: number | null
 }
 
 /** 🔴 DB count 가 될 수 있는 값인가 — NaN·Infinity·음수·소수·비-number 를 전부 막는다 */
@@ -103,24 +80,11 @@ const isCount = (v: unknown): v is number =>
  *    운영자는 원인을 찾는 대신 검사를 끄게 된다. 그 글만 빼고 나머지로 센다.
  *    단, **빠진 이유는 반드시 센다** — 조용히 줄어드는 것이 가장 나쁘다.
  */
-export function countManagedPosts(rows: readonly ManagedPostFacts[], clock?: ManagedClock): ManagedCount {
+export function countManagedPosts(rows: readonly ManagedPostFacts[]): ManagedCount {
   const excluded: Record<string, number> = {}
   const drop = (why: string): void => { excluded[why] = (excluded[why] ?? 0) + 1 }
   let eligible = 0
   let openSlots = 0
-  let awaiting = 0
-  let personaToday = 0
-  /**
-   * 🔴 첫 댓글 몫 재료 — 자리 판정과 **같은 글 · 같은 작성자 판정**에서 센다(두 번째 조회 0).
-   *    공개 시각을 모르는 글은 "기다린다"로 세고 "오늘 공개됐다"로는 세지 않는다 — 둘 다 몫을 키우는 쪽(첫 댓글 보호)이다.
-   */
-  const tallyFirst = (r: ManagedPostFacts, count: number): void => {
-    if (clock === undefined) return
-    const at = typeof r.publishedAtMs === 'number' && Number.isFinite(r.publishedAtMs) ? r.publishedAtMs : null
-    if (at !== null && at > clock.nowMs) return
-    if (count === 0 && (at === null || clock.nowMs - at <= clock.awaitingWindowMs)) awaiting += 1
-    if (r.authorKind === 'persona' && at !== null && at >= clock.dayStartMs) personaToday += 1
-  }
   for (const r of rows) {
     if (r.externalSourced === null) { drop('출처 불명'); continue }
     if (r.externalSourced) { drop('외부 커뮤니티 원문'); continue }
@@ -139,84 +103,12 @@ export function countManagedPosts(rows: readonly ManagedPostFacts[], clock?: Man
     if (r.authorKind === 'operator') { drop('운영자 직접 글'); continue }
     if (r.authorKind === 'unknown') { drop('작성자 유형 불명'); continue }
     if (!isCount(r.personaCommentCount)) { drop('기존 Persona 댓글 수 불명'); continue }
-    tallyFirst(r, r.personaCommentCount)
     const slots = BOOTSTRAP_SLOTS_PER_POST - r.personaCommentCount
     if (slots <= 0) { drop(`운영 예산 기준 ${BOOTSTRAP_SLOTS_PER_POST}건이 이미 찼다`); continue }
     eligible += 1
     openSlots += slots
   }
-  return {
-    eligible, openSlots, excluded,
-    awaitingFirstComment: clock === undefined ? null : awaiting,
-    personaPostsToday: clock === undefined ? null : personaToday,
-  }
-}
-
-export type FirstCommentReserve = {
-  /** 🔴 하루 500 에서 첫 댓글을 위해 먼저 떼어 두는 건수 */
-  reserve: number
-  /** 지금 첫 댓글을 기다리는 글 */
-  awaiting: number
-  /** 그날 공개 목표 중 아직 공개되지 않은 글 */
-  scheduledLeft: number
-  /** 사람이 읽는 한 줄 */
-  detail: string
-}
-
-/**
- * 🔴 **첫 댓글 몫 — 오늘 아직 첫 댓글을 받아야 할 글 수.** 정의는 여기 하나다 (2026-12-08).
- *
- *    몫 = 기다리는 글 + max(0, 그날 공개 목표 − 오늘 공개된 Persona 글)
- *
- *    · 그날 공개 목표는 공개 러너가 따르는 그 값(`profileOf(stage).dailyTarget` · `original-post-publish-tx`)이다 — 새 추정 식이 아니다.
- *    · 추가 댓글 회차의 돈 몫(`firstCommentReserveUsd`)과 발행 트랜잭션 · 회차의 건수 몫(`followupDailyCapOf`)이 **같은 이 수**에서 나온다.
- *      옛 판은 돈 몫만 회차 안 인라인 식으로 셌고, 그 식은 읽는 중(3~9분) 글을 빠뜨렸다.
- *    · 공급이 목표에 못 미친 날은 모자란 만큼 몫이 자정까지 남는다 — 추가 댓글이 그만큼 덜 나간다(최대 = 목표 − 실제 공개).
- *
- * 🔴 **모르면 null** — 관리형 글을 못 셌거나(조회 실패 · 시계 없음) 그날 단계를 모르면 몫을 지어내지 않는다.
- *    null 이면 추가 댓글이 0 이다(첫 댓글은 그대로). 추가 댓글은 같은 모름(단계 모름 → profile 검증)에서 원래도 0 이고,
- *    조회 실패는 첫 댓글 예산(`openSlots` NaN)도 원래 닫는다 — 이 기본값이 새로 닫는 정상 경로는 없다.
- */
-export function firstCommentReserveOf(
-  managed: ManagedCount | null, runtimeStage: string | null,
-): FirstCommentReserve | null {
-  if (managed === null || !isCount(managed.awaitingFirstComment) || !isCount(managed.personaPostsToday)) return null
-  if (!isRuntimeStage(runtimeStage)) return null
-  const target = profileOf(runtimeStage).dailyTarget
-  const scheduledLeft = Math.max(0, target - managed.personaPostsToday)
-  const reserve = managed.awaitingFirstComment + scheduledLeft
-  return {
-    reserve, awaiting: managed.awaitingFirstComment, scheduledLeft,
-    detail: `첫 댓글 몫 ${reserve} = 기다리는 글 ${managed.awaitingFirstComment}`
-      + ` + 남은 공개 ${scheduledLeft}(${runtimeStage} 목표 ${target} − 오늘 공개 ${managed.personaPostsToday})`,
-  }
-}
-
-/**
- * 🔴 **추가 댓글 · 답글의 하루 총 상한** = 500 − 첫 댓글 몫. 몫을 모르면 null(→ 추가 댓글 0).
- *    발행 트랜잭션(`persona-publish-tx` 추가 댓글 `allowanceCap`)과 회차 판정(`judgeFollowupTick`)이 이 값 하나를 쓴다.
- *    첫 댓글은 이 값을 쓰지 않는다 — 떼어 둔 몫을 포함한 500 끝까지 쓴다(`judgeBootstrapBudget`).
- */
-export function followupDailyCapOf(r: FirstCommentReserve | null): number | null {
-  return r === null ? null : Math.max(0, BOOTSTRAP_DAILY_MAX - r.reserve)
-}
-
-/**
- * 🔴 **발행 트랜잭션이 공통 재검사(`recheckBeforePublish`)에 넘기는 레인별 총 상한** — 재검사는 `총 상한 − 오늘 사용 ≤ 0` 이면 막는다.
- *    · 첫 댓글 · 사람 수동: bootstrap 예산의 총 상한(`judgeBootstrapBudget().cap` — 500 끝까지)
- *    · 추가 댓글 · 답글: min(500 − 첫 댓글 몫, 오늘 사용 + profile 잔량). 둘 중 하나라도 모르면 NaN(재검사가 막는다)
- *    트랜잭션 인라인 식을 여기로 옮긴 이유: 두 레인이 한 500 을 나눠 쓰는 규칙을 DB 없이 하루 흉내로 검사하려고(`first-comment-reserve-check`).
- */
-export function laneAllowanceCapOf(f: {
-  followupLane: boolean
-  bootstrapCap: number
-  publishedToday: number
-  followupProfileRemaining: number | null
-  followupDailyCap: number | null
-}): number {
-  if (!f.followupLane) return f.bootstrapCap
-  if (f.followupProfileRemaining === null || f.followupDailyCap === null) return Number.NaN
-  return Math.min(f.followupDailyCap, f.publishedToday + f.followupProfileRemaining)
+  return { eligible, openSlots, excluded }
 }
 
 export type BootstrapBudgetFacts = {

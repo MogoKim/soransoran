@@ -43,9 +43,6 @@ export type PostReader = Pick<PrismaClient, 'post'>
  *
  * 🔴 **읽지 못하면 회차를 죽이지 않고 그 글만 뺀다.** 다만 조회 자체가 실패하면
  *    `null` 을 돌려준다 — 그때는 예산이 0 이어야 한다(fail-closed).
- *
- * 🔴 **첫 댓글 몫 재료도 같은 조회에서 낸다** (2026-12-08) — 기다리는 글 · 오늘 공개된 Persona 글(`ManagedCount`).
- *    러너 · 추가 댓글 회차 · 발행 트랜잭션이 같은 답을 내도록 두 번째 조회를 만들지 않는다.
  */
 export async function countManagedPostsToday(
   db: PostReader, dayStart: Date, now: Date,
@@ -56,8 +53,6 @@ export async function countManagedPostsToday(
       where: { status: 'PUBLISHED', createdAt: { gte: from, lte: now } },
       select: {
         source: true,
-        // 🔴 공개 시각(`publishAt ?? createdAt`) — 첫 댓글 몫(기다리는 글 · 오늘 공개)을 센다
-        publishAt: true, createdAt: true,
         // 🔴 3축은 정본 select 를 쓴다 — 손으로 고르면 판정 입력이 갈라진다(C-2)
         ...POST_VISIBILITY_SELECT,
         persona: { select: { code: true } },
@@ -86,13 +81,9 @@ export async function countManagedPostsToday(
         externalSourced: isExternalSourcedBody(visibility),
         // 🔴 **수**를 넘긴다. 있음/없음으로 접으면 "4건이라 1자리 남았다" 를 말할 수 없다
         personaCommentCount: p.comments.filter((c) => c.personaId !== null).length,
-        // 🔴 시각을 못 읽은 행은 회차를 죽이지 않고 "모름"(null)으로 넘긴다 — 몫은 그 글을 기다리는 글로 센다(첫 댓글 보호 쪽)
-        publishedAtMs: (() => { const t = p.publishAt ?? p.createdAt; return t instanceof Date ? t.getTime() : null })(),
       }
     })
-    return countManagedPosts(facts, {
-      nowMs: now.getTime(), dayStartMs: dayStart.getTime(), awaitingWindowMs: AUTO_FIRST_COMMENT_WINDOW_MS,
-    })
+    return countManagedPosts(facts)
   } catch {
     return null
   }
