@@ -12,6 +12,7 @@
  *   ③ 기존 묶음 불변 — 운영 · 정본에서 받은 새 자리 · 동결 세대 · 기록 뒤 운영 60명 배정(`stableAssignment`)
  *   ④ 바꿀 화자가 모자라면 — 빈 자리 없이 원래 묶음을 두고, 판정과 같은 코드(BATCH_MONOCULTURE)로 기록을 막는다
  *   ⑤ 처음 자리도 판정과 같은 식(②′) — 운영 · 앞 자리와 가까운 보충 자리만 다시 앉힌다 · 한 자리를 빼도 밀리지 않는다
+ *   ⑥ 집단 상한도 판정과 같은 식(①′ · 12-05 wave10) — 기존 보통 101/169 · 새 묶음 보통 28/40 → 24 · 측정 = 기록이 같은 기존 집단을 넘긴다
  *   🔴 판정을 통과하던 입력의 배정 바이트는 ②′ 전과 같다(PINNED_BEFORE — 기존 세대 v1~v3 모양 포함)
  */
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,11 +30,14 @@ process.env.HOME = home
 const repoRoot = process.cwd()
 
 const { REFERENCE_DIR, REFERENCE_CORPUS_FILE, REFERENCE_MANIFEST_FILE, ASSET_VERSION } = await import('../src/lib/persona-reference-asset')
-const { COHORTS, PRODUCTION_PERSONA_CODES } = await import('../src/lib/persona-cohort')
+const { COHORTS, PRODUCTION_PERSONA_CODES, RUNNABLE_COHORTS } = await import('../src/lib/persona-cohort')
 const { styleOf } = await import('../src/lib/persona-voice-reference')
 const { voiceBandOfBundle, voiceCoreFromBundle } = await import('../src/lib/persona-autogen')
 const { readLengthBand } = await import('../src/lib/original-post-persona-match')
-const { BATCH_MIN_SIZE, BATCH_SHARE_MAX, diversitySubjectOf, judgePopulationDiversity } = await import('../src/lib/persona-expansion')
+const {
+  axisCounts, BATCH_MIN_SIZE, BATCH_SHARE_MAX, diversitySubjectOf, expansionFixtureComparisonInputs, judgeExpansionFixtureScope,
+  judgePopulationDiversity, populationExistingSubjects, POPULATION_SHARE_MAX,
+} = await import('../src/lib/persona-expansion')
 const { parsePoolDoc } = await import('../src/lib/persona-pool-card')
 const {
   carriesExperience, loadCanonAsset, planAppendOnlyBundles, planBundles, referenceSeedShareCount, stableAssignment,
@@ -176,20 +180,33 @@ try {
   const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   const storeSrc = strip(readFileSync('scripts/lib/persona-reference-store.mts', 'utf-8'))
   const capSrc = storeSrc.slice(storeSrc.indexOf('function capNewVoiceBands'))
-  check('🔴 배정은 판정의 정의를 가져온다 — 상한 batchMonocultureProblem · 밴드 voiceBandOfBundle · 문체 거리 voiceSeparationBaseline/voiceTooClose · seed referenceSeedShareCount',
-    /import \{ batchMonocultureProblem \} from '\.\.\/\.\.\/src\/lib\/persona-expansion'/.test(storeSrc)
+  check('🔴 배정은 판정의 정의를 가져온다 — 상한 batchMonocultureProblem · 집단 populationAxisProblem · 밴드 voiceBandOfBundle · 문체 거리 voiceSeparationBaseline/voiceTooClose · seed referenceSeedShareCount',
+    /import \{ batchMonocultureProblem, populationAxisProblem \} from '\.\.\/\.\.\/src\/lib\/persona-expansion'/.test(storeSrc)
     && /import \{ voiceBandOfBundle \} from '\.\.\/\.\.\/src\/lib\/persona-autogen'/.test(storeSrc)
     && /voiceSeparationBaseline, voiceTooClose,/.test(storeSrc)
-    && ['batchMonocultureProblem(', 'voiceBandOfBundle(', 'voiceSeparationBaseline(', 'voiceTooClose(', 'referenceSeedShareCount('].every((f) => capSrc.includes(f)))
-  check('🔴 배정에 문턱 · 밴드 · 거리 식을 다시 적지 않는다(0.7 · BATCH_SHARE_MAX · readLengthBand · styleDistance · judgeVoiceSeparation 0)',
-    !/0\.7\b|BATCH_SHARE_MAX|BATCH_MIN_SIZE|readLengthBand\(|styleDistance\(|judgeVoiceSeparation\(/.test(capSrc))
+    && ['batchMonocultureProblem(', 'populationAxisProblem(', 'voiceBandOfBundle(', 'voiceSeparationBaseline(', 'voiceTooClose(', 'referenceSeedShareCount('].every((f) => capSrc.includes(f)))
+  check('🔴 배정에 문턱 · 밴드 · 거리 식을 다시 적지 않는다(0.7 · 0.6 · BATCH_SHARE_MAX · POPULATION_SHARE_MAX · readLengthBand · styleDistance · judgeVoiceSeparation 0)',
+    !/0\.7\b|0\.6\b|BATCH_SHARE_MAX|POPULATION_SHARE_MAX|BATCH_MIN_SIZE|readLengthBand\(|styleDistance\(|judgeVoiceSeparation\(/.test(capSrc))
   const gateSrc = strip(readFileSync('scripts/lib/persona-expansion-gate.mts', 'utf-8'))
   const autogenSrc = strip(readFileSync('scripts/lib/persona-autogen.mts', 'utf-8'))
   const expSrc = strip(readFileSync('src/lib/persona-expansion.ts', 'utf-8'))
   check('🔴 판정도 같은 정의를 쓴다 — 다양성 판정 밴드 · VOICE_TOO_CLOSE · BATCH_MONOCULTURE',
     /voiceBandOfBundle\(v\.bundle\)/.test(gateSrc) && !/readLengthBand\(voiceCoreFromBundle/.test(gateSrc)
     && /voiceSeparationBaseline\(ctx\.productionBundles\)/.test(autogenSrc) && /voiceTooClose\(mine, others, voiceBaseline\)/.test(autogenSrc)
-    && /const p = batchMonocultureProblem\(t\)/.test(expSrc))
+    && /const p = batchMonocultureProblem\(t\)/.test(expSrc)
+    && /const p = populationAxisProblem\(\{/.test(expSrc) && !/t\.share <= POPULATION_SHARE_MAX/.test(expSrc))
+  // 🔴 만든 것과 연결된 것은 다르다 — 측정 · 기록이 같은 정의의 기존 집단을 배정에 넘기고, 판정도 그 정의로 센다
+  const expCliSrc = strip(readFileSync('scripts/persona-expansion.mts', 'utf-8'))
+  const buildSrc = strip(readFileSync('scripts/persona-reference-supplement-build.mts', 'utf-8'))
+  const planSrc = strip(readFileSync('scripts/lib/persona-reference-supplement-plan.mts', 'utf-8'))
+  check('🔴 집단 상한 연결 — 판정 기존 집단 = populationExistingSubjects · 측정(voicePoolFor) · 기록(planSupplementSnapshot)이 같은 함수로 센 값을 넘긴다',
+    /existing: populationExistingSubjects\(\{ cards: input\.existingCards, productionCodes: input\.productionCodes \}\)/.test(gateSrc)
+    && /const populationExisting = populationExistingSubjects\(\{ cards: existingCards, productionCodes: baselineCodes \}\)/.test(expCliSrc)
+    && /populationVoiceBands: axisCounts\(populationExisting, 'voiceBand'\)/.test(expCliSrc) && /^\s+existingCards,\n\s+productionCodes: baselineCodes,/m.test(expCliSrc)
+    && /populationVoiceBands: axisCounts\(populationExisting, 'voiceBand'\)/.test(buildSrc)
+    && /populationExistingSubjects\(\{\n\s+cards: pool\.cards, productionCodes: PRODUCTION_PERSONA_CODES\.filter\(\(code\) => !newCodeSet\.has\(code\)\),/.test(buildSrc)
+    && /populationVoiceBands: input\.populationVoiceBands/.test(planSrc) && /populationVoiceBands: input\.populationVoiceBands/.test(autogenSrc)
+    && /population: input\.populationVoiceBands,/.test(storeSrc))
   check(`문턱은 판정 상수 그대로 — 묶음 ${BATCH_MIN_SIZE}명 이상 · ${BATCH_SHARE_MAX * 100}% 초과`, BATCH_MIN_SIZE === 5 && BATCH_SHARE_MAX === 0.7)
   const probe = allocator()
   const samples: Style[] = [...(['짧게', '보통', '길게'] as const).flatMap((b) => [probe(b), probe(b)]), PAIR_A, PAIR_B, near(PAIR_A, 4)]
@@ -446,6 +463,103 @@ try {
     check('🔴 여분이 전부 판정에 걸리면 — 원래 묶음 그대로(to null) · 빈 자리 0 · 판정이 P65 · P67 을 막는다',
       same(thin.voiceBandCap.reseated.map((r) => [r.code, r.to]), [['P65', null], ['P67', null]]) && NEW.every((c) => thin.byCode.has(c))
       && same(vt.tooClose, ['P65', 'P67']), JSON.stringify(thin.voiceBandCap.reseated))
+  }
+
+  // ─────────────────────────────────────────────────────────
+  console.log('⑥ 집단 상한도 판정과 같은 식 — 기존 집단 voiceBand 를 판정과 같은 정의로 세고 합친 집단 60% 를 지킨다(①′ · 12-05 wave10)')
+  // ─────────────────────────────────────────────────────────
+  {
+    const NEW = D50_CODES.slice(0, 40)
+    // 기존 집단 — 판정이 받는 모양(DiversitySubject) 그대로 · voiceBand 만 정해 둔다(다른 축은 판정에서 걸러 본다)
+    const existingOf = (bands: Record<Band, number>) => (['보통', '짧게', '길게'] as const).flatMap((band) =>
+      Array.from({ length: bands[band] }, (_, i) => {
+        const f = FX.candidates[i % FX.candidates.length]!
+        return diversitySubjectOf(`E-${band}-${i}`, f.life, f.creative, band)
+      }))
+    const popVB = (byCode: ReadonlyMap<string, VoiceReferenceBundle>, existing: ReturnType<typeof existingOf>) =>
+      judgePopulationDiversity({
+        existing,
+        batch: NEW.map((c) => diversitySubjectOf(c, fxOf(c).life, fxOf(c).creative, byCode.has(c) ? voiceBandOfBundle(byCode.get(c)!) : null)),
+      }).problems.filter((p) => (p.rule === 'POPULATION_AXIS_DOMINANT' && p.detail.startsWith('voiceBand=')) || (p.rule === 'BATCH_MONOCULTURE' && p.detail.startsWith('묶음 voiceBand=')))
+    const world = (spareBands: readonly Band[]) => {
+      const w = pureWorld()
+      // 상위 40 — 보통 28 · 짧게 6 · 길게 6 (묶음 28/40 = 70% — 묶음 상한은 넘지 않는다)
+      const top = speakersOf('u', [...Array<Band>(28).fill('보통'), ...Array<Band>(6).fill('짧게'), ...Array<Band>(6).fill('길게')], w.next)
+      const spares = spareBands.map((band, i) => ({ id: `v${String(i).padStart(3, '0')}`, style: w.next(band) }))
+      return { w, extraRows: rowsAll([...top, ...spares]) }
+    }
+    const plan = (x: ReturnType<typeof world>, population?: { counts: ReadonlyMap<string, number>; total: number }) =>
+      planAppendOnlyBundles({ canonRows: x.w.canonRows, extraRows: x.extraRows, productionCodes: x.w.PROD, newCodes: NEW, ...(population === undefined ? {} : { populationVoiceBands: population }) })
+    const W = world(['짧게', '길게', '짧게', '길게', '짧게', '길게'])
+    const E101 = existingOf({ 보통: 101, 짧게: 49, 길게: 19 })
+    const pop101 = axisCounts(E101, 'voiceBand')
+    check('준비 — 기존 집단 voiceBand 는 판정과 같은 셈(axisCounts) · 보통 101/169 · 문턱은 판정 상수 60%',
+      pop101.total === 169 && pop101.counts.get('보통') === 101 && POPULATION_SHARE_MAX === 0.6)
+    const legacy = plan(W)
+    const legacyProblems = popVB(legacy.byCode, E101)
+    check('🔴 반례 — 집단을 보지 않는 옛 식: 보통 28/40 · 묶음 상한 통과 · 판정은 POPULATION_AXIS_DOMINANT voiceBand=보통 62% > 60% (기존 60%) 로 막는다(12-05 측정 모양)',
+      countBands(legacy.byCode, NEW)['보통'] === 28 && legacy.voiceBandCap.replaced.length === 0 && legacy.voiceBandCap.problems.length === 0
+      && same(legacyProblems, [{ rule: 'POPULATION_AXIS_DOMINANT', detail: 'voiceBand=보통 62% > 60% (기존 60%)' }]), JSON.stringify(legacyProblems))
+    const capped = plan(W, pop101)
+    const cappedBands = countBands(capped.byCode, NEW)
+    check('🔴 집단 식을 보는 배정 — 보통 28 → 24(넘는 네 자리만 짧게 · 길게로) · 남은 넘침 0',
+      cappedBands['보통'] === 24 && capped.voiceBandCap.replaced.length === 4 && capped.voiceBandCap.replaced.every((r) => r.from === '보통' && r.to !== '보통')
+      && capped.voiceBandCap.problems.length === 0, `${JSON.stringify(cappedBands)} ${JSON.stringify(capped.voiceBandCap.replaced)}`)
+    check('🔴 판정 그대로 — 집단 식을 본 배정은 POPULATION_AXIS_DOMINANT · BATCH_MONOCULTURE(voiceBand) 0', popVB(capped.byCode, E101).length === 0,
+      JSON.stringify(popVB(capped.byCode, E101)))
+    check('🔴 넘지 않는 자리 36개는 옛 배정과 바이트까지 같다',
+      NEW.filter((c) => !capped.voiceBandCap.replaced.some((r) => r.code === c)).every((c) => same(capped.byCode.get(c), legacy.byCode.get(c))))
+    const v = voiceVerdict(capped.byCode, NEW, operatingOf(capped, W.w.PROD))
+    check('🔴 교체 뒤에도 VOICE_TOO_CLOSE · VOICE_SPEAKER_DUPLICATE 0', v.tooClose.length === 0 && v.dup.length === 0, JSON.stringify(v))
+    // 판정을 통과하던 입력 — 기존 보통 80/169 면 (80+28)/209 = 52% · 아무것도 바뀌지 않는다
+    const E80 = existingOf({ 보통: 80, 짧게: 60, 길게: 29 })
+    const calm = plan(W, axisCounts(E80, 'voiceBand'))
+    check('🔴 판정을 통과하던 입력은 바이트 그대로 — 기존 보통 80/169 · 교체 0 · 배정 = 옛 배정',
+      popVB(legacy.byCode, E80).length === 0 && calm.voiceBandCap.replaced.length === 0 && planBytes(calm.byCode) === planBytes(legacy.byCode)
+      && same(calm.voiceBandCap, legacy.voiceBandCap))
+    // 나빠질 때만 — 기존이 이미 넘었으면(보통 110/169 = 65%) 그 점유를 넘지 않는 데까지만(26) 둔다
+    const E110 = existingOf({ 보통: 110, 짧게: 40, 길게: 19 })
+    const over = plan(W, axisCounts(E110, 'voiceBand'))
+    check('🔴 나빠질 때만 — 기존 보통 65% 면 합친 집단이 65% 를 넘지 않는 데까지(보통 26) · 판정 통과 · 옛 식은 판정이 막는다',
+      countBands(over.byCode, NEW)['보통'] === 26 && popVB(over.byCode, E110).length === 0 && popVB(legacy.byCode, E110).some((p) => p.rule === 'POPULATION_AXIS_DOMINANT'),
+      JSON.stringify(countBands(over.byCode, NEW)))
+    // 바꿀 화자가 없으면 — 원래 묶음을 두고(빈 자리 0) 판정과 같은 코드 · 같은 문장으로 돌려주고, 기록이 막는다
+    const bare = world([])
+    const stuck = plan(bare, pop101)
+    const snapshotOf = (x: ReturnType<typeof world>, population?: { counts: ReadonlyMap<string, number>; total: number }) => planSupplementSnapshot({
+      canonRows: x.w.canonRows, extraRows: x.extraRows, baseCodes: x.w.PROD, newCodes: NEW,
+      baseSourceDigest: 'a'.repeat(16), saltId: 'b'.repeat(12), generatedAt: '2026-12-05T00:00:00.000Z', reason: 'synthetic population',
+      ...(population === undefined ? {} : { populationVoiceBands: population }),
+    })
+    const stuckSnap = snapshotOf(bare, pop101)
+    check('🔴 여분 0 → 원래 묶음 그대로(빈 자리 0) · 남은 넘침 = 판정과 같은 코드 · 같은 문장 · 기록은 그 코드로 막힌다',
+      stuck.voiceBandCap.replaced.length === 0 && NEW.every((c) => stuck.byCode.has(c))
+      && same(stuck.voiceBandCap.problems, popVB(stuck.byCode, E101))
+      && !stuckSnap.ok && stuckSnap.problems.includes('POPULATION_AXIS_DOMINANT:voiceBand=보통 62% > 60% (기존 60%)')
+      && !stuckSnap.problems.some((p) => p.startsWith('BUNDLE_MISSING')), `${JSON.stringify(stuck.voiceBandCap.problems)} / ${stuckSnap.problems.join(' / ')}`)
+    const snap = snapshotOf(W, pop101)
+    check('🔴 기록(planSupplementSnapshot)도 같은 값을 받아 같은 배정 — 측정 = 기록',
+      snap.ok && same(snap.voiceBandCap, capped.voiceBandCap) && NEW.every((c) => same(snap.asset.bundles.find((b) => b.personaCode === c)?.comments, capped.byCode.get(c)?.comments)),
+      snap.problems.join(' / '))
+    check('기록도 집단 값을 주지 않으면 옛 배정 그대로', same(snapshotOf(W).voiceBandCap, legacy.voiceBandCap))
+    // 🔴 실제 저장소 — 측정이 판정에 넘기는 기존 집단과 기록이 세는 기존 집단이 같은 사람 · 같은 수다(열린 회차 · 제안 fixture 모두)
+    for (const fxPath of ['scripts/__fixtures__/persona-expansion-d100.json'] as const) {
+      const real = loadExpansionFixture(repoRoot, fxPath)
+      if (!real.ok) { check(`실제 fixture ${fxPath}`, false, real.problems.join(' / ')); continue }
+      const codes = real.fixture.candidates.map((c) => c.code)
+      const scope = judgeExpansionFixtureScope({ fixtureCohort: real.fixture.cohort, fixtureCodes: codes, productionCodes: PRODUCTION_PERSONA_CODES,
+        runnableCohorts: RUNNABLE_COHORTS.map((id) => COHORTS[id]) })
+      const cmp = scope.ok ? expansionFixtureComparisonInputs({ mode: scope.mode, fixtureCodes: codes, poolCodes: pool.cards.map((c) => c.code), dbCodes: [] }) : null
+      const measured = scope.ok && cmp !== null && cmp.ok
+        ? populationExistingSubjects({ cards: pool.cards.filter((c) => cmp.existingCardCodes.includes(c.code)), productionCodes: scope.baselineCodes }) : []
+      const newSet = new Set(codes)
+      const recorded = populationExistingSubjects({ cards: pool.cards, productionCodes: PRODUCTION_PERSONA_CODES.filter((c) => !newSet.has(c)) })
+      const a = axisCounts(measured, 'voiceBand')
+      const b = axisCounts(recorded, 'voiceBand')
+      console.log(`     ${real.fixture.cohort} 기존 집단 ${measured.length}명 · voiceBand ${[...a.counts].map(([k, n]) => `${k} ${n}`).join(' · ')}`)
+      check(`🔴 ${real.fixture.cohort} — 측정의 기존 집단 = 기록의 기존 집단(사람 · voiceBand 값 수 · 분모)`,
+        measured.length > 0 && same(measured.map((x) => x.code), recorded.map((x) => x.code)) && same([...a.counts].sort(), [...b.counts].sort()) && a.total === b.total)
+    }
   }
 
   // ─────────────────────────────────────────────────────────

@@ -43,9 +43,10 @@ const src = (p: string): string => readFileSync(p, 'utf-8')
 console.log('\n══ Persona 확장 계약 fixture ══\n')
 
 const pool = parsePoolDoc(src(PERSONA_POOL_DOC))
-// 🔴 열린 회차 · 그 fixture 경로는 승인 결정이다(B) — 아래 검사가 RUNNABLE_COHORTS · COHORT_EXPANSION_FIXTURES 와 대조한다
-const RUNNABLE_ID = 'wave9-pivot' as const
-const FIXTURE = 'scripts/__fixtures__/persona-expansion-pivot.json'
+// 🔴 열린 회차는 하나뿐이다(d10-prep · scale-foundation 이 본다) — 그 회차의 승인 fixture 를 읽는다.
+//    경로는 등록표에서 오지만 SHA-256 은 실제 바이트와 대조한다(원천이 다르다)
+const RUNNABLE_ID = RUNNABLE_COHORTS[0]!
+const FIXTURE = COHORT_EXPANSION_FIXTURES[RUNNABLE_ID]?.path ?? `(${RUNNABLE_ID} 승인 fixture 없음)`
 const fixtureBytes = readFileSync(FIXTURE)
 const fixtureContract = COHORT_EXPANSION_FIXTURES[RUNNABLE_ID]
 const fixtureDigest = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
@@ -85,9 +86,11 @@ check('wave9 선행은 기존 여덟 cohort 전부다',
 check(`35+ 피벗 회차 ${promoted.length}명 = 승인 fixture 전원 · 기존 ${priorProductionCodes.length}명 = 선행 회차 합`,
   promoted.length === fixture.candidates.length
   && priorProductionCodes.join(',') === sortPersonaCodes(new Set(COHORTS[RUNNABLE_ID].requires.flatMap((id) => [...COHORTS[id].codes]))).join(','))
-check(`승격 코드는 P107~${promoted.at(-1)} append-only(빈 번호는 측정 blocked) · 폐기 코드 재사용 0`,
+// 🔴 승격 코드는 선행 회차 최대 코드 뒤에서 시작한다(wave9 P106 → P107 · wave10 P172 → P173) — 회차 번호를 검사에 다시 적지 않는다
+const priorMax = Math.max(...priorProductionCodes.map((c) => personaCodeNumber(c)!))
+check(`승격 코드는 선행 최대 ${autogenCodeOf(priorMax)} 뒤 ${promoted[0]}~${promoted.at(-1)} append-only(빈 번호는 측정 blocked) · 폐기 코드 재사용 0`,
   promoted.every((c) => RETIRED_AUTOGEN_CODES[c] === undefined)
-  && promoted[0] === autogenCodeOf(107)
+  && personaCodeNumber(promoted[0]!)! > priorMax
   && promoted.every((c, i) => i === 0 || personaCodeNumber(c)! > personaCodeNumber(promoted[i - 1]!)!))
 check('fixture 코드 = 승격 cohort 코드', fixture.candidates.map((c) => c.code).join(',') === promoted.join(','))
 const scope = (cohort: string, codes: readonly string[]) => judgeExpansionFixtureScope({
@@ -186,11 +189,14 @@ check('🔴 증거 시각 상한은 기록 도구와 같은 판독기로 읽고 
   && cli.includes("if (EVIDENCE_UNTIL.iso !== null && !USE_VOICE_EVIDENCE) fail("))
 check('보충 말투 근거는 익명 행만 append-only 말투 풀에 넘긴다',
   cli.includes('readUsableVoiceEvidence({')
-  && cli.includes('voicePoolFor({ repoRoot, newCodes: batchCodes, supplementalRows })'))
+  && cli.includes("repoRoot, newCodes: batchCodes, supplementalRows, populationVoiceBands: axisCounts(populationExisting, 'voiceBand'),"))
 check('🔴 CLI가 승격 fixture scope와 직전 운영 기준집단을 실제 판정 입력에 쓴다',
   cli.includes('judgeExpansionFixtureScope({')
   && cli.includes('expansionFixtureComparisonInputs({')
-  && cli.includes('existingCards: pool.cards.filter((card) => existingCardCodeSet.has(card.code))')
+  // 🔴 판정과 말투 배정의 집단 상한이 같은 기존 카드 · 같은 기준 코드를 쓴다(`populationExistingSubjects`)
+  && cli.includes('const existingCards = pool.cards.filter((card) => existingCardCodeSet.has(card.code))')
+  && cli.includes('const populationExisting = populationExistingSubjects({ cards: existingCards, productionCodes: baselineCodes })')
+  && /\n  existingCards,\n  productionCodes: baselineCodes,\n/.test(cli)
   && cli.includes('takenCodes: comparison.takenCodes')
   && cli.includes('productionBundles: voice.productionBundles.filter((bundle) => baselineCodeSet.has(bundle.personaCode))'))
 check('🔴 승격 산출물은 ready 후보의 검증된 카드·seed만 JSON에 싣는다',
@@ -250,8 +256,10 @@ check('묶음 전원이 30대 · 40대 초반이어도 나이 쏠림으로 막�
   && !(DIVERSITY_RULES as readonly string[]).includes('CORE_DECADE_NOT_PLURALITY'))
 check(`반례 — ${fixture.candidates.length}명 전원 같은 성격어 → PERSONALITY_TERM_OVERUSED`,
   rules(mut((s) => ({ personality: [...s.personality.slice(0, 2), '정 많음'] }))).includes('PERSONALITY_TERM_OVERUSED'))
-check(`반례 — 돌봄 없음 ${fixture.candidates.length}명 → POPULATION_AXIS_DOMINANT`,
-  rules(mut(() => ({ parentCare: '없음' }))).includes('POPULATION_AXIS_DOMINANT'))
+// 🔴 합친 집단 쏠림은 묶음 크기에 달렸다(66 은 넘기고 40 은 못 넘긴다) — 기존의 4배 묶음이면 어떤 기존 분포에서도 80% 이상이다
+const flood = Array.from({ length: existing.length * 4 }, (_, i) => ({ ...base[i % base.length]!, code: `F${i}`, parentCare: '없음' }))
+check(`반례 — 돌봄 없음 ${flood.length}명(기존 ${existing.length}명의 4배)이 집단을 덮는다 → POPULATION_AXIS_DOMINANT`,
+  rules(flood).includes('POPULATION_AXIS_DOMINANT'))
 const twin = existing.find((s) => s.code === 'P05')!
 check('반례 — 기존 카드와 생활사 7칸이 같다 → LIFE_KEY_DUPLICATE',
   rules([...base.slice(1), { ...twin, code: 'P44', personality: ['새 성격'] }]).includes('LIFE_KEY_DUPLICATE'))

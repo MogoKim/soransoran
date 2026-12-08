@@ -15,11 +15,17 @@
  *   "예산을 넘었다" 는 뜻이지 "코드가 틀렸다" 는 뜻이 아니다 —
  *   step 을 게이트 뒤로 옮기거나, 재고 뒤에 상한을 **의식적으로** 올린다.
  *
- * 지키는 것 네 가지
+ *   🔴 (2026-12-09) 저장소가 **공개**라 GitHub 호스트 러너 분이 무료다(창업자 12-08 「공개 유지」).
+ *      그래서 main push 트리거를 다시 켠다(🟣 Fable 12-08 판정 6-a — 밤 배포는 main 끝 트리를 올리고,
+ *      여러 PR 을 합친 그 트리가 CI 를 받는 길은 push 하나뿐이다). 비공개로 바꾸면 이 전제가 깨진다 —
+ *      그때는 push 를 끄고 「밤마다 배포할 끝 트리 한 번 workflow_dispatch」로 바꾸고 이 검사도 함께 고친다.
+ *
+ * 지키는 것 다섯 가지
  *   ① merge 전 PR CI 가 살아 있다            (pull_request 트리거)
- *   ② main 통합을 매일 1 회 본다              (schedule 트리거)
- *   ③ 손으로 돌릴 길이 있다                   (workflow_dispatch)
- *   ④ 무거운 fixture 는 경로 조건 뒤에 있고,
+ *   ② main 끝 트리를 합칠 때마다 본다          (push: branches [main] · 같은 ref 앞 run 취소)
+ *   ③ 시간에 따라 바뀌는 검사를 매일 1 회 본다  (schedule 트리거)
+ *   ④ 손으로 돌릴 길이 있다                   (workflow_dispatch)
+ *   ⑤ 무거운 fixture 는 경로 조건 뒤에 있고,
  *      무조건 실행 step 이 말없이 늘지 않는다
  *
  * 사용법: npm run check:workflow-budget
@@ -57,7 +63,7 @@ const onBlock = code.slice(onIdx + 1, jobsIdx).join('\n')
 
 check('🔴 merge 전 PR CI 가 산다 — pull_request 트리거가 있다',
   /^ {2}pull_request:\s*$/m.test(onBlock))
-check('🔴 main 통합을 매일 본다 — schedule 트리거가 있다',
+check('🔴 시간에 따라 바뀌는 검사를 매일 본다 — schedule 트리거가 있다',
   /^ {2}schedule:\s*$/m.test(onBlock))
 check('🔴 그 schedule 에 cron 이 정확히 1 줄이다 (하루 1 회)',
   (onBlock.match(/^\s*- cron:/gm) ?? []).length === 1)
@@ -65,12 +71,14 @@ check('🔴 손으로 돌릴 길이 있다 — workflow_dispatch 가 있다',
   /^ {2}workflow_dispatch:\s*$/m.test(onBlock))
 
 /**
- * 🔴 **merge 마다 전체 재실행하던 구조로 되돌아가지 않는다.**
- *    2026-09 실측으로 265 회(38%) · 약 700 분이 여기서 나왔다.
- *    main 통합은 위 schedule 이 본다.
+ * 🔴 **main 끝 트리는 합칠 때마다 본다 — main 만**(2026-12-09 · 머리 주석 · 공개 저장소라 러너 분 무료).
+ *    가지 push 까지 열면 PR run 과 같은 트리를 두 번 돈다(옛 판 2026-09 의 38% 낭비와 같은 꼴) — main 하나로 좁힌다.
+ *    같은 ref 의 앞 run 을 취소해야 연달아 합칠 때 마지막 끝 트리만 끝까지 돈다.
  */
-check('🔴 push 트리거가 없다 — merge 마다 전체가 다시 돌지 않는다',
-  !/^ {2}push:\s*$/m.test(onBlock))
+check('🔴 main 끝 트리를 합칠 때마다 본다 — push 트리거가 main 한 갈래로만 있다',
+  /^ {2}push:\s*\n {4}branches: \[main\]\s*$/m.test(onBlock))
+check('🔴 같은 ref 의 앞 run 을 취소한다 — 연달아 합치면 마지막 끝 트리만 돈다',
+  /^concurrency:\s*\n {2}group: visibility-guard-\$\{\{ github\.ref \}\}\s*\n {2}cancel-in-progress: true\s*$/m.test(onBlock))
 
 /**
  * 🔴 **경로로 run 을 거르지 않는다.**

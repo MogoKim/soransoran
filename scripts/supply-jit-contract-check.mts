@@ -245,7 +245,7 @@ console.log('\n⑥ 같은 원천 중복 유료 생성 0 · retryable 과 termina
     && (CONCLUDED_STATES as readonly string[]).includes('terminal') && !(CONCLUDED_STATES as readonly string[]).includes('retryable'))
   const judge = strip('scripts/micro-seed-auto-judge.mts')
   check('🔴 판정 성공 캐시 — 같은 원천 · 같은 입력은 캐시 hit(유료 0) · 실패는 캐시하지 않는다(retryable 만 다시)',
-    /if \(c !== undefined\) \{\s*hit \+= 1/.test(judge) && /if \(outcome\.status === 'ok'\) \{\s*cache\.set/.test(judge)
+    /if \(c !== undefined && typeof c\.readsWithoutPhoto === 'boolean'\) \{\s*hit \+= 1/.test(judge) && /if \(outcome\.status === 'ok'\) \{\s*cache\.set/.test(judge)
     && /if \(!isRetryable\(lastStatus\)\) break/.test(judge))
   const ws = strip('src/lib/supply-workset.ts')
   check('🔴 묶음 선택이 큐 · 글 · 이월 · 결론 원천을 뺀다 — 같은 원문으로 두 번째 유료 생성 없음',

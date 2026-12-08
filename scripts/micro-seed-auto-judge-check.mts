@@ -28,8 +28,8 @@ const NOW = '2026-09-07T12:00:00.000Z'
 /** 🔴 모델 응답을 mock 한다 — fixture 는 네트워크를 쓰지 않는다 */
 const okSem = (o: Partial<SemanticVerdict> = {}): SemanticVerdict => ({
   decision: 'AUTO_SEED', confidence: 0.9, risks: [], communityAngle: '살림 이야기',
-  // 진열 정보 — 기본 fixture 는 일반 생활 글
-  topic: 'LIFE', tags: [], ...o,
+  // 진열 정보 — 기본 fixture 는 일반 생활 글 · 사진 물음(v6)은 글만으로 읽힌다
+  topic: 'LIFE', tags: [], readsWithoutPhoto: true, ...o,
 })
 /** semantic 결과를 outcome 으로 감싼다 — 러너가 넘기는 모양 그대로 */
 const oc = (v: SemanticVerdict | null, status: SemanticOutcome['status'] = v === null ? 'timeout' : 'ok'): SemanticOutcome =>
@@ -54,7 +54,7 @@ console.log('\n① 🔴 사람 판정을 사칭하지 않는다')
   check('🔴 provenance 가 사람 것이 아니다',
     !(HUMAN_PROVENANCE as readonly string[]).includes(AUTO_PROVENANCE))
   check('ruleVersion 이 붙는다', j().ruleVersion === RULE_VERSION)
-  check('🔴 v5 로 올랐다 — 진열 정보가 주제 · 태그로 바뀌어 발행 경계의 지금 판이 갈린다 (2026-12-02)', RULE_VERSION === 'auto-judge-v5')
+  check('🔴 v6 으로 올랐다 — 판정 답에 사진 물음(readsWithoutPhoto)이 생겨 발행 경계의 지금 판이 갈린다 (2026-12-06)', RULE_VERSION === 'auto-judge-v6')
   check('promptVersion 이 붙는다', j().promptVersion === PROMPT_VERSION)
   check('decidedAt 이 붙는다', j().decidedAt === NOW)
   check('reasonCodes 가 배열이다', Array.isArray(j().reasonCodes))
@@ -164,16 +164,16 @@ console.log('\n②-c 🔴 semantic judge — 모르면 통과가 아니다')
   check('🔴 confidence 가 없으면 → null', parseSemantic('{"decision":"AUTO_SEED"}') === null)
   check('🔴 confidence 범위 밖 → null', parseSemantic('{"decision":"AUTO_SEED","confidence":2}') === null)
   check('🟢 온전한 응답은 읽는다 (주제 · 태그 포함)', (() => {
-    const v = parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":[],"communityAngle":"살림","topic":"BEAUTY","tags":["skin","cosmetics"]}')
-    return v !== null && v.decision === 'AUTO_SEED' && v.confidence === 0.9 && v.topic === 'BEAUTY' && v.tags.join() === 'skin,cosmetics'
+    const v = parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":[],"communityAngle":"살림","topic":"BEAUTY","tags":["skin","cosmetics"],"readsWithoutPhoto":true}')
+    return v !== null && v.decision === 'AUTO_SEED' && v.confidence === 0.9 && v.topic === 'BEAUTY' && v.tags.join() === 'skin,cosmetics' && v.readsWithoutPhoto
   })())
   check('앞 중괄호가 없어도 읽는다 (Anthropic prefill)',
-    parseSemantic('"decision":"AUTO_SEED","confidence":0.8,"risks":[],"topic":"ENT","tags":[]}')?.topic === 'ENT')
+    parseSemantic('"decision":"AUTO_SEED","confidence":0.8,"risks":[],"topic":"ENT","tags":[],"readsWithoutPhoto":true}')?.topic === 'ENT')
 }
 
 console.log('\n②-c1 🔴 원칙 둘 — 위험 판정은 모르면 보류 · 진열 정보는 모르면 기본값')
 {
-  const base = { decision: 'AUTO_SEED', confidence: 0.9, risks: [] as unknown, communityAngle: '살림' }
+  const base = { decision: 'AUTO_SEED', confidence: 0.9, risks: [] as unknown, communityAngle: '살림', readsWithoutPhoto: true }
   const P = (o: Record<string, unknown>) => parseSemantic(JSON.stringify({ ...base, ...o }))
   // ── 진열 정보가 깨져도 글이 나간다(LIFE · 태그 없음) ──
   const shown: [string, Record<string, unknown>, string, string][] = [
@@ -205,6 +205,9 @@ console.log('\n②-c1 🔴 원칙 둘 — 위험 판정은 모르면 보류 · �
     ['decision 이상(AUTO_MAYBE)', JSON.stringify({ ...base, decision: 'AUTO_MAYBE', topic: 'LIFE', tags: [] })],
     ['decision 사람 값(SEED)', JSON.stringify({ ...base, decision: 'SEED', topic: 'LIFE', tags: [] })],
     ['confidence 문자열', JSON.stringify({ ...base, confidence: 'high', topic: 'LIFE', tags: [] })],
+    ['readsWithoutPhoto 없음(v6)', JSON.stringify({ decision: 'AUTO_SEED', confidence: 0.9, risks: [], topic: 'LIFE', tags: [] })],
+    ['readsWithoutPhoto 문자열 "true"', JSON.stringify({ ...base, readsWithoutPhoto: 'true', topic: 'LIFE', tags: [] })],
+    ['readsWithoutPhoto null', JSON.stringify({ ...base, readsWithoutPhoto: null, topic: 'LIFE', tags: [] })],
   ]
   for (const [label, raw] of held) {
     const v = parseSemantic(raw)
@@ -223,7 +226,7 @@ console.log('\n②-c1 🔴 원칙 둘 — 위험 판정은 모르면 보류 · �
 console.log('\n②-c1b 위험 이름')
 {
   check('🔴 넷 밖의 위험 이름은 막는 사유가 아니다 — 읽지 않는다(지운 이름 포함)', (() => {
-    const v = parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":["newRiskName","unverifiedDefamation","identifiablePrivatePerson","politicalCampaigning","purchaseOrSellerRequest","brandListBait","insufficientContext","medicalDecisionRequest","healthEfficacyClaim","crisisSignal"],"topic":"LIFE","tags":[]}')
+    const v = parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":["newRiskName","unverifiedDefamation","identifiablePrivatePerson","politicalCampaigning","purchaseOrSellerRequest","brandListBait","insufficientContext","medicalDecisionRequest","healthEfficacyClaim","crisisSignal"],"topic":"LIFE","tags":[],"readsWithoutPhoto":true}')
     return v !== null && v.risks.join() === 'crisisSignal'
   })())
   check(`🔴 confidence ${MIN_CONFIDENCE} 미만이면 HOLD`,
@@ -324,7 +327,7 @@ console.log('\n②-d 🔴 원천 판정이 막는 위험은 넷뿐이다 (2026-1
   for (const gone of ['unverifiedDefamation', 'identifiablePrivatePerson', 'politicalCampaigning', 'purchaseOrSellerRequest',
     'brandListBait', 'insufficientContext', 'medicalDecisionRequest', 'healthEfficacyClaim']) {
     check(`🔴 지운 사유 ${gone} 를 모델이 적어도 AUTO_SEED 다`, (() => {
-      const v = parseSemantic(JSON.stringify({ decision: 'AUTO_SEED', confidence: 0.9, risks: [gone], topic: 'LIFE', tags: [] }))
+      const v = parseSemantic(JSON.stringify({ decision: 'AUTO_SEED', confidence: 0.9, risks: [gone], topic: 'LIFE', tags: [], readsWithoutPhoto: true }))
       return v !== null && j({}, v).decision === 'AUTO_SEED'
     })())
   }
@@ -358,11 +361,11 @@ console.log('\n②-d 🔴 원천 판정이 막는 위험은 넷뿐이다 (2026-1
     return !prompt.includes('AUTO_RAW') && prompt.includes('"decision":"AUTO_SEED|AUTO_HOLD|AUTO_DROP"')
       && ['- AUTO_SEED:', '- AUTO_HOLD:', '- AUTO_DROP:'].every((x) => prompt.includes(x))
   })())
-  check('🔴 지시문 판도 올렸다 — 같은 규칙 판 안에서 옛 캐시 답을 읽지 않는다', PROMPT_VERSION === 'semantic-shadow-v6')
-  check('🔴 가입인사 · 자기소개 양식 글은 LIFE 라고 지시문이 말한다(막지 않는다)', (() => {
+  check('🔴 지시문 판도 올렸다 — 같은 규칙 판 안에서 옛 캐시 답을 읽지 않는다', PROMPT_VERSION === 'semantic-shadow-v7')
+  check('🔴 가입인사 · 등업 글을 통과로 지정하던 줄이 없다(12-06 · 사진 물음이 덮는다)', (() => {
     const r = readFileSync('scripts/micro-seed-auto-judge.mts', 'utf-8')
     const prompt = r.slice(r.indexOf('export const SYSTEM_PROMPT'), r.indexOf('export function buildPayload'))
-    return /가입인사[^\n]*LIFE/.test(prompt)
+    return !/가입인사[^\n]*(LIFE|AUTO_SEED|막지 않는다)/.test(prompt) && !/등업 양식/.test(prompt)
   })())
   // 🔴 실제로 나가는 지시문(모듈이 만든 문자열)을 본다 — 소스 글자가 아니다
   const { SYSTEM_PROMPT } = await import('./micro-seed-auto-judge.mjs')
@@ -372,6 +375,42 @@ console.log('\n②-d 🔴 원천 판정이 막는 위험은 넷뿐이다 (2026-1
     TAGS.every((t) => SYSTEM_PROMPT.includes(`${t.slug}(${t.label})`)) && SYSTEM_PROMPT.includes('"tags":['))
   check('🔴 옛 게시판 문단이 없다 — boardTopic · MENOPAUSE · FREE · 40대 중반~60대 중반 0',
     !/boardTopic|MENOPAUSE|\bFREE\b|60대 중반/.test(SYSTEM_PROMPT))
+}
+
+console.log('\n②-f 🔴 사진 물음(v6) — 「사진 없이, 글만으로 읽히는가」 · 같은 호출 · 기존 사유 visualDependent')
+{
+  const { SYSTEM_PROMPT, buildPayload } = await import('./micro-seed-auto-judge.mjs')
+  check('🔴 지시문에 물음 한 줄이 있다', SYSTEM_PROMPT.includes('물음은 하나다: 이 글은 사진 없이, 글만으로 우리 게시판의 글로 읽히는가. 읽히면 true, 아니면 false.'))
+  check('🔴 지시문이 사진 수 칸을 설명하고 답 모양에 readsWithoutPhoto 가 있다',
+    SYSTEM_PROMPT.includes('imageCount 는 원문에 붙어 있던 사진 수다') && SYSTEM_PROMPT.includes(' "readsWithoutPhoto":true|false}'))
+  check('🔴 가입 인사 · 등업 신청은 같은 물음의 예(false)로 덮는다', /예\(false\)[^\n]*가입 인사 · 등업 신청/.test(SYSTEM_PROMPT))
+  // 🔴 같은 물음의 반대쪽 예 — 거짓 예만 보이면 판정 모델이 「사진 수 1 이상 = 거짓」으로 기운다(12-06 판정문 2-C+D 조건 ②)
+  const TRUE_EXAMPLE = '    예(true): 사진이 붙어 있었어도 글이 제 이야기를 다 하는 글("김장 40포기 했어요, 허리가 끊어질 것 같네요"). 🔴 사진 수만으로 false 라 답하지 않는다.'
+  check('🔴 사진 물음의 참 예 한 줄이 지시문에 문장 그대로 정확히 한 번 있다', SYSTEM_PROMPT.split(TRUE_EXAMPLE).length === 2)
+  check('🔴 false → AUTO_HOLD · 사유 visualDependent 하나(버리지 않는다 · 새 사유 0)', (() => {
+    const r = j({}, okSem({ readsWithoutPhoto: false }))
+    return r.decision === 'AUTO_HOLD' && r.reasonCodes.join() === 'visualDependent'
+  })())
+  check('🔴 true → AUTO_SEED', j({}, okSem({ readsWithoutPhoto: true })).decision === 'AUTO_SEED')
+  check('🔴 위험이 있으면 위험이 먼저다 — 버릴 위험 + false 는 DROP', (() => {
+    const r = j({}, okSem({ risks: ['promotion'], readsWithoutPhoto: false }))
+    return r.decision === 'AUTO_DROP' && r.reasonCodes.includes('promotion')
+  })())
+  check('🔴 위기 신호 + false 는 위기 보류(사유 crisisSignal)', j({}, okSem({ risks: ['crisisSignal'], readsWithoutPhoto: false })).reasonCodes.includes('crisisSignal'))
+  check('visualDependent 는 보류 사유다(버림 사유가 아니다)', HOLD_REASONS.includes('visualDependent') && !HARD_BLOCK.includes('visualDependent'))
+  check('🔴 parseSemantic 이 false 를 그대로 읽는다', parseSemantic('{"decision":"AUTO_SEED","confidence":0.9,"risks":[],"topic":"LIFE","tags":[],"readsWithoutPhoto":false}')?.readsWithoutPhoto === false)
+  const row = (o: Record<string, unknown>) => normalizeJudgeRow({ sourceSite: 'navercafe:wgang', sourceArticleId: '1', title: 't', bodyHead: 'b', ...o }, 'detail')
+  check('🔴 상세 행의 사진 수를 읽는다(3 → 3 · 0 → 0)', row({ imageCount: 3 })?.imageCount === 3 && row({ imageCount: 0 })?.imageCount === 0)
+  check('🔴 사진 수를 모르면 null — 0 으로 지어내지 않는다(없음 · -1 · 문자열 · 소수)',
+    [undefined, -1, '2', 1.5, null].every((x) => row(x === undefined ? {} : { imageCount: x })?.imageCount === null))
+  check('🔴 raw-detail 행도 사진 수를 읽는다', normalizeJudgeRow({ sourceSite: 'navercafe:wgang', sourceArticleId: '1', imageCount: 2 }, 'raw-detail')?.imageCount === 2)
+  const pay = (o: Partial<JudgeInput>) => JSON.parse(buildPayload({ title: 't', bodyHead: 'b', ...o })) as Record<string, unknown>
+  check('🔴 판정 입력에 사진 수가 실린다(2 → 2 · 모름 → null)', pay({ imageCount: 2 }).imageCount === 2 && pay({}).imageCount === null)
+  check('🔴 판정 입력에 사진 주소 · 전문 칸이 없다', Object.keys(pay({ imageCount: 1 })).every((k) => ['title', 'bodyHead', 'axis', 'lane', 'assetAxes', 'commentCount', 'bodyLength', 'imageCount'].includes(k)))
+  check('🔴 캐시 열쇠가 사진 수를 담는다(사진 수가 바뀌면 다시 묻는다)',
+    /img:\$\{t\.imageCount \?\? 'null'\}/.test(readFileSync('scripts/micro-seed-auto-judge.mts', 'utf-8')))
+  check('🔴 사진 칸이 없는 캐시 항목은 쓰지 않는다(답을 지어내지 않는다)',
+    (readFileSync('scripts/micro-seed-auto-judge.mts', 'utf-8').match(/c !== undefined && typeof c\.readsWithoutPhoto === 'boolean'/g) ?? []).length === 2)
 }
 
 console.log('\n②-e 🔴 모델이 hard gate 를 되돌릴 수 없다')

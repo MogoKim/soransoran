@@ -350,7 +350,7 @@ for (const j of jobs) {
   const text = rawRows.find((x) => x.personaCode === j.code)?.text ?? null
   const gate = text === null ? null : checkCommentCandidate(toGateInput({
     input: j.input, text, sourceTexts: j.sourceTexts,
-    knownNames: [],
+    knownNames: [], personaNames: [],
   }))
   const g = judgeExperienceGrounding({ text: text ?? '', grounding: '' })
   judged.push({

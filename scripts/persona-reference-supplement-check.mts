@@ -236,10 +236,10 @@ try {
   writeFileSync(SUPPLEMENT_MANIFEST_FILE_V2, v2Manifest, { encoding: 'utf8', mode: 0o600 })
 
   // ── 세대는 목록 하나가 정한다 · 다음 세대는 직전 세대를 동결 입력으로 받는다 ──
-  check('code knows generations 1..4 and the latest is 4',
-    SUPPLEMENT_GENERATIONS.join(',') === '1,2,3,4' && SUPPLEMENT_LATEST_GENERATION === 4)
+  check('code knows generations 1..5 and the latest is 5',
+    SUPPLEMENT_GENERATIONS.join(',') === '1,2,3,4,5' && SUPPLEMENT_LATEST_GENERATION === 5)
   check('previous generation is derived, the first has none',
-    previousSupplementGeneration(4) === 3 && previousSupplementGeneration(3) === 2
+    previousSupplementGeneration(5) === 4 && previousSupplementGeneration(4) === 3 && previousSupplementGeneration(3) === 2
     && previousSupplementGeneration(2) === 1 && previousSupplementGeneration(1) === null)
   check('generation paths follow one naming rule',
     SUPPLEMENT_GENERATIONS.every((g) => supplementPaths(g).corpus.endsWith(`supplement-v${g}.json`)
@@ -308,6 +308,40 @@ try {
   writeFileSync(supplementPaths(4).corpus, v4Corpus, { encoding: 'utf8', mode: 0o600 })
   const explicitV3 = readSupplementSnapshot({ baseSourceDigest: sourceDigest, baseAssignmentDigestFor: () => baseDigest, generation: 3 })
   check('an explicit v3 read stays v3 after v4 exists', explicitV3.ok && explicitV3.byCode.size === 6)
+
+  // ── v5 (wave10-d100) — v4 와 같은 계약: 동결 v4 바이트 그대로 + 숫자 코드순으로 뒤에 붙는다 ──
+  //    🔴 P173 처럼 세 자리 뒤 번호도 숫자순이다(P20 · P100 사이에 끼지 않는다)
+  const v4Manifest = readFileSync(supplementPaths(4).manifest, 'utf8')
+  const v5 = planSupplementSnapshot({
+    canonRows: canon,
+    extraRows: rows('v5', 2),
+    baseCodes,
+    newCodes: ['P212', 'P173'],
+    baseSourceDigest: sourceDigest,
+    saltId: 'c'.repeat(12),
+    generatedAt: '2026-12-05T00:00:00.000Z',
+    reason: 'append generation five',
+    frozenBundles: v4.asset.bundles,
+  })
+  check('v5 plan keeps every frozen v4 bundle and appends after them in numeric code order',
+    v5.ok && v5.asset.bundles.map((bundle) => bundle.personaCode).join(',') === 'P34,P35,P36,P37,P64,P100,P107,P153,P173,P212')
+  check('v5 plan preserves frozen v4 bundle bytes',
+    JSON.stringify(v5.asset.bundles.slice(0, 8)) === JSON.stringify(v4.asset.bundles))
+  const v5Write = writeSupplementSnapshot({ assetText: v5.assetText, manifestText: v5.manifestText, generation: 5 })
+  check('v5 write succeeds without touching v3 or v4', v5Write.ok && v5Write.action === 'write'
+    && readFileSync(supplementPaths(3).manifest, 'utf8') === v3Manifest
+    && readFileSync(supplementPaths(4).manifest, 'utf8') === v4Manifest)
+  check('runtime selects complete v5 over v4', activeSupplementPaths().generation === 5)
+  const v5Loaded = read()
+  check('active v5 snapshot verifies and covers frozen plus appended bundles', v5Loaded.ok && v5Loaded.byCode.size === 10)
+  const v5Manifest = readFileSync(supplementPaths(5).manifest, 'utf8')
+  rmSync(supplementPaths(5).manifest)
+  const partialV5 = read()
+  check('partial v5 fails closed instead of silently falling back to v4',
+    !partialV5.ok && partialV5.code === 'SUPPLEMENT_PARTIAL' && activeSupplementPaths().generation === 5)
+  writeFileSync(supplementPaths(5).manifest, v5Manifest, { encoding: 'utf8', mode: 0o600 })
+  const explicitV4 = readSupplementSnapshot({ baseSourceDigest: sourceDigest, baseAssignmentDigestFor: () => baseDigest, generation: 4 })
+  check('an explicit v4 read stays v4 after v5 exists', explicitV4.ok && explicitV4.byCode.size === 8)
 
   const cli = readFileSync(join(process.cwd(), 'scripts/persona-reference-supplement-build.mts'), 'utf8')
   check('production apply reads canonical DB addresses',
