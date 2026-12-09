@@ -34,11 +34,8 @@ import { LIFE_CONTRACT_FIELDS, lifeContractIdentity, type PersonaLifeContract } 
 
 /** 🔴 의미 감사 계약의 판 — 판정 기준·출력 모양·묶음 구성이 바뀌면 올린다 */
 export const SEMANTIC_AUDIT_CONTRACT_VERSION = 'auto-ready-semantic-audit-v4'
-/**
- * 🔴 프롬프트 판 — 지시문이 한 글자라도 바뀌면 올린다 (v8 · Content Core 단일 품질 권위 · v9 · 커뮤니티 대상 30대부터 50대까지 ·
- *    v10 · 실질 변경 계약 v3 — 이름 · 숫자 예외 · 사진 구절 지움 · quality-v36)
- */
-export const SEMANTIC_AUDIT_PROMPT_VERSION = 'semantic-audit-prompt-v10'
+/** 🔴 프롬프트 판 — 지시문이 한 글자라도 바뀌면 올린다 (v8 · Content Core 단일 품질 권위 · v9 · 커뮤니티 대상 30대부터 50대까지) */
+export const SEMANTIC_AUDIT_PROMPT_VERSION = 'semantic-audit-prompt-v9'
 /**
  * 🔴 **의미 감사 모델** — 가격표(`llm-pricing`)에 단가가 있는 내부 라벨이어야 한다.
  *    초안 생성(`gemini-3.7-flash`)과 다른 계열을 쓴다 — 쓴 모델이 제 글을 채점하지 않게 한다.

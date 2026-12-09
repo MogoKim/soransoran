@@ -15,11 +15,9 @@
  *
  * 🔴 **왜 PENDING 에서 멈추지 않고 APPROVED 까지 가나.**
  *    러너는 APPROVED·EDITED 만 먹는다. PENDING 에서 멈추면 사람이 또 승인을 눌러야 하고,
- *    그러면 사람 손을 없앤 것이 아니다. 후보 파일은 두 갈래다(12-06 주석 최신화 · 감사 W3 3-8) —
- *      · 기계 후보(`auto-draft-*.candidates.json`) — **지금의 주된 공급**이다. 기계 표식(`publish-candidate-auto-v1`)을
- *        통째로 달고 들어오고, 발행 쪽이 품질 계약 · 자동 READY 도장(`decidedBy`)을 따로 본다
- *      · 사람 후보(`publish-candidates-*.json`) — 파일의 `sourceDecision`(ADOPT·SAVE)이 사람의 판단이다
- *    적재기는 새로 판단하지 않는다 — 판정 lib 이 그 표시가 맞는지만 검사한다.
+ *    그러면 사람 손을 없앤 것이 아니다. 대신 **사람이 이미 판단한 것만** 올린다 —
+ *    파일의 `sourceDecision`(ADOPT·SAVE)이 그 판단이고, 판정 lib 이 그걸 검사한다.
+ *    새로 판단하지 않는다.
  *
  * 사용법
  *   npx tsx scripts/micro-seed-supply-autofill.mts                    ← dry-run

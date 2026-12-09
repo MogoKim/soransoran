@@ -6,8 +6,6 @@
  *    코드가 재서 생성 요청에 건네면 같은 모델이 원문의 꼴로 쓴다.
  * 🔴 순수 함수다 — DB · 파일 · 시각을 읽지 않는다. 같은 본문이면 같은 값이다.
  * 🔴 판정이 아니다. 아무것도 막지 않는다 — 생성에 건네는 재료다.
- * 🔴 (quality-v36) 줄마다 끝 모양 배열(`줄끝모양`)을 지웠다 — 모델이 원문 줄을 하나씩 따라 고쳐 쓰는 손잡이가 됐다
- *    (「줄마다 빈 줄」 꼴 80% · 12-06 감사 W2). 줄 끝은 글 전체 비율(마침표로끝나는줄 · 어미없이끊긴줄)과 `끝맺음` 으로만 건넨다.
  */
 
 export type SourceForm = {
@@ -24,10 +22,15 @@ export type SourceForm = {
   울음웃음: number
   물음표: number
   느낌표: number
+  /** 줄마다 마지막 4글자(공백 제외) — 앞에서부터 최대 12줄까지 */
+  줄끝모양: string[]
   /** 마지막 줄의 마지막 12글자 */
   끝맺음: string
 }
 
+/** 줄끝모양을 담는 줄 수 상한 — 긴 글이 요청을 키우지 않게 */
+export const SOURCE_FORM_LINE_SHAPES_MAX = 12
+const LINE_END_CHARS = 4
 const CLOSING_CHARS = 12
 
 const ZERO_WIDTH_RE = /[​-‍﻿]/g
@@ -48,6 +51,7 @@ export function sourceFormOf(body: string): SourceForm {
     울음웃음: count(text, /[ㅠㅜ]+|ㅋ{2,}|ㅎ{2,}/g),
     물음표: count(text, /[?？]/g),
     느낌표: count(text, /[!！]/g),
+    줄끝모양: lines.slice(0, SOURCE_FORM_LINE_SHAPES_MAX).map((l) => lastChars(l.replace(/\s+/g, ''), LINE_END_CHARS)),
     끝맺음: lines.length === 0 ? '' : lastChars(lines[lines.length - 1]!, CLOSING_CHARS),
   }
 }
