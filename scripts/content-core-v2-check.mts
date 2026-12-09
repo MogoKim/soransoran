@@ -789,6 +789,17 @@ console.log('\n⑨ 말투 계약 · 완주 · 단위 검사')
   check('🔴 원자적 사실만 글자를 강제한다',
     judgeProtectedFact('number', '9명').ok && judgeProtectedFact('relation', '시어머니').ok
     && !judgeProtectedFact('number', '직원은 9명정도되요').ok)
+  // 🔴 (quality-v36) 지킬 말 — 띄어 쓴 이름은 지킨다 · 문장부호 · 줄바꿈 · 4어절 넘음만 절로 버린다
+  check('🔴 (v36) 띄어 쓴 이름(2~4어절)은 지킬 말이다',
+    judgeProtectedFact('publicEntity', '바세린 립밤').ok
+    && judgeProtectedFact('publicEntity', '동국제약 마데카 주름패치').ok
+    && judgeProtectedFact('searchTerm', '갱년기 열감 낮추는 법').ok
+    && judgeProtectedFact('searchTerm', '립밤').ok)
+  check('🔴 (v36) 5어절 · 문장부호 · 줄바꿈은 절이다 — 지킬 말로 강제하지 않는다',
+    !judgeProtectedFact('searchTerm', '갱년기 열감 밤에 낮추는 법').ok
+    && !judgeProtectedFact('publicEntity', '바세린 좋아요.').ok
+    && !judgeProtectedFact('publicEntity', '바세린\n립밤').ok
+    && !judgeProtectedFact('searchTerm', '이거 뭐예요?').ok)
   check('🔴 카드 값 읽기가 카드와 일치한다',
     cardValueText(partTime, 'work') === '파트타임' && cardValueText(partTime, 'children') === '2'
     && cardValueText(single, 'spouse') === '비혼')
@@ -1115,8 +1126,8 @@ console.log('\n⑭ 🔴 🔴 449988 재현 — 카드 값 소유권은 코드에
   check('🔴 🔴 **계획 요청이 cardValue 를 더는 요구하지 않는다**',
     !buildSpeakerPlanSystemPrompt().includes('cardValue'))
   check('🔴 판 번호가 새 계약을 담는다',
-    SPEAKER_PLAN_PROMPT_VERSION === 'speaker-plan-p8'
-    && SPEAKER_PLAN_VERSION === 'speaker-plan-v8'
+    SPEAKER_PLAN_PROMPT_VERSION === 'speaker-plan-p9'
+    && SPEAKER_PLAN_VERSION === 'speaker-plan-v9'
     && ARTIFACT_VERSION === 'human-review-v10'
     && CONTENT_CORE_PROMPT_VERSION.includes(SPEAKER_PLAN_PROMPT_VERSION))
   check('🔴 🔴 **캐시 key 와 artifact 계약이 같은 함수에서 나온다**', (() => {
@@ -1307,8 +1318,8 @@ console.log('\n⑯ 🔴 🔴 단계별 출력 상한 · 말투는 체크리스�
       && readGenerationContract(null) === null)
   }
   check('🔴 판 번호가 새 계약을 담는다',
-    CONTENT_CORE_PIPELINE_VERSION === 'content-core-v2.7'
-    && V2_DRAFT_PROMPT_VERSION === 'v2-draft-p20'
+    CONTENT_CORE_PIPELINE_VERSION === 'content-core-v2.8'
+    && V2_DRAFT_PROMPT_VERSION === 'v2-draft-p21'
     && CONTENT_CORE_PROMPT_VERSION.includes(V2_DRAFT_PROMPT_VERSION))
   /**
    * 🔴 봉투 조립이 `candidate-envelope` 으로 옮겨졌다(2026-09-23) — **옮긴 자리에서**
@@ -1333,8 +1344,8 @@ console.log('\n⑯ 🔴 🔴 단계별 출력 상한 · 말투는 체크리스�
     mappings: [],
     life: partTime,
   })
-  check('🔴 🔴 **"낱말은 새로, 꼴은 원문 그대로" 절이 있다**',
-    sys.includes('## 🔴 낱말은 새로, 꼴은 원문 그대로') && DRAFT_FORM_LINES.every((l) => sys.includes(l)))
+  check('🔴 🔴 **"처음 이야기하듯 다시 말하고, 꼴은 원문 그대로" 절이 있다** (v2-draft-p21)',
+    sys.includes('## 🔴 처음 이야기하듯 다시 말하고, 꼴은 원문 그대로') && DRAFT_FORM_LINES.every((l) => sys.includes(l)))
   check('🔴 🔴 **없는 오타를 일부러 만들지는 않는다고 적혀 있다** — 느슨함은 원문 수준까지',
     sys.includes('없는 오타를 일부러 만들지는 않습니다'))
   check('🔴 🔴 **Persona 말투 절이 없다** — 리듬만 빌린다 · 참고 · 경향 문장이 남지 않는다',
@@ -2088,7 +2099,7 @@ console.log('\n🔴 🔴 **P02 실제 E2E — 원문 "곧 44" 가 초안 프롬�
   // ⑤ 제3자 나이는 손대지 않는다
   const thirdPacket = { spans: [{ kind: 'head' as const, text: '아는 분이 44인데 그렇대요', fromRatio: 0, toRatio: 1 }] }
   const thirdPlan = parseSpeakerPlan(JSON.stringify({
-    decision: 'ok', personaCode: 'P02', stance: 'OBSERVATION',
+    decision: 'ok', personaCode: 'P02', stance: 'REFLECTION',
     selfBasis: null, universalReason: '', speakerWarrants: [], closingIntent: 'ask', contentRoles: [],
     protectedFacts: [{ kind: 'number', text: '44', evidenceRef: 'head' }],
   }), thirdPacket as never, [card] as never).plan
@@ -2815,7 +2826,7 @@ console.log('\n🔴 🔴 **계약 판을 올렸다 — 옛 cache/artifact 가 �
    *    캐시가 새 계약의 결론으로 재사용된다.
    */
   check('🔴 🔴 **판이 실제로 올라갔다 — p6 · v7 (2026-10-12 Persona 중립 판독)**',
-    SPEAKER_PLAN_PROMPT_VERSION === 'speaker-plan-p8' && SPEAKER_PLAN_VERSION === 'speaker-plan-v8',
+    SPEAKER_PLAN_PROMPT_VERSION === 'speaker-plan-p9' && SPEAKER_PLAN_VERSION === 'speaker-plan-v9',
     `${SPEAKER_PLAN_PROMPT_VERSION} · ${SPEAKER_PLAN_VERSION}`)
 
   const BASE_C = {
