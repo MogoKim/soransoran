@@ -56,14 +56,6 @@ npm run runtime:deploy                                  # 계획만 — 무엇�
 npm run runtime:deploy -- --apply --target=<full sha>   # 🔴 실제 cutover
 ```
 
-🆕 **밤 배포 도구 `deploy:night`(2026-12-10 · 1판)** — 위 배포기 · `ops:loop-install` · 격리 검사를 순서대로 **부르는** 명령 하나다
-(새로 배포하지 않는다). 막는 것: TARGET = origin/main 끝 · 그 트리 CI green · 선언 PR 전부 포함 · 변경 갈래 = 선언 · 환경 불변.
-🔴 **12-16 밤 전에는 `--plan`(쓰기 0 · 상태 파일 하나) · `--verify`(읽기만)만 받는다** — 그때까지 밤 배포는 저장소 밖 옛 묶음이 하고, 옛 되돌림 절차도 그대로다.
-
-```bash
-npm run deploy:night -- --prs=<n,…> [--expect=contract,plist,migration,assets] --plan   # 호스트 staging 트리에서 · 옛 set-target 뒤
-```
-
 배포가 한 회차에 하는 일:
 
 ```
