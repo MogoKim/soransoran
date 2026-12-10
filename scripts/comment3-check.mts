@@ -292,7 +292,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
     const m = await materializeTargets({
       source: {
         posts: async () => [postOf('c3-m', content)], personas: async () => [persona],
-        openDedupKeys: async () => [], recentRoleCounts: async () => ({}), knownNames: async () => [], personaNames: async () => [], seedUseCount: async () => 1,
+        openDedupKeys: async () => [], recentRoleCounts: async () => ({}), knownNames: async () => [], seedUseCount: async () => 1,
         capStates: async () => new Map([[persona.code, { limits: { dailyCap: 99, weeklyCap: 999 }, used: { usedToday: 0, usedWeek: 0 } }]]),
       },
       limit: 5, nowMs: NOW, windowMs: 7 * DAY,

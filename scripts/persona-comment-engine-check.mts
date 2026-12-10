@@ -2201,7 +2201,7 @@ console.log('⑬ Gate 입력 완비 — 빠뜨린 것을 미리 안다')
 
   const full = toGateInput({
     input: built.input, text: '저도 그래요', sourceTexts: ['무릎이 아프다'],
-    knownNames: [], personaNames: [],
+    knownNames: [],
     // 🔴 후보 포함 표본이 minSamples 가 되도록 채운다 — 1건만 넣으면 ⑧ 이 못 돈다
     priorTexts: Array.from({ length: REQUIRED_PRIOR_TEXTS }, (_, i) => `이전 발화 ${i}`),
     seedUseCount: 1,
@@ -2228,33 +2228,15 @@ console.log('⑬ Gate 입력 완비 — 빠뜨린 것을 미리 안다')
   check('🔴 그때 ⑥ 이 돌지 않을 것이라고 미리 말한다', nv.willNotRun.includes('⑥'))
   check('🔴 빈 배열은 "조회했다" 로 인정한다',
     !judgeGateInputs(describeGateInput(toGateInput({
-      input: built.input, text: 'x', sourceTexts: ['무릎'], knownNames: [], personaNames: [],
+      input: built.input, text: 'x', sourceTexts: ['무릎'], knownNames: [],
       priorTexts: [],
       adviceForbidden: false, sourceIsCafeOperational: false,
     }))).willNotRun.includes('⑥'))
-  /** 🔴 `personaNames`(2026-12-07)도 같은 계약 — 실회원만 읽고 Persona 를 못 읽으면 ⑥ 은 미완이다 */
-  const onlyMembers = toGateInput({
-    input: built.input, text: 'x', sourceTexts: ['무릎'], knownNames: [],
-    priorTexts: [], adviceForbidden: false, sourceIsCafeOperational: false,
-  })
-  check('🔴 personaNames 를 안 넘기면 undefined 로 남는다', onlyMembers.personaNames === undefined)
-  const pv = judgeGateInputs(describeGateInput(onlyMembers))
-  check('🔴 personaNames 가 undefined 면 ⑥ 이 돌지 않는다고 말하고 입력 미완이다',
-    pv.willNotRun.includes('⑥') && !pv.fieldsComplete && pv.missing.some((m) => m.startsWith('personaNames')))
-  check('🔴 personaNames 를 넘기면 그대로 이어진다(knownNames 에 합치지 않는다)',
-    (() => {
-      const gi = toGateInput({
-        input: built.input, text: 'x', sourceTexts: ['무릎'], knownNames: ['합성회원'], personaNames: ['합성봄'],
-        priorTexts: [], adviceForbidden: false, sourceIsCafeOperational: false,
-      })
-      return gi.personaNames?.join() === '합성봄' && gi.knownNames?.join() === '합성회원'
-    })())
 
   // 🔴 각 입력을 빼면 어느 관문이 죽는지
   const baseArgs = {
     input: built.input, text: 'x', sourceTexts: ['무릎'] as readonly string[],
     knownNames: [] as readonly string[],
-    personaNames: [] as readonly string[],
     priorTexts: [] as readonly string[] | undefined,
     adviceForbidden: false as boolean | undefined,
     sourceIsCafeOperational: false as boolean | undefined,
@@ -2269,7 +2251,7 @@ console.log('⑬ Gate 입력 완비 — 빠뜨린 것을 미리 안다')
   }
   check('🔴 sourceTexts 가 비면 ① 이 성립하지 않는다',
     judgeGateInputs(describeGateInput(toGateInput({
-      input: built.input, text: 'x', sourceTexts: ['  '], knownNames: [], personaNames: [],
+      input: built.input, text: 'x', sourceTexts: ['  '], knownNames: [],
       priorTexts: [],
       adviceForbidden: false, sourceIsCafeOperational: false,
     }))).willNotRun.includes('①'))
@@ -2582,7 +2564,7 @@ console.log('⑲ Gate 사전 판정 정직성 — 필드 전달 ≠ 실행 가�
 {
   const gi = (prior: readonly string[] | undefined): ReturnType<typeof judgeGateInputs> =>
     judgeGateInputs({
-      knownNames: [], personaNames: [],
+      knownNames: [],
       identity: { a: 1 }, noGoTopics: [], noGoExpressions: [],
       priorTexts: prior, sourceTexts: ['x'], forbiddenRoles: [],
       adviceForbidden: false, sourceIsCafeOperational: false,
@@ -3977,7 +3959,6 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     openDedupKeys: async () => [],
     recentRoleCounts: async () => ({}),
     knownNames: async () => ['홍길동'],
-    personaNames: async () => ['합성봄'],
     seedUseCount: async () => 1,
     // 🔴 카드 상한 — 넉넉한 상한 · 사용 0(상한 판정은 아래 전용 검사가 본다)
     capStates: async () => new Map([persona].map((p) => [p.code, { limits: { dailyCap: 99, weeklyCap: 999 }, used: { usedToday: 0, usedWeek: 0 } }])),
@@ -4066,12 +4047,6 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     })
     check('🔴 knownNames 를 못 읽으면 미완이다',
       !noNames.gateInputsComplete && noNames.gaps.some((g) => g.startsWith('knownNames')))
-    const noPersonaNames = await materializeTargets({
-      source: makeSource({ personaNames: async () => undefined }),
-      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
-    })
-    check('🔴 personaNames 를 못 읽으면 미완이다',
-      !noPersonaNames.gateInputsComplete && noPersonaNames.gaps.some((g) => g.startsWith('personaNames')))
     const noSeed = await materializeTargets({
       source: makeSource({ seedUseCount: async () => null }),
       limit: 5, nowMs: NOW, windowMs: 7 * DAY,
@@ -4186,8 +4161,6 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     if (t === undefined) throw new Error('fixture 대상 없음')
     const gi = gateInputOf(t.gate, t.target.input, '저도 그런 날이 있어요')
     check('🔴 ⑥ 회원 표시명이 실제로 들어간다', gi.knownNames?.includes('홍길동') === true)
-    check('🔴 ⑥ Persona 표시명은 따로 들어간다 — 회원 목록에 섞이지 않는다',
-      gi.personaNames?.includes('합성봄') === true && gi.knownNames?.includes('합성봄') === false)
     check('🔴 ⑧ 이전 발화가 실제 발화다', (gi.priorTexts?.length ?? 0) === 5)
     check('🔴 ⑧ seed 사용 횟수가 소스에서 온 값이다', gi.seedUseCount === 1)
     check('🔴 ⑨ 카페 운영 문맥 여부를 명시한다', gi.sourceIsCafeOperational === false)
@@ -4617,7 +4590,6 @@ console.log('㊸ 사실성·분산 실패가 유료 호출을 막는가 (행동)
     openDedupKeys: async () => [],
     recentRoleCounts: async () => ({}),
     knownNames: async () => ['홍길동'],
-    personaNames: async () => ['합성봄'],
     seedUseCount: async () => 1,
     // 🔴 카드 상한 — 넉넉한 상한 · 사용 0(상한 판정은 아래 전용 검사가 본다)
     capStates: async () => new Map([persona].map((p) => [p.code, { limits: { dailyCap: 99, weeklyCap: 999 }, used: { usedToday: 0, usedWeek: 0 } }])),
@@ -4690,13 +4662,11 @@ console.log('㊸ 사실성·분산 실패가 유료 호출을 막는가 (행동)
       user: {
         findMany: async () => {
           if (t.throws) throw new Error('연결 끊김')
-          // 🔴 u2 는 Persona 계정이다(아래 persona.findMany) — 실회원 목록에 들어가면 안 된다
-          return [{ id: 'u1', nickname: '홍길동', name: null }, { id: 'u2', nickname: '합성봄', name: null }]
+          return [{ nickname: '홍길동', name: null }]
         },
       },
       persona: {
         findUnique: async () => { if (t.throws) throw new Error('연결 끊김'); return { id: 'x' } },
-        findMany: async () => { if (t.throws) throw new Error('연결 끊김'); return [{ userId: 'u2', user: { nickname: '합성봄', name: null } }] },
       },
       comment: {
         count: async () => { if (t.throws) throw new Error('연결 끊김'); return 3 },
@@ -4722,9 +4692,6 @@ console.log('㊸ 사실성·분산 실패가 유료 호출을 막는가 (행동)
     check('🔴 회원 표시명도 실패를 undefined 로 돌려준다',
       await src(true).knownNames() === undefined)
     check('🟢 정상이면 표시명을 돌려준다', (await src(false).knownNames())?.length === 1)
-    check('🔴 Persona 표시명도 실패를 undefined 로 돌려준다', await src(true).personaNames() === undefined)
-    check('🔴 어댑터는 실회원 · Persona 를 가른다 — Persona 계정 이름은 회원 목록에 없다',
-      (await src(false).knownNames())?.join() === '홍길동' && (await src(false).personaNames())?.join() === '합성봄')
     check('🔴 seed 사용 횟수도 실패를 null 로 돌려준다',
       await src(true).seedUseCount('P01') === null)
     /**

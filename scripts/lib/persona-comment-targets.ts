@@ -105,10 +105,8 @@ export type TargetSource = {
    *    조회 실패와 실제 0건은 다른 사실이다.
    */
   recentRoleCounts: () => Promise<Record<string, number> | null>
-  /** ⑥-A **실회원** 표시명 — 🔴 못 읽으면 `undefined`. `[]` 는 "없었다" 라 다른 뜻이다 */
+  /** ⑥-A 회원 표시명 — 🔴 못 읽으면 `undefined`. `[]` 는 "없었다" 라 다른 뜻이다 */
   knownNames: () => Promise<readonly string[] | undefined>
-  /** ⑥-A **Persona 계정** 표시명 — 🔴 `knownNames` 와 같은 계약(못 읽으면 `undefined`). 합쳐 넘기지 않는다 */
-  personaNames: () => Promise<readonly string[] | undefined>
   /** ⑧ seed 재사용 횟수 — 🔴 못 세면 `null` */
   seedUseCount: (personaCode: string) => Promise<number | null>
   /**
@@ -137,7 +135,6 @@ export function sourceTextsOf(input: CommentInput): string[] {
 export type GateContext = {
   sourceTexts: readonly string[]
   knownNames: readonly string[] | undefined
-  personaNames: readonly string[] | undefined
   priorTexts: readonly string[]
   seedUseCount: number | null
   /** 🔴 반응 역할 정본에서 파생한다 — 고정 false 를 적어 넣지 않는다 */
@@ -156,7 +153,6 @@ export function gateInputOf(ctx: GateContext, input: CommentInput, text: string)
     text,
     sourceTexts: ctx.sourceTexts,
     ...(ctx.knownNames === undefined ? {} : { knownNames: ctx.knownNames }),
-    ...(ctx.personaNames === undefined ? {} : { personaNames: ctx.personaNames }),
     priorTexts: ctx.priorTexts,
     ...(ctx.seedUseCount === null ? {} : { seedUseCount: ctx.seedUseCount }),
     adviceForbidden: ctx.adviceForbidden,
@@ -300,13 +296,12 @@ export async function materializeTargets(args: {
   const commentDigestChars = args.commentDigestChars ?? PRIOR_COMMENT_DIGEST_CHARS
   const windowStartMs = args.nowMs - args.windowMs
 
-  const [posts, personas, openKeys, recentRoleCounts, knownNames, personaNames, capStates] = await Promise.all([
+  const [posts, personas, openKeys, recentRoleCounts, knownNames, capStates] = await Promise.all([
     args.source.posts(),
     args.source.personas(),
     args.source.openDedupKeys(),
     args.source.recentRoleCounts(),
     args.source.knownNames(),
-    args.source.personaNames(),
     args.source.capStates(),
   ])
 
@@ -336,7 +331,6 @@ export async function materializeTargets(args: {
 
   const gaps: string[] = []
   if (knownNames === undefined) gaps.push('knownNames (⑥-A 회원 표시명을 읽지 못했다)')
-  if (personaNames === undefined) gaps.push('personaNames (⑥-A Persona 표시명을 읽지 못했다)')
   // 🔴 상한 사용량을 못 읽으면 고르는 순간의 상한 확인이 꺼진다 — 계획은 보여 주되 그 회차 유료 호출은 하지 않는다
   if (capStates === null) gaps.push('capStates (카드 상한 사용량을 읽지 못했다)')
   /**
@@ -564,7 +558,6 @@ export async function materializeTargets(args: {
       // 🔴 provider 로 나갈 조각 그대로다
       sourceTexts: sourceTextsOf(built.input),
       knownNames,
-      personaNames,
       priorTexts: recentTexts,
       seedUseCount,
       // 🔴 반응 역할 정본에서 파생한다 — advice·caution 전면 금지가 지금 정본이다

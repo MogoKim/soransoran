@@ -377,10 +377,9 @@ const judge: EvalJudge = ({ rawText, input }) => {
     input, text: parsed.text,
     // 🔴 합성 글이므로 유출 대조 대상도 합성이다
     sourceTexts: [input.post.title, input.post.bodyDigest],
-    // 🔴 합성 비교에는 실회원 · Persona 표시명을 넣지 않는다 — 대신 **조회했다는 사실**을 빈 배열로 남긴다.
+    // 🔴 합성 비교에는 실회원 표시명을 넣지 않는다 — 대신 **조회했다는 사실**을 빈 배열로 남긴다.
     //    `undefined` 로 두면 ⑥ 이 notRun 이 되어 "돌지 않은 검사" 가 통과로 읽힌다
     knownNames: [],
-    personaNames: [],
     priorTexts: priorByPersona.get(input.personaCode) ?? [],
     seedUseCount: 1,
     adviceForbidden: false,

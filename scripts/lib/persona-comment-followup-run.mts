@@ -601,7 +601,6 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   if (existingDedupKeys.size > 0) lines.push(`dedupKey 선제 제거 ${existingDedupKeys.size}건 — provider 호출 생략`)
   const personas = await deps.source.personas()
   const knownNames = await deps.source.knownNames()
-  const personaNames = await deps.source.personaNames()
   const fuToday = new Map<string, number>()
   for (const r of fuRows) fuToday.set(r.personaId, (fuToday.get(r.personaId) ?? 0) + 1)
   const personaIdByCode = new Map((await prisma.persona.findMany({ select: { id: true, code: true } })).map((p) => [p.code, p.id]))
@@ -669,7 +668,6 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   }
   const providerBlockers: string[] = []
   if (knownNames === undefined) providerBlockers.push('knownNames (⑥-A 회원 표시명을 읽지 못했다)')
-  if (personaNames === undefined) providerBlockers.push('personaNames (⑥-A Persona 표시명을 읽지 못했다)')
   // 🔴 seed 공유 수를 못 셌으면 회차 전체 유료 호출 0 — 첫 댓글 materializer 와 같은 정본(그 사람만 빼고 계속하지 않는다)
   for (const [code, n] of seedShareByCode) if (n === null) providerBlockers.push(`seedUseCount (${code} 의 ⑧ seed 재사용 횟수를 세지 못했다)`)
   if (capStates === null) providerBlockers.push('capStates (카드 상한 사용량을 읽지 못했다)')
@@ -743,7 +741,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
               ...liveComments.map((c) => ({ text: contentOf.get(c.id) ?? '', persona: c.commentOrigin === 'PERSONA' })),
             ],
             gate: {
-              sourceTexts: sourceTextsOf(built.input), knownNames, personaNames, priorTexts: recentTexts,
+              sourceTexts: sourceTextsOf(built.input), knownNames, priorTexts: recentTexts,
               seedUseCount: seedShareByCode.get(pe.code) ?? null, adviceForbidden: isAdviceForbidden(pe.forbiddenReactionRoles),
               sourceIsCafeOperational: ctx.operational, sourceContextReason: ctx.reason,
             },
