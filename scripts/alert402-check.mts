@@ -315,7 +315,7 @@ try {
     for (let i = 0; i < 5; i += 1) {
       arts.push(await CCR.runContentCore({
         artifactId: randomUUID().replace(/-/g, ''), sourceSite: 'navercafe:fixture', sourceArticleId: `3501164${i}`,
-        title: '알바중 여행다녀오면 선물하나요..?', maskedBody: '3시간씩하는데, 직원은 9명정도되요,,,',
+        title: '알바중 여행다녀오면 선물하나요..?', maskedBody: '3시간씩하는데, 직원은 9명정도되요,,,', workingBody: null,
         sourceMeta: { site: 'navercafe:fixture', postedAt: NOW, capturedAt: NOW, imageCount: null, bodyLength: null },
         personas, personaPoolSize: personas.length, voiceSourceDigest: 'asset000000000',
         contract, ask, now: NOW, callCap: V2_CALL_CAP, retryCap: 1,
@@ -393,7 +393,7 @@ try {
     const personas = POOL.map((c) => persona(c))
     const source: TargetSource = {
       posts: async () => [post], personas: async () => personas, openDedupKeys: async () => [],
-      recentRoleCounts: async () => ({}), knownNames: async () => ['홍길동'], seedUseCount: async () => 1,
+      recentRoleCounts: async () => ({}), knownNames: async () => ['홍길동'], personaNames: async () => [], seedUseCount: async () => 1,
       capStates: async () => new Map(personas.map((p) => [p.code, { limits: { dailyCap: 99, weeklyCap: 999 }, used: { usedToday: 0, usedWeek: 0 } }])),
     }
     /** 🔴 DB 는 읽기 몇 개만 안다. create · $transaction 등 그 밖의 접근은 `bypass` 에 남는다 — 0 이어야 한다 */
