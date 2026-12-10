@@ -199,6 +199,18 @@ export function calledByName(text: string, name: string): boolean {
 }
 
 /** 후보 하나를 판정한다. 🔴 순수 함수 */
+/**
+ * 🔴 ⑥ 막힘 한 줄 — runner 로그용(관측만 · 막는 규칙 0 · 2026-12-10 판정 3 D-1). ⑥ 이 통과했거나 없으면 빈 문자열.
+ *    🔴 이름 글자 0 — detail 을 그대로 싣지 않고 아래 ⑥-A 가 쓰는 건수 두 개만 다시 읽어 짠다
+ *       (detail 꼴이 바뀌어 이름이 섞여도 로그에는 나가지 않는다 · 못 읽으면 못 읽었다고만 쓴다).
+ */
+export function nameMixNoteOf(gates: readonly { gate: string; outcome?: string; detail?: string }[]): string {
+  const g = gates.find((x) => x.gate === '⑥')
+  if (g === undefined || g.outcome === 'pass') return ''
+  const m = /\(회원 (\d+) · Persona 호명 (\d+)\)/.exec(g.detail ?? '')
+  return m === null ? '⑥ 닉네임 혼입(건수 못 읽음)' : `⑥ 닉네임 혼입 회원 ${m[1]} · Persona 호명 ${m[2]}`
+}
+
 export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   const text = (input.text ?? '').trim()
   const gates: GateResult[] = []
