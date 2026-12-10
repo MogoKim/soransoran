@@ -43,6 +43,11 @@ export const CALL_OUTCOMES = [
   'providerPermanent',
   /** 답은 왔는데 사용량을 읽지 못했다 — 🔴 비용은 UNKNOWN 으로 남는다 */
   'usageUnknown',
+  /**
+   * 🔴 제공사 선불 크레딧 소진(HTTP 402) — 돈이 나가지 않은 거절이다(2026-12-05). 원천 탓이 아니므로
+   *    원천을 소모하지 않는다(`retryClassOf` → `unattempted`). 다시 물어도 충전 전에는 같다 — 회차 안 재시도는 없다.
+   */
+  'creditExhausted',
 ] as const
 export type CallOutcome = (typeof CALL_OUTCOMES)[number]
 
@@ -78,6 +83,15 @@ export function requestShapeRejected(code: string | null | undefined): boolean {
   return (code ?? '').trim() === 'HTTP_400'
 }
 
+/**
+ * 🔴 **제공사 선불 크레딧이 소진됐는가** (2026-12-05 · 12-03 Gemini HTTP 402 `RESOURCE_EXHAUSTED`). 충전하기 전에는
+ *    같은 회차의 다른 원천 · 대상에 보내도 전부 402 다 — 첫 402 에서 그 회차의 생성 호출을 멈춘다. 돈이 나가지 않은 거절이라
+ *    원천 · 대상을 소모하지 않는다. 일시 오류(429 · 5xx)와 요청 모양 거부(400)는 여기에 들지 않는다.
+ */
+export function providerCreditExhausted(code: string | null | undefined): boolean {
+  return (code ?? '').trim() === 'HTTP_402'
+}
+
 /** 🔴 `content-core-run` 의 `AskResult` 에서 분류에 필요한 칸만 */
 export type CallResultLike = {
   ok: boolean
@@ -97,6 +111,7 @@ export function classifyCall(r: CallResultLike): CallOutcome {
   if (!r.ok) {
     const code = (r.errorCode ?? '').trim()
     if (code === 'TIMEOUT') return 'timeout'
+    if (providerCreditExhausted(code)) return 'creditExhausted'
     return transientProviderError(code) ? 'providerTransient' : 'providerPermanent'
   }
   if (r.truncated) return 'truncated'
@@ -187,7 +202,8 @@ export const RETRY_POLICY_VERSION = 'retry-authority-v7'
  *    `terminal`     답을 받았고 결론이 났다(안전·품질 · 전체 후보 자격 없음 · 형식 오류 · 사용량 미상 · 구조 결함) —
  *                   같은 지문으로 다시 사지 않는다. 계약(원문 지문 · 모델 · 프롬프트 · 검수판 · Persona 풀 · 이 정책판)이
  *                   바뀌면 지문이 바뀌어 다시 볼 수 있다
- *    `unattempted`  유료 요청이 **나가지 않았다**(예산·상한 차단) — 시도가 아니다. 신규와 같은 자리에 선다
+ *    `unattempted`  유료 요청이 **나가지 않았다**(예산·상한 차단) 또는 제공사가 선불 크레딧 소진(402)으로 돈 없이 거절했다 —
+ *                   시도가 아니다. 신규와 같은 자리에 선다
  */
 export const RETRY_CLASSES = ['transient', 'speakerBound', 'terminal', 'unattempted'] as const
 export type RetryClass = (typeof RETRY_CLASSES)[number]
@@ -208,6 +224,8 @@ export function retryClassOf(cause: IncompleteCause, lastCall: CallOutcome | nul
   switch (cause) {
     case 'budgetBlocked': return 'unattempted'
     case 'noResponse':
+      // 🔴 선불 크레딧 소진(402) — 돈이 나가지 않은 거절이다. 예산 막힘과 같은 반: 시도로 세지 않고 신규와 같은 자리에 선다
+      if (lastCall === 'creditExhausted') return 'unattempted'
       // 🔴 마지막 결과를 모르면(옛 artifact) 무응답으로 본다 — 무응답은 일시 실패 목록에 있다
       return lastCall === 'providerPermanent' ? 'terminal' : 'transient'
     case 'truncated': return 'transient'
