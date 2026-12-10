@@ -19,7 +19,12 @@
  *   ④ 시도 기억(`FIRST_COMMENT_ATTEMPT_LANE`) — 61분째 시도 줄 SCHEMA OK · 8시간+1 줄 SCHEMA_MISMATCH · TTL · 손상 복구 시각
  *   ⑤ 새 글 먼저(planner 나이 해상도 시간) — 어제 22:30 글과 지금 00:20 글이 둘 다 댓글 0 이면 00:20 글이 먼저
  *   ⑥ 재는 60분은 그대로 — 막는 자리만 바꿨다
+ *   ⑦ 추가 댓글 양보(`followup-run` 의 `pendingFirstComments`)는 재는 60분으로 자른다 — 받는 기간(8시간)이 아니다.
+ *      8시간이면 첫 댓글이 막힌 글 하나가 추가 댓글을 8시간 굶긴다(12-10 메인 판정 · 변경 0). 원문을 읽어 그 줄이
+ *      양보 판정 안 · `isAutoLaneCandidatePost` 앞에 있는지 본다(만든 것과 연결된 것은 다르다).
+ *      파일 경로는 `FOLLOWUP_RUN_FILE` env 로 바꿀 수 있다(변이용)
  */
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -167,6 +172,20 @@ check('⑥ 🔴 재는 60분은 그대로다(단계 증거 · 퍼널 · 슬롯 �
     < N.priorityOf(mkPost({ id: 'new1', memberComments: 1, publishedAtMs: NOW }), NOW))
   check('⑤ 일 사이 순서는 그대로 — 1일 된 글 < 10일 된 글',
     N.priorityOf(mkPost({ id: 'd1', publishedAtMs: NOW - 24 * HOUR }), NOW) < N.priorityOf(mkPost({ id: 'd10', publishedAtMs: NOW - 240 * HOUR }), NOW))
+}
+
+// ═════════ ⑦ 추가 댓글 양보는 재는 60분 — followup-run 원문 ═════════
+{
+  const file = process.env.FOLLOWUP_RUN_FILE ?? join(here, 'lib/persona-comment-followup-run.mts')
+  const src = readFileSync(file, 'utf-8')
+  const start = src.indexOf('const pendingFirstComments = sourcePosts.filter((p) => {')
+  const end = start < 0 ? -1 : src.indexOf('}).length', start)
+  const block = start < 0 || end < 0 ? '' : src.slice(start, end)
+  const cut = block.indexOf('    if (p.publishAtMs === null || nowMs - p.publishAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) return false\n')
+  const cand = block.indexOf('isAutoLaneCandidatePost(')
+  check('⑦ 양보 판정(`pendingFirstComments`) 블록을 찾았다', block !== '')
+  check('⑦ 🔴 양보는 재는 60분(`AUTO_FIRST_COMMENT_WINDOW_MS`) 밖 글을 `isAutoLaneCandidatePost` 앞에서 뺀다 — 8시간 양보 0',
+    cut >= 0 && cand >= 0 && cut < cand, `자르는 줄 ${cut} · 후보 판정 ${cand}`)
 }
 
 for (const l of lines) console.log(l)

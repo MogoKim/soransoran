@@ -6,9 +6,10 @@
  *
  * 🔴 worktree 를 고치지 않는다. 모듈 사본을 OS 임시 디렉터리에 쓰고(상대 import 는 절대 경로로 바꾼다)
  *    검사에 `*_MODULE` env 로 주입한다(`first-comment-reserve-mutation` 과 같은 방식).
- * 🔴 먼저 변이 없는 사본 넷이 PASS 하는지 본다. 변이 자리가 정확히 1곳이 아니면 FAIL 이다 — 지점 0곳은 죽은 방어다.
+ * 🔴 먼저 변이 없는 사본 다섯이 PASS 하는지 본다. 변이 자리가 정확히 1곳이 아니면 FAIL 이다 — 지점 0곳은 죽은 방어다.
  * 막는 다섯 자리(🟣 판정 1 표) — ① 발행 판정 ② 생성 전 후보 ③ 예산 조회 하한 ④ 기다리는 글 창 ⑤ 시도 기억(TTL · 스키마 범위 · 복구 시각)
  * + 새 글 먼저(planner 나이 해상도 시간 → 일).
+ * + 추가 댓글 양보는 재는 60분 — followup-run 원문 사본을 `FOLLOWUP_RUN_FILE` 로 주입한다(텍스트만 읽으므로 import 는 그대로).
  */
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -30,8 +31,12 @@ type ModuleKey = keyof typeof MODULES
 const sourceOf = (k: ModuleKey): string => readFileSync(join(libDir, MODULES[k].file), 'utf-8')
   .replace(/from '\.\/([^']+)'/g, (_m, p: string) => `from '${join(libDir, p)}'`)
 
+/** 🔴 추가 댓글 양보(⑦) — 검사가 원문 텍스트만 읽는다 */
+const FOLLOWUP_RUN_PATH = join(here, 'lib/persona-comment-followup-run.mts')
+const FOLLOWUP_ENV = 'FOLLOWUP_RUN_FILE'
+
 const OLD = '60 * 60_000'
-type Mutation = { name: string; module: ModuleKey; from: string; to: string }
+type Mutation = { name: string; module: ModuleKey | 'followup'; from: string; to: string }
 const MUTATIONS: Mutation[] = [
   { name: '🔴 자리 1 — 발행 판정(`judgeAutoLane` ①)을 재는 60분으로 되돌림', module: 'lane',
     from: '  } else if (f.nowMs - f.postPublishedAtMs > THREAD_DEADLINE_MS) {', to: '  } else if (f.nowMs - f.postPublishedAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) {' },
@@ -51,19 +56,25 @@ const MUTATIONS: Mutation[] = [
     from: "  windowLabel: '8시간 window',", to: "  windowLabel: '60분 window'," },
   { name: '🔴 새 글 먼저 — planner 나이 해상도를 시간 → 일로 되돌림', module: 'planner',
     from: '    : (nowMs - post.publishedAtMs) / 3_600_000', to: '    : (nowMs - post.publishedAtMs) / 86_400_000' },
+  { name: '🔴 추가 댓글 양보를 받는 기간(8시간)으로 넓힘 — 막힌 글 하나가 추가 댓글을 8시간 굶긴다', module: 'followup',
+    from: 'nowMs - p.publishAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) return false', to: 'nowMs - p.publishAtMs > THREAD_DEADLINE_MS) return false' },
 ]
 
 const dir = mkdtempSync(join(tmpdir(), 'first-deadline-mut-'))
-const base: Record<ModuleKey, string> = {
+const base: Record<ModuleKey | 'followup', string> = {
   lane: sourceOf('lane'), source: sourceOf('source'), policy: sourceOf('policy'), planner: sourceOf('planner'),
+  followup: readFileSync(FOLLOWUP_RUN_PATH, 'utf-8'),
 }
-const run = (code: Partial<Record<ModuleKey, string>>, tag: string): number => {
+const run = (code: Partial<Record<ModuleKey | 'followup', string>>, tag: string): number => {
   const env: Record<string, string | undefined> = { ...process.env }
   for (const k of Object.keys(MODULES) as ModuleKey[]) {
     const file = join(dir, `${k}-${tag}.ts`)
     writeFileSync(file, code[k] ?? base[k])
     env[MODULES[k].env] = file
   }
+  const followupFile = join(dir, `followup-${tag}.mts`)
+  writeFileSync(followupFile, code.followup ?? base.followup)
+  env[FOLLOWUP_ENV] = followupFile
   const r = spawnSync('npx', ['tsx', join(here, 'first-comment-deadline-check.mts')], { env, encoding: 'utf-8' })
   return r.status ?? 99
 }
@@ -71,7 +82,7 @@ const run = (code: Partial<Record<ModuleKey, string>>, tag: string): number => {
 let bad = 0
 try {
   const b = run({}, 'base')
-  console.log(`${b === 0 ? '✅' : '❌'} 변이 없는 사본 넷 → PASS (exit ${b})`)
+  console.log(`${b === 0 ? '✅' : '❌'} 변이 없는 사본 다섯 → PASS (exit ${b})`)
   if (b !== 0) bad++
   MUTATIONS.forEach((m, i) => {
     const src = base[m.module]

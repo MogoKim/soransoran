@@ -10,7 +10,7 @@
  *
  * 🔴 **첫 댓글 계약을 건드리지 않는다.**
  *    · 첫 댓글이 자동 출처(`auto`)로 붙은 글에만 이어 붙인다 — 추가 댓글은 첫 댓글을 대신하지 않는다.
- *    · 첫 댓글을 기다리는 글(대화 마감 8시간 안 · `isAutoLaneCandidatePost`)이 하나라도 있으면 이 레인은 그 회차를 통째로 양보한다.
+ *    · 첫 댓글을 기다리는 글(재는 60분 안 · 첫 댓글 0 인 자동 글 — 받는 기간 8시간이 아니다)이 하나라도 있으면 이 레인은 그 회차를 통째로 양보한다.
  *    · 표식·출처 분류는 단계 증거 정본(`stage-evidence` 의 `FOLLOWUP_LANE_*` · `personaCommentProvenanceOf`)을
  *      그대로 쓴다(#707). 이 파일에 표식 상수·분류기를 다시 두지 않는다 — 두 곳에 있으면 언젠가 갈린다.
  *    · 🔴 **대화 감사(`judgeConversationAudit`)가 FAIL 이거나 읽지 못했으면 추가 댓글 후보 0** 이다.
@@ -920,7 +920,7 @@ export type FollowupTickFacts = {
   commentStage: string
   /** 🔴 PersonaGlobalSwitch 가 꺼져 있는가(=발행해도 되는가). 모르면 null */
   killSwitchOff: boolean | null
-  /** 🔴 대화 마감(8시간) 안에서 아직 첫 댓글이 없는 자동 글 수(`isAutoLaneCandidatePost`). 모르면 null */
+  /** 🔴 재는 60분 안 · 첫 댓글 0 인 자동 글 수 — 받는 기간(8시간)이 아니다. 모르면 null */
   pendingFirstComments: number | null
   /** 🔴 호출부가 주입한 그날의 승인 profile — 검증은 여기서 한다 */
   profile: unknown

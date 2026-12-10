@@ -992,6 +992,30 @@ async function main(): Promise<void> {
     check('🔴 🔴 늦은 첫 댓글 — 00:20 트랜잭션(예산 재조회 · 무인 레인 판정)이 어제 22:30 글에 첫 댓글 1건을 낸다',
       lTx.kind === 'published' && (await personaRows(lPost)).length === 1, JSON.stringify(lTx))
 
+    /**
+     * 🔴 **추가 댓글 양보는 재는 60분** (2026-12-10 메인 판정 · 변경 0). 첫 댓글을 **받는** 기간은 8시간이지만
+     *    추가 댓글 회차의 양보(`pendingFirstComments`)는 옛 60분 그대로다 — 8시간이면 첫 댓글이 막힌 글 하나가
+     *    모든 글의 추가 댓글을 8시간 굶긴다. 한 쌍: 첫 댓글 0 글이 61분이면 양보 0 · 30분이면 양보.
+     */
+    for (const [label, minutes, yields] of [['61분', 61, false], ['30분', 30, true]] as const) {
+      await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
+      const ya = await persona('P01'); const yb = await persona('P02'); await persona('P03')
+      const yOld = await post(ya, 200); await autoFirst(yb, yOld, 180)
+      await post(ya, minutes) // 🔴 첫 댓글 0 인 자동 글
+      const yg = fakeGen()
+      const yr = await phase(yg.gen, { conversationAudit: PASS_AUDIT })
+      if (yields) {
+        check(`🔴 🔴 양보 — 첫 댓글 0 글이 ${label}(재는 60분 안) → 추가 댓글 회차 양보 · provider 0`,
+          yr.outcome === 'TICK_ZERO' && yr.reason.includes('첫 댓글을 기다리는 글 1편') && yg.calls() === 0
+          && (await personaRows(yOld)).length === 1, `${yr.outcome} ${yr.reason}`)
+      } else {
+        check(`🔴 🔴 양보 0 — 첫 댓글 0 글이 ${label}(재는 60분 밖 · 받는 기간 8시간 안) → 추가 댓글 회차 RAN · 1건`,
+          yr.outcome === 'RAN' && !yr.reason.includes('첫 댓글을 기다리는 글') && yg.calls() === 1
+          && (await personaRows(yOld)).length === 2, `${yr.outcome} ${yr.reason} ${JSON.stringify(yr.lines)}`)
+      }
+      followupOn(false)
+    }
+
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const aa = await persona('P01'); const bb = await persona('P02')
     const atomicPost = await post(aa, 200); const atomicFirst = await autoFirst(bb, atomicPost, 180)
