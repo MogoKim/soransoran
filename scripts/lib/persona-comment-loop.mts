@@ -50,7 +50,7 @@ import {
 import {
   runEnqueuePipeline, type PipelineGate, type PipelineOutcome, type PipelineResult, type PipelineWriter,
 } from './persona-comment-pipeline'
-import { checkCommentCandidate, nameMixNoteOf } from './persona-comment-candidate.mjs'
+import { checkCommentCandidate } from './persona-comment-candidate.mjs'
 import { voiceCauseNote } from '../../src/lib/persona-voice-repeat'
 import { FOLLOWUP_KEY_PREFIX } from '../../src/lib/persona-comment-followup'
 import {
@@ -387,13 +387,10 @@ const materialLines = (material: MaterializeResult): string[] => {
   return out
 }
 
-/**
- * 🔴 결과 한 줄 — 두 라운드가 같은 모양으로 찍는다. ⑧ 원인을 가른다(후보 원인 막음 · 기준선 초과 통과) · 축 이름만.
- *    ⑥ 이 막았으면 건수(회원 N · Persona 호명 N)를 붙인다 — 이름 글자 0 · 관측만(12-10 D-1)
- */
-export const outcomeLineOf = (o: Pick<PipelineOutcome, 'personaCode' | 'postId' | 'step' | 'reason' | 'plan'>): string => {
-  const notes = [voiceCauseNote(o.plan?.gates ?? []), nameMixNoteOf(o.plan?.gates ?? [])].filter((n) => n !== '')
-  return `   ${o.personaCode} → 글 ${o.postId.slice(0, 8)} · ${o.step} — ${o.reason}${notes.map((n) => ` · ${n}`).join('')}`
+/** 🔴 결과 한 줄 — 두 라운드가 같은 모양으로 찍는다. ⑧ 원인을 가른다(후보 원인 막음 · 기준선 초과 통과) · 축 이름만 */
+const outcomeLine = (o: PipelineOutcome): string => {
+  const cause = voiceCauseNote(o.plan?.gates ?? [])
+  return `   ${o.personaCode} → 글 ${o.postId.slice(0, 8)} · ${o.step} — ${o.reason}${cause === '' ? '' : ` · ${cause}`}`
 }
 
 /**
@@ -657,7 +654,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
     enqueued = result.created
     outcomes = [...result.outcomes]
     if (result.stoppedReason !== null) lines.push(`생성 멈춤: ${result.stoppedReason}`)
-    for (const o of result.outcomes) lines.push(outcomeLineOf(o))
+    for (const o of result.outcomes) lines.push(outcomeLine(o))
 
     /**
      * 🔴 **라운드 2 — 회차 안 재시도 한 번** (2026-11-25 · D50 첫 댓글 10분 창).
@@ -701,7 +698,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
         enqueued += r2.result.created
         outcomes = [...outcomes, ...r2.result.outcomes]
         if (r2.result.stoppedReason !== null) lines.push(`재시도 생성 멈춤: ${r2.result.stoppedReason}`)
-        for (const o of r2.result.outcomes) lines.push(outcomeLineOf(o))
+        for (const o of r2.result.outcomes) lines.push(outcomeLine(o))
       }
     }
   }

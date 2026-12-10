@@ -30,7 +30,7 @@ import {
   planCommentDistribution, type PlannerPersona, type PlannerPost,
 } from '../../src/lib/persona-comment-planner'
 import { COMMENT_REACTION_ROLES, isAdviceForbidden } from '../../src/lib/persona-reaction-roles'
-import { PRIOR_COMMENT_DIGEST_CHARS, priorCommentDigestsOf } from '../../src/lib/persona-comment-context'
+import { PRIOR_COMMENT_DIGEST_CHARS, PRIOR_COMMENT_DIGEST_MAX } from '../../src/lib/persona-comment-context'
 import { hasPostPhoto } from '../../src/lib/post-content-format'
 import { postContentToText } from '../../src/lib/post-text'
 import { judgeSourceContext } from '../../src/lib/persona-comment-source-context'
@@ -455,10 +455,8 @@ export async function materializeTargets(args: {
        *    운영 댓글은 `personaId` 가 null 이라 그 관계에 **구조적으로 들어갈 수 없다** —
        *    막는 필터가 아니라 표의 모양이 답한다.
        */
-      // 🔴 앞 댓글 전부 · 글쓴이 답글은 전문(추가 댓글과 같은 함수) — 원천이 시각순으로 읽는다(`persona-comment-source-db`)
-      existingCommentDigests: priorCommentDigestsOf(pr.comments.map((c) => ({
-        text: c.content, byAuthor: c.personaCode !== null && c.personaCode === pr.authorPersonaCode,
-      })), commentDigestChars),
+      // 🔴 최근 6개까지(`PRIOR_COMMENT_DIGEST_MAX` · 오래된 것부터 자른다) — 원천이 시각순으로 읽는다(`persona-comment-source-db`)
+      existingCommentDigests: pr.comments.slice(-PRIOR_COMMENT_DIGEST_MAX).map((c) => c.content.slice(0, commentDigestChars)),
     },
     reactionRole,
     voice: voiceEvidenceFromAssets({
