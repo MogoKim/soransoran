@@ -296,6 +296,8 @@
     "supply:lease-check": "tsx scripts/supply-lease-check.mts",
     "supply:lease-mutation": "tsx scripts/supply-lease-mutation.mts",
     "ops:event-wake-check": "tsx scripts/event-wake-check.mts",
+    "check:sessionless-watch": "tsx scripts/sessionless-watch-check.mts",
+    "check:sessionless-watch-mutation": "tsx scripts/sessionless-watch-mutation.mts",
     "ops:event-wake-mutation": "tsx scripts/event-wake-mutation.mts",
     "supply:ledger-resolve": "tsx scripts/supply-llm-ledger-resolve.mts",
     "original-post:auto-publish": "tsx scripts/original-post-auto-publish.mts",
