@@ -1989,7 +1989,7 @@ DB 읽기는 `persona-comment-source-db.ts` 가 맡고 판정 함수는 그것�
 
 #### 유료 호출 앞의 fail-closed
 
-`knownNames`(⑥-A) · `priorTexts`(⑧) · `seedUseCount`(⑧) 를
+`knownNames` · `personaNames`(⑥-A 실회원 · Persona 표시명) · `priorTexts`(⑧) · `seedUseCount`(⑧) 를
 **읽지 못하면** provider 를 한 번도 부르지 않는다. 부른 뒤에 "잴 수 없다" 를 알게 되면
 돈은 이미 나갔고 표본도 못 쓴다.
 

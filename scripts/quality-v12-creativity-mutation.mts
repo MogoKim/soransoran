@@ -105,12 +105,12 @@ console.log('\n── 실제 생성·검수 프롬프트 경계 ──')
   } as never
   const draftPrompt = buildV2DraftSystemPrompt({ plan, life: P13, mappings: [] })
   const reviewPrompt = buildV2ReviewSystemPrompt({ plan, life: P13, mappings: [] })
-  check('초안 프롬프트 판 p20', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p20')
-  check('검수 프롬프트 판 p15', V2_REVIEW_PROMPT_VERSION === 'v2-review-p15')
+  check('초안 프롬프트 판 p21', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p21')
+  check('검수 프롬프트 판 p16', V2_REVIEW_PROMPT_VERSION === 'v2-review-p16')
   // 🔴 (quality-v30) 초안은 원문의 내용과 꼴을 따른다 — 원문에 없는 감상·질문으로 새 글을 만들라는 줄은 지웠다
   check('초안이 원문에 없는 감상·당부·질문을 더하지 않고 꼴을 원문에서 따른다',
     draftPrompt.includes('원문에 없는 사정 · 감상 · 당부 · 질문을 더하지 않습니다')
-    && draftPrompt.includes('## 🔴 낱말은 새로, 꼴은 원문 그대로')
+    && draftPrompt.includes('## 🔴 처음 이야기하듯 다시 말하고, 꼴은 원문 그대로')
     && !draftPrompt.includes('감상 · 질문 · 비유 · 연결 문장 · 일반적인 관찰'))
   check('초안이 고위험 생활 사실과 제3자 사건·결과를 금지',
     draftPrompt.includes('배우자 · 자녀 · 부모 · 건강 · 치료 · 돈')
@@ -172,10 +172,10 @@ console.log(`\n── BLOCK: ${CREATIVITY_BLOCK_CLASS.HIGH_RISK_FACT} ──`)
 }
 
 console.log(`\n── BLOCK: ${CREATIVITY_BLOCK_CLASS.TRUNCATED_MEDIA_COMPLETION} ──`)
-// mediaDependentDraft: 시각 자료에 기대는 말
+// 🔴 (quality-v36) 시각 자료 의존(mediaDependentDraft)은 초안 게이트에서 지웠다 — 사진 물음은 판정 v6 이 원천에서 답한다
 {
   const i1 = inp('작년 여름 원피스예요', '사진 첨부합니다. 이 옷 나이에 안 맞나요?', NO_PLAN, null)
-  check('[media] 사진 첨부 표현 — mediaDependentDraft 차단', hardCodes(i1).includes('mediaDependentDraft'))
+  check('[media] (v36) 사진 첨부 표현 — 초안 게이트는 막지 않는다', !hardCodes(i1).includes('mediaDependentDraft' as never))
 }
 
 console.log(`\n── BLOCK: ${CREATIVITY_BLOCK_CLASS.SOURCE_DISTORTION} / truncatedSourceCompletion ──`)

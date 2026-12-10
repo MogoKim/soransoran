@@ -43,7 +43,8 @@ import { judgeSourceContext } from '../../src/lib/persona-comment-source-context
 import { judgeRealMember } from '../../src/lib/real-member-gate'
 import { commentLifeBlocksOf, publishCandidateTx, type PublishTxResult } from '../../src/lib/persona-publish-tx'
 import { kstDayStart } from '../../src/lib/persona-cap'
-import { profileOf, type RuntimeStage } from '../../src/lib/scale-profile'
+import { countManagedPostsToday } from '../../src/lib/persona-comment-bootstrap-source'
+import { firstCommentReserveOf, followupDailyCapOf } from '../../src/lib/persona-comment-bootstrap-budget'
 import { tallyOf, type LedgerEntry } from '../../src/lib/llm-ledger'
 import { priceOf } from '../../src/lib/llm-pricing'
 import { COMMENT_CALL_SHAPE } from '../../src/lib/persona-comment-cost'
@@ -533,15 +534,19 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     s + (e.status === 'blocked' ? 0 : e.status === 'settled' && e.settledUsd !== null ? e.settledUsd : (e.reservedUsd ?? 0)), 0)
   const remainingUsd = tally === null || deps.ledger.capUsd === null ? null
     : Math.max(0, deps.ledger.capUsd - tally.settledUsd - tally.openReservedUsd)
-  // 🔴 오늘 남은 첫 댓글 의무 = 지금 기다리는 글 + 그날 단계 목표 중 아직 공개되지 않은 자리
-  const stageOk = deps.runtimeStage !== null && validateFollowupProfile(deps.profile, deps.runtimeStage).ok
-  let firstReserveUsd: number | null = null
-  if (stageOk && Number.isFinite(perCall)) {
-    const managedToday = sourcePosts.filter((p) => p.authorPersonaCode !== null && p.publishAtMs !== null
-      && p.publishAtMs >= dayStart.getTime() && p.publishAtMs <= nowMs).length
-    const target = profileOf(deps.runtimeStage as RuntimeStage).dailyTarget
-    firstReserveUsd = (pendingFirstComments + Math.max(0, target - managedToday)) * perCall
-  }
+  /**
+   * 🔴 **첫 댓글 몫 — 돈과 건수가 같은 수를 쓴다** (2026-12-08). 정의는 `firstCommentReserveOf` 하나다 —
+   *    관리형 글 조회(`countManagedPostsToday`)는 첫 댓글 예산 · 발행 트랜잭션과 같은 함수다.
+   *    옛 판은 여기 인라인 식으로 돈 몫만 셌고(기다리는 글 = `isAutoLaneCandidatePost` → 읽는 중 3~9분 글이 빠졌다),
+   *    건수(하루 500)에는 몫을 떼지 않아 12-07 저녁 6편이 첫 댓글 0 이었다.
+   */
+  const reserve = firstCommentReserveOf(await countManagedPostsToday(prisma, dayStart, now), deps.runtimeStage)
+  if (reserve !== null) lines.push(reserve.detail)
+  const firstReserveUsd = reserve === null || !Number.isFinite(perCall) ? null : reserve.reserve * perCall
+  // 🔴 발행 트랜잭션과 같은 셈 — 오늘(KST) PERSONA 댓글 전부(삭제 포함 · 삭제는 쓴 자리를 돌려주지 않는다)
+  const personaCommentsToday = await prisma.comment.count({
+    where: { commentOrigin: 'PERSONA', createdAt: { gte: dayStart } },
+  }).catch(() => null)
   const tick = judgeFollowupTick({
     switch: sw, commentStage: (deps.env.SORAN_PERSONA_COMMENT_STAGE ?? '').trim(), killSwitchOff: await (async () => {
       try {
@@ -552,6 +557,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     pendingFirstComments, profile: deps.profile, runtimeStage: deps.runtimeStage,
     followupsToday: fuRows.length, followupUsdToday, commentLedgerRemainingUsd: remainingUsd,
     firstCommentReserveUsd: firstReserveUsd, perCallReserveUsd: perCall, conversationAudit: deps.conversationAudit,
+    followupDailyCap: followupDailyCapOf(reserve), personaCommentsToday,
   })
   lines.push(`추가 댓글 회차 ${tick.detail}`)
   let allowed = tick.allowed
@@ -595,6 +601,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   if (existingDedupKeys.size > 0) lines.push(`dedupKey 선제 제거 ${existingDedupKeys.size}건 — provider 호출 생략`)
   const personas = await deps.source.personas()
   const knownNames = await deps.source.knownNames()
+  const personaNames = await deps.source.personaNames()
   const fuToday = new Map<string, number>()
   for (const r of fuRows) fuToday.set(r.personaId, (fuToday.get(r.personaId) ?? 0) + 1)
   const personaIdByCode = new Map((await prisma.persona.findMany({ select: { id: true, code: true } })).map((p) => [p.code, p.id]))
@@ -662,6 +669,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   }
   const providerBlockers: string[] = []
   if (knownNames === undefined) providerBlockers.push('knownNames (⑥-A 회원 표시명을 읽지 못했다)')
+  if (personaNames === undefined) providerBlockers.push('personaNames (⑥-A Persona 표시명을 읽지 못했다)')
   // 🔴 seed 공유 수를 못 셌으면 회차 전체 유료 호출 0 — 첫 댓글 materializer 와 같은 정본(그 사람만 빼고 계속하지 않는다)
   for (const [code, n] of seedShareByCode) if (n === null) providerBlockers.push(`seedUseCount (${code} 의 ⑧ seed 재사용 횟수를 세지 못했다)`)
   if (capStates === null) providerBlockers.push('capStates (카드 상한 사용량을 읽지 못했다)')
@@ -735,7 +743,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
               ...liveComments.map((c) => ({ text: contentOf.get(c.id) ?? '', persona: c.commentOrigin === 'PERSONA' })),
             ],
             gate: {
-              sourceTexts: sourceTextsOf(built.input), knownNames, priorTexts: recentTexts,
+              sourceTexts: sourceTextsOf(built.input), knownNames, personaNames, priorTexts: recentTexts,
               seedUseCount: seedShareByCode.get(pe.code) ?? null, adviceForbidden: isAdviceForbidden(pe.forbiddenReactionRoles),
               sourceIsCafeOperational: ctx.operational, sourceContextReason: ctx.reason,
             },

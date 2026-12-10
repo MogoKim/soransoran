@@ -203,8 +203,8 @@ if (WANT_SHADOW) {
    *    여기서 다시 읽지 않는다 — 두 번 읽으면 두 값이 갈리고,
    *    갈린 쪽으로 판정한 회차가 "관문이 돈다" 고 잘못 말하게 된다.
    */
-  const withNames = material.gaps.filter((g) => g.startsWith('knownNames')).length === 0
-  console.log(`     ⑥-A 회원 표시명 ${withNames ? '조회함' : '🔴 조회 실패(undefined)'}`)
+  const withNames = material.gaps.filter((g) => g.startsWith('knownNames') || g.startsWith('personaNames')).length === 0
+  console.log(`     ⑥-A 회원 · Persona 표시명 ${withNames ? '조회함' : '🔴 조회 실패(undefined)'}`)
   for (const g of material.gaps) console.log(`       빠짐: ${g}`)
 
   const inputs: CommentInput[] = material.targets.map((t) => t.target.input)

@@ -121,10 +121,15 @@ export const RELATION_NAMES: readonly string[] = [
   '엄마', '아빠', '부모님', '언니', '오빠', '누나', '형', '동생', '올케', '형님', '동서',
 ]
 
-/** 문장·절인 것이 **확실한가** — 확실할 때만 버린다 */
+/**
+ * 문장·절인 것이 **확실한가** — 확실할 때만 버린다.
+ * 🔴 (quality-v36 · 2026-12-06) 앞판은 **공백 하나**만 있어도 절로 버렸다 — `바세린 립밤` · `동국제약 마데카 주름패치` 같은
+ *    띄어 쓴 이름이 전부 지킬 말에서 빠졌다(12-06 감사 W2). 문장부호 · 줄바꿈 · **4어절 넘음**만 절로 본다.
+ *    4어절까지의 이름을 글자 그대로 지키게 해도 복제 게이트(6어절)에 닿지 않는다.
+ */
 export function looksLikeClause(text: string): boolean {
   const t = text.trim()
-  return /[.!?…]/.test(t) || /[\r\n]/.test(t) || /\s/.test(t)
+  return /[.!?…]/.test(t) || /[\r\n]/.test(t) || t.split(/\s+/).length > 4
 }
 
 export type FactVerdict =
