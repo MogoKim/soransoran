@@ -44,7 +44,9 @@ const put = (dir: string, file: string, body: string): void => { mkdirSync(join(
 
 type World = { paths: NightPaths; bare: string; work: string; from: string; target: string; head101: string; n: number }
 let worldNo = 0
-const JOBS = ['com.soransoran.original-post-runner', 'com.soransoran.persona-comment-runner', 'com.soransoran.supply-process', 'com.soransoran.ops-shadow-observer']
+// 달력 없이 간격(60초)으로만 도는 job 하나 — 실제 label 이 아니라 그 모양만 본뜬다(관측 job 참조 ratchet 밖)
+const INTERVAL_JOB = 'com.soransoran.fixture-interval-job'
+const JOBS = ['com.soransoran.original-post-runner', 'com.soransoran.persona-comment-runner', 'com.soransoran.supply-process', INTERVAL_JOB]
 const plistOf = (label: string, slots: [number, number][]): string => `<?xml version="1.0"?><plist><dict><key>Label</key><string>${label}</string>`
   + (slots.length === 0 ? '<key>StartInterval</key><integer>60</integer>'
     : `<key>StartCalendarInterval</key><array>${slots.map(([h, m]) => `<dict><key>Hour</key><integer>${h}</integer><key>Minute</key><integer>${m}</integer></dict>`).join('')}</array>`)
@@ -97,11 +99,11 @@ function makeWorld(opts: { contractBump?: boolean; prisma?: boolean; lastMergeUp
   writeFileSync(join(canonDir, 'runtime-manifest.json'), JSON.stringify({ sha: from }))
   const agentDir = join(base, 'LaunchAgents')
   mkdirSync(agentDir)
-  // 예약: 발행 10분마다 · 댓글 :07/:27/:47 · 공급 22:35 · observer 60초(달력 없음)
+  // 예약: 발행 10분마다 · 댓글 :07/:27/:47 · 공급 22:35 · 간격 job 60초(달력 없음)
   writeFileSync(join(agentDir, 'com.soransoran.original-post-runner.plist'), plistOf('com.soransoran.original-post-runner', Array.from({ length: 144 }, (_, i) => [Math.floor(i / 6), (i % 6) * 10] as [number, number])))
   writeFileSync(join(agentDir, 'com.soransoran.persona-comment-runner.plist'), plistOf('com.soransoran.persona-comment-runner', Array.from({ length: 72 }, (_, i) => [Math.floor(i / 3), 7 + (i % 3) * 20] as [number, number])))
   writeFileSync(join(agentDir, 'com.soransoran.supply-process.plist'), plistOf('com.soransoran.supply-process', [[22, 35]]))
-  writeFileSync(join(agentDir, 'com.soransoran.ops-shadow-observer.plist'), plistOf('com.soransoran.ops-shadow-observer', []))
+  writeFileSync(join(agentDir, `${INTERVAL_JOB}.plist`), plistOf(INTERVAL_JOB, []))
   return { paths: { runtimeRoot, stageRoot, canonDir, agentDir }, bare, work, from, target, head101, n: worldNo }
 }
 
