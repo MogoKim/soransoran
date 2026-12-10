@@ -36,8 +36,10 @@ import {
 import { MAX_OUTPUT_TOKENS } from './lib/persona-prompt'
 import {
   commentLoopLedgerDir, makeCanonGate, runCommentLoop, generationGateOf, COMMENT_LOOP_LOCK_FILE, type CommentGenerate,
-  autoLaneTargetSource, retryPostIdsOf,
+  autoLaneTargetSource, retryPostIdsOf, outcomeLineOf,
 } from './lib/persona-comment-loop.mjs'
+import { followupOutcomeLineOf } from './lib/persona-comment-followup-run.mjs'
+import { checkCommentCandidate, nameMixNoteOf } from './lib/persona-comment-candidate.mjs'
 import { materializeTargets, type SourcePersona, type SourcePost } from './lib/persona-comment-targets'
 import { legacyRepeatBand } from './lib/persona-voice-legacy-oracle.mjs'
 import { RATIO_WINDOW_DAYS } from '../src/lib/persona-comment-governor'
@@ -1647,6 +1649,38 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
   }
 
   for (const d of dirs) rmSync(d, { recursive: true, force: true })
+}
+
+// ── ⑥ 막힘 건수가 runner 로그 줄에 실린다 — 이름 글자 0 · 관측만(2026-12-10 D-1) ──
+{
+  const SECRET_MEMBER = '봄뜰합성회원'
+  const hit = checkCommentCandidate({
+    personaCode: 'P05', text: `${SECRET_MEMBER}님 말씀이 맞아요`, sourceTexts: ['아무 관계 없는 원문 한 줄입니다 길게 적어 둡니다'],
+    knownNames: [SECRET_MEMBER],
+  })
+  const clean = checkCommentCandidate({
+    personaCode: 'P05', text: '그 말씀이 맞아요', sourceTexts: ['아무 관계 없는 원문 한 줄입니다 길게 적어 둡니다'], knownNames: [SECRET_MEMBER],
+  })
+  const note = nameMixNoteOf(hit.gates)
+  check('🔴 ⑥ 막힘 → 건수 한 줄(회원 1 · Persona 호명 0)', note === '⑥ 닉네임 혼입 회원 1 · Persona 호명 0', note)
+  check('⑥ 통과 → 빈 줄(로그에 아무것도 더하지 않는다)', nameMixNoteOf(clean.gates) === '')
+  check('🔴 ⑥ detail 꼴이 바뀌어 이름이 섞여도 로그에는 이름 0(숫자만 다시 읽는다)',
+    !nameMixNoteOf([{ gate: '⑥', outcome: 'regenerate', detail: `${SECRET_MEMBER} 이 들어 있다` }]).includes(SECRET_MEMBER))
+  const plan = { gates: hit.gates } as unknown as Parameters<typeof outcomeLineOf>[0]['plan']
+  const o = { personaCode: 'P05', postId: 'post-d1-0000', step: 'ENQUEUE_BLOCKED' as const, reason: '관문 [⑥:regenerate]', plan }
+  const first = outcomeLineOf(o)
+  const follow = followupOutcomeLineOf(o)
+  check('🔴 첫 댓글 runner 결과 줄에 ⑥ 건수', first.endsWith(' · ⑥ 닉네임 혼입 회원 1 · Persona 호명 0') && !first.includes(SECRET_MEMBER), first)
+  check('🔴 추가 댓글 runner 결과 줄에 ⑥ 건수', follow.endsWith(' · ⑥ 닉네임 혼입 회원 1 · Persona 호명 0') && !follow.includes(SECRET_MEMBER), follow)
+  check('⑥ 이 막지 않은 줄은 옛 모양 그대로',
+    outcomeLineOf({ ...o, plan: null }) === '   P05 → 글 post-d1- · ENQUEUE_BLOCKED — 관문 [⑥:regenerate]'
+    && followupOutcomeLineOf({ ...o, plan: null }) === '   추가 P05 → 글 post-d1- · ENQUEUE_BLOCKED — 관문 [⑥:regenerate]')
+  // 🔴 만든 것과 연결된 것은 다르다 — 두 회차가 실제로 이 줄 함수로 찍는다(두 라운드 · 추가 댓글)
+  const loopLib = readFileSync('scripts/lib/persona-comment-loop.mts', 'utf-8')
+  const followLib = readFileSync('scripts/lib/persona-comment-followup-run.mts', 'utf-8')
+  check('🔴 첫 댓글 두 라운드가 outcomeLineOf 로 찍는다 · 추가 댓글 회차가 followupOutcomeLineOf 로 찍는다',
+    loopLib.split('lines.push(outcomeLineOf(o))').length - 1 === 2
+    && followLib.includes('for (const o of gen.outcomes) lines.push(followupOutcomeLineOf(o))'))
 }
 
 console.log(`\n${fail === 0 ? '✅' : '🔴'} ${pass} pass · ${fail} fail`)
