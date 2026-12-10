@@ -12,7 +12,7 @@
  *   ② 글 60편 날 — 하루 Persona 댓글이 500 을 넘는다 · 돈 말고 막는 것이 없다 · 20시 글도 첫 댓글 + 추가 댓글
  *   ③ 글이 더 많은 날(120) — 돈 선에서 멈춘다(지출 ≤ 막는 선) · 500 을 넘긴 뒤에 멈춘다
  *   ④ 몫을 모르면 추가 댓글만 0 — 첫 댓글은 그대로
- *   ⑤ 몫 재료 — 읽는 중(3~9분) 글 · 어제 23:5x 글도 기다리는 글로 센다 · 60분 지난 글은 안 센다
+ *   ⑤ 몫 재료 — 읽는 중(3~9분) 글 · 어제 저녁 글도 기다리는 글로 센다 · 대화 마감(8시간) 지난 글은 안 센다
  *   감도 — 돈이 빠듯한 날 몫을 끄면 낮의 추가 댓글이 저녁 첫 댓글 돈을 먹는다(이 줄이 FAIL 이면 흉내가 사고를 재현하지 못한다)
  *
  * 🔴 흉내는 실제와 같은 함수를 쓴다 — 첫 댓글 자리: `judgeBootstrapBudget` + 공통 재검사 비교(`총 상한 − 오늘 사용 > 0`),
@@ -34,6 +34,7 @@ import {
   COMMENT_DAILY_USD_NOTICE, COMMENT_LOOP_HEADROOM_DEFAULT, commentDailyCapOf, commentSpendNoticeOf,
 } from '../src/lib/persona-comment-auto-lane'
 import { PERSONA_COMMENTS_PER_POST_MAX } from '../src/lib/persona-target-rules'
+import { THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const M = (await import(process.env.RESERVE_MODULE ?? join(here, '../src/lib/persona-comment-bootstrap-budget.ts'))) as typeof BudgetModule
@@ -46,7 +47,8 @@ const check = (name: string, cond: boolean, detail = ''): void => {
 }
 
 const MIN = 60_000
-const WINDOW = 60 * MIN
+/** 🔴 첫 댓글을 받을 수 있는 기간 = 대화 마감(8시간) — `countManagedPostsToday` 가 넘기는 값과 같다 */
+const WINDOW = THREAD_DEADLINE_MS
 /** 2026-12-07 00:00 KST */
 const DAY0 = Date.parse('2026-12-07T00:00:00+09:00')
 const at = (h: number, m: number): number => DAY0 + (h * 60 + m) * MIN
@@ -62,19 +64,20 @@ function fact(publishedAtMs: number, personaCommentCount: number, authorKind: Au
   const m = M.countManagedPosts([
     fact(at(11, 58), 0), // 읽는 중(2분) — 기다린다
     fact(at(11, 30), 0), // 30분 — 기다린다
-    fact(at(10, 59), 0), // 61분 — 시한이 지났다
+    fact(at(11, 0), 0), // 61분 — 재는 60분은 지났지만 대화 마감 안이다 — 기다린다
+    fact(at(3, 59), 0), // 8시간 1분 — 대화 마감이 지났다
     fact(at(11, 50), 1), // 첫 댓글 있음
     fact(at(11, 55), 0, 'admin'), // 관리자 글 — 기다리지만 Persona 공개 수에는 안 든다
     fact(at(11, 40), 0, 'operator'), // 운영자 글 — 자동 예산 밖
     fact(at(12, 5), 0), // 미래 — 아직 공개 전
   ], clockAt(now))
-  check('⑤ 🔴 읽는 중(3~9분 지연 안) 글도 기다리는 글이다 · 60분 지난 글 · 운영자 글 · 미래 글은 아니다',
-    m.awaitingFirstComment === 3, `기다리는 글 ${m.awaitingFirstComment}`)
+  check('⑤ 🔴 읽는 중(3~9분 지연 안) 글 · 61분 된 글도 기다리는 글이다 · 8시간 지난 글 · 운영자 글 · 미래 글은 아니다',
+    m.awaitingFirstComment === 4, `기다리는 글 ${m.awaitingFirstComment}`)
   check('⑤ 오늘 공개 Persona 글 = Persona 작성 · 공개 시각이 지금 이전(관리자 · 운영자 · 미래 제외)',
-    m.personaPostsToday === 4, `오늘 공개 ${m.personaPostsToday}`)
-  const night = M.countManagedPosts([fact(at(0, 0) - 5 * MIN, 0)], clockAt(at(0, 4)))
-  check('⑤ 🔴 어제 23:55 글은 자정 뒤에도 기다리는 글이다 · 오늘 공개 수에는 안 든다',
-    night.awaitingFirstComment === 1 && night.personaPostsToday === 0, JSON.stringify(night))
+    m.personaPostsToday === 5, `오늘 공개 ${m.personaPostsToday}`)
+  const night = M.countManagedPosts([fact(at(0, 0) - 5 * MIN, 0), fact(at(0, 0) - 90 * MIN, 0)], clockAt(at(0, 20)))
+  check('⑤ 🔴 어제 23:55 · 22:30 글은 자정 뒤에도 기다리는 글이다 · 오늘 공개 수에는 안 든다',
+    night.awaitingFirstComment === 2 && night.personaPostsToday === 0, JSON.stringify(night))
   const noClock = M.countManagedPosts([fact(at(11, 58), 0)])
   check(`⑤ 시계 없이 세면 몫 재료는 모름(null) — 지어내지 않는다 · 자리는 글당 ${PERSONA_COMMENTS_PER_POST_MAX}`,
     noClock.awaitingFirstComment === null && noClock.personaPostsToday === null && noClock.openSlots === PERSONA_COMMENTS_PER_POST_MAX,
@@ -142,12 +145,12 @@ function simulateDay(opts: {
   let followupUsd = 0
   let moneyBlocked = 0
   const managedAt = (nowMs: number): BudgetModule.ManagedCount => M.countManagedPosts(
-    // 🔴 `countManagedPostsToday` 와 같은 하한 — KST 자정과 "지금 − 60분" 중 이른 쪽
+    // 🔴 `countManagedPostsToday` 와 같은 하한 — KST 자정과 "지금 − 대화 마감(8시간)" 중 이른 쪽
     posts.filter((p) => p.publishedAtMs >= Math.min(DAY0, nowMs - WINDOW) && p.publishedAtMs <= nowMs)
       .map((p) => fact(p.publishedAtMs, p.comments)),
     clockAt(nowMs))
   for (let t = DAY0; t < DAY0 + 24 * 60 * MIN; t += MIN) {
-    // ① 첫 댓글 — 자리(예산 + 공통 재검사) 뒤 돈(`judgeSpend` 의 DAILY_EXHAUSTED 비교)
+    // ① 첫 댓글 — 공개 6분 뒤 · 대화 마감 8시간 창 · 자리(예산 + 공통 재검사) 뒤 돈(`judgeSpend` 의 DAILY_EXHAUSTED 비교)
     for (const p of posts) {
       if (p.comments > 0 || t < p.publishedAtMs + 6 * MIN || t - p.publishedAtMs > WINDOW) continue
       const budget = M.judgeBootstrapBudget({ openSlots: managedAt(t).openSlots, publishedToday: used, killSwitchOff: true })

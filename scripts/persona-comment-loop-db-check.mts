@@ -266,18 +266,29 @@ async function main(): Promise<void> {
       `${cs.length} · ${JSON.stringify(r.lines.filter((l) => l.startsWith('예산')))} · ${JSON.stringify(r.outcomes.map((o) => o.step + ':' + o.reason))}`)
   }
 
-  console.log('\n② 60분 넘은 글 → 댓글 0 · provider 0 · 남은 후보는 닫는다')
+  console.log('\n② 늦은 첫 댓글 — 61분 글은 받고 · 대화 마감(8시간) 넘은 글 → 댓글 0 · provider 0 · 남은 후보는 닫는다')
+  {
+    // 🔴 (2026-12-10) 재는 60분은 막지 않는다 — 61분 된 첫 댓글 0 글도 실제 회차에서 첫 댓글 1건을 받는다
+    await wipe()
+    const a0 = await persona('P01'); await persona('P02')
+    const late61 = await post(a0, 61)
+    const f61 = fakeGenerate()
+    await loop(f61.gen)
+    const cs61 = await personaComments(late61)
+    check('🔴 🔴 61분 글 — 실제 회차가 첫 댓글 1건을 낸다(글쓴이 아님)', cs61.length === 1 && cs61[0]!.personaId !== a0.id && f61.calls() >= 1,
+      `댓글 ${cs61.length} · provider ${f61.calls()}`)
+  }
   {
     await wipe()
     const a = await persona('P01'); const b = await persona('P02')
-    const late = await post(a, 61)
+    const late = await post(a, 8 * 60 + 1)
     const f = fakeGenerate()
     await loop(f.gen)
-    check('🔴 61분 글 — provider 0 · 댓글 0', f.calls() === 0 && (await personaComments(late)).length === 0)
+    check('🔴 8시간 1분 글 — provider 0 · 댓글 0', f.calls() === 0 && (await personaComments(late)).length === 0)
     const qid = await pending(b, late)
     const s = await sweep()
     const row = await prisma.personaApprovalQueue.findUniqueOrThrow({ where: { id: qid }, select: { status: true, declineReason: true, decidedBy: true } })
-    check('🔴 트랜잭션이 막는다 — 창 밖 PENDING 은 발행 0 · EXPIRED 로 닫는다',
+    check('🔴 트랜잭션이 막는다 — 대화 마감 밖 PENDING 은 발행 0 · EXPIRED 로 닫는다',
       s.published === 0 && row.status === 'EXPIRED' && row.declineReason === AUTO_LANE_EXPIRE_REASON && row.decidedBy === AUTO_LANE_DECIDED_BY
       && (await personaComments(late)).length === 0, JSON.stringify(s.lines))
   }
@@ -388,8 +399,8 @@ async function main(): Promise<void> {
       const author = await persona('P01')
       for (const c of ['P02', 'P03', 'P04', 'P05', 'P06', 'P07']) await persona(c)
       const target = await post(author, 10)
-      // 🔴 60분 창 밖 · 오늘 만든 관리형 글 — 대상은 아니고 오늘 자리(+글당 상한)만 늘린다
-      for (let i = 0; i < extraManagedPosts; i += 1) await post(author, 70 + i)
+      // 🔴 대화 마감(8시간) 밖 · 오늘 만든 관리형 글 — 대상은 아니고 오늘 자리(+글당 상한)만 늘린다(createdAt 은 오늘로 둔다 · `post`)
+      for (let i = 0; i < extraManagedPosts; i += 1) await post(author, 8 * 60 + 10 + i)
       const sent: { code: string; role: string }[] = []
       const gen: CommentGenerate = async ({ input }) => {
         sent.push({ code: input.personaCode, role: input.reactionRole })

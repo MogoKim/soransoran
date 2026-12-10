@@ -62,7 +62,7 @@ export type ManagedPostFacts = {
 
 /**
  * 🔴 첫 댓글 몫을 세는 시계 — 부르는 쪽(DB 판독)이 넣는다. 이 파일은 시계를 읽지 않는다.
- *    `awaitingWindowMs` 는 무인 첫 댓글 시한(`AUTO_FIRST_COMMENT_WINDOW_MS` 60분)이다 — 그 안의 글만 첫 댓글을 기다린다.
+ *    `awaitingWindowMs` 는 첫 댓글을 받을 수 있는 기간 = 대화 마감(`THREAD_DEADLINE_MS` 8시간)이다 — 그 안의 글만 첫 댓글을 기다린다.
  */
 export type ManagedClock = { nowMs: number; dayStartMs: number; awaitingWindowMs: number }
 
@@ -74,7 +74,7 @@ export type ManagedCount = {
   /** 왜 빠졌는가 — 🔴 회차를 죽이지 않고 **그 글만** 뺀다 */
   excluded: Readonly<Record<string, number>>
   /**
-   * 🔴 **첫 댓글을 기다리는 글 수** — 첫 댓글 시한(60분) 안에 공개됐고 Persona 댓글이 0 인 관리형 글.
+   * 🔴 **첫 댓글을 기다리는 글 수** — 대화 마감(8시간) 안에 공개됐고 Persona 댓글이 0 인 관리형 글.
    *    읽는 중 지연(3~9분 · `firstCommentDelayMs`)과 무관하게 센다 — 지연이 안 지난 글도 곧 첫 댓글 자리가 필요하다.
    *    `clock` 없이 세면 null(모름).
    */
