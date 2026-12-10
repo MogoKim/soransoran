@@ -30,7 +30,7 @@ import {
 import { readStageEvidenceFacts } from '../../src/lib/stage-evidence-repo'
 import { kstDateString } from '../../src/lib/release-canary'
 import { decisionStageEnv } from '../../src/lib/scale-runtime'
-import { isAutoLaneCandidatePost } from '../../src/lib/persona-comment-auto-lane'
+import { AUTO_FIRST_COMMENT_WINDOW_MS, isAutoLaneCandidatePost } from '../../src/lib/persona-comment-auto-lane'
 import { OPEN_STATUSES } from '../../src/lib/persona-comment-queue'
 import { judgePostAuthor, type ModelSelection } from '../../src/lib/persona-comment-release'
 import type { ModelCanon } from '../../src/lib/persona-comment-provenance'
@@ -526,6 +526,9 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
 
   // ── 회차 판정 — 첫 댓글 대기 · 장부 · profile · 대화 감사 ──
   const pendingFirstComments = sourcePosts.filter((p) => {
+    // 🔴 양보는 **재는 60분** 안 글에만 — 첫 댓글을 **받는** 기간(대화 마감 8시간 · `isAutoLaneCandidatePost`)과 다르다.
+    //    8시간 양보면 첫 댓글이 막힌 글 하나가 추가 댓글을 8시간 굶긴다(12-10 메인 판정 · 변경 0)
+    if (p.publishAtMs === null || nowMs - p.publishAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) return false
     const personaComments = p.comments.filter((c) => c.origin === 'PERSONA' || c.personaCode !== null).length
     if (!isAutoLaneCandidatePost({ id: p.id, publishedAtMs: p.publishAtMs, personaComments, hasOpenQueue: false }, nowMs)) return false
     return judgePostAuthor({

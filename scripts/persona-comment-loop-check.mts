@@ -2,14 +2,14 @@
 /**
  * 무인 댓글 루프 **순수 검사** — 🔴 DB 0 · 네트워크 0(fetch 는 가짜) · 운영 장부·env 0
  *
- *   ① 무인 레인 규칙(`judgeAutoLane`) — 60분 · 글당 1건 · 자기 글 · 실사용자 3건 · 단계·주체·상태
+ *   ① 무인 레인 규칙(`judgeAutoLane`) — 대화 마감 8시간(재는 60분은 막지 않는다) · 글당 1건 · 자기 글 · 실사용자 3건 · 단계·주체·상태
  *   ② 생성 전 대상 필터 · 글당 첫 대상만
  *   ③ 예산 env — 기본 $0.20 · 코드 천장 $0.90(env 는 낮추기만) · 잘못 쓴 값은 보류
  *   ④ 🔴 실제 장부 세션(댓글 전용 디렉터리)이 하루 상한에서 **요청 전에** 막는다 — 생성 fetch 0
  *   ⑤ 댓글 1건의 실제 비용 계산(가격표 정본 · 운영 장부 실측 토큰)
  *   ⑥ 오케스트레이터 — 단계·모델이 아니면 provider 0 · write 0 · 관문 정본 그대로
  *   ⑦ schedule 템플릿 · 배포 quiesce 목록
- *   ⑨ 첫 댓글 재시도 — 같은 글 60분 window 안에서 post×Persona×role 을 다시 보내지 않는다(2026-11-01 D20 재현)
+ *   ⑨ 첫 댓글 재시도 — 같은 글 첫 댓글 window(대화 마감 8시간) 안에서 post×Persona×role 을 다시 보내지 않는다(2026-11-01 D20 재현)
  *
  *   npm run persona:comment-loop-check
  */
@@ -50,7 +50,10 @@ import {
   ATTEMPT_JOURNAL_CORRUPT_FILE, ATTEMPT_JOURNAL_FILE, ATTEMPT_JOURNAL_PREVIOUS_CORRUPT_FILE, createAttemptStore,
   type AttemptFsOps, type AttemptStore,
 } from './lib/persona-comment-attempt-store.mjs'
-import { failedAttemptCounts, parseAttemptJournal, serializeAttemptJournal, type AttemptEntry } from '../src/lib/persona-comment-attempt-policy'
+import {
+  FIRST_COMMENT_ATTEMPT_LANE, failedAttemptCounts, parseAttemptJournal, serializeAttemptJournal, type AttemptEntry,
+} from '../src/lib/persona-comment-attempt-policy'
+import { THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
 import { BOOTSTRAP_DAILY_MAX, BOOTSTRAP_SLOTS_PER_POST } from '../src/lib/persona-comment-bootstrap-budget'
 import { lockfUsable, shouldRunFollowUp, MAX_FOLLOW_UPS, LOCKF_PATH, LEASE_INNER_ENV, LEASE_FD_ENV, FOLLOW_UP_FILE } from './lib/runner-lease.mjs'
 import { spawn } from 'node:child_process'
@@ -91,9 +94,13 @@ const base: AutoLaneFacts = {
 const lane = (o: Partial<AutoLaneFacts>) => judgeAutoLane({ ...base, ...o })
 {
   check('🟢 새 글(10분) · 댓글 0 · 다른 Persona → 통과', lane({}).ok)
-  check('🟢 경계 — 정확히 60분이면 통과', lane({ postPublishedAtMs: NOW - 60 * 60_000 }).ok)
-  check('🔴 60분 1초 → 막힌다', !lane({ postPublishedAtMs: NOW - 60 * 60_000 - 1_000 }).ok)
-  check('🔴 61분 → 막힌다 (늦은 첫 댓글은 내지 않는다)', !lane({ postPublishedAtMs: NOW - 61 * 60_000 }).ok)
+  check('🟢 61분 → 통과 (재는 60분은 막지 않는다 · 2026-12-10)', lane({ postPublishedAtMs: NOW - 61 * 60_000 }).ok)
+  check('🟢 경계 — 정확히 대화 마감 8시간이면 통과', lane({ postPublishedAtMs: NOW - THREAD_DEADLINE_MS }).ok)
+  check('🔴 8시간 1초 → 막힌다', !lane({ postPublishedAtMs: NOW - THREAD_DEADLINE_MS - 1_000 }).ok)
+  check('🔴 8시간 1분 → 막히고 사유가 대화 마감을 말한다', (() => {
+    const v = lane({ postPublishedAtMs: NOW - THREAD_DEADLINE_MS - 60_000 })
+    return !v.ok && v.blockers.some((b) => b.includes('대화 마감 8시간'))
+  })())
   check('🔴 공개 시각이 미래 → 막힌다', !lane({ postPublishedAtMs: NOW + 60_000 }).ok)
   check('🔴 공개 시각 모름 → 막힌다(fail-closed)', !lane({ postPublishedAtMs: null }).ok)
   check('🔴 글당 1건 — 이미 Persona 댓글 1건 → 막힌다', !lane({ personaCommentsOnPost: 1 }).ok)
@@ -146,9 +153,11 @@ console.log('\n② 생성 전 대상 필터 · 글당 첫 대상만')
   check('🔴 기다릴 글이 없으면 0 — 이미 댓글이 있거나 · 열린 후보가 있거나 · 읽는 시간이 지난 글',
     firstCommentWaitMs([{ ...fresh, personaComments: 1 }, { ...fresh, hasOpenQueue: true }, { ...fresh, publishedAtMs: NOW - 30 * 60_000 }, { ...fresh, publishedAtMs: null }], NOW) === 0)
   check('🔴 기다림은 9분을 넘지 않는다', firstCommentWaitMs([{ ...fresh, publishedAtMs: NOW }], NOW) <= FIRST_COMMENT_DELAY_MAX_MS)
-  check('🔴 읽는 시간 상한 뒤에도 60분 시한 안에 50분이 남는다 — 정기 회차(20분 간격) 두 번 이상',
+  check('🔴 읽는 시간 상한 뒤에도 재는 60분 안에 50분이 남는다 — 정기 회차(20분 간격) 두 번 이상',
     AUTO_FIRST_COMMENT_WINDOW_MS - FIRST_COMMENT_DELAY_MAX_MS >= 50 * 60_000)
-  check('🔴 61분 → 대상 아님(돈을 쓰지 않는다)', !p({ publishedAtMs: NOW - 61 * 60_000 }))
+  check('🟢 61분 · 첫 댓글 0 → 대상(대화 마감 안 · 2026-12-10)', p({ publishedAtMs: NOW - 61 * 60_000 }))
+  check('🟢 7시간 59분 · 첫 댓글 0 → 대상', p({ publishedAtMs: NOW - THREAD_DEADLINE_MS + 60_000 }))
+  check('🔴 8시간 1분 → 대상 아님(돈을 쓰지 않는다)', !p({ publishedAtMs: NOW - THREAD_DEADLINE_MS - 60_000 }))
   check('🔴 Persona 댓글이 이미 있으면 대상 아님', !p({ personaComments: 1 }))
   check('🔴 열린 후보가 있으면 대상 아님(sweep 이 먼저 낸다)', !p({ hasOpenQueue: true }))
   check('🔴 공개 시각 모름 → 대상 아님', !p({ publishedAtMs: null }))
@@ -679,7 +688,7 @@ console.log('\n⑧ 🔴 공통 lease · 겹친 깨움 합치기 · 예산 선검
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에서 이미 보낸 post×Persona×role 을 다시 보내지 않는다 (2026-11-01 D20)')
+console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window 안에서 이미 보낸 post×Persona×role 을 다시 보내지 않는다 (2026-11-01 D20)')
 // ─────────────────────────────────────────────────────────
 {
   /**
@@ -687,7 +696,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
    *    `runEnqueuePipeline` → 진짜 관문(`makeCanonGate`) 을 부르고, 읽기(TargetSource) · provider · DB(prisma) 만 가짜다.
    *    시도 기억은 **진짜 파일 저장소**(임시 디렉터리)다. 네트워크 0 · 운영 DB 0 · 운영 파일 0.
    *
-   *    · 14:20 KST 발행 · 20분 간격 3회차(+15 · +35 · +55분) — 전부 60분 window 안
+   *    · 14:20 KST 발행 · 20분 간격 3회차(+15 · +35 · +55분) — 전부 첫 댓글 window 안
    *    · 경쟁 대상 글은 발행 시각만 다르다 — 대상 수 1 → 2 → 3 은 정본 필터가 만든다
    *    · 회차 provider 호출 상한은 운영 기본(runRequestCap 10) → 이 글의 호출 10(한 벌 5 + 같은 회차 재시도 5) → 5 → 0
    *      (2026-11-25 회차 안 재시도 · 조합 15개를 반복 없이 다 쓰면 3회차는 보낼 새 조합이 없다)
@@ -695,7 +704,8 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
    */
   const MIN = 60_000
   const PUBLISHED_MS = Date.parse('2026-11-01T05:20:00.000Z') // 14:20 KST
-  const WINDOW_MS = AUTO_FIRST_COMMENT_WINDOW_MINUTES * MIN
+  /** 🔴 첫 댓글 시도 기억 window = 대화 마감(8시간 · 2026-12-10) — 재는 60분이 아니다 */
+  const WINDOW_MS = FIRST_COMMENT_ATTEMPT_LANE.attemptWindowMs
   const ROUND_OFFSETS_MIN = [15, 35, 55] as const
   const TARGET_ID = 'cmvxdsy4u0001xm0ihsm8u05w'
   const POOL = ['P14', 'P17', 'P24', 'P26', 'P28'] as const
@@ -816,8 +826,8 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
     console.log(`     distinct Persona ${new Set(onTarget.map((x) => x.personaCode)).size}명 · 호출 ${onTarget.length}회 · distinct 조합 ${seen.size}개`)
     for (const [k, rounds] of repeated) console.log(`     ↻ 반복 ${k} — 회차 ${rounds.join('·')}`)
 
-    check('🟢 재현 모양 — 세 회차 모두 발행 후 60분 window 안 · 20분 간격',
-      ROUND_OFFSETS_MIN.every((m) => m * MIN <= WINDOW_MS) && ROUND_OFFSETS_MIN.every((m, i) => i === 0 || m - ROUND_OFFSETS_MIN[i - 1]! === 20))
+    check('🟢 재현 모양 — 세 회차 모두 발행 후 60분 안(재는 창) · 20분 간격',
+      ROUND_OFFSETS_MIN.every((m) => m * MIN <= AUTO_FIRST_COMMENT_WINDOW_MINUTES * MIN) && ROUND_OFFSETS_MIN.every((m, i) => i === 0 || m - ROUND_OFFSETS_MIN[i - 1]! === 20))
     check('🔴 재현 모양 — 이 글의 호출 10 → 5 → 0 (1회차는 한 벌 + 같은 회차 재시도 한 벌 · 새 조합을 다 쓰면 멈춘다)',
       perRound.join(',') === '10,5,0', `호출 ${perRound.join(',')}`)
     const r1Lines = reports[0]!.lines
@@ -826,7 +836,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
     check('🔴 구조 상한 — 한 라운드의 한 글 provider 기회는 운영 예산 기준 5 이하 · 회차(두 라운드 합)는 2 × 5 이하',
       perRound[0] !== undefined && perRound[0] <= 2 * BOOTSTRAP_SLOTS_PER_POST && r1Pass1 <= BOOTSTRAP_SLOTS_PER_POST && retryAt > 0,
       `첫 회차 ${perRound[0] ?? '없음'} · 라운드 1 ${r1Pass1} · 예산 기준 ${BOOTSTRAP_SLOTS_PER_POST}`)
-    check('🔴 🔴 같은 글 60분 window — provider 로 보낸 post×Persona×role 조합 반복 0 (이전 회차 실패를 기억한다)',
+    check('🔴 🔴 같은 글 첫 댓글 window — provider 로 보낸 post×Persona×role 조합 반복 0 (이전 회차 실패를 기억한다)',
       repeated.length === 0,
       `반복 ${repeated.length}개 — ${repeated.map(([k, rounds]) => `${k}(회차 ${rounds.join('·')})`).join(' · ')}`)
     check('🔴 총 15회 호출이면 distinct 조합도 15 — 재시도 · 후속 회차가 새 조합으로 채운다',
@@ -1294,7 +1304,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
     const failed = failedAttemptCounts([entry('ENQUEUE_BLOCKED')], now)
     check('🔴 탈락 시도만 센다 — 적재는 세지 않고(댓글 수가 이미 센다) · 기억이 끝나면 사라진다',
       failed.get('P14') === 1 && failedAttemptCounts([entry('ENQUEUED')], now).size === 0
-      && failedAttemptCounts([entry('ENQUEUE_BLOCKED')], PUBLISHED_MS + 41 * MIN).size === 0)
+      && failedAttemptCounts([entry('ENQUEUE_BLOCKED')], PUBLISHED_MS - 20 * MIN + WINDOW_MS + 1).size === 0)
     const firstOf = async (recentFailedAttempts?: ReadonlyMap<string, number>) => (await materializeTargets({
       source: autoLaneTargetSource(sourceOf([postAt(TARGET_ID, PUBLISHED_MS, '동네 산책')], [persona('P14'), persona('P15')]), now), limit: 6,
       nowMs: now, windowMs: RATIO_WINDOW_DAYS * 86_400_000, ...(recentFailedAttempts === undefined ? {} : { recentFailedAttempts }),
@@ -1308,7 +1318,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
       loopSrc.split('recentFailedAttempts: failedAttemptCounts(').length === 3)
   }
 
-  // ── B·C. 가능한 조합이 하나뿐인 글 — 소진되면 유료 호출 0 · 자정을 넘겨도 기억 유지 · 발행+60분 뒤 만료 ──
+  // ── B·C. 가능한 조합이 하나뿐인 글 — 소진되면 유료 호출 0 · 자정을 넘겨도 기억 유지 · 발행+8시간 뒤 만료 ──
   {
     const ONLY = 'empathy'
     const oneCombo = persona('P14', COMMENT_REACTION_ROLES.filter((r) => r !== ONLY))
@@ -1326,12 +1336,12 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
     check('🔴 B 소진 — 이유를 말한다(generationSkipped · 줄)',
       (r2.generationSkipped ?? '').includes('새 조합이 없다') && r2.lines.some((l) => l.includes('이미 보낸 조합 1건 제외')),
       `${r2.generationSkipped} · ${r2.lines.join(' / ')}`)
-    check('🔴 C 자정 — 23:50 발행 글의 기억이 다음날 00:20 에도 유지된다(KST 날짜가 아니라 발행+60분)',
+    check('🔴 C 자정 — 23:50 발행 글의 기억이 다음날 00:20 에도 유지된다(KST 날짜가 아니라 발행+8시간)',
       new Date(KST_2350 + 30 * MIN).toISOString().slice(0, 13) === '2026-11-01T15' // 00:20 KST = 11-02
       && r2.attemptExcluded === 1 && r2.sweepBefore !== null && r2.sweepAfter !== null)
-    const exp = KST_2350 + 60 * MIN
+    const exp = KST_2350 + WINDOW_MS
     const at = (ms: number) => { const r = store.read(ms); return r.ok ? r.entries.length : -1 }
-    check('🔴 C 만료 — 발행+60분까지(포함) 유지, 1ms 뒤 만료', at(exp) === 1 && at(exp + 1) === 0, `${at(exp)} / ${at(exp + 1)}`)
+    check('🔴 C 만료 — 발행+8시간까지(포함) 유지, 1ms 뒤 만료', at(exp) === 1 && at(exp + 1) === 0, `${at(exp)} / ${at(exp + 1)}`)
     check('🔴 C 만료 — 같은 store 에 만료 뒤 새 유효 entry 를 쓰면 실제 파일에 새 entry 만 남는다(만료 기억을 턴다)', (() => {
       // 🔴 recordOutcomes([]) 는 no-op 이라 털기를 증명하지 못한다 — 실제 쓰기(recordStart)로 본다
       const before = (JSON.parse(readFileSync(store.path, 'utf-8')).entries as { postId: string }[]).map((e) => e.postId)
@@ -1370,7 +1380,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
       ['실패 관문이 자유 문장', (d) => writeFileSync(join(d, ATTEMPT_JOURNAL_FILE), JSON.stringify({ version: 1, entries: [{ ...good, failedGates: ['후보 본문이 이상함'] }] }))],
       ['시각이 문자열', (d) => writeFileSync(join(d, ATTEMPT_JOURNAL_FILE), JSON.stringify({ version: 1, entries: [{ ...good, postPublishedAtMs: 'x' }] }))],
       ['시도 시각이 발행 시각보다 이름', (d) => writeFileSync(join(d, ATTEMPT_JOURNAL_FILE), JSON.stringify({ version: 1, entries: [{ ...good, attemptedAtMs: PUBLISHED_MS - 1 }] }))],
-      ['시도 시각이 발행+60분을 1ms 넘김', (d) => writeFileSync(join(d, ATTEMPT_JOURNAL_FILE), JSON.stringify({ version: 1, entries: [{ ...good, attemptedAtMs: PUBLISHED_MS + WINDOW_MS + 1 }] }))],
+      ['시도 시각이 발행+8시간을 1ms 넘김', (d) => writeFileSync(join(d, ATTEMPT_JOURNAL_FILE), JSON.stringify({ version: 1, entries: [{ ...good, attemptedAtMs: PUBLISHED_MS + WINDOW_MS + 1 }] }))],
       ['같은 조합이 두 줄', (d) => writeFileSync(join(d, ATTEMPT_JOURNAL_FILE), JSON.stringify({ version: 1, entries: [good, { ...good, attemptedAtMs: PUBLISHED_MS + 2 * MIN, step: 'ENQUEUE_BLOCKED' }] }))],
       ['읽기 실패(경로가 디렉터리)', (d) => mkdirSync(join(d, ATTEMPT_JOURNAL_FILE))],
     ]
@@ -1406,21 +1416,21 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
       dry.outcome === 'DRY_RUN' && dry.attemptWarnings.length === 1 && readFileSync(join(dir, ATTEMPT_JOURNAL_FILE), 'utf-8') === '{"version":1,"entries":[')
     check('🔴 E dry-run — 경고도 lines 에 한 번만 실린다', dry.lines.filter((l) => l === dry.attemptWarnings[0]).length === 1)
 
-    // 🔴 시각 스키마 경계 — 런타임이 쓰는 [발행, 발행+60분](양끝 포함)은 유효하고, 한 칸 밖은 SCHEMA_MISMATCH 다
+    // 🔴 시각 스키마 경계 — 런타임이 쓰는 [발행, 발행+8시간](양끝 포함)은 유효하고, 한 칸 밖은 SCHEMA_MISMATCH 다
     const parseAt = (attemptedAtMs: number, extra: readonly object[] = []) =>
       parseAttemptJournal(JSON.stringify({ version: 1, entries: [{ ...good, attemptedAtMs }, ...extra] }))
-    check('🟢 E 시각 경계 — 발행 시각 · 발행+60분 정각은 유효',
-      parseAt(PUBLISHED_MS).ok && parseAt(PUBLISHED_MS + WINDOW_MS).ok)
+    check('🟢 E 시각 경계 — 발행 시각 · 발행+61분 · 발행+8시간 정각은 유효',
+      parseAt(PUBLISHED_MS).ok && parseAt(PUBLISHED_MS + 61 * MIN).ok && parseAt(PUBLISHED_MS + WINDOW_MS).ok)
     const early = parseAt(PUBLISHED_MS - 1)
     const late = parseAt(PUBLISHED_MS + WINDOW_MS + 1)
     const dup = parseAt(PUBLISHED_MS + MIN, [{ ...good, attemptedAtMs: PUBLISHED_MS + 2 * MIN }])
     const otherRole = parseAt(PUBLISHED_MS + MIN, [{ ...good, reactionRole: 'question' }])
-    check('🔴 E 시각 범위 밖(발행 전 · +60분 1ms 초과)과 같은 조합 중복은 SCHEMA_MISMATCH · 다른 role 은 별 조합이라 유효',
+    check('🔴 E 시각 범위 밖(발행 전 · +8시간 1ms 초과)과 같은 조합 중복은 SCHEMA_MISMATCH · 다른 role 은 별 조합이라 유효',
       !early.ok && early.code === 'SCHEMA_MISMATCH' && !late.ok && late.code === 'SCHEMA_MISMATCH'
       && !dup.ok && dup.code === 'SCHEMA_MISMATCH' && otherRole.ok)
   }
 
-  // ── E-2. 손상본은 60분 동안 fail-closed, 그 뒤 격리 보존 + 새 장부로 자동 복구 ──
+  // ── E-2. 손상본은 8시간 동안 fail-closed, 그 뒤 격리 보존 + 새 장부로 자동 복구 ──
   {
     const dir = freshDir()
     const path = join(dir, ATTEMPT_JOURNAL_FILE)
@@ -1428,7 +1438,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
     utimesSync(path, new Date(PUBLISHED_MS), new Date(PUBLISHED_MS))
     const store = createAttemptStore({ dir })
     const fresh = store.read(PUBLISHED_MS + WINDOW_MS)
-    check('🔴 E-2 손상 직후 60분 경계까지는 fail-closed · 격리 0',
+    check('🔴 E-2 손상 직후 8시간 경계까지는 fail-closed · 격리 0',
       !fresh.ok && fresh.code === 'JSON_INVALID' && existsSync(path)
       && !existsSync(join(dir, ATTEMPT_JOURNAL_CORRUPT_FILE)))
 
@@ -1454,7 +1464,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
       source: sourceOf([postAt(TARGET_ID, later - 10 * MIN, '동네 산책')], POOL.map((c) => persona(c))),
     })
     const restored = store.read(later)
-    check('🔴 E-2 60분이 지난 손상본 → 격리 보존 · 새 장부 유효 · 새 글 provider 재개',
+    check('🔴 E-2 8시간이 지난 손상본 → 격리 보존 · 새 장부 유효 · 새 글 provider 재개',
       sent.length > 0 && rep.providerCalls > 0 && restored.ok && existsSync(path)
       && existsSync(join(dir, ATTEMPT_JOURNAL_CORRUPT_FILE)),
       `보냄 ${sent.length} · provider ${rep.providerCalls} · 파일 ${readdirSync(dir).join(',')}`)
@@ -1524,14 +1534,14 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 60분 window 안에�
         `provider ${rep2.providerCalls} · 보냄 ${sent.length}`)
     }
     {
-      // 격리본 mtime 이 60분 window 안이면(그 안의 시도를 모른다) 정본이 없어도 새 장부를 만들지 않는다
+      // 격리본 mtime 이 8시간 window 안이면(그 안의 시도를 모른다) 정본이 없어도 새 장부를 만들지 않는다
       const recentDir = freshDir()
       const recentCorrupt = join(recentDir, ATTEMPT_JOURNAL_CORRUPT_FILE)
       writeFileSync(recentCorrupt, '{oops')
       utimesSync(recentCorrupt, new Date(later - 10 * MIN), new Date(later - 10 * MIN))
       const r = createAttemptStore({ dir: recentDir }).read(later)
-      check('🔴 E-2 격리본이 60분 window 안이면 정본 없음이어도 fail-closed · write 0',
-        !r.ok && r.reason.includes('60분 window 안') && readdirSync(recentDir).join(',') === ATTEMPT_JOURNAL_CORRUPT_FILE)
+      check('🔴 E-2 격리본이 8시간 window 안이면 정본 없음이어도 fail-closed · write 0',
+        !r.ok && r.reason.includes('8시간 window 안') && readdirSync(recentDir).join(',') === ATTEMPT_JOURNAL_CORRUPT_FILE)
     }
     {
       const boundedDir = freshDir()

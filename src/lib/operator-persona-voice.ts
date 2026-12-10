@@ -16,8 +16,8 @@ const HOUR_MS = 3_600_000
 
 /**
  * Persona 자동 글에 Persona 목소리를 쓸 수 있는 최소 나이 = 25시간.
- * = 자동 레인이 그 글에 마지막으로 쓸 수 있는 나이(추가 댓글 24시간 — 첫 댓글 60분보다 길다) + 첫 댓글 창 1시간.
- *   추가 댓글은 생성·발행 둘 다 나이 24시간을 넘으면 멈춘다(지터는 그 안에서만 밀린다).
+ * ≥ 자동 레인이 그 글에 마지막으로 쓸 수 있는 나이(첫 댓글 · 추가 댓글 모두 대화 마감 8시간) + 여유. 관계는 `operator-persona-voice-check` 가 잰다.
+ *   추가 댓글은 생성·발행 둘 다 대화 마감(`FOLLOWUP_POST_AGE_MAX_MS`)을 넘으면 멈춘다(지터는 그 안에서만 밀린다).
  */
 export const PERSONA_VOICE_AUTO_POST_MIN_AGE_MS = 25 * HOUR_MS
 

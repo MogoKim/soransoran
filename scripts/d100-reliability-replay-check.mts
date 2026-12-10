@@ -41,7 +41,7 @@ import {
   RUNNER_GRID, futureAdditionalOf, measuredFutureSourceOpportunities, preflightWindowsOf, slotValidOpportunitiesOf,
 } from './lib/stage-preflight-facts.mjs'
 import { PERSONA_CANARY_FLOOR } from '../src/lib/d100-capacity'
-import { AUTO_FIRST_COMMENT_WINDOW_MS, firstCommentDelayMs } from '../src/lib/persona-comment-auto-lane'
+import { firstCommentDelayMs } from '../src/lib/persona-comment-auto-lane'
 import { countFloorOf } from '../src/lib/ladder-table'
 import {
   SUPPLY_RUNS_PER_DAY, SUPPLY_WORKSET_PER_RUN,
@@ -67,7 +67,7 @@ import {
 import { FOLLOW_UP_FILE, followUpTriggerOf } from './lib/runner-lease.mjs'
 import { ATTEMPT_JOURNAL_FILE, createAttemptStore } from './lib/persona-comment-attempt-store.mjs'
 import {
-  attemptKeyOf, attemptedComboKeys, isAttemptActive, serializeAttemptJournal, type AttemptEntry,
+  FIRST_COMMENT_ATTEMPT_LANE, attemptKeyOf, attemptedComboKeys, isAttemptActive, serializeAttemptJournal, type AttemptEntry,
 } from '../src/lib/persona-comment-attempt-policy'
 import { runDeploy, type DeployEffects } from '../src/lib/runtime-deploy'
 import { runCommentLoop } from './lib/persona-comment-loop.mjs'
@@ -456,7 +456,7 @@ try {
       { name: '모르는 판', text: good.replace('"version":1', '"version":2'), code: 'SCHEMA_MISMATCH' },
       { name: '같은 조합 두 줄', text: serializeAttemptJournal([e, e]), code: 'SCHEMA_MISMATCH' },
       { name: '본문 칸이 끼어든 항목', text: JSON.stringify({ version: 1, entries: [{ ...e, text: '본문' }] }), code: 'SCHEMA_MISMATCH' },
-      { name: 'window 밖 시도 시각', text: serializeAttemptJournal([{ ...e, attemptedAtMs: pub + AUTO_FIRST_COMMENT_WINDOW_MS + 1 }]), code: 'SCHEMA_MISMATCH' },
+      { name: 'window 밖 시도 시각', text: serializeAttemptJournal([{ ...e, attemptedAtMs: pub + FIRST_COMMENT_ATTEMPT_LANE.attemptWindowMs + 1 }]), code: 'SCHEMA_MISMATCH' },
     ]
     for (const v of variants) {
       const dir = join(sb.root, `corrupt-${variants.indexOf(v)}`)
@@ -473,7 +473,7 @@ try {
     writeFileSync(corruptPath, '{oops')
     // 후속 복구가 mtime을 쓰더라도 검사 실행 날짜에 따라 판정이 달라지지 않게 고정한다.
     utimesSync(corruptPath, new Date(pub), new Date(pub))
-    const later = pub + AUTO_FIRST_COMMENT_WINDOW_MS + 864e5
+    const later = pub + FIRST_COMMENT_ATTEMPT_LANE.attemptWindowMs + 864e5
     const corruptStore = createAttemptStore({ dir: dirCorrupt })
     const readLater = corruptStore.read(later)
     const startLater = corruptStore.recordStart(entryOf('post-unrelated', later - 60_000, later), later)
@@ -629,9 +629,9 @@ try {
     check(`N(${n}) → PASS`, exact.verdict === 'PASS', exact.codes.join(','))
     check(`N+1(${n + 1}) → FAIL PUBLISH_OVER`, over.verdict === 'FAIL' && over.codes.includes('PUBLISH_OVER'), over.codes.join(','))
     const lateEntry = { postPublishedAtMs: kstAt(D, '23:30').getTime(), attemptedAtMs: kstAt(D, '23:30').getTime() }
-    check('첫 댓글 시도 기억 TTL 은 자정을 넘어 발행 + 60분(경계 포함)이다',
-      isAttemptActive(lateEntry, kstAt(D1, '00:20').getTime()) && isAttemptActive(lateEntry, kstAt(D1, '00:30').getTime())
-      && !isAttemptActive(lateEntry, kstAt(D1, '00:30').getTime() + 1))
+    check('첫 댓글 시도 기억 TTL 은 자정을 넘어 발행 + 대화 마감 8시간(경계 포함)이다',
+      isAttemptActive(lateEntry, kstAt(D1, '00:20').getTime()) && isAttemptActive(lateEntry, kstAt(D1, '07:30').getTime())
+      && !isAttemptActive(lateEntry, kstAt(D1, '07:30').getTime() + 1))
   }
 
   // ─────────────────────────────────────────────────────────
