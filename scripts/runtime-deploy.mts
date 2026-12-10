@@ -16,6 +16,8 @@
  * 🔴 판단은 전부 `src/lib/runtime-deploy.ts` 의 `runDeploy` 에 있다.
  *    여기는 **진짜 명령을 붙이는 자리**다 — 그래야 fixture 가 가짜를 붙여 실패를 시험할 수 있다.
  *
+ * 🔴 밤 배포는 `npm run deploy:night`(scripts/night-deploy.mts)가 이 배포기를 `--stage` → `--apply` 순서로 부른다(12-16 밤부터 · 그 전에는 `--plan` 만).
+ *
  * 사용법
  *   npm run runtime:deploy                                   계획만
  *   npm run runtime:deploy -- --apply --target=<full sha>     🔴 실제 배포

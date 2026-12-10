@@ -8,6 +8,8 @@
  * 🔴 대상은 `RECOVERABLE_LABELS` 뿐이다 — 발행 · 공급 처리 · 감사 · 단계 controller · 댓글 러너(2026-10-11 · 슬롯 정책).
  *    수집 job 은 넣지 않는다(외부 source 요청 간격·일 상한은 영구 안전장치다).
  * 🔴 판정은 `judgeRecovery`(순수)가 한다 — 누락 기준은 관제 정본 `staleAfterFromSlots`.
+ * 🔴 회차 끝에 「세션 없이 도는 확인」을 한 단계 붙인다(`scripts/lib/sessionless-watch-run.mts`) — launchctl 0 ·
+ *    Slack BLOCKED 알림만 · 실패해도 이 스크립트의 종료 코드를 바꾸지 않는다.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -133,6 +135,16 @@ for (const label of RECOVERABLE_LABELS) {
     failed += 1
     console.log(`      🔴 kickstart 실패 — ${(e as Error).name}`)
   }
+}
+
+// 🔴 **세션 없이 도는 확인**(2026-12-09) — 메인 세션이 남기는 신호의 없음 · 배포 놓침 · 발행 멈춤을 본다.
+//    본 동작과 섞지 않는다: 실패해도 `failed` 를 올리지 않는다(복구 판정 · 종료 코드 불변). 판정 = src/lib/sessionless-watch.ts
+console.log('── 세션 없이 도는 확인')
+try {
+  const { runSessionlessWatch } = await import('./lib/sessionless-watch-run.mjs')
+  for (const line of (await runSessionlessWatch({ apply: APPLY, now: NOW })).lines) console.log(line)
+} catch (e) {
+  console.log(`   🔴 세션 없이 도는 확인 실패 — ${(e as Error).name} · 복구 판정과 종료 코드에는 영향 없음`)
 }
 console.log('')
 process.exit(failed > 0 ? 1 : 0)
