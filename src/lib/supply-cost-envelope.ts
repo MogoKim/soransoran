@@ -74,6 +74,8 @@ const SUPPLY_COST_CONTRACT_WINDOWS: readonly SupplyCostContractWindow[] = [
     proofBudgetNumerator: 5,
     proofBudgetDenominator: 7,
   },
+  // 🔴 D100 공급 한도 행 — 창업자 승인 대기 · 12-09 메인. 값이 오면 이 자리에 D100 첫날(fromKstDate) 행 하나를 더한다
+  //    (FABLE-1207 판정 4 물음 1-4 · 위 행은 고치지 않는다). 그 전에는 D100 날도 마지막 행 $1.80 을 그대로 읽는다 — 내려가지 않는다.
 ] as const
 
 const strictKstDate = (value: string): boolean => {

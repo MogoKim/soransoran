@@ -20,7 +20,8 @@ import {
   AUTHOR_ROSTER, AUTHOR_ROSTER_AS_OF, AUTHOR_ROSTER_COMPOSITION, authorEligibleOf, PRODUCTION_PERSONA_CODES,
 } from '../src/lib/persona-cohort'
 import { parsePoolDoc } from '../src/lib/persona-pool-card'
-import { RUNTIME_PROFILES, RUNTIME_STAGES } from '../src/lib/scale-profile'
+import { RUNTIME_PROFILES } from '../src/lib/scale-profile'
+import { LADDER_TOP_STAGE } from '../src/lib/stage-decision-contract'
 import { PERSONA_POOL_DOC } from './lib/voice-runtime.mjs'
 
 let pass = 0
@@ -99,7 +100,9 @@ check('구성이 표를 따른다(44세 이하 칸 ≤ 목표 · 45세 이상 �
 // ─────────────────────────────────────────────────────────
 console.log('③ 크기 — 하루 편수 × 7 ÷ 주 상한')
 // ─────────────────────────────────────────────────────────
-const top = RUNTIME_STAGES.map((s) => RUNTIME_PROFILES[s]).reduce((a, p) => (p.dailyTarget > a.dailyTarget ? p : a))
+// 🔴 사다리가 스스로 열 수 있는 맨 위 칸(`LADDER_TOP_STAGE`)의 프로필이다 — d100 은 (2026-12-07) 러너 단계가 됐지만 천장 밖이다.
+//    천장을 d100 으로 여는 PR 은 이 검사가 그 칸으로 다시 재므로, 명단 · 주 상한이 받쳐 주지 않으면 여기서 빨갛다.
+const top = RUNTIME_PROFILES[LADDER_TOP_STAGE]
 const floor = Math.ceil((top.dailyTarget * 7) / top.postsPerWeek)
 console.log(`     하루 ${top.dailyTarget} × 7 ÷ 주 ${top.postsPerWeek} = ${floor}`)
 const usable = AUTHOR_ROSTER.filter((c) => production.has(c) && cardOf.has(c)).length

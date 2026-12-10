@@ -1,0 +1,4967 @@
+{
+ "baseCommit": "59573ba867ba35ddca0af4e49775d6a97c6ef11d",
+ "snapshot": {
+  "stages": [
+   {
+    "stage": "d1",
+    "isRuntime": true,
+    "rank": 0,
+    "next": "d3",
+    "prepared": "d3",
+    "previous": "d1",
+    "resolved": {
+     "stage": "d1",
+     "fromEnv": true,
+     "fallbackReason": null
+    },
+    "profile": {
+     "dailyTarget": 1,
+     "postsPerWeek": 1,
+     "minDaysBetween": 5,
+     "slotCount": 1,
+     "slotsFromSource": true,
+     "releaseCaps": {
+      "postsPerWeek": 1,
+      "minDaysBetween": 5
+     },
+     "derive": {
+      "dailyPublishCap": 1,
+      "stockTarget": 14,
+      "stockMin": 5,
+      "stockWarn": 3,
+      "personasNeededArithmetic": 7,
+      "effectiveWeeklyCap": 1,
+      "postsInHorizon": 14,
+      "slotCount": 1
+     }
+    },
+    "commentCap": 0.9,
+    "isGeneric": true,
+    "genericTarget": 1,
+    "genericNext": "d3"
+   },
+   {
+    "stage": "d3",
+    "isRuntime": true,
+    "rank": 1,
+    "next": "d5",
+    "prepared": "d5",
+    "previous": "d1",
+    "resolved": {
+     "stage": "d3",
+     "fromEnv": true,
+     "fallbackReason": null
+    },
+    "profile": {
+     "dailyTarget": 3,
+     "postsPerWeek": 3,
+     "minDaysBetween": 2,
+     "slotCount": 3,
+     "slotsFromSource": true,
+     "releaseCaps": {
+      "postsPerWeek": 3,
+      "minDaysBetween": 2
+     },
+     "derive": {
+      "dailyPublishCap": 3,
+      "stockTarget": 42,
+      "stockMin": 15,
+      "stockWarn": 9,
+      "personasNeededArithmetic": 7,
+      "effectiveWeeklyCap": 3,
+      "postsInHorizon": 42,
+      "slotCount": 3
+     }
+    },
+    "commentCap": 0.9,
+    "isGeneric": true,
+    "genericTarget": 3,
+    "genericNext": "d5"
+   },
+   {
+    "stage": "d5",
+    "isRuntime": true,
+    "rank": 2,
+    "next": "d10",
+    "prepared": "d10",
+    "previous": "d3",
+    "resolved": {
+     "stage": "d5",
+     "fromEnv": true,
+     "fallbackReason": null
+    },
+    "profile": {
+     "dailyTarget": 5,
+     "postsPerWeek": 4,
+     "minDaysBetween": 1,
+     "slotCount": 5,
+     "slotsFromSource": true,
+     "releaseCaps": {
+      "postsPerWeek": 4,
+      "minDaysBetween": 1
+     },
+     "derive": {
+      "dailyPublishCap": 5,
+      "stockTarget": 70,
+      "stockMin": 25,
+      "stockWarn": 15,
+      "personasNeededArithmetic": 9,
+      "effectiveWeeklyCap": 4,
+      "postsInHorizon": 70,
+      "slotCount": 5
+     }
+    },
+    "commentCap": 0.9,
+    "isGeneric": true,
+    "genericTarget": 5,
+    "genericNext": "d10"
+   },
+   {
+    "stage": "d10",
+    "isRuntime": true,
+    "rank": 3,
+    "next": "d20",
+    "prepared": "d20",
+    "previous": "d5",
+    "resolved": {
+     "stage": "d10",
+     "fromEnv": true,
+     "fallbackReason": null
+    },
+    "profile": {
+     "dailyTarget": 10,
+     "postsPerWeek": 5,
+     "minDaysBetween": 1,
+     "slotCount": 10,
+     "slotsFromSource": true,
+     "releaseCaps": {
+      "postsPerWeek": 5,
+      "minDaysBetween": 1
+     },
+     "derive": {
+      "dailyPublishCap": 10,
+      "stockTarget": 140,
+      "stockMin": 50,
+      "stockWarn": 30,
+      "personasNeededArithmetic": 14,
+      "effectiveWeeklyCap": 5,
+      "postsInHorizon": 140,
+      "slotCount": 10
+     }
+    },
+    "commentCap": 0.9,
+    "isGeneric": true,
+    "genericTarget": 10,
+    "genericNext": "d20"
+   },
+   {
+    "stage": "d20",
+    "isRuntime": true,
+    "rank": 4,
+    "next": "d30",
+    "prepared": "d30",
+    "previous": "d10",
+    "resolved": {
+     "stage": "d20",
+     "fromEnv": true,
+     "fallbackReason": null
+    },
+    "profile": {
+     "dailyTarget": 20,
+     "postsPerWeek": 5,
+     "minDaysBetween": 1,
+     "slotCount": 20,
+     "slotsFromSource": true,
+     "releaseCaps": {
+      "postsPerWeek": 5,
+      "minDaysBetween": 1
+     },
+     "derive": {
+      "dailyPublishCap": 20,
+      "stockTarget": 280,
+      "stockMin": 100,
+      "stockWarn": 60,
+      "personasNeededArithmetic": 28,
+      "effectiveWeeklyCap": 5,
+      "postsInHorizon": 280,
+      "slotCount": 20
+     }
+    },
+    "commentCap": 0.9,
+    "isGeneric": true,
+    "genericTarget": 20,
+    "genericNext": "d30"
+   },
+   {
+    "stage": "d30",
+    "isRuntime": true,
+    "rank": 5,
+    "next": "d50",
+    "prepared": "d50",
+    "previous": "d20",
+    "resolved": {
+     "stage": "d30",
+     "fromEnv": true,
+     "fallbackReason": null
+    },
+    "profile": {
+     "dailyTarget": 30,
+     "postsPerWeek": 5,
+     "minDaysBetween": 1,
+     "slotCount": 30,
+     "slotsFromSource": true,
+     "releaseCaps": {
+      "postsPerWeek": 5,
+      "minDaysBetween": 1
+     },
+     "derive": {
+      "dailyPublishCap": 30,
+      "stockTarget": 420,
+      "stockMin": 150,
+      "stockWarn": 90,
+      "personasNeededArithmetic": 42,
+      "effectiveWeeklyCap": 5,
+      "postsInHorizon": 420,
+      "slotCount": 30
+     }
+    },
+    "commentCap": 0.9,
+    "isGeneric": true,
+    "genericTarget": 30,
+    "genericNext": "d50"
+   },
+   {
+    "stage": "d50",
+    "isRuntime": true,
+    "rank": 6,
+    "next": null,
+    "prepared": "d50",
+    "previous": "d30",
+    "resolved": {
+     "stage": "d50",
+     "fromEnv": true,
+     "fallbackReason": null
+    },
+    "profile": {
+     "dailyTarget": 50,
+     "postsPerWeek": 5,
+     "minDaysBetween": 1,
+     "slotCount": 50,
+     "slotsFromSource": true,
+     "releaseCaps": {
+      "postsPerWeek": 5,
+      "minDaysBetween": 1
+     },
+     "derive": {
+      "dailyPublishCap": 50,
+      "stockTarget": 700,
+      "stockMin": 250,
+      "stockWarn": 150,
+      "personasNeededArithmetic": 70,
+      "effectiveWeeklyCap": 5,
+      "postsInHorizon": 700,
+      "slotCount": 50
+     }
+    },
+    "commentCap": 1.5,
+    "isGeneric": true,
+    "genericTarget": 50,
+    "genericNext": "d100"
+   }
+  ],
+  "commentCapUnknown": 0.9,
+  "commentLimits": [
+   {
+    "stage": "d1",
+    "env": null,
+    "got": {
+     "limits": {
+      "dailyUsd": 0.2,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD 미설정 — 기본값 0.2",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d1",
+    "env": "0.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d1",
+    "env": "0.9",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d1",
+    "env": "1.2",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.2 는 그날 단계(d1) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d1",
+    "env": "1.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.5 는 그날 단계(d1) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d1",
+    "env": "5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=5 는 그날 단계(d1) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d1",
+    "env": "x",
+    "got": {
+     "limits": {
+      "dailyUsd": null,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=x 를 읽지 못했다 — 유료 요청 보류(fail-closed)",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d3",
+    "env": null,
+    "got": {
+     "limits": {
+      "dailyUsd": 0.2,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD 미설정 — 기본값 0.2",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d3",
+    "env": "0.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d3",
+    "env": "0.9",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d3",
+    "env": "1.2",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.2 는 그날 단계(d3) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d3",
+    "env": "1.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.5 는 그날 단계(d3) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d3",
+    "env": "5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=5 는 그날 단계(d3) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d3",
+    "env": "x",
+    "got": {
+     "limits": {
+      "dailyUsd": null,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=x 를 읽지 못했다 — 유료 요청 보류(fail-closed)",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d5",
+    "env": null,
+    "got": {
+     "limits": {
+      "dailyUsd": 0.2,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD 미설정 — 기본값 0.2",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d5",
+    "env": "0.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d5",
+    "env": "0.9",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d5",
+    "env": "1.2",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.2 는 그날 단계(d5) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d5",
+    "env": "1.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.5 는 그날 단계(d5) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d5",
+    "env": "5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=5 는 그날 단계(d5) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d5",
+    "env": "x",
+    "got": {
+     "limits": {
+      "dailyUsd": null,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=x 를 읽지 못했다 — 유료 요청 보류(fail-closed)",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d10",
+    "env": null,
+    "got": {
+     "limits": {
+      "dailyUsd": 0.2,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD 미설정 — 기본값 0.2",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d10",
+    "env": "0.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d10",
+    "env": "0.9",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d10",
+    "env": "1.2",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.2 는 그날 단계(d10) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d10",
+    "env": "1.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.5 는 그날 단계(d10) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d10",
+    "env": "5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=5 는 그날 단계(d10) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d10",
+    "env": "x",
+    "got": {
+     "limits": {
+      "dailyUsd": null,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=x 를 읽지 못했다 — 유료 요청 보류(fail-closed)",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d20",
+    "env": null,
+    "got": {
+     "limits": {
+      "dailyUsd": 0.2,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD 미설정 — 기본값 0.2",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d20",
+    "env": "0.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d20",
+    "env": "0.9",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d20",
+    "env": "1.2",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.2 는 그날 단계(d20) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d20",
+    "env": "1.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.5 는 그날 단계(d20) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d20",
+    "env": "5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=5 는 그날 단계(d20) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d20",
+    "env": "x",
+    "got": {
+     "limits": {
+      "dailyUsd": null,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=x 를 읽지 못했다 — 유료 요청 보류(fail-closed)",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d30",
+    "env": null,
+    "got": {
+     "limits": {
+      "dailyUsd": 0.2,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD 미설정 — 기본값 0.2",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d30",
+    "env": "0.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d30",
+    "env": "0.9",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d30",
+    "env": "1.2",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.2 는 그날 단계(d30) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d30",
+    "env": "1.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.5 는 그날 단계(d30) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d30",
+    "env": "5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=5 는 그날 단계(d30) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d30",
+    "env": "x",
+    "got": {
+     "limits": {
+      "dailyUsd": null,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=x 를 읽지 못했다 — 유료 요청 보류(fail-closed)",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d50",
+    "env": null,
+    "got": {
+     "limits": {
+      "dailyUsd": 0.2,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD 미설정 — 기본값 0.2",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d50",
+    "env": "0.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d50",
+    "env": "0.9",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d50",
+    "env": "1.2",
+    "got": {
+     "limits": {
+      "dailyUsd": 1.2,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d50",
+    "env": "1.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 1.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d50",
+    "env": "5",
+    "got": {
+     "limits": {
+      "dailyUsd": 1.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=5 는 그날 단계(d50) 상한 $1.5 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": "d50",
+    "env": "x",
+    "got": {
+     "limits": {
+      "dailyUsd": null,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=x 를 읽지 못했다 — 유료 요청 보류(fail-closed)",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": null,
+    "env": null,
+    "got": {
+     "limits": {
+      "dailyUsd": 0.2,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD 미설정 — 기본값 0.2",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": null,
+    "env": "0.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.5,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": null,
+    "env": "0.9",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": null,
+    "env": "1.2",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.2 는 그날 단계(모름) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": null,
+    "env": "1.5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=1.5 는 그날 단계(모름) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": null,
+    "env": "5",
+    "got": {
+     "limits": {
+      "dailyUsd": 0.9,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=5 는 그날 단계(모름) 상한 $0.9 를 넘는다 — 상한으로 내린다",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   },
+   {
+    "stage": null,
+    "env": "x",
+    "got": {
+     "limits": {
+      "dailyUsd": null,
+      "runRequestCap": 10,
+      "headroomMultiplier": 1.5
+     },
+     "notes": [
+      "🔴 SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD=x 를 읽지 못했다 — 유료 요청 보류(fail-closed)",
+      "SORAN_PERSONA_COMMENT_RUN_REQUEST_CAP 미설정 — 기본값 10",
+      "SORAN_PERSONA_COMMENT_RESERVE_HEADROOM 미설정 — 기본값 1.5"
+     ]
+    }
+   }
+  ],
+  "supplyCap": [
+   {
+    "date": "2026-10-01",
+    "usd": 1.2
+   },
+   {
+    "date": "2026-11-05",
+    "usd": 1.2
+   },
+   {
+    "date": "2026-11-16",
+    "usd": 1.2
+   },
+   {
+    "date": "2026-11-17",
+    "usd": 1.8
+   },
+   {
+    "date": "2026-12-07",
+    "usd": 1.8
+   },
+   {
+    "date": "2026-12-10",
+    "usd": 1.8
+   },
+   {
+    "date": "2026-12-11",
+    "usd": 1.8
+   },
+   {
+    "date": "2026-12-31",
+    "usd": 1.8
+   },
+   {
+    "date": "2027-06-01",
+    "usd": 1.8
+   },
+   {
+    "date": "bad",
+    "usd": null
+   }
+  ],
+  "resolveUnknown": [
+   {
+    "v": "",
+    "stage": "d1",
+    "fromEnv": false
+   },
+   {
+    "v": " ",
+    "stage": "d1",
+    "fromEnv": false
+   },
+   {
+    "v": "D50",
+    "stage": "d1",
+    "fromEnv": false
+   },
+   {
+    "v": "d0",
+    "stage": "d1",
+    "fromEnv": false
+   },
+   {
+    "v": "garbage",
+    "stage": "d1",
+    "fromEnv": false
+   }
+  ],
+  "scheduler": [
+   {
+    "stage": "d3",
+    "support": {
+     "releaseStage": "d3",
+     "scheduledSlotsPerDay": 3,
+     "actualPostsPerInvocation": 1,
+     "actualDailyPublishable": 3,
+     "supported": true,
+     "reason": null,
+     "detail": null
+    },
+    "plan": {
+     "stage": "d3",
+     "publicPostsPerDay": 3,
+     "plannedDetailedSourcesPerDay": 12,
+     "personaCanaryFloor": 24,
+     "personaSustainedTarget": 24,
+     "commentMinPerDay": 3,
+     "commentMaxPerDay": 15,
+     "publishSlotCount": 3,
+     "scheduler": {
+      "releaseStage": "d3",
+      "scheduledSlotsPerDay": 3,
+      "actualPostsPerInvocation": 1,
+      "actualDailyPublishable": 3,
+      "supported": true,
+      "reason": null,
+      "detail": null
+     }
+    }
+   },
+   {
+    "stage": "d5",
+    "support": {
+     "releaseStage": "d5",
+     "scheduledSlotsPerDay": 5,
+     "actualPostsPerInvocation": 1,
+     "actualDailyPublishable": 5,
+     "supported": true,
+     "reason": null,
+     "detail": null
+    },
+    "plan": {
+     "stage": "d5",
+     "publicPostsPerDay": 5,
+     "plannedDetailedSourcesPerDay": 20,
+     "personaCanaryFloor": 24,
+     "personaSustainedTarget": 24,
+     "commentMinPerDay": 5,
+     "commentMaxPerDay": 25,
+     "publishSlotCount": 5,
+     "scheduler": {
+      "releaseStage": "d5",
+      "scheduledSlotsPerDay": 5,
+      "actualPostsPerInvocation": 1,
+      "actualDailyPublishable": 5,
+      "supported": true,
+      "reason": null,
+      "detail": null
+     }
+    }
+   },
+   {
+    "stage": "d10",
+    "support": {
+     "releaseStage": "d10",
+     "scheduledSlotsPerDay": 10,
+     "actualPostsPerInvocation": 1,
+     "actualDailyPublishable": 10,
+     "supported": true,
+     "reason": null,
+     "detail": null
+    },
+    "plan": {
+     "stage": "d10",
+     "publicPostsPerDay": 10,
+     "plannedDetailedSourcesPerDay": 39,
+     "personaCanaryFloor": 30,
+     "personaSustainedTarget": 30,
+     "commentMinPerDay": 10,
+     "commentMaxPerDay": 50,
+     "publishSlotCount": 10,
+     "scheduler": {
+      "releaseStage": "d10",
+      "scheduledSlotsPerDay": 10,
+      "actualPostsPerInvocation": 1,
+      "actualDailyPublishable": 10,
+      "supported": true,
+      "reason": null,
+      "detail": null
+     }
+    }
+   },
+   {
+    "stage": "d20",
+    "support": {
+     "releaseStage": "d20",
+     "scheduledSlotsPerDay": 20,
+     "actualPostsPerInvocation": 1,
+     "actualDailyPublishable": 20,
+     "supported": true,
+     "reason": null,
+     "detail": null
+    },
+    "plan": {
+     "stage": "d20",
+     "publicPostsPerDay": 20,
+     "plannedDetailedSourcesPerDay": 77,
+     "personaCanaryFloor": 40,
+     "personaSustainedTarget": 60,
+     "commentMinPerDay": 20,
+     "commentMaxPerDay": 100,
+     "publishSlotCount": 10,
+     "scheduler": {
+      "releaseStage": "d20",
+      "scheduledSlotsPerDay": 20,
+      "actualPostsPerInvocation": 1,
+      "actualDailyPublishable": 20,
+      "supported": true,
+      "reason": null,
+      "detail": null
+     }
+    }
+   },
+   {
+    "stage": "d30",
+    "support": {
+     "releaseStage": "d30",
+     "scheduledSlotsPerDay": 30,
+     "actualPostsPerInvocation": 1,
+     "actualDailyPublishable": 30,
+     "supported": true,
+     "reason": null,
+     "detail": null
+    },
+    "plan": {
+     "stage": "d30",
+     "publicPostsPerDay": 30,
+     "plannedDetailedSourcesPerDay": 115,
+     "personaCanaryFloor": 60,
+     "personaSustainedTarget": 90,
+     "commentMinPerDay": 30,
+     "commentMaxPerDay": 150,
+     "publishSlotCount": 15,
+     "scheduler": {
+      "releaseStage": "d30",
+      "scheduledSlotsPerDay": 30,
+      "actualPostsPerInvocation": 1,
+      "actualDailyPublishable": 30,
+      "supported": true,
+      "reason": null,
+      "detail": null
+     }
+    }
+   },
+   {
+    "stage": "d50",
+    "support": {
+     "releaseStage": "d50",
+     "scheduledSlotsPerDay": 50,
+     "actualPostsPerInvocation": 1,
+     "actualDailyPublishable": 50,
+     "supported": true,
+     "reason": null,
+     "detail": null
+    },
+    "plan": {
+     "stage": "d50",
+     "publicPostsPerDay": 50,
+     "plannedDetailedSourcesPerDay": 191,
+     "personaCanaryFloor": 100,
+     "personaSustainedTarget": 150,
+     "commentMinPerDay": 50,
+     "commentMaxPerDay": 250,
+     "publishSlotCount": 20,
+     "scheduler": {
+      "releaseStage": "d50",
+      "scheduledSlotsPerDay": 50,
+      "actualPostsPerInvocation": 1,
+      "actualDailyPublishable": 50,
+      "supported": true,
+      "reason": null,
+      "detail": null
+     }
+    }
+   }
+  ],
+  "ladder": [
+   {
+    "open": "d1",
+    "passDays": 0,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 0,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 0,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 0,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 1,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 1,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 1,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 1,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 2,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "d3 관문 판정을 받지 못했다 — 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d1 는 2일 연속 통과했지만 d3 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: d3 관문 판정을 받지 못했다 — 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 2,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "TRIAL",
+     "blocks": [],
+     "reasons": [
+      "🟢 올림 — d1 2일 연속 통과 · d3 관문 PASS → 오늘부터 공개 d3"
+     ],
+     "transition": {
+      "kind": "TRIAL",
+      "trialBase": "d1",
+      "previousKstDate": "2026-12-09",
+      "target": "d3",
+      "basis": "PASS"
+     },
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 2,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d3",
+     "release": "d1",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_FAIL",
+       "reason": "d3 preflight FAIL [PERSONA_SHORT]"
+      }
+     ],
+     "reasons": [
+      "유지 — d1 는 2일 연속 통과했지만 d3 관문이 막혀 있다",
+      "🔴 PREFLIGHT_FAIL: d3 preflight FAIL [PERSONA_SHORT]"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d1",
+    "passDays": 2,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "TRIAL",
+     "blocks": [],
+     "reasons": [
+      "🟢 올림 — d1 2일 연속 통과 · d3 관문 PASS → 오늘부터 공개 d3"
+     ],
+     "transition": {
+      "kind": "TRIAL",
+      "trialBase": "d1",
+      "previousKstDate": "2026-12-09",
+      "target": "d3",
+      "basis": "PASS"
+     },
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 0,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 0,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 0,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 0,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 1,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 1,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 1,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 1,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 2,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "d5 관문 판정을 받지 못했다 — 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d3 는 2일 연속 통과했지만 d5 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: d5 관문 판정을 받지 못했다 — 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 2,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "TRIAL",
+     "blocks": [],
+     "reasons": [
+      "🟢 올림 — d3 2일 연속 통과 · d5 관문 PASS → 오늘부터 공개 d5"
+     ],
+     "transition": {
+      "kind": "TRIAL",
+      "trialBase": "d3",
+      "previousKstDate": "2026-12-09",
+      "target": "d5",
+      "basis": "PASS"
+     },
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 2,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_FAIL",
+       "reason": "d5 preflight FAIL [PERSONA_SHORT]"
+      }
+     ],
+     "reasons": [
+      "유지 — d3 는 2일 연속 통과했지만 d5 관문이 막혀 있다",
+      "🔴 PREFLIGHT_FAIL: d5 preflight FAIL [PERSONA_SHORT]"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d3",
+    "passDays": 2,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d5",
+     "release": "d3",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "관문 대상 d1 ≠ 올라갈 칸 d5 — 다른 단계의 초록으로 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d3 는 2일 연속 통과했지만 d5 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: 관문 대상 d1 ≠ 올라갈 칸 d5 — 다른 단계의 초록으로 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 0,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 0,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 0,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 0,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 1,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 1,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 1,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 1,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 2,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "d10 관문 판정을 받지 못했다 — 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d5 는 2일 연속 통과했지만 d10 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: d10 관문 판정을 받지 못했다 — 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 2,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "TRIAL",
+     "blocks": [],
+     "reasons": [
+      "🟢 올림 — d5 2일 연속 통과 · d10 관문 PASS → 오늘부터 공개 d10"
+     ],
+     "transition": {
+      "kind": "TRIAL",
+      "trialBase": "d5",
+      "previousKstDate": "2026-12-09",
+      "target": "d10",
+      "basis": "PASS"
+     },
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 2,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_FAIL",
+       "reason": "d10 preflight FAIL [PERSONA_SHORT]"
+      }
+     ],
+     "reasons": [
+      "유지 — d5 는 2일 연속 통과했지만 d10 관문이 막혀 있다",
+      "🔴 PREFLIGHT_FAIL: d10 preflight FAIL [PERSONA_SHORT]"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d5",
+    "passDays": 2,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d10",
+     "release": "d5",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "관문 대상 d1 ≠ 올라갈 칸 d10 — 다른 단계의 초록으로 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d5 는 2일 연속 통과했지만 d10 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: 관문 대상 d1 ≠ 올라갈 칸 d10 — 다른 단계의 초록으로 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 0,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 0,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 0,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 0,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 1,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 1,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 1,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 1,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 2,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "d20 관문 판정을 받지 못했다 — 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d10 는 2일 연속 통과했지만 d20 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: d20 관문 판정을 받지 못했다 — 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 2,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "TRIAL",
+     "blocks": [],
+     "reasons": [
+      "🟢 올림 — d10 2일 연속 통과 · d20 관문 PASS → 오늘부터 공개 d20"
+     ],
+     "transition": {
+      "kind": "TRIAL",
+      "trialBase": "d10",
+      "previousKstDate": "2026-12-09",
+      "target": "d20",
+      "basis": "PASS"
+     },
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 2,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_FAIL",
+       "reason": "d20 preflight FAIL [PERSONA_SHORT]"
+      }
+     ],
+     "reasons": [
+      "유지 — d10 는 2일 연속 통과했지만 d20 관문이 막혀 있다",
+      "🔴 PREFLIGHT_FAIL: d20 preflight FAIL [PERSONA_SHORT]"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d10",
+    "passDays": 2,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d20",
+     "release": "d10",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "관문 대상 d1 ≠ 올라갈 칸 d20 — 다른 단계의 초록으로 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d10 는 2일 연속 통과했지만 d20 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: 관문 대상 d1 ≠ 올라갈 칸 d20 — 다른 단계의 초록으로 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 0,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 0,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 0,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 0,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 1,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 1,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 1,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 1,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 2,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "d30 관문 판정을 받지 못했다 — 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d20 는 2일 연속 통과했지만 d30 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: d30 관문 판정을 받지 못했다 — 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 2,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "TRIAL",
+     "blocks": [],
+     "reasons": [
+      "🟢 올림 — d20 2일 연속 통과 · d30 관문 PASS → 오늘부터 공개 d30"
+     ],
+     "transition": {
+      "kind": "TRIAL",
+      "trialBase": "d20",
+      "previousKstDate": "2026-12-09",
+      "target": "d30",
+      "basis": "PASS"
+     },
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 2,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_FAIL",
+       "reason": "d30 preflight FAIL [PERSONA_SHORT]"
+      }
+     ],
+     "reasons": [
+      "유지 — d20 는 2일 연속 통과했지만 d30 관문이 막혀 있다",
+      "🔴 PREFLIGHT_FAIL: d30 preflight FAIL [PERSONA_SHORT]"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d20",
+    "passDays": 2,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d30",
+     "release": "d20",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "관문 대상 d1 ≠ 올라갈 칸 d30 — 다른 단계의 초록으로 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d20 는 2일 연속 통과했지만 d30 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: 관문 대상 d1 ≠ 올라갈 칸 d30 — 다른 단계의 초록으로 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 0,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 0,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 0,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 0,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 1,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 1,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 1,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 1,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [],
+     "reasons": [
+      "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 2,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "d50 관문 판정을 받지 못했다 — 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d30 는 2일 연속 통과했지만 d50 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: d50 관문 판정을 받지 못했다 — 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 2,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "TRIAL",
+     "blocks": [],
+     "reasons": [
+      "🟢 올림 — d30 2일 연속 통과 · d50 관문 PASS → 오늘부터 공개 d50"
+     ],
+     "transition": {
+      "kind": "TRIAL",
+      "trialBase": "d30",
+      "previousKstDate": "2026-12-09",
+      "target": "d50",
+      "basis": "PASS"
+     },
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 2,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_FAIL",
+       "reason": "d50 preflight FAIL [PERSONA_SHORT]"
+      }
+     ],
+     "reasons": [
+      "유지 — d30 는 2일 연속 통과했지만 d50 관문이 막혀 있다",
+      "🔴 PREFLIGHT_FAIL: d50 preflight FAIL [PERSONA_SHORT]"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d30",
+    "passDays": 2,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d30",
+     "state": "PREPARE",
+     "blocks": [
+      {
+       "code": "PREFLIGHT_UNKNOWN",
+       "reason": "관문 대상 d1 ≠ 올라갈 칸 d50 — 다른 단계의 초록으로 올리지 않는다"
+      }
+     ],
+     "reasons": [
+      "유지 — d30 는 2일 연속 통과했지만 d50 관문이 막혀 있다",
+      "🔴 PREFLIGHT_UNKNOWN: 관문 대상 d1 ≠ 올라갈 칸 d50 — 다른 단계의 초록으로 올리지 않는다"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 0,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 0,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 0,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 0,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 0/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 1,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 1,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 1,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 1,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 1/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 2,
+    "pf": "none",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 2/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": null,
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 2,
+    "pf": "PASS",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 2/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 2,
+    "pf": "FAIL",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 2/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   },
+   {
+    "open": "d50",
+    "passDays": 2,
+    "pf": "other",
+    "decision": {
+     "kstDate": "2026-12-10",
+     "capacity": "d50",
+     "release": "d50",
+     "state": "HOLD",
+     "blocks": [],
+     "reasons": [
+      "유지 — d50 가 맨 위 단계다 (연속 통과 2/2일)"
+     ],
+     "transition": null,
+     "dayPinned": false,
+     "supply": {
+      "forecastWarnings": []
+     },
+     "decidedAt": "2026-12-10T01:50:00.000Z",
+     "contractVersion": "stage-decision-v6",
+     "decidedBy": "controller"
+    }
+   }
+  ],
+  "controller": [
+   {
+    "open": "d1",
+    "sig": "ok",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d3",
+      "release": "d1",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d1",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d1",
+    "sig": "ok",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d3",
+      "release": "d1",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d1",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d1",
+    "sig": "costBad",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d3",
+      "release": "d1",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d1 → d1 (열린 단계 d1 는 유지)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d1",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d1",
+    "sig": "costBad",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d3",
+      "release": "d1",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d1 · d3 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d1 → d1 (열린 단계 d1 는 유지)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d1",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d3",
+    "sig": "ok",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d5",
+      "release": "d3",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d3",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d3",
+    "sig": "ok",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d5",
+      "release": "d3",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d3",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d3",
+    "sig": "costBad",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d3",
+      "release": "d1",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d3 → d1 (열린 단계 d3 는 유지)"
+      ],
+      "transition": {
+       "kind": "CERTIFIED",
+       "certified": "d3"
+      },
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d3",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d3",
+    "sig": "costBad",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d5",
+      "release": "d3",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d3 · d5 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d3 → d1 (열린 단계 d3 는 유지)",
+       "🔴 오늘 이미 60건 냈다 — d1 로 내리면 상한 초과다. 오늘은 d3 를 고정한다"
+      ],
+      "transition": null,
+      "dayPinned": true,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d3",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d5",
+    "sig": "ok",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d10",
+      "release": "d5",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d5",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d5",
+    "sig": "ok",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d10",
+      "release": "d5",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d5",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d5",
+    "sig": "costBad",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d5",
+      "release": "d3",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d5 → d3 (열린 단계 d5 는 유지)"
+      ],
+      "transition": {
+       "kind": "CERTIFIED",
+       "certified": "d5"
+      },
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d5",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d5",
+    "sig": "costBad",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d10",
+      "release": "d5",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d5 · d10 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d5 → d3 (열린 단계 d5 는 유지)",
+       "🔴 오늘 이미 60건 냈다 — d3 로 내리면 상한 초과다. 오늘은 d5 를 고정한다"
+      ],
+      "transition": null,
+      "dayPinned": true,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d5",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d10",
+    "sig": "ok",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d20",
+      "release": "d10",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d10",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d10",
+    "sig": "ok",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d20",
+      "release": "d10",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d10",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d10",
+    "sig": "costBad",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d10",
+      "release": "d5",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d10 → d5 (열린 단계 d10 는 유지)"
+      ],
+      "transition": {
+       "kind": "CERTIFIED",
+       "certified": "d10"
+      },
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d10",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d10",
+    "sig": "costBad",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d20",
+      "release": "d10",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d10 · d20 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d10 → d5 (열린 단계 d10 는 유지)",
+       "🔴 오늘 이미 60건 냈다 — d5 로 내리면 상한 초과다. 오늘은 d10 를 고정한다"
+      ],
+      "transition": null,
+      "dayPinned": true,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d10",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d20",
+    "sig": "ok",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d30",
+      "release": "d20",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d20",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d20",
+    "sig": "ok",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d30",
+      "release": "d20",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d20",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d20",
+    "sig": "costBad",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d20",
+      "release": "d10",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d20 → d10 (열린 단계 d20 는 유지)"
+      ],
+      "transition": {
+       "kind": "CERTIFIED",
+       "certified": "d20"
+      },
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d20",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d20",
+    "sig": "costBad",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d30",
+      "release": "d20",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d20 · d30 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d20 → d10 (열린 단계 d20 는 유지)",
+       "🔴 오늘 이미 60건 냈다 — d10 로 내리면 상한 초과다. 오늘은 d20 를 고정한다"
+      ],
+      "transition": null,
+      "dayPinned": true,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d20",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d30",
+    "sig": "ok",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d50",
+      "release": "d30",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d30",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d30",
+    "sig": "ok",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d50",
+      "release": "d30",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d30",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d30",
+    "sig": "costBad",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d30",
+      "release": "d20",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d30 → d20 (열린 단계 d30 는 유지)"
+      ],
+      "transition": {
+       "kind": "CERTIFIED",
+       "certified": "d30"
+      },
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d30",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d30",
+    "sig": "costBad",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d50",
+      "release": "d30",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — 공개 d30 · d50 로 올리려면 2일 연속 통과가 필요하다(지금 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d30 → d20 (열린 단계 d30 는 유지)",
+       "🔴 오늘 이미 60건 냈다 — d20 로 내리면 상한 초과다. 오늘은 d30 를 고정한다"
+      ],
+      "transition": null,
+      "dayPinned": true,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d30",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d50",
+    "sig": "ok",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d50",
+      "release": "d50",
+      "state": "HOLD",
+      "blocks": [],
+      "reasons": [
+       "유지 — d50 가 맨 위 단계다 (연속 통과 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d50",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d50",
+    "sig": "ok",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d50",
+      "release": "d50",
+      "state": "HOLD",
+      "blocks": [],
+      "reasons": [
+       "유지 — d50 가 맨 위 단계다 (연속 통과 0/2일)"
+      ],
+      "transition": null,
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "none",
+     "sustained": "d50",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d50",
+    "sig": "costBad",
+    "publishedToday": 0,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d50",
+      "release": "d30",
+      "state": "PREPARE",
+      "blocks": [],
+      "reasons": [
+       "유지 — d50 가 맨 위 단계다 (연속 통과 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d50 → d30 (열린 단계 d50 는 유지)"
+      ],
+      "transition": {
+       "kind": "CERTIFIED",
+       "certified": "d50"
+      },
+      "dayPinned": false,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d50",
+     "passDays": 0
+    }
+   },
+   {
+    "open": "d50",
+    "sig": "costBad",
+    "publishedToday": 60,
+    "result": {
+     "decision": {
+      "kstDate": "2026-12-10",
+      "capacity": "d50",
+      "release": "d50",
+      "state": "HOLD",
+      "blocks": [],
+      "reasons": [
+       "유지 — d50 가 맨 위 단계다 (연속 통과 0/2일)",
+       "🔴 감속(cost): x",
+       "🔴 운영 신호 cost 가 나쁘다 — 오늘 하루 d50 → d30 (열린 단계 d50 는 유지)",
+       "🔴 오늘 이미 60건 냈다 — d30 로 내리면 상한 초과다. 오늘은 d50 를 고정한다"
+      ],
+      "transition": null,
+      "dayPinned": true,
+      "supply": {
+       "forecastWarnings": []
+      },
+      "decidedAt": "2026-12-10T01:50:00.000Z",
+      "contractVersion": "stage-decision-v6",
+      "decidedBy": "controller"
+     },
+     "brake": "slowdown",
+     "sustained": "d50",
+     "passDays": 0
+    }
+   }
+  ],
+  "validate": [
+   {
+    "stage": "d1",
+    "name": "hold",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d1",
+    "name": "over",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d1",
+    "name": "trial",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d3",
+    "name": "hold",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d3",
+    "name": "over",
+    "ok": false,
+    "reason": "공개 d3 가 준비 단계 d1 를 넘는다"
+   },
+   {
+    "stage": "d3",
+    "name": "trial",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d5",
+    "name": "hold",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d5",
+    "name": "over",
+    "ok": false,
+    "reason": "공개 d5 가 준비 단계 d1 를 넘는다"
+   },
+   {
+    "stage": "d5",
+    "name": "trial",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d10",
+    "name": "hold",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d10",
+    "name": "over",
+    "ok": false,
+    "reason": "공개 d10 가 준비 단계 d1 를 넘는다"
+   },
+   {
+    "stage": "d10",
+    "name": "trial",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d20",
+    "name": "hold",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d20",
+    "name": "over",
+    "ok": false,
+    "reason": "공개 d20 가 준비 단계 d1 를 넘는다"
+   },
+   {
+    "stage": "d20",
+    "name": "trial",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d30",
+    "name": "hold",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d30",
+    "name": "over",
+    "ok": false,
+    "reason": "공개 d30 가 준비 단계 d1 를 넘는다"
+   },
+   {
+    "stage": "d30",
+    "name": "trial",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d50",
+    "name": "hold",
+    "ok": true,
+    "reason": null
+   },
+   {
+    "stage": "d50",
+    "name": "over",
+    "ok": false,
+    "reason": "공개 d50 가 준비 단계 d1 를 넘는다"
+   }
+  ],
+  "runtimeEnv": [
+   {
+    "release": "d1",
+    "capacity": "d1",
+    "followup": {
+     "stage": "d1",
+     "reason": "오늘 결정 · 공개 d1 · 천장 d1"
+    },
+    "ceiling": "d1",
+    "bounded": [
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1"
+    ],
+    "scale": {
+     "capacity": "d1",
+     "requested": "d1",
+     "release": "d1",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d1",
+    "capacity": "d3",
+    "followup": {
+     "stage": "d1",
+     "reason": "오늘 결정 · 공개 d1 · 천장 d3"
+    },
+    "ceiling": "d1",
+    "bounded": [
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1"
+    ],
+    "scale": {
+     "capacity": "d3",
+     "requested": "d1",
+     "release": "d1",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d1",
+    "capacity": "d1",
+    "followup": {
+     "stage": "d1",
+     "reason": "오늘 결정 · 공개 d1 · 천장 d1"
+    },
+    "ceiling": "d1",
+    "bounded": [
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1"
+    ],
+    "scale": {
+     "capacity": "d1",
+     "requested": "d1",
+     "release": "d1",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d3",
+    "capacity": "d3",
+    "followup": {
+     "stage": "d3",
+     "reason": "오늘 결정 · 공개 d3 · 천장 d3"
+    },
+    "ceiling": "d3",
+    "bounded": [
+     "d1",
+     "d3",
+     "d3",
+     "d3",
+     "d3",
+     "d3",
+     "d3"
+    ],
+    "scale": {
+     "capacity": "d3",
+     "requested": "d3",
+     "release": "d3",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d3",
+    "capacity": "d5",
+    "followup": {
+     "stage": "d3",
+     "reason": "오늘 결정 · 공개 d3 · 천장 d5"
+    },
+    "ceiling": "d3",
+    "bounded": [
+     "d1",
+     "d3",
+     "d3",
+     "d3",
+     "d3",
+     "d3",
+     "d3"
+    ],
+    "scale": {
+     "capacity": "d5",
+     "requested": "d3",
+     "release": "d3",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d3",
+    "capacity": "d1",
+    "followup": {
+     "stage": null,
+     "reason": "공개 d3 > 천장 d1 — consumer 가 낼 수 없는 모양이다(fail-closed)"
+    },
+    "ceiling": "d1",
+    "bounded": [
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1"
+    ],
+    "scale": {
+     "capacity": "d1",
+     "requested": "d3",
+     "release": "d1",
+     "throttled": true,
+     "notes": [
+      "release=d3 가 capacity=d1 를 넘는다 — d1 로 감속"
+     ],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d5",
+    "capacity": "d5",
+    "followup": {
+     "stage": "d5",
+     "reason": "오늘 결정 · 공개 d5 · 천장 d5"
+    },
+    "ceiling": "d5",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d5",
+     "d5",
+     "d5",
+     "d5"
+    ],
+    "scale": {
+     "capacity": "d5",
+     "requested": "d5",
+     "release": "d5",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d5",
+    "capacity": "d10",
+    "followup": {
+     "stage": "d5",
+     "reason": "오늘 결정 · 공개 d5 · 천장 d10"
+    },
+    "ceiling": "d5",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d5",
+     "d5",
+     "d5",
+     "d5"
+    ],
+    "scale": {
+     "capacity": "d10",
+     "requested": "d5",
+     "release": "d5",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d5",
+    "capacity": "d1",
+    "followup": {
+     "stage": null,
+     "reason": "공개 d5 > 천장 d1 — consumer 가 낼 수 없는 모양이다(fail-closed)"
+    },
+    "ceiling": "d1",
+    "bounded": [
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1"
+    ],
+    "scale": {
+     "capacity": "d1",
+     "requested": "d5",
+     "release": "d1",
+     "throttled": true,
+     "notes": [
+      "release=d5 가 capacity=d1 를 넘는다 — d1 로 감속"
+     ],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d10",
+    "capacity": "d10",
+    "followup": {
+     "stage": "d10",
+     "reason": "오늘 결정 · 공개 d10 · 천장 d10"
+    },
+    "ceiling": "d10",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d10",
+     "d10",
+     "d10",
+     "d10"
+    ],
+    "scale": {
+     "capacity": "d10",
+     "requested": "d10",
+     "release": "d10",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d10",
+    "capacity": "d20",
+    "followup": {
+     "stage": "d10",
+     "reason": "오늘 결정 · 공개 d10 · 천장 d20"
+    },
+    "ceiling": "d10",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d10",
+     "d10",
+     "d10",
+     "d10"
+    ],
+    "scale": {
+     "capacity": "d20",
+     "requested": "d10",
+     "release": "d10",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d10",
+    "capacity": "d1",
+    "followup": {
+     "stage": null,
+     "reason": "공개 d10 > 천장 d1 — consumer 가 낼 수 없는 모양이다(fail-closed)"
+    },
+    "ceiling": "d1",
+    "bounded": [
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1"
+    ],
+    "scale": {
+     "capacity": "d1",
+     "requested": "d10",
+     "release": "d1",
+     "throttled": true,
+     "notes": [
+      "release=d10 가 capacity=d1 를 넘는다 — d1 로 감속"
+     ],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d20",
+    "capacity": "d20",
+    "followup": {
+     "stage": "d20",
+     "reason": "오늘 결정 · 공개 d20 · 천장 d20"
+    },
+    "ceiling": "d20",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d10",
+     "d20",
+     "d20",
+     "d20"
+    ],
+    "scale": {
+     "capacity": "d20",
+     "requested": "d20",
+     "release": "d20",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d20",
+    "capacity": "d30",
+    "followup": {
+     "stage": "d20",
+     "reason": "오늘 결정 · 공개 d20 · 천장 d30"
+    },
+    "ceiling": "d20",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d10",
+     "d20",
+     "d20",
+     "d20"
+    ],
+    "scale": {
+     "capacity": "d30",
+     "requested": "d20",
+     "release": "d20",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d20",
+    "capacity": "d1",
+    "followup": {
+     "stage": null,
+     "reason": "공개 d20 > 천장 d1 — consumer 가 낼 수 없는 모양이다(fail-closed)"
+    },
+    "ceiling": "d1",
+    "bounded": [
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1"
+    ],
+    "scale": {
+     "capacity": "d1",
+     "requested": "d20",
+     "release": "d1",
+     "throttled": true,
+     "notes": [
+      "release=d20 가 capacity=d1 를 넘는다 — d1 로 감속"
+     ],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d30",
+    "capacity": "d30",
+    "followup": {
+     "stage": "d30",
+     "reason": "오늘 결정 · 공개 d30 · 천장 d30"
+    },
+    "ceiling": "d30",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d10",
+     "d20",
+     "d30",
+     "d30"
+    ],
+    "scale": {
+     "capacity": "d30",
+     "requested": "d30",
+     "release": "d30",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d30",
+    "capacity": "d50",
+    "followup": {
+     "stage": "d30",
+     "reason": "오늘 결정 · 공개 d30 · 천장 d50"
+    },
+    "ceiling": "d30",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d10",
+     "d20",
+     "d30",
+     "d30"
+    ],
+    "scale": {
+     "capacity": "d50",
+     "requested": "d30",
+     "release": "d30",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d30",
+    "capacity": "d1",
+    "followup": {
+     "stage": null,
+     "reason": "공개 d30 > 천장 d1 — consumer 가 낼 수 없는 모양이다(fail-closed)"
+    },
+    "ceiling": "d1",
+    "bounded": [
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1"
+    ],
+    "scale": {
+     "capacity": "d1",
+     "requested": "d30",
+     "release": "d1",
+     "throttled": true,
+     "notes": [
+      "release=d30 가 capacity=d1 를 넘는다 — d1 로 감속"
+     ],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d50",
+    "capacity": "d50",
+    "followup": {
+     "stage": "d50",
+     "reason": "오늘 결정 · 공개 d50 · 천장 d50"
+    },
+    "ceiling": "d50",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d10",
+     "d20",
+     "d30",
+     "d50"
+    ],
+    "scale": {
+     "capacity": "d50",
+     "requested": "d50",
+     "release": "d50",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d50",
+    "capacity": "d50",
+    "followup": {
+     "stage": "d50",
+     "reason": "오늘 결정 · 공개 d50 · 천장 d50"
+    },
+    "ceiling": "d50",
+    "bounded": [
+     "d1",
+     "d3",
+     "d5",
+     "d10",
+     "d20",
+     "d30",
+     "d50"
+    ],
+    "scale": {
+     "capacity": "d50",
+     "requested": "d50",
+     "release": "d50",
+     "throttled": false,
+     "notes": [],
+     "source": "env"
+    }
+   },
+   {
+    "release": "d50",
+    "capacity": "d1",
+    "followup": {
+     "stage": null,
+     "reason": "공개 d50 > 천장 d1 — consumer 가 낼 수 없는 모양이다(fail-closed)"
+    },
+    "ceiling": "d1",
+    "bounded": [
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1",
+     "d1"
+    ],
+    "scale": {
+     "capacity": "d1",
+     "requested": "d50",
+     "release": "d1",
+     "throttled": true,
+     "notes": [
+      "release=d50 가 capacity=d1 를 넘는다 — d1 로 감속"
+     ],
+     "source": "env"
+    }
+   }
+  ]
+ }
+}

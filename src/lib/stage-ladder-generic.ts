@@ -38,17 +38,13 @@ import { judgeSupplyCostEnvelope, supplyCostMinResultSampleOf, supplyCostProofBu
 export { HIGHEST_RUNTIME_STAGE, isRuntimeStage }
 
 // ─────────────────────────────────────────────────────────
-// 🔴 단계 목록 — 러너 단계(d1~d50) + 표현만 되는 d100
+// 🔴 단계 목록 — 러너 단계 그대로(d1~d100)
+//    (2026-12-07) d100 이 러너 단계가 되어 「표현만 되는 d100」 칸(`UNWIRED_DAILY_TARGET`)을 지웠다.
+//    🔴 이 목록 위의 다음 칸(`genericNextStage`)은 표현이다 — 사다리가 오르는 칸은 `nextStage`(천장 `LADDER_TOP_STAGE`) 하나다.
 // ─────────────────────────────────────────────────────────
 
-export const GENERIC_STAGES = [...RUNTIME_STAGES, 'd100'] as const
-export type GenericStage = (typeof GENERIC_STAGES)[number]
-
-/**
- * 🔴 **D100 의 하루 목표** — 창업자 확정 계획(`d100-capacity` 의 `publicPostsPerDay`)과 같은 값이다.
- *    검사가 `d100Plan(stage).publicPostsPerDay` 와 대조한다. d1~d50 은 러너 프로필(`profileOf`)이 정본이다.
- */
-const UNWIRED_DAILY_TARGET: Readonly<Record<Exclude<GenericStage, RuntimeStage>, number>> = { d100: 100 }
+export const GENERIC_STAGES = RUNTIME_STAGES
+export type GenericStage = RuntimeStage
 
 export const isGenericStage = (v: unknown): v is GenericStage =>
   typeof v === 'string' && (GENERIC_STAGES as readonly string[]).includes(v)
@@ -63,8 +59,9 @@ export function genericNextStage(s: GenericStage): GenericStage | null {
   return i < 0 || i + 1 >= GENERIC_STAGES.length ? null : GENERIC_STAGES[i + 1]!
 }
 
+/** 🔴 하루 목표 — 러너 프로필(`profileOf`) 하나가 정본이다. 검사가 `d100Plan(stage).publicPostsPerDay` 와 대조한다 */
 export function genericDailyTarget(s: GenericStage): number {
-  return isRuntimeStage(s) ? profileOf(s).dailyTarget : UNWIRED_DAILY_TARGET[s]
+  return profileOf(s).dailyTarget
 }
 
 // ─────────────────────────────────────────────────────────
@@ -117,26 +114,22 @@ export function publishCapacityOf(grid: RunnerGrid): number {
 }
 
 export type GenericProfile =
-  | { ok: true; stage: GenericStage; profile: ScaleProfile; source: 'runtime' | 'derived' }
+  | { ok: true; stage: GenericStage; profile: ScaleProfile; source: 'runtime' }
   | { ok: false; stage: GenericStage; problems: readonly string[] }
 
 /**
- * 🔴 **단계 프로필.** d1~d50 은 러너 프로필(`profileOf`)을 **그대로** 돌려주되, 러너 격자 계약으로 다시 본다.
- *    d100 은 목표만 있다 — 자리는 D20 이상과 같은 바퀴 비중 슬롯(`cycleSlotsOf`)이고, 담기지 않으면 프로필이 없다.
+ * 🔴 **단계 프로필.** 러너 프로필(`profileOf`)을 **그대로** 돌려주되, 러너 격자 계약으로 다시 본다.
+ *    D20 이상(d100 포함)의 자리는 바퀴 비중 슬롯(`cycleSlotsOf`)이다 — 담기지 않으면 바퀴 문제를 그대로 돌려준다
+ *    (빈 자리를 「slots 가 비었다」 한 줄로 뭉개지 않는다).
  */
 export function genericProfileOf(stage: GenericStage, grid: RunnerGrid): GenericProfile {
-  if (isRuntimeStage(stage)) {
-    const profile = profileOf(stage)
-    const problems = verifyGenericProfile(profile, grid)
-    return problems.length > 0 ? { ok: false, stage, problems } : { ok: true, stage, profile, source: 'runtime' }
+  const profile = profileOf(stage)
+  if (profile.slots.length === 0) {
+    const d = cycleSlotsOf(profile.dailyTarget)
+    if (!d.ok) return { ok: false, stage, problems: d.problems }
   }
-  const n = genericDailyTarget(stage)
-  const d = cycleSlotsOf(n)
-  if (!d.ok) return { ok: false, stage, problems: d.problems }
-  const top = profileOf(HIGHEST_RUNTIME_STAGE)
-  const profile: ScaleProfile = { dailyTarget: n, postsPerWeek: top.postsPerWeek, minDaysBetween: top.minDaysBetween, slots: d.slots }
   const problems = verifyGenericProfile(profile, grid)
-  return problems.length > 0 ? { ok: false, stage, problems } : { ok: true, stage, profile, source: 'derived' }
+  return problems.length > 0 ? { ok: false, stage, problems } : { ok: true, stage, profile, source: 'runtime' }
 }
 
 /**

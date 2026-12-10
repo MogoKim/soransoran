@@ -266,15 +266,25 @@ export function previousKstDate(kstDate: string): string | null {
 }
 
 /**
+ * 🔴 **사다리가 스스로 오르는 맨 위 칸 — d50** (2026-12-07 D100 배선 · FABLE-1207 판정 4).
+ *    d100 은 러너 단계(`RUNTIME_STAGES`)에 들어 프로필 · 한도 칸을 갖는다. 그러나 이 값이 d50 인 동안 사다리는
+ *    이틀 연속 통과 + 관문 PASS 만으로 d100 을 열지 않는다 — 다음 칸 · 준비 단계(`capacity`) · 시험 행 검증 · 관문 대상이
+ *    전부 `nextStage` 하나에서 나오기 때문이다. 배선 전과 같은 천장이다(새 규칙이 아니다).
+ *    🔴 d100 열림은 12-11 판단 뒤 이 한 줄을 `'d100'` 으로 바꾸는 PR 이다 — env · 장부로 여는 길은 없다.
+ */
+export const LADDER_TOP_STAGE: RuntimeStage = 'd50'
+
+/**
  * 🔴 다음 칸 — 여기가 정본이다. 다른 파일이 다시 적지 않는다.
- *    러너 단계(`RUNTIME_STAGES`) 위의 다음 칸이다 — d10 다음은 d20, d50 다음은 없다(D100 은 러너 밖).
+ *    러너 단계(`RUNTIME_STAGES`) 위의 다음 칸이다 — d10 다음은 d20, 사다리 맨 위 칸(`LADDER_TOP_STAGE`) 다음은 없다.
  *    🔴 다음 칸이 있다고 열리는 것이 아니다 — 대상 단계의 scheduler/profile 지원 · 남은 슬롯의 물리 발행 용량 ·
- *       나머지 hard gate 를 preflight(`judgeNextPreflight` · `LATE_START`)가 막는다. 별도의 단계 승인 천장은 없다
+ *       나머지 hard gate 를 preflight(`judgeNextPreflight` · `LATE_START`)가 막는다
  *       (`CEILING` 코드는 옛 env 천장의 legacy 행을 읽으려고 enum 에만 남았다).
  */
 export function nextStage(s: RuntimeStage): RuntimeStage | null {
   const i = RUNTIME_STAGES.indexOf(s)
-  return i < 0 || i + 1 >= RUNTIME_STAGES.length ? null : RUNTIME_STAGES[i + 1]!
+  const top = RUNTIME_STAGES.indexOf(LADDER_TOP_STAGE)
+  return i < 0 || i >= top || i + 1 >= RUNTIME_STAGES.length ? null : RUNTIME_STAGES[i + 1]!
 }
 
 export type ValidateResult =
@@ -377,6 +387,14 @@ export function validateStoredDecision(input: {
   /** 🔴 공개가 그날의 준비 단계(`capacity`)를 넘은 행은 쓰지 않는다 — 준비되지 않은 양이 나간다 */
   if (rank(release) > rank(capacity)) {
     return no(`공개 ${release} 가 준비 단계 ${capacity} 를 넘는다`)
+  }
+  /**
+   * 🔴 준비 단계가 사다리 천장(`LADDER_TOP_STAGE`) 위인데 공개가 거기 있지 않은 행은 쓰지 않는다 (2026-12-07 D100 배선).
+   *    사다리는 이 모양을 쓰지 못한다(`preparedStageOf` 가 천장에서 멈춘다). 배선 전에는 d100 칸 자체를 모르는 단계로 거절했다 —
+   *    그 거절을 그대로 지킨다(공급이 d100 몫을 몰래 준비하는 길을 열지 않는다). 공개 = 준비 = d100 인 행(예행)은 읽는다.
+   */
+  if (rank(capacity) > Math.max(rank(release), rank(LADDER_TOP_STAGE))) {
+    return no(`준비 단계 ${capacity} 가 사다리 천장 ${LADDER_TOP_STAGE} 위다 — 공개 ${release} 에서 쓸 수 없는 모양이다`)
   }
   if (!isState(r.state)) return no(`모르는 상태 — ${String(r.state)}`)
   const state = r.state

@@ -145,32 +145,48 @@ export const PROFILES: Readonly<Record<ReleaseStage, ScaleProfile>> = {
 }
 
 // ─────────────────────────────────────────────────────────
-// 🔴 러너 단계 — D20·D30·D50 (2026-09-29 generic scheduler 배선)
+// 🔴 러너 단계 — D20·D30·D50 (2026-09-29 generic scheduler 배선) · D100 (2026-12-07 배선)
 // ─────────────────────────────────────────────────────────
 
 /**
- * 🔴 **러너가 돌릴 수 있는 단계 — `RELEASE_STAGES` 위에 D20·D30·D50 을 얹는다.**
+ * 🔴 **러너가 돌릴 수 있는 단계 — `RELEASE_STAGES` 위에 D20·D30·D50·D100 을 얹는다.**
  *
  *    `RELEASE_STAGES`·`PROFILES` 는 **d1~d10 그대로 둔다.** 발행 예약 합집합
  *    (`allStageSlots` → launchd 발행 러너 plist)이 정본으로 쓴다 — 예약 10회를 늘리지 않는다.
  *    🔴 (2026-09-30) GitHub `auto-publish.yml` 예약은 지웠다 — 두 번째 schedule owner 였다.
- *    D100 용량표(`d100-capacity.schedulerSupportOf`)는 이 러너 프로필을 읽는다 — d20~d50 감당 · d100 미감당.
- *    D20 이상은 **로컬 heartbeat(10분 격자)** 로만 돈다. 슬롯이 전부 그 격자 위에 있어서
+ *    D100 용량표(`d100-capacity.schedulerSupportOf`)는 이 러너 프로필을 읽는다.
+ *    D20 이상은 **로컬 heartbeat 격자** 로만 돈다. 슬롯이 전부 그 격자 위에 있어서
  *    정시판 예약 없이도 catch-up 이 도래한 슬롯을 낸다(`stage-scheduler-check` 가 격자·창·첫 댓글 3회를 본다).
  *
- * 🔴 **D100 은 여기 없다.** 지금 러너(격자 10분 · 회차당 1건)로는 바퀴 몫(`cycleSlots`)이 짧은 바퀴의
- *    공개 창 틱 수를 넘어 담지 못하고, 댓글 하루 상한 $0.20 은 첫 댓글 100건을 사지 못한다. 천장으로 **표현**은 되지만
- *    (`stage-ladder-generic.resolveCeiling`) 열 수 있는 천장은 d50 이다.
+ * 🔴 **D100 (2026-12-07 · FABLE-1207 판정 4 ②).** 목록에 없으면 d100 을 받은 모든 문이 d1(하루 1건)로 떨어졌다
+ *    (`resolveRuntimeStage`). 이제 d100 은 러너 단계다 — 프로필 · 댓글 한도 칸 · Persona 간격 칸을 갖는다.
+ *    자리는 D20 이상과 같은 바퀴 비중(`cycleSlotsOf(100)`)이고, 지금 격자(한 틱 한 건)로는 네 바퀴에 몫이 담기지 않아
+ *    **자리가 비어 있다** — 프로필 계약(`verifyProfile`)이 막고 그 단계 관문은 `SLOTS_INFEASIBLE` 로 닫힌다.
+ *    자리는 격자 작업(`cycle-schedule`)이 담기게 하면 저절로 채워진다 — 여기 손으로 적지 않는다.
  *
- * 🔴 **이 목록에 있다고 열리는 것이 아니다.** 목록은 scheduler/profile 지원일 뿐이고, 시험은 preflight 의 hard gate
- *    (남은 슬롯의 물리 발행 용량 · Persona · 비용 · runner 등)가 연다. `SORAN_CAPACITY_STAGE` 는 사람이 정하는 천장이
- *    아니라 controller 가 결정의 준비 단계(`capacity`)를 consumer 에 넘기는 env 다.
+ * 🔴 **이 목록에 있다고 열리는 것이 아니다.** 목록은 scheduler/profile 지원일 뿐이다.
+ *    사다리가 스스로 오르는 맨 위 칸은 `LADDER_TOP_STAGE`(stage-decision-contract · 지금 d50)다 — d100 열림은 그 한 줄을 바꾸는 PR 이다.
+ *    그 아래 칸의 시험은 preflight 의 hard gate(남은 슬롯의 물리 발행 용량 · Persona · 비용 · runner 등)가 연다.
+ *    `SORAN_CAPACITY_STAGE` 는 사람이 정하는 천장이 아니라 controller 가 결정의 준비 단계(`capacity`)를 consumer 에 넘기는 env 다.
  */
-export const RUNTIME_STAGES = ['d1', 'd3', 'd5', 'd10', 'd20', 'd30', 'd50'] as const
+export const RUNTIME_STAGES = ['d1', 'd3', 'd5', 'd10', 'd20', 'd30', 'd50', 'd100'] as const
 export type RuntimeStage = (typeof RUNTIME_STAGES)[number]
 
 /** 🔴 D20 이상 Persona 발행 간격 — 새 숫자가 아니라 d10 운영값 그대로다 */
 const EXTENDED_CAPS = { postsPerWeek: PROFILES.d10.postsPerWeek, minDaysBetween: PROFILES.d10.minDaysBetween }
+
+/**
+ * 🔴 **D100 Persona 발행 간격 — d100 칸에만 둔다** (2026-12-07 창업자 승인 · Fable 판정 4 ④ · 140×7÷7=140 여유 40%).
+ *    글 쓰는 사람 140명 × 주 5편 ÷ 7 = 정확히 100 이라 D20~D50 값이면 여유가 0 이다 → 한 사람 하루 간격 0 · 주 상한 7.
+ *    D1~D50 값은 그대로다(`EXTENDED_CAPS`). 발행 트랜잭션 · 러너 · 관문이 `releaseCapsOf(profileOf('d100'))` 하나로
+ *    이 칸을 읽는다 — 다른 파일에 다시 적지 않는다. 명단(`AUTHOR_ROSTER`)을 줄이면 여유를 다시 잰다(`author-roster-check` ③).
+ */
+const D100_CAPS = {
+  // 2026-12-07 창업자 승인 · Fable 판정 4 ④ · 140×7÷7=140 여유 40%
+  postsPerWeek: 7,
+  // 2026-12-07 창업자 승인 · Fable 판정 4 ④ · 한 사람 하루 간격 0
+  minDaysBetween: 0,
+}
 
 export type SlotDerivation =
   | { ok: true; slots: Slot[] }
@@ -203,6 +219,7 @@ export const RUNTIME_PROFILES: Readonly<Record<RuntimeStage, ScaleProfile>> = {
   d20: { dailyTarget: 20, ...EXTENDED_CAPS, slots: derivedSlots(20) },
   d30: { dailyTarget: 30, ...EXTENDED_CAPS, slots: derivedSlots(30) },
   d50: { dailyTarget: 50, ...EXTENDED_CAPS, slots: derivedSlots(50) },
+  d100: { dailyTarget: 100, ...D100_CAPS, slots: derivedSlots(100) },
 }
 
 export const isRuntimeStage = (v: unknown): v is RuntimeStage =>
@@ -213,7 +230,7 @@ export function profileOf(s: RuntimeStage): ScaleProfile {
   return RUNTIME_PROFILES[s]
 }
 
-/** 🔴 러너 단계 중 가장 높은 것 — 지금은 d50 */
+/** 🔴 러너 단계 중 가장 높은 것 — d100. 🔴 사다리가 스스로 오르는 천장이 아니다(`LADDER_TOP_STAGE`) */
 export const HIGHEST_RUNTIME_STAGE: RuntimeStage = RUNTIME_STAGES[RUNTIME_STAGES.length - 1]!
 
 // ─────────────────────────────────────────────────────────
@@ -236,9 +253,8 @@ export type RuntimeStageResolution = {
 }
 
 /**
- * 🔴 **env → 러너 단계** (2026-09-29). `resolveStage` 와 같은 규칙에 허용 목록만 `RUNTIME_STAGES` 다.
- *    모르는 값(d100 포함 — 러너가 담지 못한다)은 **가장 안전한 단계**로 떨어진다.
- *    🔴 `resolveStage` 는 d1~d10 보고서(D100 용량표 · 준비도)용으로 그대로 둔다.
+ * 🔴 **env → 러너 단계** (2026-09-29). 허용 목록은 `RUNTIME_STAGES` 다.
+ *    모르는 값은 **가장 안전한 단계**로 떨어진다. d100 은 (2026-12-07) 목록에 들어 그대로 읽힌다.
  */
 export function resolveRuntimeStage(raw: string | undefined, label = 'release'): RuntimeStageResolution {
   const v = (raw ?? '').trim()

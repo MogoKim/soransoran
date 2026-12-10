@@ -9,7 +9,7 @@
  * 🔴 변이 자리가 정확히 1곳이 아니면(0곳 = 문장이 옮겨졌다) FAIL 이다 — 지점 0곳은 죽은 방어다.
  *
  * 지점:
- *   ① `commentDailyCapOf` 의 d50 분기 — D50 날이 base 칸을 받는다
+ *   ① `commentDailyCapOf` 의 칸 조회 — D50 날이 base 칸을 받는다
  *   ② 모르는 단계(null) · D30 이 base 가 아닌 칸을 받는다
  *   ③ min(env, 그날 천장) → env 만(천장 없음)
  *   ④ 컨트롤러 하루 증거가 판정하는 그날 단계(`i.stage`) 대신 다른 단계를 넘긴다 · 브레이크 신호가 전날 결정 단계를 버린다
@@ -31,7 +31,8 @@ const STATUS = 'scripts/ops-status.mts'
 const LOOP_CHECK = 'scripts/persona-comment-loop-check.mts'
 const OPS_CHECK = 'scripts/ops-loop-check.mts'
 
-const CAP_BRANCH = "  stage === 'd50' ? COMMENT_DAILY_USD_CAP.d50 : COMMENT_DAILY_USD_CAP.base"
+// (2026-12-07) 「그 단계의 칸」 조회 — d50 직접 비교를 지웠다. 변이는 이 한 줄을 비튼다
+const CAP_BRANCH = '  (stage === null ? undefined : COMMENT_STAGE_CAP[stage]) ?? COMMENT_DAILY_USD_CAP.base'
 const MIN_LINE = '  if (daily !== null && daily > cap) {'
 const EVIDENCE_CALL = 'readCostSignals(new Date(`${i.kstDate}T12:00:00+09:00`), i.stage)'
 
@@ -39,19 +40,19 @@ type Mutation = { name: string; file: string; from: string; to: string; check: s
 const mutations: readonly Mutation[] = [
   {
     name: '① D50 날이 base 칸을 받는다(d50 분기 제거) — 상한 함수',
-    file: LANE, from: CAP_BRANCH, to: "  stage === 'd50' ? COMMENT_DAILY_USD_CAP.base : COMMENT_DAILY_USD_CAP.base", check: LOOP_CHECK,
+    file: LANE, from: CAP_BRANCH, to: "  (stage === null || stage === 'd50' ? undefined : COMMENT_STAGE_CAP[stage]) ?? COMMENT_DAILY_USD_CAP.base", check: LOOP_CHECK,
   },
   {
     name: '① D50 날이 base 칸을 받는다(d50 분기 제거) — 장부 파일 왕복',
-    file: LANE, from: CAP_BRANCH, to: "  stage === 'd50' ? COMMENT_DAILY_USD_CAP.base : COMMENT_DAILY_USD_CAP.base", check: OPS_CHECK,
+    file: LANE, from: CAP_BRANCH, to: "  (stage === null || stage === 'd50' ? undefined : COMMENT_STAGE_CAP[stage]) ?? COMMENT_DAILY_USD_CAP.base", check: OPS_CHECK,
   },
   {
     name: '② 모르는 단계(null)가 d50 칸을 받는다',
-    file: LANE, from: CAP_BRANCH, to: "  stage === 'd50' || stage === null ? COMMENT_DAILY_USD_CAP.d50 : COMMENT_DAILY_USD_CAP.base", check: LOOP_CHECK,
+    file: LANE, from: CAP_BRANCH, to: '  (stage === null ? COMMENT_DAILY_USD_CAP.d50 : COMMENT_STAGE_CAP[stage]) ?? COMMENT_DAILY_USD_CAP.base', check: LOOP_CHECK,
   },
   {
     name: '② D30 날이 d50 칸을 받는다 — 장부 파일 왕복(이튿날 재판정 반례)',
-    file: LANE, from: CAP_BRANCH, to: "  stage === 'd50' || stage === 'd30' ? COMMENT_DAILY_USD_CAP.d50 : COMMENT_DAILY_USD_CAP.base", check: OPS_CHECK,
+    file: LANE, from: CAP_BRANCH, to: "  (stage === null ? undefined : COMMENT_STAGE_CAP[stage === 'd30' ? 'd50' : stage]) ?? COMMENT_DAILY_USD_CAP.base", check: OPS_CHECK,
   },
   {
     name: '③ min(env, 그날 천장) → env 만(천장 없음) — 상한 함수',
