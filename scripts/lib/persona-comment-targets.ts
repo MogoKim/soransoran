@@ -289,7 +289,7 @@ export async function materializeTargets(args: {
    */
   attemptedCombos?: ReadonlySet<string>
   /**
-   * 🔴 **이 첫 댓글 window(대화 마감 8시간) 안에 ⑧ 로 막힌 글 × Persona**(`postPersonaKeyOf`) — 첫 댓글 lane 만 넘긴다.
+   * 🔴 **이 60분 window 안에 ⑧ 로 막힌 글 × Persona**(`postPersonaKeyOf`) — 첫 댓글 lane 만 넘긴다.
    *    ⑧ 의 원인은 역할이 아니라 말투라, 그 글에서는 그 Persona 의 다른 역할도 뺀다. 다른 글은 그대로다.
    */
   voiceFailedPostPersonas?: ReadonlySet<string>

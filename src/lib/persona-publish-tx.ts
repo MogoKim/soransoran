@@ -168,13 +168,13 @@ export async function publishCandidateTx(
      *
      *    🔴 기존 재검사(댓글 관문 · 실회원 댓글 3건 · 같은 Persona · kill switch · 일일 상한 ·
      *       provenance · 생활사 · cap)는 **하나도 빠지지 않고** 그대로 돈다. 그 위에
-     *       `judgeAutoLane`(대화 마감 8시간 · 글당 1건 · 자기 글 · 단계·주체·상태)이 더해진다.
+     *       `judgeAutoLane`(60분 · 글당 1건 · 자기 글 · 단계·주체·상태)이 더해진다.
      *    🔴 `manual-admin` 과 함께 쓸 수 없다 — 사람 발행은 이 레인이 아니다.
      */
     autoLane?: boolean
     /**
      * 🔴 **추가 댓글 레인** (2026-11-04 정본 · 기본 OFF). 첫 댓글 뒤 선택적 추가 0~9건.
-     *    `autoLane`(대화 마감 8시간 · 글당 1건) 대신 `judgeFollowupPublish`(스위치 · profile · 도장 · 순번 · 대상 · 시간차 · 실회원 우선)를 본다.
+     *    `autoLane`(60분 · 글당 1건) 대신 `judgeFollowupPublish`(스위치 · profile · 도장 · 순번 · 대상 · 시간차 · 실회원 우선)를 본다.
      *    기존 재검사는 **하나도 빠지지 않고** 그대로 돈다. 표식은 #707 정본(`FOLLOWUP_LANE_*`)이다 —
      *    단계 증거는 이 댓글을 첫 댓글로 세지 않는다. `autoLane` · `manual-admin` 과 함께 쓸 수 없다.
      */
@@ -239,7 +239,7 @@ export async function publishCandidateTx(
             // 🔴 생활사 판정은 본문을 읽어야 한다
             select: {
               id: true, status: true, boardType: true, title: true, content: true,
-              // 🔴 무인 레인의 대화 마감 창 · 자기 글 판정 재료 (`publishAt ?? createdAt` 이 공개 시각이다)
+              // 🔴 무인 레인의 60분 창 · 자기 글 판정 재료 (`publishAt ?? createdAt` 이 공개 시각이다)
               publishAt: true, createdAt: true, personaId: true,
             },
           })
