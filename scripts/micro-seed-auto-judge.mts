@@ -37,7 +37,6 @@ import { keyStatus, type LlmResponse, type ProviderModel } from './lib/voice-m3-
  *    `callProvider` 를 직접 부르지 않는다 — 부르면 그 요청은 세어지지도 막히지도 않는다.
  */
 import { SupplyLlmSession, limitsFromEnv } from './lib/supply-llm-call.mjs'
-import { providerCreditExhausted } from '../src/lib/content-core/generation-failure'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 /** 🔴 작업 묶음 정본 — 여기서 모양을 다시 정하지 않는다 */
 import {
@@ -295,48 +294,24 @@ export function isRetryable(st: SemanticStatus): boolean {
  */
 let LEDGER: SupplyLlmSession | null = null
 
-type JudgeAskStage = 'judge' | 'judgeRetry'
-type JudgeAskCost = { sourceKey: string | null; supplyContract: string | null }
-type JudgeAsk = (stage: JudgeAskStage, systemPrompt: string, userPayload: string, cost: JudgeAskCost) => Promise<LlmResponse>
-
-/** 🔴 같은 회차에서 402 를 만난 뒤의 판정 요청 — 보내지 않았다(provider 0) */
-export const JUDGE_CREDIT_STOPPED = 'PROVIDER_CREDIT_STOPPED'
-
-const notSent = (errorCode: string, errorMessage: string): LlmResponse => ({
-  ok: false, rawText: '', inputTokens: 0, outputTokens: 0,
-  finishReason: '', reasoningTokens: null, responseChars: 0, maxTokensReached: false,
-  usageKnown: false, cacheWriteTokens: null, cacheReadTokens: null, usageKeys: [],
-  errorCode, errorMessage,
-})
-
-/**
- * 🔴 **402(선불 크레딧 소진) 뒤에는 이 회차의 판정 요청을 보내지 않는다** (2026-12-05).
- *    충전 전에는 남은 원천도 전부 402 다. 회차 요청 상한에 닿은 것과 같은 길이다 — 남은 원천은 못 물어본 판정
- *    (`httpError` · 다음 회차가 다시 묻는다)으로 남고, 실패는 캐시하지 않는다.
- */
-export function judgeAskOf(call: JudgeAsk): JudgeAsk {
-  let stopped = false
-  return async (stage, systemPrompt, userPayload, cost) => {
-    if (stopped) return notSent(JUDGE_CREDIT_STOPPED, '같은 회차에서 제공사 선불 크레딧 소진(402)을 만났다 — 보내지 않았다')
-    const res = await call(stage, systemPrompt, userPayload, cost)
-    if (!res.ok && providerCreditExhausted(res.errorCode)) stopped = true
-    return res
-  }
-}
-
-/** 🔴 402 · 402 뒤 멈춤인가 — 다시 물어도 같다(충전 전). 일시 실패여도 회차 안에서 다시 묻지 않는다 */
-export function judgeCreditStopped(errorCode: string | null): boolean {
-  return providerCreditExhausted(errorCode) || errorCode === JUDGE_CREDIT_STOPPED
-}
-
 /** 🔴 이 파일에서 provider 로 나가는 **유일한 문**. 장부가 없으면 보내지 않는다 */
-const ask: JudgeAsk = judgeAskOf(async (stage, systemPrompt, userPayload, cost) => {
-  if (LEDGER === null) return notSent('NO_LEDGER', '장부가 열리지 않아 유료 요청을 보내지 않았다')
+async function ask(
+  stage: 'judge' | 'judgeRetry', systemPrompt: string, userPayload: string,
+  cost: { sourceKey: string | null; supplyContract: string | null },
+): Promise<LlmResponse> {
+  if (LEDGER === null) {
+    return {
+      ok: false, rawText: '', inputTokens: 0, outputTokens: 0,
+      finishReason: '', reasoningTokens: null, responseChars: 0, maxTokensReached: false,
+      usageKnown: false, cacheWriteTokens: null, cacheReadTokens: null, usageKeys: [],
+      errorCode: 'NO_LEDGER', errorMessage: '장부가 열리지 않아 유료 요청을 보내지 않았다',
+    }
+  }
   return LEDGER.call({
     stage, model: JUDGE_MODEL, systemPrompt, userPayload,
     maxOutputTokens: JUDGE_MAX_TOKENS, timeoutMs: JUDGE_TIMEOUT_MS, ...cost,
   })
-})
+}
 
 async function askSemantic(t: JudgeInput): Promise<SemanticOutcome> {
   // 🔴 장부 줄을 원천 해시에 붙인다(비용 귀속) — 원문 · id 평문은 싣지 않는다
@@ -355,7 +330,6 @@ async function askSemantic(t: JudgeInput): Promise<SemanticOutcome> {
     lastStatus = statusOf(res.errorCode, res.maxTokensReached)
     if (lastStatus !== 'ok') {
       if (!isRetryable(lastStatus)) break
-      if (judgeCreditStopped(lastError)) break
       continue
     }
     const v = parseSemantic(res.rawText)

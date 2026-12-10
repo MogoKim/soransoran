@@ -24,7 +24,7 @@ import { join } from 'node:path'
 
 import {
   FIRST_COMMENT_ATTEMPT_LANE, activeAttempts, parseAttemptJournal, serializeAttemptJournal, withAttemptOutcomes,
-  withAttemptStarted, withoutStartedAttempts, type AttemptEntry, type AttemptLane, type AttemptOutcomeUpdate,
+  withAttemptStarted, type AttemptEntry, type AttemptLane, type AttemptOutcomeUpdate,
 } from '../../src/lib/persona-comment-attempt-policy'
 import { FOLLOWUP_ATTEMPT_LANE } from '../../src/lib/persona-comment-followup'
 import type { LeaseProof } from './runner-lease.mjs'
@@ -80,11 +80,6 @@ export type AttemptStore = {
   recordStart: (entry: AttemptEntry, nowMs: number) => AttemptWrite
   /** 결과 갱신. 기록이 없는 열쇠가 있어도 실패로 돌려준다(조용히 버리지 않는다) */
   recordOutcomes: (updates: readonly AttemptOutcomeUpdate[], nowMs: number) => AttemptWrite
-  /**
-   * 🔴 보내지 않은 것과 같은 시작 기록(`STARTED`)을 지운다 — 선불 크레딧 소진(402)처럼 돈 없이 거절된 대상(2026-12-05).
-   *    지울 줄이 없는 열쇠가 있으면 실패로 돌려준다(조용히 버리지 않는다). 지우지 못하면 시작 기록이 남아 그 조합은 window 동안 막힌 채다.
-   */
-  forgetStarts: (keys: readonly string[], nowMs: number) => AttemptWrite
 }
 
 const codeOf = (e: unknown): string => {
@@ -243,17 +238,6 @@ export function createAttemptStore(o: { dir: string; ops?: Partial<AttemptFsOps>
       return next.missing.length === 0
         ? { ok: true }
         : { ok: false, kind: 'IO', reason: `결과를 갱신할 시작 기록이 없다 ${next.missing.length}건` }
-    },
-    forgetStarts: (keys, nowMs) => {
-      if (keys.length === 0) return { ok: true }
-      const cur = readAll(nowMs)
-      if (!cur.ok) return { ok: false, kind: 'IO', reason: `시작 기록 지우기 전 읽기 실패 ${cur.code}` }
-      const next = withoutStartedAttempts(cur.entries, keys, nowMs, lane)
-      const err = writeAtomic(serializeAttemptJournal(next.entries))
-      if (err !== null) return { ok: false, kind: 'IO', reason: `시작 기록 지우기 쓰기 실패 ${err}` }
-      return next.missing.length === 0
-        ? { ok: true }
-        : { ok: false, kind: 'IO', reason: `지울 시작 기록이 없다 ${next.missing.length}건` }
     },
   }
 }

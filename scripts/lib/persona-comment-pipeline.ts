@@ -25,7 +25,7 @@ import {
 import type { GateLine } from '../../src/lib/persona-comment-gate-report'
 import type { CandidateProvenance, ModelCanon } from '../../src/lib/persona-comment-provenance'
 import { provenanceOf } from '../../src/lib/persona-comment-provenance'
-import { providerCreditExhausted, requestShapeRejected } from '../../src/lib/content-core/generation-failure'
+import { requestShapeRejected } from '../../src/lib/content-core/generation-failure'
 
 /** 🔴 주입되는 provider. CI 는 가짜, 운영은 `callProvider` 를 감싼 것 */
 export type PipelineProvider = (args: {
@@ -85,11 +85,8 @@ export type PipelineResult = {
   created: number
   outcomes: PipelineOutcome[]
   stoppedReason: string | null
-  /**
-   * 🔴 회차를 멈춘 구조화 사유 — 요청 모양 거부면 `PROVIDER_REQUEST_REJECTED`, 선불 크레딧 소진(402)이면
-   *    `PROVIDER_CREDIT_EXHAUSTED`, 아니면 null
-   */
-  stoppedCode: 'PROVIDER_REQUEST_REJECTED' | 'PROVIDER_CREDIT_EXHAUSTED' | null
+  /** 🔴 회차를 멈춘 구조화 사유 — 요청 모양 거부면 `PROVIDER_REQUEST_REJECTED`, 아니면 null */
+  stoppedCode: 'PROVIDER_REQUEST_REJECTED' | null
 }
 
 /**
@@ -104,11 +101,6 @@ export type PipelineBeforeProvider = (t: PipelineTarget) =>
 
 /** 🔴 요청 모양 거부(400)로 회차의 provider 호출을 멈출 때의 코드 */
 export const PROVIDER_REQUEST_REJECTED = 'PROVIDER_REQUEST_REJECTED'
-/**
- * 🔴 선불 크레딧 소진(402)으로 회차의 provider 호출을 멈출 때의 코드 (2026-12-05). 돈이 나가지 않은 거절이다 —
- *    부르는 쪽은 이 대상의 시도 기억을 「시도함」으로 남기지 않는다(마지막 결과가 그 대상이다).
- */
-export const PROVIDER_CREDIT_EXHAUSTED = 'PROVIDER_CREDIT_EXHAUSTED'
 
 /**
  * 🔴 **모델이 확정되지 않으면 한 번도 부르지 않는다.**
@@ -228,17 +220,6 @@ export async function runEnqueuePipeline(args: {
       return {
         providerCalls, created, outcomes, stoppedCode: PROVIDER_REQUEST_REJECTED,
         stoppedReason: `${PROVIDER_REQUEST_REJECTED} ${res.errorCode} — 요청 모양을 제공사가 받지 않았다 · 같은 회차 재시도 0`,
-      }
-    }
-    if (!res.ok && providerCreditExhausted(res.errorCode)) {
-      /**
-       * 🔴 **선불 크레딧 소진(402)은 충전 전에는 다시 보내도 같다** (2026-12-05). 400 과 같은 꼴로 이 회차의 provider 호출을
-       *    멈춘다. 돈이 나가지 않은 거절이라 대상 탓이 아니다 — 부르는 쪽이 시도 기억에서 이 대상을 지운다.
-       */
-      at('PROVIDER_FAILED', `${res.errorCode} — 선불 크레딧 소진 · 이 회차 provider 호출 중단`)
-      return {
-        providerCalls, created, outcomes, stoppedCode: PROVIDER_CREDIT_EXHAUSTED,
-        stoppedReason: `${PROVIDER_CREDIT_EXHAUSTED} ${res.errorCode} — 제공사 선불 크레딧이 소진됐다 · 같은 회차 재시도 0`,
       }
     }
     if (!res.ok) { at('PROVIDER_FAILED', res.errorCode ?? 'UNKNOWN'); continue }
