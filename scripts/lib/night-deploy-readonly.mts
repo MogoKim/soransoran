@@ -5,7 +5,7 @@
  * 쓰는 곳: `deploy:night` 의 틈 판정(배포 · 설치 직전 「첫 댓글 대기 0」 — BACKLOG 0절 「24시간 뒤 배포 창은 조용하지 않다」 · REVIEW R14).
  *   배포기 · 설치기는 댓글 러너를 내렸다 올린다 — 그 사이 회차 · 깨움이 사라지면 그 글은 그날 판정의 첫 댓글 비율을 깎는다.
  * 🔴 게이트 창 = 그날 판정이 첫 댓글을 세는 창 — **그 트리**의 정본 `LADDER_RULE.firstCommentWindowMs`(ladder-table.ts).
- *    창이 지난 글은 기다려도 판정이 바뀌지 않는다 — count 에 넣지 않고 within<N>(무인 레인 첫 댓글 시한)으로만 적는다.
+ *    창이 지난 글은 기다려도 판정이 바뀌지 않는다 — count 에 넣지 않고 within<N>(재는 60분 창 · 받는 기간이 아니다 · #978)으로만 적는다.
  * 🔴 정본 모듈을 **STAGE_ROOT 트리에서** 읽는다(이 파일이 놓인 트리가 아니라) — 판정 창은 배포할 코드의 값이다.
  * 실행: STAGE_ROOT=<트리> npx tsx scripts/lib/night-deploy-readonly.mts   (cwd = 그 트리)
  *   출력 한 줄: PENDING count=<창 안 대기> oldestMin=… windowMin=… within<N>=<시한 안 대기>
