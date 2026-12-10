@@ -37,7 +37,7 @@ import {
  *
  *    하루 상한이 아니다. 무인 첫 댓글은 이 한 벌을 순서대로 시도해 하나만 적재하고(`oneCreatedPerPost`),
  *    첫 댓글 회차 유료 요청 상한 기본값 10 은 「한 벌 + 같은 회차 재시도 한 벌」이다(`COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT`).
- *    사람 승인 Queue CLI 는 한 글을 이 수까지 채운다. 그 위(글당 구조 상한 `PERSONA_COMMENTS_PER_POST_MAX` 10 까지)는
+ *    사람 승인 Queue CLI 는 한 글을 이 수까지 채운다. 그 위(글당 구조 상한 `PERSONA_COMMENTS_PER_POST_MAX` = `THREAD_SIZE_CAP` · 지금 20 까지)는
  *    추가 댓글 레인이 대화 계획으로 잇는다 — 추가 댓글은 이 값을 쓰지 않는다.
  *    옛 이름 `BOOTSTRAP_SLOTS_PER_POST` 는 하루 예산(500 = 100 × 5)의 곱수이기도 했다. 하루 상한을 지운 뒤(12-10)
  *    남은 뜻은 planner 한 벌뿐이라 여기로 옮겼다.
