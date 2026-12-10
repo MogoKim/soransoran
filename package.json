@@ -99,6 +99,8 @@
     "check:comment-daily-cap-mutation": "tsx scripts/comment-daily-cap-mutation.mts",
     "check:first-comment-reserve": "tsx scripts/first-comment-reserve-check.mts",
     "check:first-comment-reserve-mutation": "tsx scripts/first-comment-reserve-mutation.mts",
+    "check:first-comment-deadline": "tsx scripts/first-comment-deadline-check.mts",
+    "check:first-comment-deadline-mutation": "tsx scripts/first-comment-deadline-mutation.mts",
     "check:first-comment-retry-mutation": "tsx scripts/first-comment-retry-mutation.mts",
     "persona:voice-repeat-check": "tsx scripts/persona-voice-repeat-check.mts && tsx scripts/persona-voice-repeat-mutation.mts",
     "persona:comment-loop-db-check": "tsx scripts/persona-comment-loop-db-check.mts",
