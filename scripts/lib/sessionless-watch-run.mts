@@ -121,7 +121,7 @@ export async function runSessionlessWatch(opts: {
   for (const n of v.notes) lines.push(`   · ${n}`)
 
   const sendAlert = opts.io?.sendAlert ?? (async (a: WatchAlert, dryRun: boolean) => {
-    const r = await send(buildMessage({ severity: 'BLOCKED', title: a.title, reason: a.reason, next: a.next, now: nowMs }), { dryRun, timeoutMs: 5000 })
+    const r = await send(buildMessage({ severity: 'BLOCKED', title: a.title, reason: a.reason, next: a.next, logPath: undefined, now: nowMs }), { dryRun, timeoutMs: 5000 })
     return { sent: r.sent, reason: r.reason }
   })
   for (const a of v.alerts) {
