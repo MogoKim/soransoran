@@ -31,18 +31,7 @@ import { judgeRealMember, type RealMemberProbe } from './real-member-gate'
 import {
   judgeTargetPost, type TargetPostFacts,
 } from './persona-target-rules'
-
-/**
- * 🔴 **첫 댓글 · 일반 planner 가 한 글에 채우는 자리 수 — 한 벌 5** (2026-11-04 · 12-10 예산 모듈에서 옮김).
- *
- *    하루 상한이 아니다. 무인 첫 댓글은 이 한 벌을 순서대로 시도해 하나만 적재하고(`oneCreatedPerPost`),
- *    첫 댓글 회차 유료 요청 상한 기본값 10 은 「한 벌 + 같은 회차 재시도 한 벌」이다(`COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT`).
- *    사람 승인 Queue CLI 는 한 글을 이 수까지 채운다. 그 위(글당 구조 상한 `PERSONA_COMMENTS_PER_POST_MAX` = `THREAD_SIZE_CAP` · 지금 20 까지)는
- *    추가 댓글 레인이 대화 계획으로 잇는다 — 추가 댓글은 이 값을 쓰지 않는다.
- *    옛 이름 `BOOTSTRAP_SLOTS_PER_POST` 는 하루 예산(500 = 100 × 5)의 곱수이기도 했다. 하루 상한을 지운 뒤(12-10)
- *    남은 뜻은 planner 한 벌뿐이라 여기로 옮겼다.
- */
-export const PLANNER_SLOTS_PER_POST = 5
+import { BOOTSTRAP_SLOTS_PER_POST } from './persona-comment-bootstrap-budget'
 
 /** 대상 후보 글의 실측 */
 export type PlannerPost = {
@@ -222,7 +211,7 @@ export function priorityOf(post: PlannerPost, nowMs: number): number {
 export function postSlotsOf(post: PlannerPost): number {
   return Math.max(
     0,
-    PLANNER_SLOTS_PER_POST - post.personaComments - post.openQueuePersonaCodes.length,
+    BOOTSTRAP_SLOTS_PER_POST - post.personaComments - post.openQueuePersonaCodes.length,
   )
 }
 
@@ -243,7 +232,7 @@ export function judgePlannerPost(post: PlannerPost, nowMs: number): PlanBlock[] 
     blocks.push({
       code: 'POST_SLOTS_FULL',
       message: `댓글 ${post.personaComments}건 + 대기열 ${post.openQueuePersonaCodes.length}건`
-        + ` — 첫 댓글·일반 planner 예산 ${PLANNER_SLOTS_PER_POST}자리가 찼다`,
+        + ` — 첫 댓글·일반 planner 예산 ${BOOTSTRAP_SLOTS_PER_POST}자리가 찼다`,
     })
   }
   if (post.onHold === null) {
@@ -479,7 +468,7 @@ export function planCommentDistribution(input: PlanInput): PlanResult {
           priority: priorityOf(post, input.nowMs),
           why: total === 0 && taken.size === 0
             ? '아무도 답하지 않은 글이다'
-            : `댓글 ${total + taken.size}건 — 첫 댓글·일반 planner 예산 ${PLANNER_SLOTS_PER_POST}건 미만이라 아직 자리가 있다`,
+            : `댓글 ${total + taken.size}건 — 첫 댓글·일반 planner 예산 ${BOOTSTRAP_SLOTS_PER_POST}건 미만이라 아직 자리가 있다`,
         }
       }
     }
@@ -489,10 +478,10 @@ export function planCommentDistribution(input: PlanInput): PlanResult {
   }
 
   /**
-   * ③ 🔴 **라운드로빈.** 한 바퀴에 글마다 한 건씩, 최대 `PLANNER_SLOTS_PER_POST` 바퀴.
+   * ③ 🔴 **라운드로빈.** 한 바퀴에 글마다 한 건씩, 최대 `BOOTSTRAP_SLOTS_PER_POST` 바퀴.
    *    바퀴 수가 유한하고 한 바퀴가 유한하므로 무한 루프는 없다.
    */
-  outer: for (let pass = 0; pass < PLANNER_SLOTS_PER_POST; pass += 1) {
+  outer: for (let pass = 0; pass < BOOTSTRAP_SLOTS_PER_POST; pass += 1) {
     let progressed = false
     for (const post of eligible) {
       if (items.length >= input.limit) break outer
