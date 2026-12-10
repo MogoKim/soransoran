@@ -25,11 +25,13 @@ const FILES = {
   followup: join(here, '../src/lib/persona-comment-followup.ts'),
   cost: join(here, '../src/lib/persona-comment-cost.ts'),
   loop: join(here, 'persona-comment-loop.mts'),
+  targets: join(here, 'lib/persona-comment-targets.ts'),
 } as const
 type Key = keyof typeof FILES
 const ENV: Record<Key, string> = {
   context: 'COMMENT2_CONTEXT_MODULE', bridge: 'COMMENT2_BRIDGE_MODULE', run: 'COMMENT2_RUN_MODULE', plan: 'COMMENT2_PLAN_MODULE',
   roles: 'COMMENT2_ROLES_MODULE', followup: 'COMMENT2_FOLLOWUP_MODULE', cost: 'COMMENT2_COST_MODULE', loop: 'COMMENT2_LOOP_FILE',
+  targets: 'COMMENT2_TARGETS_FILE',
 }
 type Mutation = { name: string; file: Key; from: string; to: string }
 
@@ -46,10 +48,19 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 앞 댓글 0개에도 앞 댓글 지시', file: 'bridge', from: 'priorComments: input.post.existingCommentDigests.length > 0', to: 'priorComments: true' },
   // ── ④ 앞 댓글 ──
   { name: '🔴 발췌를 60자로', file: 'context', from: 'export const PRIOR_COMMENT_DIGEST_CHARS = 120', to: 'export const PRIOR_COMMENT_DIGEST_CHARS = 60' },
-  { name: '🔴 최근 6개가 아니라 처음 6개', file: 'context', from: 'textsOldestFirst.slice(-PRIOR_COMMENT_DIGEST_MAX)', to: 'textsOldestFirst.slice(0, PRIOR_COMMENT_DIGEST_MAX)' },
+  { name: '🔴 전부가 아니라 최근 6개로 되돌림', file: 'context',
+    from: 'return commentsOldestFirst.map((c) =>', to: 'return commentsOldestFirst.slice(-6).map((c) =>' },
+  { name: '🔴 글쓴이 답글도 120자로 자른다', file: 'context',
+    from: '(c.byAuthor ? c.text : c.text.slice(0, chars))', to: 'c.text.slice(0, chars)' },
   { name: '🔴 추가 댓글 회차가 옛 60자 · 전부로', file: 'run',
-    from: "existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => contentOf.get(c.id) ?? '')),",
+    from: "existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => ({\n      text: contentOf.get(c.id) ?? '', byAuthor: c.personaId !== null && c.personaId === f.authorPersonaId,\n    }))),",
     to: "existingCommentDigests: liveComments.map((c) => (contentOf.get(c.id) ?? '').slice(0, 60))," },
+  { name: '🔴 추가 댓글 회차가 글쓴이를 못 알아본다', file: 'run',
+    from: 'byAuthor: c.personaId !== null && c.personaId === f.authorPersonaId', to: 'byAuthor: false' },
+  { name: '🔴 첫 댓글 materializer 가 글쓴이를 못 알아본다', file: 'targets',
+    from: 'byAuthor: c.personaCode !== null && c.personaCode === pr.authorPersonaCode', to: 'byAuthor: false' },
+  { name: '🔴 첫 댓글 materializer 가 최근 6개로 되돌림', file: 'targets',
+    from: 'priorCommentDigestsOf(pr.comments.map(', to: 'priorCommentDigestsOf(pr.comments.slice(-6).map(' },
   // ── ⑤ 물음 답 자리 ──
   { name: '🔴 물음표 없는 묻는 말끝을 못 본다', file: 'context', from: ' || QUESTION_ENDINGS.some((e) => t.endsWith(e))', to: '' },
   { name: '🔴 모든 "글에 답" 자리에 답 줄', file: 'run',

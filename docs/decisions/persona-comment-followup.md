@@ -142,7 +142,7 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
   - 대화 감사(`judgeConversationAudit`)의 `FOLLOWUP_DUP_PERSONA` 는 글쓴이 아닌 사람이 세 번 이상 말했거나 새 댓글을 두 번 달았을 때 선다.
   - 발행 트랜잭션은 도장의 대상을 `followupSeatsOf` 의 자리와 대조한다.
 - 프롬프트에는 "이 사람이 자기 이야기로 말해도 되는 사실"(카드의 축 + 자기가 쓴 글 제목)과 이 글의 앞 Persona 댓글 첫 어절 · 말끝 3자
-  (`postPersonaMarksOf` · 실회원 댓글 제외 · 본문 없음)가 들어간다. 앞 댓글은 최근 6개까지 각 120자(`priorCommentDigestsOf` · 시각순)와
+  (`postPersonaMarksOf` · 실회원 댓글 제외 · 본문 없음)가 들어간다. 앞 댓글은 전부 각 120자 · 글쓴이 답글은 전문(`priorCommentDigestsOf` · 시각순 · 2026-12-10)과
   "같은 말을 되풀이하지 않고 다른 점 하나를 더한다" 한 줄, 글 칸 맨 위에는 회차 시각 한 줄(`kstNowLine`)과 그에 맞는 시간 말 지시,
   글이 물으면(`asksQuestion`) 계획의 첫 "글에 답" 자리에만 물음에 답하라는 한 줄이 붙는다(2026-12-05 댓글 ②). 말투 카드(voiceCore · voiceVariations)는 싣지 않는다 —
   자기 발화가 없을 때 카드의 말버릇을 "최근에 썼다"로 넘기던 것도 지웠다.
