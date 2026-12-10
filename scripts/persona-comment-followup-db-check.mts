@@ -67,7 +67,7 @@ const { SupplyLlmSession } = await import('./lib/supply-llm-call.mjs')
 const { judgeCommentCall } = await import('./lib/persona-comment-call.mjs')
 const { readLedgerToday } = await import('./lib/ops-signals.mjs')
 const { commentLoopLimitsFromEnv } = await import('../src/lib/persona-comment-auto-lane')
-const { BOOTSTRAP_DAILY_MAX, firstCommentReserveOf, followupDailyCapOf } = await import('../src/lib/persona-comment-bootstrap-budget')
+const { firstCommentReserveOf } = await import('../src/lib/persona-comment-bootstrap-budget')
 const { countManagedPostsToday } = await import('../src/lib/persona-comment-bootstrap-source')
 const { dedupKeyOf } = await import('../src/lib/persona-comment-queue')
 type TargetSource = import('./lib/persona-comment-targets').TargetSource
@@ -844,7 +844,7 @@ async function main(): Promise<void> {
     followupOn(false)
   }
 
-  console.log('\n⑦-b 공용 하루 500 상한 · 세 행 원자성 실패 주입')
+  console.log('\n⑦-b 하루 건수 상한 없음(옛 500 · 2026-12-10 삭제) · 세 행 원자성 실패 주입')
   {
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const priorAuthor = await persona('P01'); const priorFirst = await persona('P02'); const priorSpeaker = await persona('P03')
@@ -869,34 +869,29 @@ async function main(): Promise<void> {
       && (await prisma.comment.count({ where: { postId: priorPost, personaId: priorSpeaker.id, isDeleted: false } })) === 0,
       JSON.stringify(priorResult))
 
+    /**
+     * 🔴 **옛 하루 상한 500 을 넘은 날 — 건수로 막히지 않는다** (2026-12-10 · 반례 「하루 500 넘는 날」).
+     *    오늘 Persona 댓글이 이미 600건(옛 500 위 · 삭제 포함 — 삭제도 오늘 사용으로 센다)이어도 추가 댓글은 발행된다.
+     *    남는 막음은 글당 상한 · profile · 돈(장부)뿐이다 — 이 시나리오는 셋 다 남아 있다.
+     */
+    const OVER_OLD_CAP = 600
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const a = await persona('P01'); const b = await persona('P02'); const filler = await persona('P03')
     const pid = await post(a, 200); const first = await autoFirst(b, pid, 180)
     const fillerPost = await post(filler, 160)
-    // 삭제된 과거 500건만으로도 오늘 절대 상한은 찼다. 삭제가 자리를 다시 열면 안 된다.
-    await prisma.comment.createMany({ data: Array.from({ length: BOOTSTRAP_DAILY_MAX }, (_, i) => ({
-      postId: fillerPost, authorId: filler.userId, content: `삭제된 하루 상한 fixture ${i}`,
+    await prisma.comment.createMany({ data: Array.from({ length: OVER_OLD_CAP }, (_, i) => ({
+      postId: fillerPost, authorId: filler.userId, content: `옛 하루 상한 위 fixture ${i}`,
       source: 'SYSTEM' as const, commentOrigin: 'PERSONA' as const, personaId: filler.id,
       isDeleted: true, createdAt: new Date(Date.now() - MIN),
     })) })
-    const cappedQueue = await injectFollowup(a, pid, stamp(pid, 2, first), 2)
-    const cappedNow = new Date()
-    // 🔴 추가 댓글의 하루 천장은 500 이 아니라 500 − 첫 댓글 몫이다 — 트랜잭션과 같은 함수 · 같은 조회로 그 값을 읽는다
-    const cappedCap = followupDailyCapOf(firstCommentReserveOf(await countManagedPostsToday(prisma, new Date(kstDayStartMs(cappedNow.getTime())), cappedNow), STAGE))
-    const capped = await publishCandidateTx(prisma, { id: cappedQueue, now: cappedNow, followupLane: true })
-    const cappedRow = await prisma.personaApprovalQueue.findUniqueOrThrow({
-      where: { id: cappedQueue }, select: { status: true, publishedCommentId: true },
-    })
-    check('🔴 추가 댓글 하루 상한(500 − 첫 댓글 몫) — 삭제된 과거 500건도 재사용하지 않음',
-      capped.kind === 'blocked' && cappedCap !== null && cappedCap < BOOTSTRAP_DAILY_MAX
-      && capped.blocks.some((x) => x.message.includes(`오늘 상한 ${cappedCap}건`))
-      && cappedRow.status === 'PENDING' && cappedRow.publishedCommentId === null
-      && (await personaRows(pid)).length === 1,
-      `추가 상한 ${cappedCap} · ${JSON.stringify(capped)}`)
+    const overQueue = await injectFollowup(a, pid, stamp(pid, 2, first), 2)
+    const over = await publishCandidateTx(prisma, { id: overQueue, now: new Date(), followupLane: true })
+    check(`🔴 오늘 Persona 댓글 ${OVER_OLD_CAP}건(옛 500 위)이어도 추가 댓글은 하루 건수로 막히지 않는다`,
+      over.kind === 'published' && (await personaRows(pid)).length === 2, JSON.stringify(over))
 
     /**
-     * 🔴 **첫 댓글 몫 — 12-07 재현** (2026-12-08). 오늘 사용이 추가 댓글 상한(500 − 몫)에 닿으면 추가 댓글은 막히고,
-     *    방금 공개돼 첫 댓글을 기다리는 글은 떼어 둔 몫으로 무인 첫 댓글을 받는다(합 ≤ 500).
+     * 🔴 **저녁 글 — 옛 500 소진 재현** (2026-12-10 · 12-07 사고 꼴). 오늘 이미 600건이 나간 뒤 방금 공개된 글이
+     *    무인 첫 댓글을 받고, 이어서 추가 댓글도 받는다. 첫 댓글 돈 몫(`firstCommentReserveOf`)은 같은 조회로 그 글을 센다.
      */
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const ra = await persona('P01'); const rb = await persona('P02'); const rc = await persona('P03'); const rf = await persona('P04')
@@ -906,20 +901,14 @@ async function main(): Promise<void> {
     const rNow = new Date()
     const rDayStart = new Date(kstDayStartMs(rNow.getTime()))
     const rReserve = firstCommentReserveOf(await countManagedPostsToday(prisma, rDayStart, rNow), STAGE)
-    const rCap = followupDailyCapOf(rReserve)
-    const usedBefore = await prisma.comment.count({ where: { commentOrigin: 'PERSONA', createdAt: { gte: rDayStart } } })
-    check('🔴 첫 댓글 몫 — 5분 전 공개 글이 기다리는 글로 든다(트랜잭션과 같은 조회)',
-      rReserve !== null && rReserve.awaiting === 1 && rCap !== null && rCap === BOOTSTRAP_DAILY_MAX - rReserve.reserve, rReserve?.detail ?? 'null')
-    const fill = (rCap ?? 0) - usedBefore
-    await prisma.comment.createMany({ data: Array.from({ length: Math.max(0, fill) }, (_, i) => ({
-      postId: rFiller, authorId: rf.userId, content: `오늘 추가 댓글 상한 fixture ${i}`,
+    check('🔴 첫 댓글 돈 몫 — 5분 전 공개 글이 기다리는 글로 든다(트랜잭션과 같은 조회)',
+      rReserve !== null && rReserve.awaiting === 1, rReserve?.detail ?? 'null')
+    await prisma.comment.createMany({ data: Array.from({ length: OVER_OLD_CAP }, (_, i) => ({
+      postId: rFiller, authorId: rf.userId, content: `저녁 전 하루 사용 fixture ${i}`,
       source: 'SYSTEM' as const, commentOrigin: 'PERSONA' as const, personaId: rf.id,
       isDeleted: true, createdAt: new Date(rNow.getTime() - MIN),
     })) })
-    const rFuQueue = await injectFollowup(ra, rPid, stamp(rPid, 2, rFirst), 2)
-    const rFu = await publishCandidateTx(prisma, { id: rFuQueue, now: new Date(), followupLane: true })
-    check('🔴 🔴 오늘 사용 = 500 − 몫 → 추가 댓글은 막힌다(떼어 둔 몫을 쓰지 않는다)',
-      rFu.kind === 'blocked' && rFu.blocks.some((x) => x.message.includes(`오늘 상한 ${rCap}건`)), JSON.stringify(rFu))
+    const usedBefore = await prisma.comment.count({ where: { commentOrigin: 'PERSONA', createdAt: { gte: rDayStart } } })
     const rAutoQueue = (await prisma.personaApprovalQueue.create({
       data: {
         personaId: rc.id, targetPostId: rWaiting, status: 'PENDING',
@@ -932,10 +921,14 @@ async function main(): Promise<void> {
       select: { id: true },
     })).id
     const rAuto = await publishCandidateTx(prisma, { id: rAutoQueue, now: new Date(), autoLane: true })
+    check(`🔴 🔴 하루 ${usedBefore}건 뒤 저녁 글도 무인 첫 댓글을 받는다(옛 판은 500 에서 0)`,
+      rAuto.kind === 'published', JSON.stringify(rAuto))
+    const rFuQueue = await injectFollowup(ra, rPid, stamp(rPid, 2, rFirst), 2)
+    const rFu = await publishCandidateTx(prisma, { id: rFuQueue, now: new Date(), followupLane: true })
     const usedAfter = await prisma.comment.count({ where: { commentOrigin: 'PERSONA', createdAt: { gte: rDayStart } } })
-    check('🔴 🔴 같은 순간 첫 댓글은 떼어 둔 몫으로 발행된다 · 합 ≤ 500',
-      rAuto.kind === 'published' && usedAfter === (rCap ?? 0) + 1 && usedAfter <= BOOTSTRAP_DAILY_MAX,
-      `사용 ${usedBefore} → ${usedAfter} · ${JSON.stringify(rAuto)}`)
+    check('🔴 🔴 같은 저녁 추가 댓글도 발행된다 — 하루 합이 옛 500 을 넘는다',
+      rFu.kind === 'published' && usedAfter === usedBefore + 2 && usedAfter > 500,
+      `사용 ${usedBefore} → ${usedAfter} · ${JSON.stringify(rFu)}`)
 
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const aa = await persona('P01'); const bb = await persona('P02')

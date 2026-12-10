@@ -17,7 +17,7 @@ import {
 } from '../src/lib/persona-comment-governor'
 import {
   judgePlannerPersona, judgePlannerPost, planCommentDistribution, priorityOf,
-  type PlanBlock,
+  type PlanBlock, PLANNER_SLOTS_PER_POST,
   FRESHNESS_MAX_DAYS, type PlannerPersona, type PlannerPost,
 } from '../src/lib/persona-comment-planner'
 import {
@@ -41,7 +41,7 @@ import { join } from 'node:path'
 
 /** fixture 전용 — 중간 디렉터리까지 만든다 */
 import {
-  BOOTSTRAP_DAILY_MAX, BOOTSTRAP_SLOTS_PER_POST, countManagedPosts, judgeBootstrapBudget,
+  countManagedPosts, judgeBootstrapBudget,
 } from '../src/lib/persona-comment-bootstrap-budget'
 import { countManagedPostsToday, type PostReader } from '../src/lib/persona-comment-bootstrap-source'
 import { AUTO_PERSONA_COMMENTS_PER_POST_MAX } from '../src/lib/persona-comment-auto-lane'
@@ -73,7 +73,7 @@ import {
   type EnqueueFacts, type TxRecheckFacts,
 } from '../src/lib/persona-comment-queue'
 import {
-  COMMENT_RUNNER_LABEL, COMMENT_RUNNER_SCRIPT, COMMENT_RUNNER_SLOTS,
+  COMMENT_RUNNER_DAILY_CAPACITY, COMMENT_RUNNER_LABEL, COMMENT_RUNNER_SCRIPT, COMMENT_RUNNER_SLOTS,
   readRunnerState, renderCommentRunnerPlist,
 } from './lib/persona-comment-runner-template'
 import {
@@ -2981,12 +2981,12 @@ console.log('㉘ runner schedule 템플릿 — 만들되 올리지 않는다')
   check('🔴 RunAtLoad 가 false 다 — 올리는 순간 돌지 않는다', plist.includes('<key>RunAtLoad</key><false/>'))
   check('🔴 label 이 정본과 같다', plist.includes(COMMENT_RUNNER_LABEL))
   /**
-   * 🔴 **댓글 회차는 하루 상한에서 역산한다** (2026-09-11 계약 교체).
+   * 🔴 **댓글 회차는 하루 댓글 용량에서 역산한다** (2026-09-11 계약 교체 · 12-10 용량 = 글 × 글당 상한).
    *    옛 판은 하루 1회(19:40)를 손으로 적어 두었다 — 한 회차 발행 상한이 25 건이라
-   *    schedule 만으로 이미 25/day 가 천장이었고, 500/day 목표와 정면으로 어긋났다.
+   *    schedule 만으로 이미 25/day 가 천장이었고, 글 증가를 따라가는 댓글과 정면으로 어긋났다.
    */
-  check('🔴 슬롯이 하루 상한에서 역산한 값이다',
-    COMMENT_RUNNER_SLOTS.length === planCommentLoopSchedule(BOOTSTRAP_DAILY_MAX).runs)
+  check('🔴 슬롯이 하루 댓글 용량에서 역산한 값이다',
+    COMMENT_RUNNER_SLOTS.length === planCommentLoopSchedule(COMMENT_RUNNER_DAILY_CAPACITY).runs)
   check('🔴 plist 가 그 슬롯을 전부 적는다',
     COMMENT_RUNNER_SLOTS.every((sl) =>
       plist.includes(`<key>Hour</key><integer>${sl.hour}</integer>`
@@ -3302,7 +3302,7 @@ console.log('㉝ runner 와 모델 정본')
   check('🔴 health 가 bootstrap 을 저장된 Gate 에서 센다',
     healthSrc.includes('judgeGateReport({ gates, status: r.gateStatus })'))
   const publishedTodayBlock = healthSrc.match(/const publishedToday =[\s\S]*?\.catch\(\(\) => null\)/)?.[0] ?? ''
-  check('🔴 health 하루 500 잔량은 삭제 이력도 소비한 발행 사건으로 센다',
+  check('🔴 health 오늘 발행 수는 삭제 이력도 소비한 발행 사건으로 센다(재검사 · organic 일 cap 과 같은 셈)',
     publishedTodayBlock.includes("commentOrigin: 'PERSONA'") && !publishedTodayBlock.includes('isDeleted: false'))
   /**
    * 🔴 **집계해 놓고 버리면 소용이 없다.**
@@ -4973,8 +4973,9 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
   const facts = (over: Record<string, unknown> = {}): never => ({
     window: win, mode: 'shadow' as const, publishedToday: 0, killSwitchOff: true, ...over,
   } as never)
-  /** 오늘 관리형 글 n 편이 전부 새 글일 때의 열린 자리 */
-  const slotsFor = (posts: number): number => posts * BOOTSTRAP_SLOTS_PER_POST
+  /** 오늘 관리형 글 n 편이 전부 새 글일 때의 열린 자리 — 글당 구조 상한(지금 20 · 2026-12-10 옛 운영 예산 5 삭제) */
+  const K = PERSONA_COMMENTS_PER_POST_MAX
+  const slotsFor = (posts: number): number => posts * PERSONA_COMMENTS_PER_POST_MAX
 
   /** 🔴 ① 실회원 0 이어도 글이 있으면 예산이 생긴다 — 이것이 이번 변경의 전부다 */
   const boot = judgeReadiness(facts({
@@ -4982,7 +4983,7 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
     bootstrap: { openSlots: slotsFor(10), publishedToday: 0, killSwitchOff: true },
   }))
   check('🟢 bootstrap 은 실회원 0 에서도 allowance 가 난다',
-    boot.allowance.cap === 50 && boot.allowance.remaining === 50)
+    boot.allowance.cap === 10 * K && boot.allowance.remaining === 10 * K)
   check('🔴 같은 입력을 organic 으로 보면 0 이다',
     judgeReadiness(facts({ stage: 'organic' })).allowance.remaining === 0)
   check('🔴 organic 이 0 인 이유는 실사용자 0 이다',
@@ -4998,25 +4999,24 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
     judgeReadiness(facts({
       window: busy, stage: 'bootstrap-review',
       bootstrap: { openSlots: slotsFor(4), publishedToday: 0, killSwitchOff: true },
-    })).allowance.cap === 20)
+    })).allowance.cap === 4 * K)
 
   /**
-   * 🔴 ③ **글 1/10/100 → 댓글 5/50/500.** 단기 정본의 핵심 수다.
-   *    옛 판은 coverage 50% · 일 100 이었고, 그 둘이 "글당 1~5" 를 조용히 잘랐다.
+   * 🔴 ③ **글 1/10/50/60/100 → 남은 자리 = 글 × 글당 상한 — 하루 건수 상한은 없다** (2026-12-10 · 500 삭제).
+   *    옛 판은 coverage 50% · 일 100 이었고(글당 1~5 를 잘랐다), 그 뒤 일 500 이 저녁 글을 굶겼다(12-07~09 19시 소진).
+   *    남는 막음은 글당 상한과 돈(댓글 장부)뿐이다 — 하루 최대는 저절로 「글당 상한 × 그날 글 수」다.
    */
   const leftFor = (posts: number, used = 0): number => judgeBootstrapBudget({
     openSlots: slotsFor(posts), publishedToday: used, killSwitchOff: true,
   }).remaining
-  check('🟢 글 1 → 남은 자리 5', leftFor(1) === 5)
-  check('🟢 글 10 → 남은 자리 50', leftFor(10) === 50)
-  check('🟢 글 100 → 남은 자리 500', leftFor(100) === 500)
-  check('🔴 글 200 이어도 500 을 넘지 않는다', leftFor(200) === BOOTSTRAP_DAILY_MAX)
-  check('🔴 글 1000 이어도 500 을 넘지 않는다', leftFor(1000) === BOOTSTRAP_DAILY_MAX)
-  check('🔴 500 을 다 쓰면 자리가 남아도 0', leftFor(200, BOOTSTRAP_DAILY_MAX) === 0)
-  check('🔴 절대 상한은 구조 상한이 아니라 운영 예산 기준 5 × 100이다',
-    BOOTSTRAP_DAILY_MAX === 100 * BOOTSTRAP_SLOTS_PER_POST)
-  check('🔴 구조 상한(대화 계획의 가장 큰 크기)이 운영 예산 기준을 부풀리지 않는다',
-    PERSONA_COMMENTS_PER_POST_MAX === THREAD_SIZE_CAP && BOOTSTRAP_SLOTS_PER_POST === 5)
+  check(`🟢 글 1 → 남은 자리 ${K}`, leftFor(1) === K)
+  check(`🟢 글 10 → 남은 자리 ${10 * K}`, leftFor(10) === 10 * K)
+  check(`🔴 반례 — 글 50 → 남은 자리 ${50 * K}(옛 500 위) · 하루 건수가 자르지 않는다`, leftFor(50) === 50 * K && 50 * K > 500)
+  check(`🔴 반례 — 글 60 → 남은 자리 ${60 * K}`, leftFor(60) === 60 * K)
+  check('🔴 반례 — 오늘 이미 600건을 썼어도 남은 자리가 그대로 남는다(자정까지 0 이 되지 않는다)', leftFor(60, 600) === 60 * K)
+  check(`🟢 글 100 → 남은 자리 ${100 * K}`, leftFor(100) === 100 * K)
+  check('🔴 남은 자리의 글당 기준은 구조 상한(대화 계획의 가장 큰 크기) 하나다',
+    PERSONA_COMMENTS_PER_POST_MAX === THREAD_SIZE_CAP)
 
   /**
    * 🔴 ③-b **오늘 발행 수를 두 번 빼지 않는다** (2026-09-11 회귀 잠금).
@@ -5028,7 +5028,7 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
   const drain = (posts: number): number => {
     let published = 0
     let filled = 0
-    for (let i = 0; i < 2_000; i += 1) {
+    for (let i = 0; i < 10_000; i += 1) {
       const b = judgeBootstrapBudget({
         openSlots: slotsFor(posts) - filled, publishedToday: published, killSwitchOff: true,
       })
@@ -5038,11 +5038,12 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
     }
     return published
   }
-  check('🟢 글 1편은 정확히 5건까지 나간다 (옛 산식은 3건에서 멈췄다)', drain(1) === 5)
-  check('🟢 글 100편은 정확히 500건까지 나간다 (옛 산식은 250건에서 멈췄다)', drain(100) === 500)
+  check(`🟢 글 1편은 정확히 ${K}건까지 나간다 (옛 이중 차감 산식은 절반에서 멈췄다)`, drain(1) === K)
+  check(`🔴 글 60편은 ${60 * K}건까지 나간다 — 옛 500 에서 멈추지 않는다`, drain(60) === 60 * K && drain(60) > 500)
+  check(`🟢 글 100편은 정확히 ${100 * K}건까지 나간다`, drain(100) === 100 * K)
   /** 🔴 트랜잭션이 `cap - used` 로 다시 빼도 같은 값이어야 한다 */
   check('🔴 cap - used 가 remaining 과 같다 — 재검증이 이중 차감이 되지 않는다',
-    [0, 1, 4, 250, 499, 500].every((used) => {
+    [0, 1, 4, 250, 499, 500, 600, 1000].every((used) => {
       const b = judgeBootstrapBudget({ openSlots: 500, publishedToday: used, killSwitchOff: true })
       return b.cap - b.used === b.remaining
     }))
@@ -5060,18 +5061,20 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
   check('🔴 자리 수가 count 가 아니면 0(fail-closed)',
     judgeBootstrapBudget({ openSlots: Number.NaN, publishedToday: 0, killSwitchOff: true })
       .remaining === 0)
-  check('🔴 오늘 500 을 다 쓰면 남은 0',
-    judgeBootstrapBudget({ openSlots: 500, publishedToday: 500, killSwitchOff: true })
-      .remaining === 0)
+  check('🔴 오늘 600건(옛 500 위)을 썼어도 남은 자리 40 그대로 — 하루 건수로 0 이 되지 않는다',
+    judgeBootstrapBudget({ openSlots: 40, publishedToday: 600, killSwitchOff: true })
+      .remaining === 40)
+  check('🔴 판정 문장에 옛 「일 상한 잔량 · 절대 500 · 운영 예산 기준 5」가 없다',
+    !/일 상한|절대 |운영 예산/.test(judgeBootstrapBudget({ openSlots: 40, publishedToday: 600, killSwitchOff: true }).reason))
 
   /**
-   * 🔴 ⑤ **글당 남은 자리를 센다.** 4건인 글은 1자리, 5건인 글은 0자리다 —
-   *    옛 판(`hasPersonaComment`)은 1건만 있어도 글을 통째로 뺐다.
+   * 🔴 ⑤ **글당 남은 자리를 센다.** 4건인 글은 상한 − 4 자리, 상한만큼 찬 글은 0자리다 —
+   *    옛 판(`hasPersonaComment`)은 1건만 있어도 글을 통째로 뺐다. 기준은 글당 구조 상한(12-10 · 옛 운영 예산 5 삭제).
    */
   const managed = countManagedPosts([
     { authorKind: 'persona', externalSourced: false, personaCommentCount: 0 },
     { authorKind: 'admin', externalSourced: false, personaCommentCount: 4 },
-    { authorKind: 'persona', externalSourced: false, personaCommentCount: 5 },
+    { authorKind: 'persona', externalSourced: false, personaCommentCount: K },
     { authorKind: 'member', externalSourced: false, personaCommentCount: 0 },
     { authorKind: 'persona', externalSourced: true, personaCommentCount: 0 },
     { authorKind: 'unknown', externalSourced: false, personaCommentCount: 0 },
@@ -5079,17 +5082,17 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
     { authorKind: 'persona', externalSourced: false, personaCommentCount: null },
   ])
   check('🟢 자리가 남은 글은 2편이다 (0건 글 · 4건 글)', managed.eligible === 2)
-  check('🟢 열린 자리는 6개다 (5 + 1)', managed.openSlots === 6)
-  /** 🔴 기존 댓글 0/1/4/5/9/10 → 운영 예산의 남은 자리 5/4/1/0/0/0 */
-  for (const [had, left] of [[0, 5], [1, 4], [4, 1], [5, 0], [9, 0], [10, 0]] as const) {
+  check(`🟢 열린 자리는 ${2 * K - 4}개다 (${K} + ${K - 4})`, managed.openSlots === 2 * K - 4)
+  /** 🔴 기존 댓글 0/1/4/5/상한−1/상한/상한+1 → 남은 자리 상한/상한−1/…/1/0/0 */
+  for (const [had, left] of [[0, K], [1, K - 1], [4, K - 4], [5, K - 5], [K - 1, 1], [K, 0], [K + 1, 0]] as const) {
     const one = countManagedPosts([
       { authorKind: 'persona', externalSourced: false, personaCommentCount: had },
     ])
     check(`🔴 기존 ${had}건 → 남은 자리 ${left}`, one.openSlots === left)
     check(`🔴 기존 ${had}건 → 대상 ${left > 0 ? 1 : 0}편`, one.eligible === (left > 0 ? 1 : 0))
   }
-  check('🔴 운영 예산 기준 5건이 찬 이유를 센다',
-    managed.excluded[`운영 예산 기준 ${BOOTSTRAP_SLOTS_PER_POST}건이 이미 찼다`] === 1)
+  check(`🔴 글당 ${K}건이 찬 이유를 센다`,
+    managed.excluded[`글당 ${PERSONA_COMMENTS_PER_POST_MAX}건이 이미 찼다`] === 1)
   check('🔴 실회원 글은 빠진다', managed.excluded['실회원 글'] === 1)
   check('🔴 외부 커뮤니티 원문은 빠진다', managed.excluded['외부 커뮤니티 원문'] === 1)
   check('🔴 작성자 유형 불명은 빠진다', managed.excluded['작성자 유형 불명'] === 1)
@@ -5097,7 +5100,7 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
   check('🔴 댓글 수 불명은 빠진다', managed.excluded['기존 Persona 댓글 수 불명'] === 1)
   check('🔴 이상한 글 6편이 있어도 회차가 죽지 않는다 — 나머지로 센다',
     judgeBootstrapBudget({ openSlots: managed.openSlots, publishedToday: 0, killSwitchOff: true })
-      .cap === 6)
+      .cap === 2 * K - 4)
 
   /** 🔴 ⑥ 단계 문자열 — 모르면 shadow */
   check('🔴 없으면 shadow', readCommentStage({}).stage === 'shadow')
@@ -5193,8 +5196,8 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
       plan.runs === runs && plan.capacity >= target && plan.slots.length === runs)
   }
   {
-    const plan = planCommentLoopSchedule(BOOTSTRAP_DAILY_MAX)
-    check('🟢 500/day schedule 의 회차 간격이 60분 계약 안이다',
+    const plan = planCommentLoopSchedule(COMMENT_RUNNER_DAILY_CAPACITY)
+    check(`🟢 ${COMMENT_RUNNER_DAILY_CAPACITY}/day(가장 높은 단계 글 × 글당 상한) schedule 의 회차 간격이 60분 계약 안이다`,
       plan.maxGapMinutes !== null && plan.maxGapMinutes <= FIRST_COMMENT_MAX_MINUTES)
     // 🔴 (2026-11-22) 옛 "야간 공백 > 0" 은 08~22 창의 사실이었다 — 24시간 격자에서는 하루 어느 20분 구간에도 회차가 있다
     check('🔴 자정을 넘는 마지막→첫 회차 간격까지 20분 이하다 — 밤에도 공백이 없다',
@@ -5207,9 +5210,9 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
       plan.maxGapMinutes !== null && plan.maxGapMinutes <= COMMENT_RUNNER_MAX_GAP_MINUTES
       && COMMENT_RUNNER_MAX_GAP_MINUTES * FIRST_COMMENT_ATTEMPTS <= FIRST_COMMENT_MAX_MINUTES)
     check('🔴 재시도 바닥은 용량 역산을 줄이지 않는다',
-      plan.runs >= planRunnerSchedule(BOOTSTRAP_DAILY_MAX).runs
+      plan.runs >= planRunnerSchedule(COMMENT_RUNNER_DAILY_CAPACITY).runs
       && planCommentLoopSchedule(0).runs === 0)
-    check('🔴 template 슬롯은 하루 상한에서 역산한 값이다 — 손으로 적지 않는다',
+    check('🔴 template 슬롯은 하루 댓글 용량에서 역산한 값이다 — 손으로 적지 않는다',
       COMMENT_RUNNER_SLOTS.length === plan.runs
       && COMMENT_RUNNER_SLOTS.every((sl, i) =>
         sl.hour === plan.slots[i]!.hour && sl.minute === plan.slots[i]!.minute))
@@ -5236,6 +5239,8 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
   })
   const personas = (n: number): PlannerPersona[] =>
     Array.from({ length: n }, (_, i) => mkPersona(`P${String(i + 1).padStart(2, '0')}`))
+  /** 🔴 planner 시험의 회차 한도 — 넉넉한 수(글 100 × 한 벌 5)일 뿐 하루 상한이 아니다(하루 상한 500 은 12-10 삭제) */
+  const PLAN_LIMIT = 100 * PLANNER_SLOTS_PER_POST
   const plan = (posts: readonly PlannerPost[], people: readonly PlannerPersona[], limit: number) =>
     planCommentDistribution({
       posts, personas: people, limit, nowMs: NOW, recentRoleCounts: {},
@@ -5272,21 +5277,21 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
   }
 
   /**
-   * 🔴 ③ **일반 planner 예산은 글 1/10/100개에서 5/50/500이다.**
+   * 🔴 ③ **일반 planner 한 벌은 글 1/10/100개에서 5/50/500이다**(`PLANNER_SLOTS_PER_POST` — 하루 상한이 아니다).
    *    첫 댓글 loop는 이 결과를 `firstPerPost`로 글당 1건으로 다시 좁히고,
    *    6~10번째는 선택적 대화 전용 profile(40/day)이 맥락을 본 뒤 연다.
    *    예산 계산이 아니라 planner 가 실제로 뽑은 수로 본다.
    */
   for (const [postCount, expected] of [[1, 5], [10, 50], [100, 500]] as const) {
     const posts = Array.from({ length: postCount }, (_, i) => mkPost({ id: `p${i}` }))
-    const r = plan(posts, personas(24), BOOTSTRAP_DAILY_MAX)
+    const r = plan(posts, personas(24), PLAN_LIMIT)
     const perPost = new Map<string, string[]>()
     for (const it of r.items) {
       perPost.set(it.postId, [...(perPost.get(it.postId) ?? []), it.personaCode])
     }
     check(`🟢 글 ${postCount}개 → 댓글 ${expected}건`, r.items.length === expected)
-    check(`🔴 글 ${postCount}개에서 어느 글도 planner 예산 ${BOOTSTRAP_SLOTS_PER_POST}건을 넘지 않는다`,
-      [...perPost.values()].every((v) => v.length <= BOOTSTRAP_SLOTS_PER_POST))
+    check(`🔴 글 ${postCount}개에서 어느 글도 planner 한 벌 ${PLANNER_SLOTS_PER_POST}건을 넘지 않는다`,
+      [...perPost.values()].every((v) => v.length <= PLANNER_SLOTS_PER_POST))
     check(`🔴 글 ${postCount}개에서 같은 글에 같은 Persona 가 두 번 오지 않는다`,
       [...perPost.values()].every((v) => new Set(v).size === v.length))
   }
@@ -5298,7 +5303,7 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
    */
   {
     const posts = Array.from({ length: 20 }, (_, i) => mkPost({ id: `q${i}` }))
-    const r = plan(posts, personas(4), BOOTSTRAP_DAILY_MAX)
+    const r = plan(posts, personas(4), PLAN_LIMIT)
     const perPersona = new Map<string, number>()
     for (const it of r.items) perPersona.set(it.personaCode, (perPersona.get(it.personaCode) ?? 0) + 1)
     check('🟢 한 Persona 가 여러 글에 댓글을 단다',
@@ -5311,19 +5316,19 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
 
   /** 🔴 ④ 억지로 5건을 채우지 않는다 — 붙일 사람이 둘이면 2건이다 */
   {
-    const r = plan([mkPost({ id: 'only' })], personas(2), BOOTSTRAP_DAILY_MAX)
+    const r = plan([mkPost({ id: 'only' })], personas(2), PLAN_LIMIT)
     check('🟢 Persona 가 2명이면 그 글은 2건에서 멈춘다', r.items.length === 2)
   }
 
   /** 🔴 ⑤ 이미 댓글을 단 Persona 는 그 글에 다시 오지 않는다 */
   {
     const r = plan([mkPost({ id: 'p', personaComments: 1, personaCodesOnPost: ['P01'] })],
-      [mkPersona('P01')], BOOTSTRAP_DAILY_MAX)
+      [mkPersona('P01')], PLAN_LIMIT)
     check('🔴 같은 Persona 는 그 글에 다시 달지 않는다', r.items.length === 0)
     check('🔴 사유를 PERSONA_ALREADY_ON_POST 로 말한다',
       r.skipped.some((sk) => sk.blocks.some((b) => b.code === 'PERSONA_ALREADY_ON_POST')))
     const ok = plan([mkPost({ id: 'p', personaComments: 1, personaCodesOnPost: ['P01'] })],
-      [mkPersona('P01'), mkPersona('P02')], BOOTSTRAP_DAILY_MAX)
+      [mkPersona('P01'), mkPersona('P02')], PLAN_LIMIT)
     check('🟢 다른 Persona 는 그 글에 달 수 있다',
       ok.items.length === 1 && ok.items[0]!.personaCode === 'P02')
   }
@@ -5331,7 +5336,7 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
   /** 🔴 ⑥ 열린 대기열도 자리를 먹고, 그 Persona 는 빠진다 */
   {
     const r = plan([mkPost({ id: 'p', openQueuePersonaCodes: ['P01'] })],
-      [mkPersona('P01'), mkPersona('P02')], BOOTSTRAP_DAILY_MAX)
+      [mkPersona('P01'), mkPersona('P02')], PLAN_LIMIT)
     check('🟢 대기열이 1자리를 먹으면 남는 자리는 4개다', r.items.length === 1)
     check('🔴 대기열에 있는 Persona 는 다시 뽑히지 않는다',
       r.items.every((x) => x.personaCode !== 'P01'))
@@ -5340,15 +5345,15 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
   /** 🔴 ⑦ 구조 상한은 10이지만 일반 planner는 5번째 뒤 자리를 차지하지 않는다. */
   {
     const five = plan([mkPost({ id: 'p', personaComments: 5, personaCodesOnPost: ['A', 'B', 'C', 'D', 'E'] })],
-      personas(3), BOOTSTRAP_DAILY_MAX)
+      personas(3), PLAN_LIMIT)
     check('🔴 Persona 댓글 5건 글은 일반 planner가 더 받지 않는다', five.items.length === 0)
     check('🔴 사유는 POST_SLOTS_FULL — 구조 상한과 분리',
       five.skipped.some((sk) => sk.blocks.some((b) => b.code === 'POST_SLOTS_FULL')))
     const nine = plan([mkPost({ id: 'p', personaComments: 9, personaCodesOnPost: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] })],
-      personas(3), BOOTSTRAP_DAILY_MAX)
+      personas(3), PLAN_LIMIT)
     check('🔴 Persona 댓글 9건 글도 일반 planner는 1건을 더 받지 않는다', nine.items.length === 0)
     const ten = plan([mkPost({ id: 'p', personaComments: PERSONA_COMMENTS_PER_POST_MAX, personaCodesOnPost: Array.from({ length: PERSONA_COMMENTS_PER_POST_MAX }, (_, i) => `X${i}`) })],
-      personas(3), BOOTSTRAP_DAILY_MAX)
+      personas(3), PLAN_LIMIT)
     check('🔴 Persona 댓글이 구조 상한인 글은 막힌다', ten.items.length === 0)
     check('🔴 사유를 POST_PERSONA_COMMENTS_FULL 로 말한다',
       ten.skipped.some((sk) => sk.blocks.some((b) => b.code === 'POST_PERSONA_COMMENTS_FULL')))
@@ -5390,8 +5395,9 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
       !tx({ personaAlreadyOnPost: true }).ok && !tx({ personaAlreadyOnPost: true, personaRepeatAllowed: false }).ok)
     check('🔴 발행: 같은 Persona 여부를 모르면 막는다(fail-closed)',
       !tx({ personaAlreadyOnPost: null }).ok)
-    check('🔴 발행: 500 을 다 쓰면 막힌다', !tx({ publishedTodayInTx: 500 }).ok)
-    check('🟢 발행: 499 까지는 자리가 있다', tx({ publishedTodayInTx: 499 }).ok)
+    // 🔴 공통 재검사의 「총 상한 − 오늘 사용」 비교(organic 일 cap · 추가 댓글 profile · bootstrap 남은 자리가 같은 모양으로 쓴다)
+    check('🔴 발행: 총 상한을 다 쓰면 막힌다(organic 총 상한 500 fixture)', !tx({ publishedTodayInTx: 500 }).ok)
+    check('🟢 발행: 총 상한 − 1 까지는 자리가 있다', tx({ publishedTodayInTx: 499 }).ok)
   }
 }
 

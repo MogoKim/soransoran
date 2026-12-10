@@ -14,7 +14,7 @@
  *      ④ 사람이 누르지 않은 발행은 **이 단계 · 자동 주체 · PENDING** 에서만 연다
  *
  * 🔴 **기존 규칙을 대신하지 않는다.** 댓글 관문 · 실회원 댓글 3건 · 같은 Persona 두 번 ·
- *    kill switch · 일일 상한 · provenance · 생활사는 `recheckBeforePublish` · `planPublish` 가
+ *    kill switch · 레인별 총 상한 · provenance · 생활사는 `recheckBeforePublish` · `planPublish` 가
  *    **같은 트랜잭션 안에서** 그대로 본다. 이 파일은 그 위에 넷을 더할 뿐 하나도 빼지 않는다.
  */
 
@@ -227,10 +227,27 @@ export const COMMENT_LOOP_BUDGET_ENV = {
  *      적재율 0.93(11-22 호출 182 → 댓글 170) — D30(11-22) 장부 하루 $0.32. D50(글 50편)은 `deriveCommentScale` 장부 기대값이
  *      평균 6 에서 $0.57~0.61 · 평균 7 에서 $0.66~0.72 다. 상한 근처에서는 진행 중 호출의 예약금이 먼저 잡혀 그만큼 일찍 막힌다.
  *      창업자 11-19 승인 D30 총비용 $3.00 안 — 공급 승인 천장 $1.80 + 댓글 $0.90 + 감사 $0.30 = $3.00.
- *    · `d50` $1.50 — 그날 결정이 D50 인 날만(창업자 11-24 승인 · 평균 7 + 뜨거운 글의 장부 기대 $0.66~0.96 위에 예약금 여유).
- *      D50 총비용 $5.00 안 — $1.80 + $1.50 + $0.30 = $3.60.
+ *    · `d50` $2.50 — 그날 결정이 D50 인 날만. 🔴 **하루 건수 상한(500)을 지운 뒤 두 댓글 레인의 유일한 하루 브레이크다**
+ *      (2026-12-10 · 창업자 「500 삭제 · 공격적으로」 · 메인 추천 막는 선 $2.5). 근거: 댓글 장부 실측 하루 $1.118(12-07) ·
+ *      $1.232(12-08) · $1.008(12-09) — 그날 500건(옛 건수 상한)이 건당 약 $0.0022 다. 정상 날의 2배라 정상 날은 닿지 않고
+ *      생성 폭주 같은 사고만 멈춘다(새 생성만 · 이미 적재된 후보 발행은 유료 호출이 없어 그대로 돈다).
+ *      옛 값 $1.50(11-24 승인)은 500 이 건수를 먼저 막던 때의 값이다. 운영 막는 선은 env 로 정한다(이 천장 이하로만).
+ *      공급 100(D100 단계)이 생기면 그 단계 칸($5)을 이 표에 더한다 — 지금 `RuntimeStage` 에는 d100 이 없다.
  */
-export const COMMENT_DAILY_USD_CAP = { base: 0.9, d50: 1.5 } as const
+export const COMMENT_DAILY_USD_CAP = { base: 0.9, d50: 2.5 } as const
+
+/**
+ * 🔴 **댓글 지출 알림 선(USD) — 막지 않는다** (2026-12-10). 넘으면 `ops:status` 댓글 줄에 한 줄 — 아침 보고가 옮겨 적는다.
+ *    큰 장애 알림이 아니다 — 막는 선(`COMMENT_DAILY_USD_CAP`)에 닿기 전에 사람이 원인을 볼 기회다.
+ *    정상 날 최대 $1.232(12-08) 위 · D50 막는 선 $2.50 아래.
+ */
+export const COMMENT_DAILY_USD_NOTICE = 1.8
+
+/** 🔴 알림 선을 넘은 날의 한 줄 — 넘지 않았거나 쓴 금액을 모르면 null(지어내지 않는다) */
+export function commentSpendNoticeOf(spentUsd: number | null): string | null {
+  if (spentUsd === null || !Number.isFinite(spentUsd) || spentUsd < COMMENT_DAILY_USD_NOTICE) return null
+  return `🟡 댓글 지출 $${spentUsd.toFixed(2)} ≥ 알림 선 $${COMMENT_DAILY_USD_NOTICE.toFixed(2)} — 막지 않음 · 원인 확인(아침 보고 한 줄)`
+}
 
 /**
  * 🔴 **그날 단계의 댓글 천장.** `d50` 이면 d50 칸, 그 밖(d1~d30 · 모름 = null)은 base — 🔴 null 을 내지 않는다.
@@ -244,7 +261,7 @@ export const commentDailyCapOf = (stage: RuntimeStage | null): number =>
 export const COMMENT_LOOP_DAILY_USD_DEFAULT = 0.2
 /**
  * **첫 댓글** 한 회차 유료 요청 상한 기본값. 추가 댓글은 자기 장부 회차와 자기 상한(profile)을 쓴다(`followupRunRequestCap`).
- * 근거(2026-11-25 · D50 첫 댓글 10분): 한 글 후보 한 벌(`BOOTSTRAP_SLOTS_PER_POST` 5) + 같은 회차 재시도 한 벌(5) = 10.
+ * 근거(2026-11-25 · D50 첫 댓글 10분): 한 글 후보 한 벌(`PLANNER_SLOTS_PER_POST` 5) + 같은 회차 재시도 한 벌(5) = 10.
  * 하루 지출은 이 값이 아니라 하루 상한(`commentDailyCapOf`)이 막는다.
  */
 export const COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT = 10

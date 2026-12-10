@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 첫 댓글 몫 검사 — 하루 Persona 댓글 500 에서 첫 댓글 몫을 먼저 뗀다 (2026-12-08 · W6)
+ * 🔴 첫 댓글 돈 몫 검사 — 하루 건수 상한 없이(2026-12-10 · 500 삭제) 돈 하나로 막는 하루를 흉내 낸다 (2026-12-08 · W6 → 12-10)
  *
  *   npm run check:first-comment-reserve
  *
@@ -8,14 +8,20 @@
  * 변이 시험(`first-comment-reserve-mutation.mts`)이 `RESERVE_MODULE` 로 변이 모듈을 주입한다.
  *
  * 잡는 것
- *   ① 낮에 추가 댓글이 많아도 저녁 공개 글의 첫 댓글 자리가 남는다(12-07 재현 · 통과선 48/50 · 판정 창 10분)
- *   ② 남은 공개 예정 0 · 기다리는 글 0 이면 추가 댓글이 500 끝까지 쓴다
- *   ③ 하루 내내 첫 댓글 + 추가 댓글 합 ≤ 500
- *   ④ 못 읽으면 추가 댓글만 0 — 첫 댓글 상한은 그대로
- *   ⑤ 읽는 중(3~9분) 글 · 어제 23:5x 글도 기다리는 글로 센다 · 60분 지난 글은 안 센다
+ *   ① 정상 날(글 50) — 돈에 안 막힌다 · 지출 < 알림 선 $1.8 · 첫 댓글 전부 10분 안
+ *   ② 글 60편 날 — 하루 Persona 댓글이 500 을 넘는다 · 돈 말고 막는 것이 없다 · 20시 글도 첫 댓글 + 추가 댓글
+ *   ③ 글이 더 많은 날(120) — 돈 선에서 멈춘다(지출 ≤ 막는 선) · 500 을 넘긴 뒤에 멈춘다
+ *   ④ 몫을 모르면 추가 댓글만 0 — 첫 댓글은 그대로
+ *   ⑤ 몫 재료 — 읽는 중(3~9분) 글 · 어제 23:5x 글도 기다리는 글로 센다 · 60분 지난 글은 안 센다
+ *   감도 — 돈이 빠듯한 날 몫을 끄면 낮의 추가 댓글이 저녁 첫 댓글 돈을 먹는다(이 줄이 FAIL 이면 흉내가 사고를 재현하지 못한다)
  *
- * 🔴 흉내의 발행 판정은 트랜잭션과 같은 함수(`judgeBootstrapBudget` · `laneAllowanceCapOf`)에
- *    공통 재검사와 같은 비교(`총 상한 − 오늘 사용 > 0` · `recheckBeforePublish`)를 쓴다 — 실제보다 강한 fixture 를 만들지 않는다.
+ * 🔴 흉내는 실제와 같은 함수를 쓴다 — 첫 댓글 자리: `judgeBootstrapBudget` + 공통 재검사 비교(`총 상한 − 오늘 사용 > 0`),
+ *    첫 댓글 돈: `judgeSpend` 의 `DAILY_EXHAUSTED` 비교(정산 + 이번 예약 > 하루 상한이면 막음),
+ *    추가 댓글: `judgeFollowupTick`(첫 댓글 대기 양보 · 공유 장부 − 첫 댓글 돈 몫) 그대로. 실제보다 강한 fixture 를 만들지 않는다.
+ * 🟡 추가 댓글 profile 은 넉넉하게 둔다(건수 10000 · USD 10) — 돈 선(장부)만 남겼을 때를 보려는 것이다.
+ *    운영 profile(하루 513건 · $1.50)은 이보다 먼저 추가 댓글을 멈출 수 있다 — 공급에 비례해 다시 정하는 운영 파일이다.
+ * 🟡 1건 실제 비용 $0.0024 = 정상 날 실측(12-07~09 하루 $1.0~1.23 ÷ 약 500건) · 예약액 = 실제 × 1.5(`COMMENT_LOOP_HEADROOM_DEFAULT`).
+ * 🟡 글마다 원하는 댓글 수(`demand`) — 정상 날은 10(실측 하루 약 500건 ÷ 글 50) · 뜨거운 날은 글당 구조 상한(지금 20).
  */
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,6 +29,11 @@ import { fileURLToPath } from 'node:url'
 import type * as BudgetModule from '../src/lib/persona-comment-bootstrap-budget'
 import { LADDER_RULE } from '../src/lib/ladder-table'
 import { profileOf } from '../src/lib/scale-profile'
+import { FOLLOWUP_PROFILE_ALL_STAGES, FOLLOWUP_PROFILE_VERSION, judgeFollowupTick } from '../src/lib/persona-comment-followup'
+import {
+  COMMENT_DAILY_USD_NOTICE, COMMENT_LOOP_HEADROOM_DEFAULT, commentDailyCapOf, commentSpendNoticeOf,
+} from '../src/lib/persona-comment-auto-lane'
+import { PERSONA_COMMENTS_PER_POST_MAX } from '../src/lib/persona-target-rules'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const M = (await import(process.env.RESERVE_MODULE ?? join(here, '../src/lib/persona-comment-bootstrap-budget.ts'))) as typeof BudgetModule
@@ -65,23 +76,25 @@ function fact(publishedAtMs: number, personaCommentCount: number, authorKind: Au
   check('⑤ 🔴 어제 23:55 글은 자정 뒤에도 기다리는 글이다 · 오늘 공개 수에는 안 든다',
     night.awaitingFirstComment === 1 && night.personaPostsToday === 0, JSON.stringify(night))
   const noClock = M.countManagedPosts([fact(at(11, 58), 0)])
-  check('⑤ 시계 없이 세면 몫 재료는 모름(null) — 지어내지 않는다',
-    noClock.awaitingFirstComment === null && noClock.personaPostsToday === null && noClock.openSlots === 5)
+  check(`⑤ 시계 없이 세면 몫 재료는 모름(null) — 지어내지 않는다 · 자리는 글당 ${PERSONA_COMMENTS_PER_POST_MAX}`,
+    noClock.awaitingFirstComment === null && noClock.personaPostsToday === null && noClock.openSlots === PERSONA_COMMENTS_PER_POST_MAX,
+    `자리 ${noClock.openSlots}`)
 }
 
-// ═════════ 몫 · 추가 상한 ═════════
+// ═════════ 몫 ═════════
 const target = profileOf('d50').dailyTarget
 {
   const r = M.firstCommentReserveOf(M.countManagedPosts([], clockAt(at(0, 1))), 'd50')
   check(`몫 — 자정 직후(공개 0) = d50 목표 ${target}`, r?.reserve === target, r?.detail)
-  check(`추가 상한 — 자정 직후 = 500 − ${target}`, M.followupDailyCapOf(r) === M.BOOTSTRAP_DAILY_MAX - target)
   const done = M.firstCommentReserveOf(M.countManagedPosts(
     Array.from({ length: target }, (_, i) => fact(at(0, 10 + i * 20), 1)), clockAt(at(23, 59))), 'd50')
-  check('② 🔴 남은 공개 예정 0 · 기다리는 글 0 → 몫 0 · 추가 상한 500(상한 끝까지)',
-    done?.reserve === 0 && M.followupDailyCapOf(done) === M.BOOTSTRAP_DAILY_MAX, done?.detail)
+  check('🔴 남은 공개 예정 0 · 기다리는 글 0 → 몫 0(추가 댓글이 장부 끝까지 쓴다)', done?.reserve === 0, done?.detail)
   const over = M.firstCommentReserveOf(M.countManagedPosts(
     Array.from({ length: target + 3 }, (_, i) => fact(at(0, 10 + i * 20), 1)), clockAt(at(23, 59))), 'd50')
   check('목표보다 많이 공개된 날 — 남은 공개 0(음수 몫 없음)', over?.reserve === 0 && over.scheduledLeft === 0)
+  const mid = M.firstCommentReserveOf(M.countManagedPosts(
+    [fact(at(11, 58), 0), ...Array.from({ length: 10 }, (_, i) => fact(at(1, i * 30), 2))], clockAt(at(12, 0))), 'd50')
+  check('몫 = 기다리는 글 + 남은 공개(목표 − 오늘 공개)', mid?.reserve === 1 + (target - 11), mid?.detail)
 }
 
 // ═════════ ④ 모름 ═════════
@@ -91,81 +104,129 @@ const target = profileOf('d50').dailyTarget
   check('④ 그날 단계 모름 → 몫 모름', M.firstCommentReserveOf(m, null) === null)
   check('④ 정본 밖 단계 → 몫 모름', M.firstCommentReserveOf(m, 'd100') === null && M.firstCommentReserveOf(m, 'D50') === null)
   check('④ 시계 없는 셈 → 몫 모름', M.firstCommentReserveOf(M.countManagedPosts([fact(at(11, 58), 0)]), 'd50') === null)
-  check('④ 🔴 몫 모름 → 추가 상한 모름', M.followupDailyCapOf(null) === null)
-  const fuCap = M.laneAllowanceCapOf({ followupLane: true, bootstrapCap: 500, publishedToday: 10, followupProfileRemaining: 100, followupDailyCap: null })
-  check('④ 🔴 추가 상한 모름 → 추가 댓글 총 상한 NaN(공통 재검사가 막는다)', Number.isNaN(fuCap))
-  const firstCap = M.laneAllowanceCapOf({ followupLane: false, bootstrapCap: 37, publishedToday: 10, followupProfileRemaining: null, followupDailyCap: null })
-  check('④ 🔴 몫을 몰라도 첫 댓글 총 상한은 bootstrap 예산 그대로', firstCap === 37)
-  check('추가 댓글 profile 잔량 모름 → NaN',
-    Number.isNaN(M.laneAllowanceCapOf({ followupLane: true, bootstrapCap: 500, publishedToday: 0, followupProfileRemaining: null, followupDailyCap: 450 })))
 }
 
-// ═════════ ①③ 하루 흉내 — 12-07 ═════════
-/**
- * 글 50편(d50 목표) — 낮 43편 + 저녁 7편(19:11 · 19:51 · 20:40 · 21:11 · 21:51 · 22:31 · 23:10 = 12-07 실측 시각) + 어제 23:55 글 1편.
- * 매분: ① 공개 · ② 첫 댓글(공개 6분 뒤부터 · 창 60분 · 매분 재시도) · ③ 추가 댓글 1분 1건(profile 잔량 넉넉 — 낮에 500 을 먹으려 든다).
- * 발행 판정은 트랜잭션과 같은 함수 + 공통 재검사와 같은 비교다.
- */
+// ═════════ 하루 흉내 — 돈 하나로 막는 날 ═════════
+const ACTUAL_USD = 0.0024
+const RESERVE_USD = ACTUAL_USD * COMMENT_LOOP_HEADROOM_DEFAULT
+const CAP_D50 = commentDailyCapOf('d50')
+const ROOMY_PROFILE = {
+  v: FOLLOWUP_PROFILE_VERSION, stage: FOLLOWUP_PROFILE_ALL_STAGES, dailyCount: 10_000, dailyUsd: 10, runMax: 25,
+  perPersonaDailyMax: 99, approvedBy: 'fixture-founder', approvedAt: '2026-12-07T00:00:00+09:00',
+}
+const EVENING = [[19, 11], [19, 51], [20, 0], [20, 40], [21, 11], [21, 51], [22, 31], [23, 10]] as const
 type SimPost = { id: string; publishedAtMs: number; comments: number; firstAtMs: number | null }
-type SimResult = { firstOk: number; closed: number; followups: number; firsts: number; maxUsed: number; misses: string[] }
-function simulateDay(opts: { followupCap: (managed: BudgetModule.ManagedCount) => number | null }): SimResult {
-  const evening = [[19, 11], [19, 51], [20, 40], [21, 11], [21, 51], [22, 31], [23, 10]] as const
-  const posts: SimPost[] = []
-  posts.push({ id: 'yesterday-2355', publishedAtMs: DAY0 - 5 * MIN, comments: 0, firstAtMs: null })
-  for (let i = 0; i < target - evening.length; i++) posts.push({ id: `day-${i}`, publishedAtMs: at(0, 15) + i * 25 * MIN, comments: 0, firstAtMs: null })
-  for (const [h, m] of evening) posts.push({ id: `eve-${h}${m}`, publishedAtMs: at(h, m), comments: 0, firstAtMs: null })
+type SimResult = {
+  firstOk: number; closed: number; firsts: number; followups: number; total: number; spentUsd: number
+  moneyBlocked: number; misses: string[]; eight: SimPost | undefined; evening: number
+}
+/**
+ * 글 `posts` 편 — 낮 글(00:15 부터 19:00 전까지 고르게) + 저녁 8편(19:11 ~ 23:10 · 12-07 실측 시각 + 20:00) + 어제 23:55 글 1편.
+ * 매분: ① 첫 댓글(공개 6분 뒤부터 · 창 60분 · 매분 재시도) · ② 추가 댓글 1건(첫 댓글이 있고 자리가 남은 가장 최근 글).
+ */
+function simulateDay(opts: {
+  posts: number; capUsd: number; demand: number
+  /** 1분에 낼 수 있는 추가 댓글 최대(기본 1) — 회차 판정의 `allowed` 를 넘지 않는다 */
+  followupsPerMinute?: number
+  reserveOf: (managed: BudgetModule.ManagedCount) => BudgetModule.FirstCommentReserve | null
+}): SimResult {
+  const posts: SimPost[] = [{ id: 'yesterday-2355', publishedAtMs: DAY0 - 5 * MIN, comments: 0, firstAtMs: null }]
+  const dayN = opts.posts - EVENING.length
+  const gap = Math.floor((19 * 60 - 15) / dayN)
+  for (let i = 0; i < dayN; i++) posts.push({ id: `day-${i}`, publishedAtMs: at(0, 15) + i * gap * MIN, comments: 0, firstAtMs: null })
+  for (const [h, m] of EVENING) posts.push({ id: `eve-${h}${String(m).padStart(2, '0')}`, publishedAtMs: at(h, m), comments: 0, firstAtMs: null })
+  let settled = 0
   let used = 0
-  let followups = 0
   let firsts = 0
-  let maxUsed = 0
+  let followups = 0
+  let followupUsd = 0
+  let moneyBlocked = 0
   const managedAt = (nowMs: number): BudgetModule.ManagedCount => M.countManagedPosts(
     // 🔴 `countManagedPostsToday` 와 같은 하한 — KST 자정과 "지금 − 60분" 중 이른 쪽
     posts.filter((p) => p.publishedAtMs >= Math.min(DAY0, nowMs - WINDOW) && p.publishedAtMs <= nowMs)
       .map((p) => fact(p.publishedAtMs, p.comments)),
     clockAt(nowMs))
   for (let t = DAY0; t < DAY0 + 24 * 60 * MIN; t += MIN) {
-    // ② 첫 댓글 — 무인 레인(공개 6분 뒤 · 60분 창 · 글당 1건)
+    // ① 첫 댓글 — 자리(예산 + 공통 재검사) 뒤 돈(`judgeSpend` 의 DAILY_EXHAUSTED 비교)
     for (const p of posts) {
       if (p.comments > 0 || t < p.publishedAtMs + 6 * MIN || t - p.publishedAtMs > WINDOW) continue
       const budget = M.judgeBootstrapBudget({ openSlots: managedAt(t).openSlots, publishedToday: used, killSwitchOff: true })
-      const cap = M.laneAllowanceCapOf({ followupLane: false, bootstrapCap: budget.cap, publishedToday: used, followupProfileRemaining: null, followupDailyCap: null })
-      if (cap - used > 0) { p.comments += 1; p.firstAtMs = t; used += 1; firsts += 1 }
+      if (!(budget.cap - used > 0)) continue
+      if (RESERVE_USD > opts.capUsd - settled) { moneyBlocked += 1; continue }
+      p.comments += 1; p.firstAtMs = t; used += 1; firsts += 1; settled += ACTUAL_USD
     }
-    // ③ 추가 댓글 — 첫 댓글이 있는 가장 최근 글에 1건
-    const target3 = [...posts].reverse().find((p) => p.comments > 0 && p.publishedAtMs <= t)
-    if (target3 !== undefined) {
-      const fuCap = M.laneAllowanceCapOf({
-        followupLane: true, bootstrapCap: Number.NaN, publishedToday: used, followupProfileRemaining: 10_000,
-        followupDailyCap: opts.followupCap(managedAt(t)),
-      })
-      if (Number.isFinite(fuCap) && fuCap - used > 0) { target3.comments += 1; used += 1; followups += 1 }
+    // ② 추가 댓글 — 실제 회차 판정 그대로
+    const pending = posts.filter((p) => p.comments === 0 && p.publishedAtMs <= t && t - p.publishedAtMs <= WINDOW).length
+    const reserve = opts.reserveOf(managedAt(t))
+    const tick = judgeFollowupTick({
+      switch: { enabled: true, reason: 'on' }, commentStage: 'bootstrap-auto', killSwitchOff: true,
+      pendingFirstComments: pending, profile: ROOMY_PROFILE, runtimeStage: 'd50',
+      followupsToday: followups, followupUsdToday: followupUsd,
+      commentLedgerRemainingUsd: Math.max(0, opts.capUsd - settled),
+      firstCommentReserveUsd: reserve === null ? null : reserve.reserve * RESERVE_USD,
+      perCallReserveUsd: RESERVE_USD, conversationAudit: { verdict: 'PASS', codes: [], counts: {} },
+    })
+    for (let k = 0; k < Math.min(tick.allowed, opts.followupsPerMinute ?? 1); k++) {
+      const next = [...posts].reverse().find((p) => p.comments > 0 && p.comments < Math.min(opts.demand, PERSONA_COMMENTS_PER_POST_MAX) && p.publishedAtMs <= t)
+      if (next === undefined) break
+      next.comments += 1; used += 1; followups += 1; settled += ACTUAL_USD; followupUsd += ACTUAL_USD
     }
-    maxUsed = Math.max(maxUsed, used)
   }
   // 🔴 하루 판정과 같은 창 — 그날 공개 글 중 공개 뒤 `firstCommentWindowMs`(10분) 안 첫 댓글
   const today = posts.filter((p) => p.publishedAtMs >= DAY0)
   const ok = today.filter((p) => p.firstAtMs !== null && p.firstAtMs - p.publishedAtMs <= LADDER_RULE.firstCommentWindowMs)
   return {
-    firstOk: ok.length, closed: today.length, followups, firsts, maxUsed,
+    firstOk: ok.length, closed: today.length, firsts, followups, total: used, spentUsd: settled, moneyBlocked,
     misses: today.filter((p) => !ok.includes(p)).map((p) => p.id),
+    eight: posts.find((p) => p.id === 'eve-2000'),
+    evening: today.filter((p) => p.id.startsWith('eve-') && ok.includes(p)).length,
   }
 }
+const withReserve = (m: BudgetModule.ManagedCount) => M.firstCommentReserveOf(m, 'd50')
+const fmt = (r: SimResult): string =>
+  `첫 댓글 ${r.firstOk}/${r.closed} · 합 ${r.total}(첫 ${r.firsts} · 추가 ${r.followups}) · $${r.spentUsd.toFixed(3)} · 돈에 막힘 ${r.moneyBlocked}`
 {
-  const floor = Math.ceil(target * LADDER_RULE.firstCommentRatio - 1e-9)
-  const fixed = simulateDay({ followupCap: (m) => M.followupDailyCapOf(M.firstCommentReserveOf(m, 'd50')) })
-  check(`① 🔴 낮에 추가 댓글이 500 을 먹으려 해도 저녁 7편까지 첫 댓글 10분 안 — ${fixed.firstOk}/${fixed.closed} ≥ ${floor}`,
-    fixed.firstOk === fixed.closed && fixed.firstOk >= floor, `누락 ${fixed.misses.join(' · ') || '0'}`)
-  check('③ 🔴 하루 내내 합 ≤ 500', fixed.maxUsed <= M.BOOTSTRAP_DAILY_MAX, `최대 ${fixed.maxUsed}`)
-  check('② 🔴 첫 댓글이 끝나면 추가 댓글이 남은 자리를 끝까지 쓴다(합 = 500)',
-    fixed.maxUsed === M.BOOTSTRAP_DAILY_MAX && fixed.followups === M.BOOTSTRAP_DAILY_MAX - fixed.firsts,
-    `첫 댓글 ${fixed.firsts} · 추가 ${fixed.followups}`)
-  // 하네스 감도 — 몫을 떼지 않던 옛 판(추가 상한 500)은 12-07 처럼 저녁 글을 굶긴다. 이 줄이 FAIL 이면 흉내가 사고를 재현하지 못한다
-  const legacy = simulateDay({ followupCap: () => M.BOOTSTRAP_DAILY_MAX })
-  check(`하네스 감도 — 옛 판(몫 0)은 저녁 글을 굶긴다(${legacy.firstOk}/${legacy.closed} < ${floor})`,
-    legacy.firstOk < floor, `누락 ${legacy.misses.join(' · ')}`)
-  const unknown = simulateDay({ followupCap: () => M.followupDailyCapOf(null) })
+  check(`막는 선 — d50 댓글 장부 하루 $${CAP_D50} · 알림 선 $${COMMENT_DAILY_USD_NOTICE}(막지 않음) < 막는 선`,
+    CAP_D50 === 2.5 && COMMENT_DAILY_USD_NOTICE === 1.8 && COMMENT_DAILY_USD_NOTICE < CAP_D50)
+
+  const normal = simulateDay({ posts: target, capUsd: CAP_D50, demand: 10, reserveOf: withReserve })
+  check(`① 🔴 정상 날(글 ${target} · 글당 10) — 돈에 안 막힌다 · 첫 댓글 전부 10분 안 · 지출 $1.0~1.3 < 알림 선`,
+    normal.moneyBlocked === 0 && normal.firstOk === normal.closed && normal.spentUsd >= 1.0 && normal.spentUsd < 1.3
+    && commentSpendNoticeOf(normal.spentUsd) === null, fmt(normal))
+
+  const sixty = simulateDay({ posts: 60, capUsd: CAP_D50, demand: 10, reserveOf: withReserve })
+  check('② 🔴 글 60편 날 — 하루 Persona 댓글이 500 을 넘는다 · 돈에도 안 막힌다 · 첫 댓글 전부 10분 안',
+    sixty.total > 500 && sixty.total >= 60 * 10 && sixty.moneyBlocked === 0 && sixty.firstOk === sixty.closed, fmt(sixty))
+  check('② 🔴 20:00 글 — 첫 댓글 10분 안 + 추가 댓글(500 을 넘긴 저녁에도)',
+    sixty.eight !== undefined && sixty.eight.firstAtMs !== null && sixty.eight.firstAtMs - sixty.eight.publishedAtMs <= LADDER_RULE.firstCommentWindowMs
+    && sixty.eight.comments >= 2, `20:00 글 댓글 ${sixty.eight?.comments ?? '없음'}`)
+
+  const K = PERSONA_COMMENTS_PER_POST_MAX
+  const many = simulateDay({ posts: 120, capUsd: CAP_D50, demand: K, followupsPerMinute: 3, reserveOf: withReserve })
+  check(`③ 🔴 글 120편 · 글당 ${K} 날 — 500 을 넘긴 뒤 돈 선에서 멈춘다(지출 ≤ $${CAP_D50} · 자리 ${120 * K} 보다 적게 · 알림 줄 있음)`,
+    many.total > 500 && many.total < 120 * K && many.spentUsd <= CAP_D50 + 1e-9 && CAP_D50 - many.spentUsd < RESERVE_USD * 2
+    && commentSpendNoticeOf(many.spentUsd) !== null, `${fmt(many)} · 저녁 첫 댓글 ${many.evening}/${EVENING.length}`)
+
+  const unknown = simulateDay({ posts: target, capUsd: CAP_D50, demand: 10, reserveOf: () => null })
   check('④ 🔴 몫을 끝내 모르는 날 — 추가 댓글 0 · 첫 댓글은 전부 10분 안',
-    unknown.followups === 0 && unknown.firstOk === unknown.closed, `첫 댓글 ${unknown.firstOk}/${unknown.closed} · 추가 ${unknown.followups}`)
+    unknown.followups === 0 && unknown.firstOk === unknown.closed, fmt(unknown))
+
+  // 감도 — 돈이 빠듯한 날($0.90 · base 천장 · 글마다 상한까지 원함). 몫이 있으면 저녁 첫 댓글이 살고, 몫을 끄면 낮의 추가 댓글이 그 돈을 먹는다
+  const floor = Math.ceil(target * LADDER_RULE.firstCommentRatio - 1e-9)
+  const tight = simulateDay({ posts: target, capUsd: commentDailyCapOf(null), demand: K, reserveOf: withReserve })
+  check(`🔴 빠듯한 날($${commentDailyCapOf(null)}) — 첫 댓글 돈 몫이 저녁 글까지 첫 댓글을 지킨다(${tight.firstOk}/${tight.closed} ≥ ${floor})`,
+    tight.firstOk === tight.closed && tight.firstOk >= floor, `${fmt(tight)} · 누락 ${tight.misses.join(' · ') || '0'}`)
+  const noReserve = simulateDay({
+    posts: target, capUsd: commentDailyCapOf(null), demand: K,
+    reserveOf: (m) => { const r = M.firstCommentReserveOf(m, 'd50'); return r === null ? null : { ...r, reserve: 0 } },
+  })
+  check(`하네스 감도 — 몫을 끄면 빠듯한 날 저녁 글을 굶긴다(${noReserve.firstOk}/${noReserve.closed} < ${floor})`,
+    noReserve.firstOk < floor, `${fmt(noReserve)} · 누락 ${noReserve.misses.length}편`)
+
+  // ℹ️ 판정 아님 — 공급이 그날 목표(d50 50)를 넘고 글마다 상한까지 원하는 날. 몫의 「남은 공개」는 목표까지만 세서
+  //    목표를 넘긴 저녁 글은 「기다리는 글」로만 지켜진다 — 돈이 바닥나는 날 그 글이 첫 댓글을 놓칠 수 있다(보고 발견).
+  const hot60 = simulateDay({ posts: 60, capUsd: CAP_D50, demand: K, reserveOf: withReserve })
+  lines.push(`ℹ️ 참고(판정 아님) — 글 60편 · 글당 ${K} 날: ${fmt(hot60)} · 저녁 첫 댓글 ${hot60.evening}/${EVENING.length} · 누락 ${hot60.misses.join(' · ') || '0'}`)
 }
 
 for (const l of lines) console.log(l)

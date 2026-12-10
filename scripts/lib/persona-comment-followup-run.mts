@@ -44,7 +44,7 @@ import { judgeRealMember } from '../../src/lib/real-member-gate'
 import { commentLifeBlocksOf, publishCandidateTx, type PublishTxResult } from '../../src/lib/persona-publish-tx'
 import { kstDayStart } from '../../src/lib/persona-cap'
 import { countManagedPostsToday } from '../../src/lib/persona-comment-bootstrap-source'
-import { firstCommentReserveOf, followupDailyCapOf } from '../../src/lib/persona-comment-bootstrap-budget'
+import { firstCommentReserveOf } from '../../src/lib/persona-comment-bootstrap-budget'
 import { tallyOf, type LedgerEntry } from '../../src/lib/llm-ledger'
 import { priceOf } from '../../src/lib/llm-pricing'
 import { COMMENT_CALL_SHAPE } from '../../src/lib/persona-comment-cost'
@@ -535,18 +535,13 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const remainingUsd = tally === null || deps.ledger.capUsd === null ? null
     : Math.max(0, deps.ledger.capUsd - tally.settledUsd - tally.openReservedUsd)
   /**
-   * 🔴 **첫 댓글 몫 — 돈과 건수가 같은 수를 쓴다** (2026-12-08). 정의는 `firstCommentReserveOf` 하나다 —
+   * 🔴 **첫 댓글 돈 몫** (2026-12-08 · 12-10 건수 몫 삭제). 정의는 `firstCommentReserveOf` 하나다 —
    *    관리형 글 조회(`countManagedPostsToday`)는 첫 댓글 예산 · 발행 트랜잭션과 같은 함수다.
-   *    옛 판은 여기 인라인 식으로 돈 몫만 셌고(기다리는 글 = `isAutoLaneCandidatePost` → 읽는 중 3~9분 글이 빠졌다),
-   *    건수(하루 500)에는 몫을 떼지 않아 12-07 저녁 6편이 첫 댓글 0 이었다.
+   *    🔴 하루 건수 상한(500)이 없어져 공유 장부가 두 레인의 유일한 하루 브레이크다 — 이 몫이 저녁 글의 첫 댓글 돈을 남긴다.
    */
   const reserve = firstCommentReserveOf(await countManagedPostsToday(prisma, dayStart, now), deps.runtimeStage)
   if (reserve !== null) lines.push(reserve.detail)
   const firstReserveUsd = reserve === null || !Number.isFinite(perCall) ? null : reserve.reserve * perCall
-  // 🔴 발행 트랜잭션과 같은 셈 — 오늘(KST) PERSONA 댓글 전부(삭제 포함 · 삭제는 쓴 자리를 돌려주지 않는다)
-  const personaCommentsToday = await prisma.comment.count({
-    where: { commentOrigin: 'PERSONA', createdAt: { gte: dayStart } },
-  }).catch(() => null)
   const tick = judgeFollowupTick({
     switch: sw, commentStage: (deps.env.SORAN_PERSONA_COMMENT_STAGE ?? '').trim(), killSwitchOff: await (async () => {
       try {
@@ -557,7 +552,6 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     pendingFirstComments, profile: deps.profile, runtimeStage: deps.runtimeStage,
     followupsToday: fuRows.length, followupUsdToday, commentLedgerRemainingUsd: remainingUsd,
     firstCommentReserveUsd: firstReserveUsd, perCallReserveUsd: perCall, conversationAudit: deps.conversationAudit,
-    followupDailyCap: followupDailyCapOf(reserve), personaCommentsToday,
   })
   lines.push(`추가 댓글 회차 ${tick.detail}`)
   let allowed = tick.allowed

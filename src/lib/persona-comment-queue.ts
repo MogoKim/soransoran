@@ -394,6 +394,10 @@ export function recheckBeforePublish(f: TxRecheckFacts): TxRecheckVerdict {
    *
    * 🔴 `remaining` 은 **트랜잭션 안에서 다시 센 사용량으로 계산한 값**이어야 한다.
    *    밖에서 센 값은 그 사이 다른 후보가 가져간 자리를 모른다.
+   *
+   * 🔴 **하루 건수 상한은 여기 없다** (2026-12-10 · 500 삭제). 레인마다 총 상한이 다르다 —
+   *    `organic` = 30% ratio · 일 cap(`judgeReadiness`) · bootstrap 첫 댓글 = 남은 자리 + 오늘 사용(빼면 남은 자리만 남는다) ·
+   *    추가 댓글 = 오늘 사용 + profile 잔량(`persona-publish-tx`). 이 비교는 그 셋을 같은 모양으로 다시 볼 뿐이다.
    */
   if (!isCount(f.allowanceCap) || !isCount(f.publishedTodayInTx)) {
     blockers.push('트랜잭션 안에서 상한·사용량을 세지 못했다 — 상한을 지킬 수 없다(fail-closed)')

@@ -25,10 +25,10 @@ const MUTATIONS: Mutation[] = [
   { name: '첫 댓글 양보 제거', from: 'else if (f.pendingFirstComments > 0)', to: 'else if (false)' },
   { name: 'kill switch 모름을 통과', from: 'if (f.killSwitchOff !== true)', to: 'if (f.killSwitchOff === false)' },
   { name: '공유 장부 첫 댓글 몫 무시', from: '- (f.firstCommentReserveUsd as number))', to: '- 0)' },
-  { name: '회차 상한 제거', from: 'Math.min(P.runMax, countLeft, dayLeft, byMoney)', to: 'Math.min(countLeft, dayLeft, byMoney)' },
-  // ── 첫 댓글 몫을 뗀 하루 상한(2026-12-08) ──
-  { name: '🔴 회차가 추가 댓글 하루 잔량을 무시', from: 'Math.min(P.runMax, countLeft, dayLeft, byMoney)', to: 'Math.min(P.runMax, countLeft, byMoney)' },
-  { name: '🔴 추가 상한 모름을 통과', from: 'if (!isCount(f.followupDailyCap) || !isCount(f.personaCommentsToday)) {', to: 'if (false) {' },
+  { name: '회차 상한 제거', from: 'Math.min(P.runMax, countLeft, byMoney)', to: 'Math.min(countLeft, byMoney)' },
+  // ── 첫 댓글 돈 몫(2026-12-08 · 12-10 하루 건수 상한 500 삭제 뒤 남은 하루 브레이크) ──
+  { name: '🔴 회차가 돈 잔량을 무시', from: 'Math.min(P.runMax, countLeft, byMoney)', to: 'Math.min(P.runMax, countLeft)' },
+  { name: '🔴 첫 댓글 돈 몫 모름을 통과', from: '[f.followupUsdToday, f.commentLedgerRemainingUsd, f.firstCommentReserveUsd, f.perCallReserveUsd]', to: '[f.followupUsdToday, f.commentLedgerRemainingUsd, f.perCallReserveUsd]' },
   { name: '삭제 뒤 live 순번 재사용', from: 'ordinal: historicalPersonaCount + 1', to: 'ordinal: personaCount + 1' },
   { name: '실회원 1~2건 축소 제거', from: 'liveReal.length > 0 ? FOLLOWUP_EXTRA_WITH_MEMBERS_MAX', to: 'liveReal.length > 0 ? FOLLOWUP_EXTRA_PER_POST_MAX' },
   { name: '마지막 말 실회원 STOP 제거', from: "if (latest !== undefined && (latest.commentOrigin === 'MEMBER'", to: "if (false && (latest!.commentOrigin === 'MEMBER'" },
