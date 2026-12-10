@@ -29,7 +29,7 @@ import {
   type LaneStatus, type OpsLane, type CostVerdict,
 } from '../src/lib/ops-status'
 import { kstDateString } from '../src/lib/release-canary'
-import { commentDailyCapOf, commentSpendNoticeOf } from '../src/lib/persona-comment-auto-lane'
+import { commentDailyCapOf } from '../src/lib/persona-comment-auto-lane'
 import type { RuntimeStage } from '../src/lib/scale-profile'
 import { CONTROLLER_ENV } from '../src/lib/stage-decision-store'
 import { readStageDecision } from '../src/lib/stage-decision-repo'
@@ -188,9 +188,6 @@ async function main(): Promise<void> {
       notes.push(todayRelease === null
         ? `🟡 단계 미확인 — 오늘 결정을 읽지 못했다 · 댓글 천장은 base $${commentDailyCapOf(null).toFixed(2)} 로 본다`
         : `댓글 천장 — 오늘 결정 공개 ${todayRelease} · $${commentDailyCapOf(todayRelease).toFixed(2)}`)
-      // 🔴 알림 선(막지 않음) — 넘은 날만 한 줄. 하루 건수 상한이 없어져 돈이 유일한 하루 브레이크다(2026-12-10)
-      const notice = commentSpendNoticeOf(cost.commentLedger.spentUsd)
-      if (notice !== null) notes.push(notice)
     }
     if ((lane === 'supply' || lane === 'comment') && (cost.commentSpentUsd ?? 0) > 0) {
       notes.push(`🔴 공급 장부에도 옛 댓글 경로 지출이 있다 — $${cost.commentSpentUsd!.toFixed(4)}`)

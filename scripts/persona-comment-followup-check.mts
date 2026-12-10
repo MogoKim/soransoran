@@ -180,6 +180,7 @@ const baseTick: FollowupModule.FollowupTickFacts = {
   pendingFirstComments: 0, profile: fx.profiles.approved, runtimeStage: 'd10',
   followupsToday: 0, followupUsdToday: 0, commentLedgerRemainingUsd: 0.2, firstCommentReserveUsd: 0.02,
   perCallReserveUsd: 0.001, conversationAudit: { verdict: 'PASS', codes: [], counts: {} },
+  followupDailyCap: 500, personaCommentsToday: 0,
 }
 const tick = (over: Partial<FollowupModule.FollowupTickFacts>) => M.judgeFollowupTick({ ...baseTick, ...over })
 check('③ 승인 profile(d10) → 회차 상한 3', tick({}).allowed === 3)
@@ -198,10 +199,15 @@ check('③ 🔴 공유 장부 잔량이 첫 댓글 몫뿐 → 0',
   tick({ commentLedgerRemainingUsd: 0.02, firstCommentReserveUsd: 0.02 }).allowed === 0)
 check('③ 공유 장부에서 첫 댓글 몫을 뺀 잔량 0.0025 → 2',
   tick({ commentLedgerRemainingUsd: 0.0225, firstCommentReserveUsd: 0.02 }).allowed === 2)
-// 🔴 하루 건수 상한(500)은 없다(2026-12-10) — 회차는 profile · 돈만 본다. 첫 댓글 돈 몫을 모르면 추가 댓글 0(첫 댓글은 그대로)
-check('③ 🔴 첫 댓글 돈 몫 모름 → 0', tick({ firstCommentReserveUsd: null }).allowed === 0)
-check('③ 🔴 하루 건수 상한 줄이 판정 문장에 없다(회차 · 건수 잔량 · 비용만)',
-  !tick({}).detail.includes('하루 잔량') && !tick({}).detail.includes('추가 상한'), tick({}).detail)
+// 🔴 하루 500 에서 첫 댓글 몫을 먼저 뗀 나머지(2026-12-08) — 회차도 트랜잭션과 같은 추가 상한을 본다
+check('③ 🔴 추가 댓글 하루 상한(500 − 몫 7 = 493)을 오늘 다 썼다 → 0',
+  tick({ followupDailyCap: 493, personaCommentsToday: 493 }).allowed === 0)
+check('③ 🔴 오늘 사용이 추가 상한을 넘었다(첫 댓글이 몫을 쓴 뒤) → 0',
+  tick({ followupDailyCap: 493, personaCommentsToday: 498 }).allowed === 0)
+check('③ 추가 상한 잔량 2 → 2', tick({ followupDailyCap: 495, personaCommentsToday: 493 }).allowed === 2,
+  tick({ followupDailyCap: 495, personaCommentsToday: 493 }).detail)
+check('③ 🔴 추가 상한 모름(첫 댓글 몫 모름) → 0', tick({ followupDailyCap: null }).allowed === 0)
+check('③ 🔴 오늘 Persona 댓글 수 모름 → 0', tick({ personaCommentsToday: null }).allowed === 0)
 check('③ 비용 값 NaN → 0', tick({ commentLedgerRemainingUsd: Number.NaN }).allowed === 0)
 check('③ 예약액 0 → 0', tick({ perCallReserveUsd: 0 }).allowed === 0)
 // ── profile 주입 · 손상 ──

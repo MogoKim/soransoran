@@ -37,9 +37,10 @@ import { calendarSlots, programArguments } from './lib/launchd-install.mjs'
 import { renderPublishRunnerPlist } from './lib/original-post-runner-template'
 import { AUTHORITY_RENDER_INPUT } from './lib/stage-authority-repo'
 // 🔴 댓글 슬롯의 정본 — 여기서 시각을 다시 적지 않는다
-import { planCommentLoopSchedule, FIRST_COMMENT_MAX_MINUTES, COMMENT_RUNNER_DAILY_CAPACITY } from './lib/persona-comment-runner-template'
+import { planCommentLoopSchedule, FIRST_COMMENT_MAX_MINUTES } from './lib/persona-comment-runner-template'
 import { PUBLISH_WINDOW_END_MINUTE, PUBLISH_WINDOW_START_MINUTE } from '../src/lib/publish-slot-catchup'
 import { cycleLabel } from '../src/lib/cycle-schedule'
+import { BOOTSTRAP_DAILY_MAX } from '../src/lib/persona-comment-bootstrap-budget'
 import {
   COHORTS, EXCLUDED_CODES, cohortOf, verifyManifest, verifyAllCohorts, stageOf,
   judgeCreate, judgeSeed, judgeActivate, judgePause, judgePrerequisites, judgeArgs,
@@ -569,7 +570,7 @@ console.log('\n④ 슬롯 → 발행 예약(launchd 러너)')
   //       이 블록은 둘을 대조만 한다.
   // ─────────────────────────────────────────────────────────
   {
-    const runner = planCommentLoopSchedule(COMMENT_RUNNER_DAILY_CAPACITY)
+    const runner = planCommentLoopSchedule(BOOTSTRAP_DAILY_MAX)
     const commentMins = runner.slots.map(minuteOfDay).sort((a, b) => a - b)
     const WIN_START = PUBLISH_WINDOW_START_MINUTE
     const WIN_END = PUBLISH_WINDOW_END_MINUTE
