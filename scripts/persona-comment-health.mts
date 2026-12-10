@@ -52,7 +52,7 @@ const window: CommentWindow = await (async (): Promise<CommentWindow> => {
 
 const kstDayStart = new Date(Math.floor((nowMs + 9 * 3_600_000) / 86_400_000) * 86_400_000 - 9 * 3_600_000)
 const publishedToday = await prisma.comment.count({
-  // 🔴 하루 500 절대 상한은 발행 사건 예산이다. 삭제는 화면에서만 숨기고 자리를 돌려주지 않는다.
+  // 🔴 오늘 발행 수는 발행 사건으로 센다(삭제 포함) — 공통 재검사 산식(총 상한 − 오늘 사용)과 organic 일 cap 이 같은 셈을 쓴다. 하루 건수 상한(500)은 없다(2026-12-10).
   where: { commentOrigin: 'PERSONA', createdAt: { gte: kstDayStart } },
 }).catch(() => null)
 const killSwitchOff = await (async (): Promise<boolean | null> => {

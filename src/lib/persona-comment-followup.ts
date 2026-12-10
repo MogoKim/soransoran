@@ -934,17 +934,13 @@ export type FollowupTickFacts = {
   followupUsdToday: number | null
   /** 🔴 댓글 장부(첫 댓글과 공유)의 오늘 남은 USD. 모르면 null */
   commentLedgerRemainingUsd: number | null
-  /** 🔴 오늘 아직 남은 첫 댓글 의무를 위해 남겨 둘 USD(첫 댓글 몫 `firstCommentReserveOf` × 1건 예약액). 모르면 null */
+  /**
+   * 🔴 오늘 아직 남은 첫 댓글 의무를 위해 남겨 둘 USD(첫 댓글 몫 `firstCommentReserveOf` × 1건 예약액). 모르면 null.
+   *    하루 건수 상한(500)이 없어진 뒤(2026-12-10) 두 레인이 나눠 쓰는 하루 브레이크는 이 장부뿐이다 — 이 몫이 저녁 글의 첫 댓글 돈을 지킨다.
+   */
   firstCommentReserveUsd: number | null
   /** 추가 댓글 1건의 예약액(USD) */
   perCallReserveUsd: number
-  /**
-   * 🔴 **추가 댓글 하루 총 상한(건)** = 500 − 첫 댓글 몫(`followupDailyCapOf`). 모르면 null.
-   *    발행 트랜잭션이 같은 값으로 막는다 — 회차는 막힐 후보에 유료 호출을 쓰지 않으려고 먼저 볼 뿐이다.
-   */
-  followupDailyCap: number | null
-  /** 오늘(KST) 발행된 Persona 댓글 전체 수(첫 댓글 + 추가 · 삭제 포함 — 트랜잭션과 같은 셈). 모르면 null */
-  personaCommentsToday: number | null
   /**
    * 🔴 **최근 단계 증거의 대화 감사**(`StageEvidenceVerdict.conversation`) — 그대로 넘긴다.
    *    PASS 만 통과다. FAIL · 없음 · 모양이 아님 → 추가 댓글 0(fail-closed). 첫 댓글은 이 값을 보지 않는다.
@@ -1004,25 +1000,20 @@ export function judgeFollowupTick(f: FollowupTickFacts): FollowupTickVerdict {
   if (money.some((v) => typeof v !== 'number' || !Number.isFinite(v) || v < 0) || !(f.perCallReserveUsd > 0)) {
     blockers.push('비용 값을 읽지 못했다(fail-closed)')
   }
-  if (!isCount(f.followupDailyCap) || !isCount(f.personaCommentsToday)) {
-    blockers.push('추가 댓글 하루 상한(500 − 첫 댓글 몫)을 세지 못했다 — 추가 댓글 0(fail-closed · 첫 댓글은 그대로)')
-  }
   if (blockers.length > 0 || !prof.ok) return { allowed: 0, providerCallBudget: 0, blockers, detail: blockers[0] ?? '' }
 
   const P = prof.profile
   const countLeft = Math.max(0, P.dailyCount - (f.followupsToday as number))
-  // 🔴 하루 500 에서 첫 댓글 몫을 먼저 뗀 나머지만 쓴다 — 건수도 돈과 같은 순서다
-  const dayLeft = Math.max(0, (f.followupDailyCap as number) - (f.personaCommentsToday as number))
   const ownUsdLeft = Math.max(0, P.dailyUsd - (f.followupUsdToday as number))
   // 🔴 공유 장부에서 첫 댓글 몫을 먼저 떼고 남은 것만 쓴다
   const sharedLeft = Math.max(0, (f.commentLedgerRemainingUsd as number) - (f.firstCommentReserveUsd as number))
   const byMoney = Math.floor(Math.min(ownUsdLeft, sharedLeft) / f.perCallReserveUsd)
-  const allowed = Math.min(P.runMax, countLeft, dayLeft, byMoney)
+  const allowed = Math.min(P.runMax, countLeft, byMoney)
   // 🔴 같은 회차 재선정의 호출 상한 — 예비 후보 몫까지만 · 비용 잔량 건수를 넘지 않는다
   const providerCallBudget = Math.min(followupPlanCap(allowed), byMoney)
   return {
     allowed, providerCallBudget, blockers: [],
-    detail: `회차 ${allowed}건 = min(회차 ${P.runMax} · 건수 잔량 ${countLeft} · 하루 잔량 ${dayLeft}(추가 상한 ${f.followupDailyCap as number} − 오늘 ${f.personaCommentsToday as number}) · 비용 ${byMoney})`
+    detail: `회차 ${allowed}건 = min(회차 ${P.runMax} · 건수 잔량 ${countLeft} · 비용 ${byMoney})`
       + ` · 호출 ${providerCallBudget} · profile ${P.stage}`,
   }
 }

@@ -36,15 +36,12 @@ export const COMMENT_RUNNER_ARGS: readonly string[] = ['--live']
 export const COMMENT_CONSUMER_BY = 'comment'
 
 /**
- * 🔴 **슬롯은 손으로 적지 않고 하루 상한에서 역산한다** (2026-09-11).
+ * 🔴 **슬롯은 손으로 적지 않고 하루 댓글 용량에서 역산한다** (2026-09-11 · 12-10 하루 상한 500 삭제 뒤 용량 = 글 × 글당 상한).
  *
  *    옛 값은 `[{ hour: 19, minute: 40 }]` — **하루 한 번**이었다. 그 값은
- *    "댓글은 글 발행량과 묶지 않는다" 는 옛 계약에서 나온 것이고,
- *    지금 정본(공개 글 100/day · 글당 구조 상한 · 운영 예산 하루 최대 500)과 정면으로 어긋난다.
+ *    "댓글은 글 발행량과 묶지 않는다" 는 옛 계약에서 나온 것이고, 글 증가를 따라가는 댓글과 정면으로 어긋난다.
  *    한 회차가 발행할 수 있는 상한은 25 건(`BATCH_MAX`)이므로
  *    하루 한 번이면 **schedule 만으로 이미 25/day 가 천장**이다.
- *    구조 상한은 첫 댓글 예산을 1000으로 키우지 않는다. 목표를 문서에만 적고
- *    슬롯을 그대로 두면 운영 예산 500은 영원히 "적혀만 있는 수" 가 된다.
  *
  * 🔴 정의는 파일 아래 `planRunnerSchedule` 뒤에 있다 — 그 함수가 정본이고
  *    이 상수는 그 결과다. 두 곳에 적으면 반드시 한쪽이 낡는다.
@@ -126,7 +123,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { judgeJobPath, parseLaunchctlPrint } from '../../src/lib/runtime-isolation'
-import { BOOTSTRAP_DAILY_MAX } from '../../src/lib/persona-comment-bootstrap-budget'
+import { HIGHEST_RUNTIME_STAGE, profileOf } from '../../src/lib/scale-profile'
+import { PERSONA_COMMENTS_PER_POST_MAX } from '../../src/lib/persona-target-rules'
 import { AUTO_FIRST_COMMENT_WINDOW_MINUTES } from '../../src/lib/persona-comment-auto-lane'
 import { runnerPathValue, STAGE_CONSUMER_SCRIPT, type RunnerPlistInput } from './original-post-runner-template'
 
@@ -332,8 +330,16 @@ export function planCommentLoopSchedule(dailyTarget: number, perRunMax = 25): Ru
 }
 
 /**
- * 🔴 **template 슬롯의 정본.** 하루 절대 상한에서 역산한다 —
- *    상한이 바뀌면 슬롯도 함께 바뀐다. 손으로 적은 값이 남으면 반드시 어긋난다.
+ * 🔴 **슬롯 용량을 역산하는 하루 댓글 수** = 가장 높은 러너 단계의 하루 공개 글 × 글당 구조 상한(`PERSONA_COMMENTS_PER_POST_MAX` · 지금 20) (2026-12-10).
+ *    옛 판은 하루 절대 상한 500(`BOOTSTRAP_DAILY_MAX`)에서 역산했다. 그 상한을 지운 뒤 하루 최대는 「글당 상한 × 그날 글 수」뿐이라
+ *    그 곱을 쓴다 — 지금 d50 50 × 20 = 1000 이어도 슬롯(72회 · :07/:27/:47)은 그대로다(용량 1000 ÷ 회차 25 = 40회보다 재시도 바닥 72회가 크다).
+ *    상한이 아니다 — 아무것도 막지 않고 회차 수만 정한다.
+ */
+export const COMMENT_RUNNER_DAILY_CAPACITY = profileOf(HIGHEST_RUNTIME_STAGE).dailyTarget * PERSONA_COMMENTS_PER_POST_MAX
+
+/**
+ * 🔴 **template 슬롯의 정본.** 하루 댓글 용량(`COMMENT_RUNNER_DAILY_CAPACITY`)에서 역산한다 —
+ *    용량이 바뀌면 슬롯도 함께 바뀐다. 손으로 적은 값이 남으면 반드시 어긋난다.
  */
 export const COMMENT_RUNNER_SLOTS: readonly { hour: number; minute: number }[] =
-  planCommentLoopSchedule(BOOTSTRAP_DAILY_MAX).slots
+  planCommentLoopSchedule(COMMENT_RUNNER_DAILY_CAPACITY).slots

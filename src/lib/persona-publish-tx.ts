@@ -28,7 +28,6 @@ import {
 } from './stage-evidence'
 import { decisionStageEnv } from './scale-runtime'
 import { OPEN_STATUSES } from './persona-comment-queue'
-import { firstCommentReserveOf, followupDailyCapOf, laneAllowanceCapOf } from './persona-comment-bootstrap-budget'
 import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from './persona-thread-hot'
 
 /**
@@ -166,7 +165,7 @@ export async function publishCandidateTx(
      *    옮긴다 — 승인과 발행 사이의 틈을 만들지 않는다(틈이 있으면 APPROVED 로 남은 행을
      *    나중에 누가 60분 뒤에 발행할 수 있다).
      *
-     *    🔴 기존 재검사(댓글 관문 · 실회원 댓글 3건 · 같은 Persona · kill switch · 일일 상한 ·
+     *    🔴 기존 재검사(댓글 관문 · 실회원 댓글 3건 · 같은 Persona · kill switch · 레인별 총 상한 ·
      *       provenance · 생활사 · cap)는 **하나도 빠지지 않고** 그대로 돈다. 그 위에
      *       `judgeAutoLane`(대화 마감 8시간 · 글당 1건 · 자기 글 · 단계·주체·상태)이 더해진다.
      *    🔴 `manual-admin` 과 함께 쓸 수 없다 — 사람 발행은 이 레인이 아니다.
@@ -387,7 +386,6 @@ export async function publishCandidateTx(
       let followupParentId: string | null = null
       let followupPersonaRepeatAllowed = false
       let followupDailyRemaining: number | null = null
-      let followupDayCap: number | null = null
       if (followupLane) {
         if (post === null) return { kind: 'blocked', blocks: [{ code: 'FOLLOWUP_LANE', message: '대상 글이 없다' }] }
         const rows = await tx.comment.findMany({
@@ -469,14 +467,6 @@ export async function publishCandidateTx(
         if (fu.profileDailyRemaining === null) {
           return { kind: 'blocked', blocks: [{ code: 'FOLLOWUP_LANE', message: '추가 댓글 profile 잔량을 계산하지 못했다(fail-closed)' }] }
         }
-        /**
-         * 🔴 **첫 댓글 몫을 먼저 뗀 하루 상한** (2026-12-08) — 이 트랜잭션 안에서 다시 센 관리형 글(`managed`)과 그날 단계로 센다.
-         *    밖에서 센 몫은 그 사이 공개된 글을 모른다. 몫을 모르면 추가 댓글만 막는다(첫 댓글은 `judgeBootstrapBudget` 그대로).
-         */
-        followupDayCap = followupDailyCapOf(firstCommentReserveOf(managed, runtimeStage))
-        if (followupDayCap === null) {
-          return { kind: 'blocked', blocks: [{ code: 'FOLLOWUP_LANE', message: '첫 댓글 몫을 세지 못했다 — 추가 댓글 0(fail-closed · 첫 댓글은 그대로)' }] }
-        }
         followupPersonaRepeatAllowed = fu.personaRepeatAllowed
         followupDailyRemaining = fu.profileDailyRemaining
         const st = verifyStamp(stampFromEditDiff(row.editDiff), { postId: post.id, dedupKey: row.dedupKey })
@@ -512,17 +502,12 @@ export async function publishCandidateTx(
         personaRepeatAllowed: followupPersonaRepeatAllowed,
         memberCommentsOnPost,
         // 🔴 **총 상한**을 넘긴다. 남은 수량은 트랜잭션이 사용량으로 다시 뺀다.
-        // 🔴 첫 댓글과 추가 댓글은 서로 다른 글당 예산이다. 추가 댓글에 bootstrap 예산(글당 5)을
-        // 다시 적용하면 구조 상한이 더 커도 다섯 번째 Persona 댓글에서 영구 정지한다.
-        // profile 잔량을 공통 재검사의 총 상한 모양으로 변환하되, 하루 천장은 500 이 아니라 **500 − 첫 댓글 몫**이다
-        // (`followupDailyCapOf`). 첫 댓글 레인은 `commentReadiness` 로 500 끝까지 쓴다 — 떼어 둔 몫은 첫 댓글 것이다.
-        allowanceCap: laneAllowanceCapOf({
-          followupLane,
-          bootstrapCap: commentReadiness.allowance.cap,
-          publishedToday: publishedTodayInTx,
-          followupProfileRemaining: followupDailyRemaining,
-          followupDailyCap: followupDayCap,
-        }),
+        // 🔴 첫 댓글과 추가 댓글은 서로 다른 예산이다. 첫 댓글 · 사람 수동은 bootstrap 예산(남은 자리 · `commentReadiness`),
+        // 추가 댓글은 profile 잔량을 공통 재검사의 총 상한 모양(오늘 사용 + 잔량)으로 바꿔 넘긴다. 잔량을 모르면 NaN(재검사가 막는다).
+        // 하루 건수 천장은 없다(2026-12-10 · 500 삭제) — 하루 돈은 댓글 장부가 요청 전에 막는다.
+        allowanceCap: !followupLane
+          ? commentReadiness.allowance.cap
+          : followupDailyRemaining === null ? Number.NaN : publishedTodayInTx + followupDailyRemaining,
         stage: stage.stage,
         publishedTodayInTx,
         lifeConflict: lifeBlocks.length > 0,
