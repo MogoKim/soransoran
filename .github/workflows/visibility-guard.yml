@@ -328,10 +328,6 @@ jobs:
           #    (임시 디렉터리만 · worktree 변경 0). 새 step 이 아니다(무조건 step 상한 불변)
           npm run check:first-comment-reserve
           npm run check:first-comment-reserve-mutation
-          # 🔴 늦은 첫 댓글(2026-12-10) — 첫 댓글을 받을 수 있는 기간 = 대화 마감 8시간(재는 60분은 그대로) · 막는 다섯 자리와
-          #    새 글 먼저(나이 해상도 시간)의 변이(임시 디렉터리만 · worktree 변경 0). 새 step 이 아니다(무조건 step 상한 불변)
-          npm run check:first-comment-deadline
-          npm run check:first-comment-deadline-mutation
           # 🔴 첫 댓글 회차 안 재시도(2026-11-25 · 라운드 2) — 라운드 2 · 적재 0 조건 · 기억 다시 읽기 · 멈춘 회차 · 남은 호출 · 기본 상한 10 의
           #    변이(임시 디렉터리만 · worktree 변경 0). 새 step 이 아니다(무조건 step 상한 불변)
           npm run check:first-comment-retry-mutation

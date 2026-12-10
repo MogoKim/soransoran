@@ -355,8 +355,7 @@ try {
     check('H 🔴 첫 댓글 lane — 실패가 같은 글의 다른 Persona 를 막지 않는다(글 격리 없음 · lane 방어선 null)',
       P.withAttemptStarted([e('pc-a', 'ENQUEUE_BLOCKED', ['FU_POST_DAY'])], e('pc-b', 'STARTED'), NOW + MIN, L).ok
       && L.startBlockedBy([e('pc-a', 'ENQUEUE_BLOCKED', ['FU_PERSONA_DAY'])], e('pc-a', 'STARTED')) === null)
-    check('H 첫 댓글 lane 기억 기간 = 발행 + 대화 마감 8시간(첫 댓글을 받을 수 있는 기간 · 2026-12-10)',
-      L.expiresAtMs({ postPublishedAtMs: PUB, attemptedAtMs: NOW }) === PUB + 8 * 60 * MIN && L.attemptWindowMs === 8 * 60 * MIN)
+    check('H 첫 댓글 lane 기억 기간 = 발행 + 60분 그대로', L.expiresAtMs({ postPublishedAtMs: PUB, attemptedAtMs: NOW }) === PUB + 60 * MIN)
     const firstLoop = readFileSync(join(here, 'lib/persona-comment-loop.mts'), 'utf-8')
     check('H 🔴 첫 댓글 회차 소스는 추가 댓글 분류 · 격리 · 재선정을 쓰지 않는다',
       !/classifyFollowupFailure|followupIsolationOf|followupPersonaCandidates|runFollowupGeneration|FOLLOWUP_ATTEMPT_LANE/.test(firstLoop))

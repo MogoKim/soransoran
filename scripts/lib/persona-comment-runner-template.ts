@@ -252,8 +252,7 @@ const RUNNER_OFFSET_MINUTES = 7
 
 /**
  * 🔴 새 글에 첫 댓글이 붙기까지의 목표 — 단기 정본(§9.5-g)에서 온 수다.
- *    값의 정본은 재는 60분(`AUTO_FIRST_COMMENT_WINDOW_MINUTES`)이다 — 회차 간격이 그 안이어야 첫 댓글 목표를 맞춘다.
- *    🔴 막는 값이 아니다(2026-12-10) — 발행 트랜잭션은 대화 마감(`THREAD_DEADLINE_MS` 8시간)으로 막는다.
+ *    값의 정본은 무인 레인 규칙(`AUTO_FIRST_COMMENT_WINDOW_MINUTES`)이다 — 발행 트랜잭션이 그 값으로 막는다.
  */
 export const FIRST_COMMENT_MAX_MINUTES = AUTO_FIRST_COMMENT_WINDOW_MINUTES
 

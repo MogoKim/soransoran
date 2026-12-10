@@ -189,7 +189,7 @@ async function runPass(prisma: PrismaClient, now: Date, pass: number, proof: Lea
       makeGenerate,
       generation: gate,
       runRequestCap: budget.limits.runRequestCap ?? 0,
-      // 🔴 같은 글 첫 댓글 window(대화 마감 8시간) 안에서 이미 보낸 조합을 다시 보내지 않는다 — lease 증명에서 만든 로컬 저장소
+      // 🔴 같은 글 60분 window 안에서 이미 보낸 조합을 다시 보내지 않는다 — lease 증명에서 만든 로컬 저장소
       attemptStore: attemptStoreInLease(proof),
       ...(followupPhase === undefined ? {} : { followupPhase }),
     })
