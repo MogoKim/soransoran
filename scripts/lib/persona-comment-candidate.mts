@@ -21,7 +21,7 @@
  *      ① 20자 유출        assertNoSourceLeak 재사용
  *      ③ 식별 디테일      checkIdentifyingDetail — 단일 허용 · 결합이 위험
  *      ⑤ 금지 호칭 + §5 조언 제한  🔴 근거는 둘이지만 관문은 하나다
- *      ⑥-A 닉네임 혼입    author/회원 닉네임이 본문에 섞였는가
+ *      ⑥-A 닉네임 혼입    실회원 표시명은 본문에 들어 있으면 · Persona 닉네임은 이름으로 불렸을 때만(`calledByName`)
  *      ⑦ Persona Consistency  checkPersonaConsistency + 금지 역할 — 근거 둘, 관문 하나
  *      ⑧ Voice Fingerprint    checkVoiceFingerprint — 구조 · 반복 · seed 재사용
  *      ⑨ 출처 marker      checkSourceMarker
@@ -86,18 +86,23 @@ export type CandidateInput = {
    *    🔴 참고 댓글은 여기 들어가지 않는다 — 말투 근거이지 인생 사실의 근거가 아니다.
    */
   personaGrounding?: string
-  /** 🔴 대화 계획의 자리(추가 댓글)만 — 가벼운 일상 경험을 허용한다. 첫 댓글은 넘기지 않는다 */
+  /** 🔴 가벼운 일상 경험을 허용한다 — 운영 경로(`toGateInput`)는 첫 댓글 · 추가 댓글 모두 넘긴다(댓글 ③ · 2026-12-06). 없으면 옛 엄격 판정이다 */
   everydayExperience?: EverydayFacts
   personaCode: string
   /** 후보 댓글 본문 — 🔴 판정에만 쓰고 반환값에 담지 않는다 */
   text: string
   /** ① 대조용 source 텍스트 (원문 본문 · 원댓글) */
   sourceTexts: readonly string[]
-  /** ⑥-A 대조용 — 회원 표시명 · 크롤 author 원문 (있으면) */
+  /** ⑥-A 대조용 — **실회원** 표시명(nickname · name). 🔴 본문에 글자 그대로 들어 있으면 regenerate */
   knownNames?: readonly string[]
+  /**
+   * ⑥-A 대조용 — **Persona 계정** 표시명. 🔴 이름으로 불렸을 때만 regenerate(`calledByName`).
+   *    Persona 닉네임은 일부러 흔한 낱말로 지었다(「하지」 · 「겨울」 · 「진짜로」) — 포함으로 보면 낱말을 못 쓴다.
+   */
+  personaNames?: readonly string[]
   /** 페르소나가 맡지 않는 역할 — forbiddenReactionRoles */
   forbiddenRoles?: readonly string[]
-  /** 조언이 금지된 글 유형인가 (건강 · 돈 등) */
+  /** ⑤ 조언 검사를 돌리는가 — 운영은 늘 true 다(`isAdviceForbidden` · 글 유형별이 아니라 전면). 걸리는 것은 단정형 · 의학 표지뿐이다 */
   adviceForbidden?: boolean
   /** 출처가 카페 운영/공지 문맥인가 — ⑨ 로 넘긴다 */
   sourceIsCafeOperational?: boolean
@@ -169,6 +174,42 @@ const ADVICE_MARKS =
 const ADVICE_ASSERTIVE =
   /(하셔야\s*(합니다|해요|됩니다|돼요)|받으셔야|드셔야|가셔야|해야\s*(합니다|돼요|됩니다)|\b꼭\s*(하|가|드)|반드시)/u
 
+/**
+ * ⑥-A **Persona 닉네임이 이름으로 불렸는가** — `@이름` · `이름님` · `이름 님` · `이름씨` · `이름 씨`.
+ *
+ * 🔴 왜 포함이 아닌가 (2026-12-07 실측). Persona 닉네임은 흔한 두세 글자 낱말이다(Pool 설계 §3-2).
+ *    포함으로 보면 「하지」(P149)가 생긴 12-02 뒤로 「하지만」이 든 Persona 댓글이 0개가 됐고(그전 1.1%),
+ *    12-07 후속 댓글 260 시도 중 35 가 ⑥ 하나로만 막혀 생성비를 버렸다. 공개 댓글에 실제로 섞인 것도 전부
+ *    낱말이었다. 그래서 Persona 이름은 **부르는 꼴**에서만 막는다. 실회원 표시명은 지금처럼 포함으로 막는다.
+ *
+ * 🔴 경계 둘.
+ *    · 앞: 이름 앞이 글자(한글 · 영문 · 숫자)면 다른 낱말의 꼬리다 — 「…하지님」은 보지 않는다. `@` 꼴은 앞을 보지 않는다
+ *    · 뒤(「씨」만): 「여름 씨앗」 · 「진짜로 씨름」 은 낱말이다. 씨 뒤가 글이 끝나거나 · 한글이 아니거나 · 조사
+ *      첫 글자(`SSI_PARTICLE`)일 때만 부르는 꼴로 본다. 「님」 뒤에 낱말이 이어지는 꼴은 없어 보지 않는다
+ *    · 영문 닉네임(soon · mango)은 대소문자를 가리지 않는다
+ */
+const SSI_PARTICLE = '가는도의께랑를와만요에한처네들'
+export function calledByName(text: string, name: string): boolean {
+  const n = name.trim()
+  if (n === '') return false
+  const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(
+    `@${e}|(?<![가-힣A-Za-z0-9])${e}\\s?(?:님|씨(?:(?![가-힣])|(?=[${SSI_PARTICLE}])))`, 'iu',
+  ).test(text)
+}
+
+/**
+ * 🔴 ⑥ 막힘 한 줄 — runner 로그용(관측만 · 막는 규칙 0 · 2026-12-10 판정 3 D-1). ⑥ 이 통과했거나 없으면 빈 문자열.
+ *    🔴 이름 글자 0 — detail 을 그대로 싣지 않고 아래 ⑥-A 가 쓰는 건수 두 개만 다시 읽어 짠다
+ *       (detail 꼴이 바뀌어 이름이 섞여도 로그에는 나가지 않는다 · 못 읽으면 못 읽었다고만 쓴다).
+ */
+export function nameMixNoteOf(gates: readonly { gate: string; outcome?: string; detail?: string }[]): string {
+  const g = gates.find((x) => x.gate === '⑥')
+  if (g === undefined || g.outcome === 'pass') return ''
+  const m = /\(회원 (\d+) · Persona 호명 (\d+)\)/.exec(g.detail ?? '')
+  return m === null ? '⑥ 닉네임 혼입(건수 못 읽음)' : `⑥ 닉네임 혼입 회원 ${m[1]} · Persona 호명 ${m[2]}`
+}
+
 /** 후보 하나를 판정한다. 🔴 순수 함수 */
 export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   const text = (input.text ?? '').trim()
@@ -197,12 +238,15 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   }
 
   // ── ⑥-A 닉네임 혼입 — 🔴 이름 하나가 아니라 본문을 본다 (⑥-B 와 다른 갈래) ──
-  const nameHits = (input.knownNames ?? []).filter((n) => n.trim() !== '' && text.includes(n.trim()))
+  //    🔴 실회원은 포함 · Persona 는 부르는 꼴 — 두 목록을 합치지 않는다(합치면 한쪽 기준이 다른 쪽을 덮는다)
+  const memberHits = (input.knownNames ?? []).filter((n) => n.trim() !== '' && text.includes(n.trim())).length
+  const personaHits = (input.personaNames ?? []).filter((n) => calledByName(text, n)).length
+  const nameHits = memberHits + personaHits
   gates.push({
     gate: '⑥',
-    outcome: nameHits.length > 0 ? 'regenerate' : 'pass',
+    outcome: nameHits > 0 ? 'regenerate' : 'pass',
     // 🔴 어떤 이름인지 담지 않는다. 개수만
-    detail: nameHits.length > 0 ? `닉네임 혼입 ${nameHits.length}건` : '닉네임 혼입 없음',
+    detail: nameHits > 0 ? `닉네임 혼입 ${nameHits}건 (회원 ${memberHits} · Persona 호명 ${personaHits})` : '닉네임 혼입 없음',
   })
 
   // ── ⑨ 출처 커뮤니티 marker ──
@@ -236,7 +280,10 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   // ── ⑦ Persona Consistency — 🔴 설정 모순 + 금지 역할이 한 관문이다 ──
   //    실패 기준은 모순 1건이다(§3-⑦). 근거가 둘이어도 ⑤ 와 같이 관문은 하나다.
   const reactionType = classifyReaction(text)
-  const roleHit = (input.forbiddenRoles ?? []).includes(reactionType)
+  // 🔴 분류기의 `information` 은 금지 역할 대조에서 뺀다(댓글 ③ · 2026-12-06). 그 갈래는 답하는 말투(「방법은 · 하시면 돼요 · 참고로」)이고,
+  //    운영 카드는 모두 `information` 을 금지 역할로 적는다(`AUTOGEN_FORBIDDEN_ROLES`) — ⑤ 에서 지운 같은 막음이 여기서 답을 다시 버렸다.
+  //    역할 배정은 그대로 막힌다(계획은 information 을 배정하지 않고 `buildPrompt` 는 지침 없는 역할을 받지 않는다). 의학 · 단정은 ⑤ 가 본다.
+  const roleHit = reactionType !== 'information' && (input.forbiddenRoles ?? []).includes(reactionType)
   const seven = checkPersonaConsistency(text, {
     ...(input.identity !== undefined ? { identity: input.identity } : {}),
     ...(input.noGoTopics !== undefined ? { noGoTopics: input.noGoTopics } : {}),
@@ -284,7 +331,9 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   //    관문 수가 입력에 따라 흔들리면 "관문 중 몇 종" 이라는 집계 자체가 성립하지 않는다.
   //    🔴 둘 다 걸리면 더 엄격한 쪽을 남긴다 (pass < review < regenerate < reject)
   //      단정형("~하셔야 합니다")   regenerate — 판단을 내려주고 있다
-  //      그 외 조언 신호            review     — 사람이 본다
+  //      의학 표지(병원 가 · 처방)   review     — 사람이 본다
+  //    🔴 분류기가 `information` 으로 본 것(「참고로 · 방법은 · 하시면 돼요」)은 더 이상 걸지 않는다(댓글 ③ · 2026-12-06) —
+  //       답하는 말투 그 자체라, 질문 글의 답이 통째로 버려졌다(운영 731건 중 그 말투 1건 · W1 감사).
   const five = checkForbiddenAddress(text)
   let fiveOutcome: GateOutcome = five.status
   const fiveWhy: string[] = []
@@ -295,7 +344,7 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   }
   if (input.adviceForbidden === true) {
     const assertive = ADVICE_ASSERTIVE.test(text)
-    if (assertive || ADVICE_MARKS.test(text) || reactionType === 'information') {
+    if (assertive || ADVICE_MARKS.test(text)) {
       tags.push('ADVICE_RISK')
       fiveOutcome = stricter(fiveOutcome, assertive ? 'regenerate' : 'review')
       fiveWhy.push(assertive ? '§5 단정형 조언' : '§5 조언 신호')

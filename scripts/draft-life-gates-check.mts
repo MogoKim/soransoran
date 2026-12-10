@@ -13,9 +13,9 @@
  *   🔴 네트워크 0 · provider 0 · DB 0. 가짜 provider 는 운영에서 실제로 돌아온 답(`clean`)을 준다.
  */
 import { readFileSync } from 'node:fs'
-import { judgeDraftGates, judgeDraftLife, DRAFT_GATE_CODES, DRAFT_GATE_LABEL, type DraftGateCode }
+import { judgeDraftGates, judgeDraftLife, DRAFT_GATE_CODES, DRAFT_GATE_LABEL, DRAFT_LIFE_REVIEW_CODES, type DraftGateCode }
   from '../src/lib/content-core/draft-life-gates'
-import { readMediaDependency, buildEvidencePacket } from '../src/lib/content-core/evidence'
+import { buildEvidencePacket } from '../src/lib/content-core/evidence'
 import { DETERMINISTIC_CODES, DETERMINISTIC_LABEL } from '../src/lib/content-core/review'
 import { DRAFT_REASON_LABEL } from '../src/lib/micro-seed-auto-draft'
 import { readPostRequirements, readSelfClaims } from '../src/lib/original-post-persona-match'
@@ -111,40 +111,27 @@ for (const fx of FIXTURES) {
   }
 }
 
-console.log('\n④ A 자료 의존 — 말바꿈은 막고 carve-out 은 통과')
+console.log('\n④ (quality-v36) 사진 물음은 판정 한 곳 — 초안 게이트 · 원천 사유는 사진 말로 막지 않는다')
 {
-  const blocked: [string, string][] = [
-    // 🔴 순진한 `올려봐요 + 이런 스타일` 문자열 규칙이면 놓치는 말바꿈이다
+  // 🔴 앞판(draft-gates-v15 · evidence-v3)이 막던 말들 — 이제 판정 v6(`readsWithoutPhoto`)이 원천에서 답한다(REDESIGN-1206 §3-C · 3-E)
+  const formerlyBlocked: [string, string][] = [
     ['옛날에 했던 파마 모습 한번 올려 봅니다', '요런 머리 소화 가능하신 분 계세요?'],
     ['작년 여름 원피스예요', '사진 첨부합니다. 이 옷 나이에 안 맞나요?'],
-    ['염색했어요', '이 색깔 어떤지 보여드릴게요. 괜찮은가요?'],
     ['김장 사진이에요', '사진 보시고 간이 맞는지 알려 주세요'],
+    ['목도리', '다 떴는데 한번 봐주세요.'],
   ]
-  for (const [t, b] of blocked) {
-    check(`🔴 "${t} / ${b}" — mediaDependentDraft`,
-      codes(t, b, SELF, P12).includes('mediaDependentDraft'), JSON.stringify(readMediaDependency(`${t}\n${b}`)))
+  for (const [t, b] of formerlyBlocked) {
+    const got = codes(t, b, SELF, P12)
+    check(`🟢 (v36) "${t} / ${b}" — 초안 게이트가 사진 말로 막지 않는다`, !got.includes('mediaDependentDraft' as never), got.join(','))
   }
-  const passed: [string, string][] = [
-    // 🔴 원천 쪽 carve-out 그대로 — 올리는 동작이 없으면 완결된 글이다
-    ['이 사진 정리하다 울었어요', '엄마 젊을 때 사진이 나왔는데 한참을 봤네요'],
-    ['그 사진만 보면 엄마 생각이 나요', '다들 그런 물건 하나씩 있으시죠?'],
-    // 🔴 올리는 것이 글이다
-    ['궁금해서 글 올려봐요', '이런 경우 다들 어떻게 하세요?'],
-    // 🔴 올리는 동작은 있는데 눈으로 봐야 할 지시어가 없다
-    ['생각나서 올려봐요', '이런 일 겪어보신 분 계세요?'],
-    // 🔴 `딸아이 머리` 의 `이` 는 지시어가 아니다 · `저 머리` 의 `저` 는 글쓴이다
-    ['딸아이 머리 묶어 주다가', '저 머리 자를까 고민 올려요'],
-    ['파마를 한번 해 봤는데', '제 눈엔 촌스럽고 남편은 귀엽다네요. 이런 스타일 어떠세요?'],
-  ]
-  for (const [t, b] of passed) {
-    check(`🟢 "${t} / ${b}" — 통과`, !codes(t, b, SELF, P12).includes('mediaDependentDraft'),
-      JSON.stringify(readMediaDependency(`${t}\n${b}`)))
-  }
-  // 🔴 원천 쪽 판정은 그대로다 — 초안 규칙을 넣으면서 원천 carve-out 을 바꾸지 않았다
-  const src = buildEvidencePacket({ sourceArticleId: 's', title: '이 사진 정리하다 울었어요', maskedBody: '엄마 사진이 나왔어요' })
-  check('🟢 원천 판정 — "이 사진 정리하다 울었어요" 는 여전히 sufficient', src.contextSufficiency === 'sufficient')
+  check('🔴 (v36) 게이트 코드에 사진 의존이 없다 — 판정 한 곳이 답한다',
+    !(DRAFT_GATE_CODES as readonly string[]).includes('mediaDependentDraft')
+    && !(DRAFT_LIFE_REVIEW_CODES as readonly string[]).includes('mediaDependentDraft'))
   const srcAsk = buildEvidencePacket({ sourceArticleId: 's', title: '어떤가요', maskedBody: '사진 보시고 골라 주세요' })
-  check('🔴 원천 판정 — "사진 보시고 골라 주세요" 는 여전히 needsImage', srcAsk.insufficientReasons.includes('needsImage'))
+  check('🟢 (v36) 원천 사유 — "사진 보시고 골라 주세요" 는 근거 묶음에서 막지 않는다(needsImage 지움)',
+    srcAsk.contextSufficiency === 'sufficient' && srcAsk.insufficientReasons.length === 0, JSON.stringify(srcAsk.insufficientReasons))
+  const srcLink = buildEvidencePacket({ sourceArticleId: 's', title: '어떤가요', maskedBody: '링크 참고하시고 알려 주세요' })
+  check('🔴 원천 사유 — 링크 의존(needsLink)은 그대로다', srcLink.insufficientReasons.includes('needsLink'), JSON.stringify(srcLink.insufficientReasons))
 }
 
 console.log('\n⑤ B 1인칭 허가 없는 생활사 — selfBasis=null 에서만')
@@ -589,8 +576,8 @@ console.log('\n⑧ fixture 카드 = 정본 카드')
   console.log('\n⑨-f 품질 계약 — 판이 올랐고 새 축이 digest 에 들어갔다')
   {
     const comp = qualityContractComponents()
-    check(`품질 계약 판 = quality-v34 (지금 ${QUALITY_CONTRACT_VERSION})`, QUALITY_CONTRACT_VERSION === 'quality-v34')
-    check(`초안 게이트 판 = draft-gates-v15 (지금 ${DRAFT_GATE_VERSION})`, DRAFT_GATE_VERSION === 'draft-gates-v15')
+    check(`품질 계약 판 = quality-v36 (지금 ${QUALITY_CONTRACT_VERSION})`, QUALITY_CONTRACT_VERSION === 'quality-v36')
+    check(`초안 게이트 판 = draft-gates-v16 (지금 ${DRAFT_GATE_VERSION})`, DRAFT_GATE_VERSION === 'draft-gates-v16')
     check('digest 구성에 생활 판정 코드 · advisory · 판정 누락 fail-closed가 있다',
       JSON.stringify(comp.draftLifeReviewCodes) === JSON.stringify(DRAFT_LIFE_REVIEW_CODES)
       && JSON.stringify(comp.draftLifeReview) === JSON.stringify({
@@ -618,10 +605,10 @@ console.log('\n⑧ fixture 카드 = 정본 카드')
 }
 
 // ─────────────────────────────────────────────────────────
-// ⑩ quality-v3 — 원천·시점 대조 (끝난 명절·실시간 현장 · 다른 커뮤니티 움직임 · 사진 없이 봐 달라 · 잘린 원문)
+// ⑩ quality-v3 — 원천·시점 대조 (끝난 명절·실시간 현장 · 다른 커뮤니티 움직임 · 잘린 원문 — 사진 물음은 v36 에서 판정으로 옮겼다)
 // ─────────────────────────────────────────────────────────
 {
-  const { judgeDraftLife, DRAFT_LIFE_REVIEW_CODES } = await import('../src/lib/content-core/draft-life-gates')
+  const { judgeDraftLife } = await import('../src/lib/content-core/draft-life-gates')
   const { SOURCE_PHRASES, realCard } = await import('./lib/life-gate-fixtures.mjs')
   const REVIEWABLE = DRAFT_LIFE_REVIEW_CODES as readonly string[]
 
@@ -646,8 +633,9 @@ console.log('\n⑧ fixture 카드 = 정본 카드')
     check('🔴 명절 하는 중 + 원천 모름 → hold:staleTimeClaim', r1.failures.some((x) => x.code === 'staleTimeClaim') && r1.reviews.length === 0, JSON.stringify(r1))
     const r2 = judgeDraftLife({ title: '닉네임', body: '자주 바꾸시는 분들이 꽤 보이네요.', card: realCard('P13'), plan: null, context: { at, source: null } })
     check('🔴 움직임 관찰 + 원천 모름 → hold:externalCommunityClaim', r2.failures.some((x) => x.code === 'externalCommunityClaim') && r2.reviews.length === 0, JSON.stringify(r2))
+    // 🔴 (quality-v36) 「봐 달라」는 초안 게이트가 묻지 않는다 — 사진 물음은 판정 한 곳(v6)이 원천에서 답한다
     const r3 = judgeDraftLife({ title: '목도리', body: '다 떴는데 한번 봐주세요.', card: realCard('P10'), plan: null, context: { at, source: null } })
-    check('🔴 봐 달라 + 원천 모름 → hold:mediaDependentDraft', r3.failures.some((x) => x.code === 'mediaDependentDraft') && r3.reviews.length === 0, JSON.stringify(r3))
+    check('🟢 (v36) 봐 달라 + 원천 모름 → 초안 게이트는 막지 않는다', r3.failures.length === 0 && r3.reviews.length === 0, JSON.stringify(r3))
     const all = [r1, r2, r3].flatMap((r) => r.failures.map((x) => x.code as string))
     check('🔴 Content Core HOLD 코드는 전부 DRAFT_LIFE_REVIEW_CODES 안이다', all.every((c) => REVIEWABLE.includes(c)), all.join(','))
   }
@@ -657,16 +645,20 @@ console.log('\n⑧ fixture 카드 = 정본 카드')
     const code = readFileSync('scripts/micro-seed-auto-draft.mts', 'utf-8')
       .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
     check('🔴 🔴 **runContentCore 에 sourceMeta: gateSourceMetaOf(meta)**', /sourceMeta:\s*gateSourceMetaOf\(meta\)/.test(code))
+    // 🔴 (quality-v35) 걷은 머리는 `gateHead` 한 값 — 전문을 읽은 초안(`scope === 'full'`)만 원래 길이를 그 머리 길이로 넘긴다(`gateBodyLengthOf`)
     check('🔴 🔴 **pickV2 초안 게이트 context 가 같은 함수 · 같은 원문 · 회차 시각(RUN_AT)**',
-      /context:\s*\{\s*at:\s*RUN_AT,\s*source:\s*\{\s*title:\s*maskSensitive\(meta\.title\),\s*body:\s*closedCutBody\(meta\.bodyHead,\s*meta\.bodyLength\),\s*\.\.\.gateSourceMetaOf\(meta\)\s*\}/.test(code))
+      /const gateHead = closedCutBody\(meta\.bodyHead,\s*meta\.bodyLength\)/.test(code)
+      && /context:\s*\{\s*at:\s*RUN_AT,\s*source:\s*\{\s*title:\s*maskSensitive\(meta\.title, 'title'\),\s*body:\s*gateHead,\s*\.\.\.gateSourceMetaOf\(meta\),\s*bodyLength:\s*gateBodyLengthOf\(scope,\s*gateHead,\s*meta\.bodyLength\)\s*\}/.test(code))
     check('🔴 runContentCore 는 같은 원문(maskSensitive(meta.title) · meta.bodyHead)을 받는다',
-      /title:\s*maskSensitive\(meta\.title\),\s*maskedBody:\s*meta\.bodyHead/.test(code))
+      /title:\s*maskSensitive\(meta\.title, 'title'\),\s*maskedBody:\s*meta\.bodyHead/.test(code))
     check('🔴 gateSourceMetaOf 는 postedAt 을 sourcePostedAt 에서만 읽는다(capturedAt 으로 대신하지 않는다)',
       // 🔴 칸 끝(`,`)까지 본다 — `isoOrNull(m.sourcePostedAt) ?? isoOrNull(m.sourceCapturedAt)` 같은 대체를 놓치지 않는다(변이 M18)
       /postedAt:\s*isoOrNull\(m\.sourcePostedAt\),/.test(code) && /capturedAt:\s*isoOrNull\(m\.sourceCapturedAt\),/.test(code))
     const core = readFileSync('scripts/lib/content-core-run.mts', 'utf-8')
+    // 🔴 (quality-v35) 작업 본문이 없으면 앞판 원천 메타 그대로 — 있으면 원래 길이만 읽은 글자 수로 바꾼다
     check('🔴 runContentCore 의 결정 단계 게이트가 at: input.now · 모델에 준 원문을 쓴다',
-      /at:\s*input\.now,\s*source:\s*\{\s*title:\s*input\.title,\s*body:\s*sourceBody,\s*\.\.\.input\.sourceMeta\s*\}/.test(core))
+      /at:\s*input\.now,\s*source:\s*\{\s*title:\s*input\.title,\s*body:\s*sourceBody,\s*\.\.\.gateSourceMeta\s*\}/.test(core)
+      && /const gateSourceMeta = input\.workingBody === null \? input\.sourceMeta : \{/.test(core))
   }
 }
 
@@ -768,6 +760,11 @@ console.log('\n⑩ 🔴 (quality-v8 보정 · 14:40 감사 결함) 구체적 가
     && fam('딸기 샀어요').gender === null && fam('둘째가 아파요').count === null && fam('두 번 갔어요').count === null)
   check('판독 — "중2" · "유치원" · "대학생" → 정본 나이대', fam('중2 아이').bands[0]?.band === '중고등' && fam('유치원 다니는').bands[0]?.band === '영유아'
     && fam('대학생 딸').bands[0]?.band === '대학·취준')
+  // 🔴 (quality-v36 · family-specifics-v3) 가족 사전 한 벌 — 이 판독은 아이 말(`kid`)만 읽는다. 시기 말(`stage`)은 발행 배정만 읽는다
+  check('🔴 (v36) 판독 — "조리원" → 영유아(사전 합침으로 더해진 낱말)', fam('조리원 나와서 첫날').bands[0]?.band === '영유아')
+  check('🟢 (v36) 판독 — 시기 말("제가 스물 살 때" · "수능" · "시집")은 1인칭 판독이 읽지 않는다 — 글쓴이의 지난 일을 자녀로 읽지 않는다',
+    fam('제가 스무살 때 일이에요').bands.length === 0 && fam('수능이 코앞이라').bands.length === 0
+    && fam('시집 가기 전에').bands.length === 0)
   const P02 = realCard('P02')
   check('🔴 카드 대조 — P02(1명 · 초등): "아들 둘" 은 수 · 성별 둘 다 어긋난다', familyMismatches(fam('아들 둘 데리고'), P02).length === 2)
   check('🟢 카드 대조 — P02: "아이 하나" · "초등학생 아이" 는 맞는다', familyMismatches(fam('아이 하나 데리고'), P02).length === 0
@@ -860,7 +857,7 @@ console.log('\n⑬ 🔴 (quality-v13 · 운영 D5 결함) 가족 주장 — 숫�
   const V12_MARK = { version: 'quality-v12', digest: '8ff1640313d552bd9da2ae7dabc69d25e67ec8d61c2b34315959ceec605828a3' }
   const current = currentQualityContract()
   check('🔴 v12 표식 행은 현재 품질 계약 행이 아니다 → legacy(결함 해소 대상이 될 수 있다)',
-    !isCurrentQualityContract({ [QUALITY_CONTRACT_KEY]: V12_MARK }) && current.version === 'quality-v34' && current.digest !== V12_MARK.digest)
+    !isCurrentQualityContract({ [QUALITY_CONTRACT_KEY]: V12_MARK }) && current.version === 'quality-v36' && current.digest !== V12_MARK.digest)
   const aud = {
     queueId: 'cmvfr8glb0001xm4r2n7abt2z', postId: 'cmvfvauqy0001xmui1bz7u95n', selectedAtN: 1, selectedTarget: 1,
     selectedAt: new Date('2026-10-20T00:30:00.000Z'), publishedTitleHash: digestOf(exact.title), publishedBodyHash: digestOf(exact.body),

@@ -3,14 +3,14 @@
  *
  * 🔴 **왜 생겼나** (2026-10-13 · D100 canon §5 "첫 댓글에서 선택적 다중 턴으로").
  *
- *    무인 레인은 글마다 60분 안 첫 댓글 1건을 보장한다(`persona-comment-auto-lane`). 그 1건은
+ *    무인 레인은 글마다 대화 마감(8시간) 안 첫 댓글 1건을 단다(`persona-comment-auto-lane` · 재는 목표는 60분 안). 그 1건은
  *    **증명용 하한**이지 "글마다 정확히 1건" 이라는 제품 정책이 아니다(canon §5). 질문·경험·공감·
  *    가벼운 반론처럼 이어질 거리가 있으면 대화가 자연스럽게 이어져야 하고, 인사·맞장구로 끝나는
  *    대화는 끝나도 된다. 이 파일은 **"지금 이 글에 한 건 더 이어도 되는가"** 하나만 판정한다.
  *
  * 🔴 **첫 댓글 계약을 건드리지 않는다.**
  *    · 첫 댓글이 자동 출처(`auto`)로 붙은 글에만 이어 붙인다 — 추가 댓글은 첫 댓글을 대신하지 않는다.
- *    · 60분 안 첫 댓글을 기다리는 글이 하나라도 있으면 이 레인은 그 회차를 통째로 양보한다.
+ *    · 첫 댓글을 기다리는 글(재는 60분 안 · 첫 댓글 0 인 자동 글 — 받는 기간 8시간이 아니다)이 하나라도 있으면 이 레인은 그 회차를 통째로 양보한다.
  *    · 표식·출처 분류는 단계 증거 정본(`stage-evidence` 의 `FOLLOWUP_LANE_*` · `personaCommentProvenanceOf`)을
  *      그대로 쓴다(#707). 이 파일에 표식 상수·분류기를 다시 두지 않는다 — 두 곳에 있으면 언젠가 갈린다.
  *    · 🔴 **대화 감사(`judgeConversationAudit`)가 FAIL 이거나 읽지 못했으면 추가 댓글 후보 0** 이다.
@@ -923,7 +923,7 @@ export type FollowupTickFacts = {
   commentStage: string
   /** 🔴 PersonaGlobalSwitch 가 꺼져 있는가(=발행해도 되는가). 모르면 null */
   killSwitchOff: boolean | null
-  /** 🔴 60분 창 안에서 아직 첫 댓글이 없는 자동 글 수. 모르면 null */
+  /** 🔴 재는 60분 안 · 첫 댓글 0 인 자동 글 수 — 받는 기간(8시간)이 아니다. 모르면 null */
   pendingFirstComments: number | null
   /** 🔴 호출부가 주입한 그날의 승인 profile — 검증은 여기서 한다 */
   profile: unknown
@@ -934,10 +934,17 @@ export type FollowupTickFacts = {
   followupUsdToday: number | null
   /** 🔴 댓글 장부(첫 댓글과 공유)의 오늘 남은 USD. 모르면 null */
   commentLedgerRemainingUsd: number | null
-  /** 🔴 오늘 아직 남은 첫 댓글 의무를 위해 남겨 둘 USD(남은 자동 글 × 1건 예약액). 모르면 null */
+  /** 🔴 오늘 아직 남은 첫 댓글 의무를 위해 남겨 둘 USD(첫 댓글 몫 `firstCommentReserveOf` × 1건 예약액). 모르면 null */
   firstCommentReserveUsd: number | null
   /** 추가 댓글 1건의 예약액(USD) */
   perCallReserveUsd: number
+  /**
+   * 🔴 **추가 댓글 하루 총 상한(건)** = 500 − 첫 댓글 몫(`followupDailyCapOf`). 모르면 null.
+   *    발행 트랜잭션이 같은 값으로 막는다 — 회차는 막힐 후보에 유료 호출을 쓰지 않으려고 먼저 볼 뿐이다.
+   */
+  followupDailyCap: number | null
+  /** 오늘(KST) 발행된 Persona 댓글 전체 수(첫 댓글 + 추가 · 삭제 포함 — 트랜잭션과 같은 셈). 모르면 null */
+  personaCommentsToday: number | null
   /**
    * 🔴 **최근 단계 증거의 대화 감사**(`StageEvidenceVerdict.conversation`) — 그대로 넘긴다.
    *    PASS 만 통과다. FAIL · 없음 · 모양이 아님 → 추가 댓글 0(fail-closed). 첫 댓글은 이 값을 보지 않는다.
@@ -997,20 +1004,26 @@ export function judgeFollowupTick(f: FollowupTickFacts): FollowupTickVerdict {
   if (money.some((v) => typeof v !== 'number' || !Number.isFinite(v) || v < 0) || !(f.perCallReserveUsd > 0)) {
     blockers.push('비용 값을 읽지 못했다(fail-closed)')
   }
+  if (!isCount(f.followupDailyCap) || !isCount(f.personaCommentsToday)) {
+    blockers.push('추가 댓글 하루 상한(500 − 첫 댓글 몫)을 세지 못했다 — 추가 댓글 0(fail-closed · 첫 댓글은 그대로)')
+  }
   if (blockers.length > 0 || !prof.ok) return { allowed: 0, providerCallBudget: 0, blockers, detail: blockers[0] ?? '' }
 
   const P = prof.profile
   const countLeft = Math.max(0, P.dailyCount - (f.followupsToday as number))
+  // 🔴 하루 500 에서 첫 댓글 몫을 먼저 뗀 나머지만 쓴다 — 건수도 돈과 같은 순서다
+  const dayLeft = Math.max(0, (f.followupDailyCap as number) - (f.personaCommentsToday as number))
   const ownUsdLeft = Math.max(0, P.dailyUsd - (f.followupUsdToday as number))
   // 🔴 공유 장부에서 첫 댓글 몫을 먼저 떼고 남은 것만 쓴다
   const sharedLeft = Math.max(0, (f.commentLedgerRemainingUsd as number) - (f.firstCommentReserveUsd as number))
   const byMoney = Math.floor(Math.min(ownUsdLeft, sharedLeft) / f.perCallReserveUsd)
-  const allowed = Math.min(P.runMax, countLeft, byMoney)
+  const allowed = Math.min(P.runMax, countLeft, dayLeft, byMoney)
   // 🔴 같은 회차 재선정의 호출 상한 — 예비 후보 몫까지만 · 비용 잔량 건수를 넘지 않는다
   const providerCallBudget = Math.min(followupPlanCap(allowed), byMoney)
   return {
     allowed, providerCallBudget, blockers: [],
-    detail: `회차 ${allowed}건 = min(회차 ${P.runMax} · 건수 잔량 ${countLeft} · 비용 ${byMoney}) · 호출 ${providerCallBudget} · profile ${P.stage}`,
+    detail: `회차 ${allowed}건 = min(회차 ${P.runMax} · 건수 잔량 ${countLeft} · 하루 잔량 ${dayLeft}(추가 상한 ${f.followupDailyCap as number} − 오늘 ${f.personaCommentsToday as number}) · 비용 ${byMoney})`
+      + ` · 호출 ${providerCallBudget} · profile ${P.stage}`,
   }
 }
 

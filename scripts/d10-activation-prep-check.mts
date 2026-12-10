@@ -142,9 +142,11 @@ console.log('\n② persona 24명 (얇은 축 측정) · 닉네임 정본 2~10자
   check(`🔴 회차 합 ${total}명 = 목표 인원(파생) · 코드 중복 0`, total === TARGET_PERSONA_COUNT && total === PRODUCTION_PERSONA_CODES.length)
   // 🔴 양쪽 원천이 다르다 — 회차 합(COHORTS) ↔ 정본 Pool 문서 파서
   check(`🔴 그 수가 현재 Pool 유효 카드 수(${full.cards.length} − P09)와 같다`, total === full.cards.length - Object.keys(EXCLUDED_CODES).length)
-  check('🔴 열린 회차는 wave9-pivot 하나뿐이다', RUNNABLE_COHORTS.join() === 'wave9-pivot')
-  check('🔴 wave1~wave8 은 끝난 회차다',
-    ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50'].every((c) => CLOSED_COHORTS.includes(c as CohortId)))
+  // 🔴 열린 회차 = manifest 의 마지막(가장 새) 회차 하나 — 회차 이름을 검사에 다시 적지 않는다(등록 커밋이 manifest 만 고치게)
+  const NEWEST = Object.keys(COHORTS).at(-1) as CohortId
+  const OLDER = (Object.keys(COHORTS) as CohortId[]).filter((c) => c !== NEWEST)
+  check(`🔴 열린 회차는 가장 새 회차(${NEWEST}) 하나뿐이다`, RUNNABLE_COHORTS.length === 1 && RUNNABLE_COHORTS[0] === NEWEST)
+  check(`🔴 그 앞 ${OLDER.length}개 회차는 전부 끝난 회차다`, OLDER.length > 0 && OLDER.every((c) => CLOSED_COHORTS.includes(c)))
   const codes = new Set(full.cards.map((c) => c.code))
   check('🔴 manifest 코드가 전부 Pool 카드에 있다',
     Object.values(COHORTS).every((m) => m.codes.every((c) => codes.has(c))))
@@ -287,7 +289,8 @@ console.log('\n④ 수집 보호장치 (예산 · backoff · 차단기) — 바�
 
   const store = codeOf('scripts/lib/collect-guard-store.mts')
   check('🔴 저장 계층이 예산·차단기를 먼저 본다 (잠금 안에서)',
-    /const gate = canRequest\(state, now\.getTime\(\), \{ accountUsedToday:/.test(store))
+    // 12-05: 계정 하루 합은 계정 창 source 만 · 같은 카페 다른 창(로그인 없는 목록)의 403 · 429 차단기도 같이 본다
+    /const gate = canRequest\(state, now\.getTime\(\), \{\s*\.\.\.\(isSourceId\(source\) \? \{ accountUsedToday: accountUsedToday\(now, \{ \[source\]: state \}\) \} : \{\}\),\s*sibling,/.test(store))
   check('🔴 막히면 요청을 보내지 않고 던진다', /수집 보호장치가 막았다/.test(store))
   check('🔴 판정부는 순수 함수다 — 파일·네트워크를 모른다', (() => {
     const lib = codeOf('src/lib/collect-guard.ts')
@@ -930,9 +933,12 @@ console.log('\n⑮ Naver 수집기도 같은 보호장치를 지난다')
 {
   const nav = codeOf('scripts/micro-seed-collect-navercafe.mts')
   const store = codeOf('scripts/lib/collect-guard-store.mts')
-  // 🔴 보호 지점 3곳 — 카페 홈 회원 확인(2026-10-07) · 목록 · 상세. 늘면 여기서 드러난다
+  // 🔴 보호 지점 — 카페 홈 회원 확인(2026-10-07) · 상세 · 목록 꼴 확인(`--list-probe`)이 `await open(` 3곳,
+  //    정기 목록은 목록 단계(`navercafe-list-lane`)에 같은 open() 을 넘긴다(12-05). 늘면 여기서 드러난다
+  const laneLib = codeOf('scripts/lib/navercafe-list-lane.mts')
   check('🔴 회원 확인·목록·상세 이동이 guardedNavigate 를 지나는 open() 하나를 쓴다',
-    (nav.match(/guardedNavigate\(\{/g) ?? []).length === 1 && (nav.match(/await open\(/g) ?? []).length === 3)
+    (nav.match(/guardedNavigate\(\{/g) ?? []).length === 1 && (nav.match(/await open\(/g) ?? []).length === 3
+      && /navigate: open,/.test(nav) && !/goto\(|guardedNavigate/.test(laneLib) && (laneLib.match(/await d\.navigate\(/g) ?? []).length === 1)
   /**
    * 🔴 **모든 `page.goto` 가 `guardedNavigate` 의 콜백 안에 있어야 한다.**
    *    하나라도 밖에 있으면 그 요청만 보호장치를 우회한다 — 그 상태로 "구현 완료" 라고 적으면
@@ -990,7 +996,7 @@ console.log('\n⑮ Naver 수집기도 같은 보호장치를 지난다')
   })())
   // 🔴 문서가 "구현 완료" 라고 적으려면 세 소스가 전부 연결돼 있어야 한다
   check('🔴 수집기의 모든 이동이 보호장치를 지난다',
-    (nav.match(/guardedNavigate\(\{/g) ?? []).length === 1 && (nav.match(/await open\(/g) ?? []).length === 3)
+    (nav.match(/guardedNavigate\(\{/g) ?? []).length === 1 && (nav.match(/await open\(/g) ?? []).length === 3 && /navigate: open,/.test(nav))
   check('🔴 NAVER_GUARD_NOT_IMPLEMENTED 를 남겨 두지 않았다 — 실제로 연결했다',
     !/NAVER_GUARD_NOT_IMPLEMENTED/.test(codeOf('src/lib/scale-supply-plan.ts'))
     && !read(RUNBOOK).includes('NAVER_GUARD_NOT_IMPLEMENTED'))
@@ -1144,9 +1150,12 @@ console.log('\n⑧ wave5-d10 보존 — 카드 = production + P09 · 역사적 c
   check('🔴 wave5 의 선행은 앞 네 회차 전부다',
     ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth'].every((r) => COHORTS['wave5-d10'].requires.includes(r as CohortId))
     && COHORTS['wave5-d10'].requires.length === 4)
-  check('🔴 끝난 옛 회차는 CLI 가 다시 열지 못하고 wave9만 열린다',
-    ['wave1-mvp', 'wave2', 'wave3-scale', 'wave4-depth', 'wave5-d10', 'wave6-d20-canary', 'wave7-d30', 'wave8-d50'].every((c) => !judgeCohortArg(c).ok)
-    && judgeCohortArg('wave9-pivot').ok)
+  {
+    const newest = Object.keys(COHORTS).at(-1) as CohortId
+    check(`🔴 끝난 옛 회차는 CLI 가 다시 열지 못하고 ${newest} 만 열린다`,
+      (Object.keys(COHORTS) as CohortId[]).filter((c) => c !== newest).every((c) => !judgeCohortArg(c).ok)
+      && judgeCohortArg(newest).ok)
+  }
   const args = (limit: number | null) => judgeArgs({ apply: true, limit, actorUserId: 'u', reason: 'r', cohortSize: COHORTS['wave5-d10'].codes.length, requireActor: false })
   check('🔴 --limit=6 이 아니면 적용 거부', args(6).ok && !args(5).ok && !args(7).ok && !args(null).ok)
   check('🔴 manifest 전체가 성립한다(중복 코드 · 선행 누락 0)', verifyAllCohorts().length === 0)

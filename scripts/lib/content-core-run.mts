@@ -18,9 +18,9 @@
  * 🔴 **v1 의 생성·검수 계약을 가져오지 않는다.** 다만 금지 낱말 · 복제 · 자기 나이
  *    정본은 공유한다 — 저장소에 한 벌이어야 하는 안전 기준이다.
  */
-import { buildEvidencePacket, closedCutBody, evidenceText, violatesEvidenceBudget }
+import { buildEvidencePacket, closedCutBody, evidenceText, violatesEvidenceBudget, WORKING_SOURCE_CHARS }
   from '../../src/lib/content-core/evidence'
-import type { SourceEvidencePacket } from '../../src/lib/content-core/evidence'
+import type { SourceEvidencePacket, WorkingScope } from '../../src/lib/content-core/evidence'
 import { isPersonalInfo, missingProtectedFacts } from '../../src/lib/content-core/source-facts'
 import type { DropReason } from '../../src/lib/content-core/source-facts'
 import type { PoolCard } from '../../src/lib/persona-pool-card'
@@ -222,6 +222,13 @@ export type RunInput = {
   /** 🔴 저장된 본문(`bodyHead`) 그대로 — 수집 때 잘린 끝은 여기서 걷는다(`sourceMeta.bodyLength`) */
   maskedBody: string
   /**
+   * 🔴 **작업 본문** (quality-v35 · 보관 300 · 작업은 전문) — 수집기가 마스킹 · 공지 줄 걷기 뒤에 따로 둔 본문(수집 뒤 6시간 ·
+   *    `loadWorkingBody`). 있으면 계획 · 초안 · 검수 · 복제 검사 · 초안 게이트가 이것을 읽고(작업 묶음), 산출물에는 300자
+   *    기록 묶음만 남는다. `null` 이면 앞판 그대로(저장 본문 · `closedCutBody` · 묶음 하나).
+   *    🔴 필수다 — 빠뜨린 호출부가 조용히 머리만 읽지 않게 한다.
+   */
+  workingBody: string | null
+  /**
    * 🔴 **원천 사실** (2026-09-28 quality-v3) — 초안 게이트의 시점 · 출처 · 자료 축이 읽는다.
    *    프롬프트에 싣지 않는다(생성 계약 · 캐시 key 불변). 캐시 채택(`pickV2`)이 **같은 값**을 받는다.
    *    🔴 필수다 — 빠뜨린 호출부가 조용히 판정을 건너뛰지 않게 한다. 모르는 값은 `null`/빈 문자열이다.
@@ -397,14 +404,46 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
   }
 
   /**
-   * 🔴 **모델이 볼 본문** — 수집 때 잘린 본문은 끝맺은 자리까지 걷는다(`closedCutBody`). 근거 묶음 · 꼴 · 초안 게이트가
-   *    이 글자를 함께 본다. 캐시 채택 자리(`pickV2`)도 같은 함수 · 같은 입력(저장 본문 · 원래 길이)으로 만든다.
+   * 🔴 **모델이 볼 본문** (quality-v35 · 보관 300 · 작업은 전문)
+   *    · 작업 본문이 있으면 그것을 **자르지 않고** 쓴다 — 수집 때 잘리지 않았으므로 `closedCutBody` 를 건너뛴다.
+   *    · 없으면 앞판 그대로 — 수집 때 잘린 본문은 끝맺은 자리까지 걷는다(`closedCutBody`). 캐시 채택 자리(`pickV2`)도
+   *      같은 함수 · 같은 입력(저장 본문 · 원래 길이)으로 만든다.
+   *    근거 묶음 · 꼴 · 초안 게이트가 이 글자를 함께 본다.
    */
-  const sourceBody = closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)
-  const packet: SourceEvidencePacket = buildEvidencePacket({
+  const workingScope: WorkingScope = input.workingBody !== null ? 'full' : 'head'
+  const sourceBody = input.workingBody !== null
+    ? input.workingBody
+    : closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)
+  /**
+   * 🔴 **초안 게이트의 원천** — 작업 본문은 원문 전체이므로 원래 길이를 읽은 글자 수로 넘긴다(잘리지 않았다).
+   *    작업 파일 한 행 상한에서 잘린 글만 원래 길이(얇은 행 `bodyLength`)가 더 길다 — 그때는 그 값을 둔다.
+   *    🔴 두 묶음(작업 · 기록)도 이 원래 길이로 두 벌 걷기의 「상한에서 잘렸다」를 본다 — 전문 끝 줄이 첫 줄을 되풀이해도 끝을 걷지 않는다.
+   *    작업 본문이 없으면 얇은 행 `bodyLength` 그대로다.
+   */
+  const gateSourceMeta = input.workingBody === null ? input.sourceMeta : {
+    ...input.sourceMeta,
+    bodyLength: input.sourceMeta.bodyLength !== null && input.sourceMeta.bodyLength > input.workingBody.length
+      ? input.sourceMeta.bodyLength : input.workingBody.trim().length,
+  }
+  /**
+   * 🔴 **작업 묶음** — 계획 · 지시문 · 검수 · 복제 검사 · 초안 게이트가 읽는다(판단하는 자리). 작업 본문이면 본문 예산이
+   *    `WORKING_SOURCE_CHARS` 다(제목은 따로 센다). 넘는 글은 머리+꼬리 논리가 그대로 자른다.
+   */
+  const workPacket: SourceEvidencePacket = buildEvidencePacket({
     sourceArticleId: input.sourceArticleId, title: input.title, maskedBody: sourceBody,
+    originalLength: gateSourceMeta.bodyLength,
+    ...(workingScope === 'full' ? { budget: WORKING_SOURCE_CHARS + input.title.trim().length } : {}),
   })
-  const budgetProblems = violatesEvidenceBudget(packet)
+  /**
+   * 🔴 **기록 묶음** — 산출물 `evidence` 와 예산 검사만 본다(저장 · 큐 · DB 로 나가는 자리). 300자 · 머리+꼬리 —
+   *    작업 본문이면 이번엔 **진짜 꼬리**가 든다. 작업 본문이 없으면 작업 묶음과 같은 한 장이다(앞판 그대로).
+   */
+  const recordPacket: SourceEvidencePacket = workingScope === 'full'
+    ? buildEvidencePacket({
+      sourceArticleId: input.sourceArticleId, title: input.title, maskedBody: sourceBody, originalLength: gateSourceMeta.bodyLength,
+    })
+    : workPacket
+  const budgetProblems = violatesEvidenceBudget(recordPacket)
 
   const blank = (
     plan: SpeakerPlan | null, dropped: { text: string; why: DropReason }[],
@@ -417,15 +456,18 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
     artifactVersion: ARTIFACT_VERSION,
     artifactId: input.artifactId,
     sourceSite: input.sourceSite,
-    sourceArticleId: packet.sourceArticleId,
+    sourceArticleId: recordPacket.sourceArticleId,
     generatedAt: input.now.toISOString(),
     // 🔴 **어떤 계약으로 만들었는가** — 조기 종료한 artifact 에도 반드시 실린다
     contract: input.contract,
+    // 🔴 기록 묶음만 남는다(300자) — 작업 묶음은 이 회차 안에서만 쓰고 버린다
     evidence: {
-      title: packet.title, spans: packet.spans, bodyEvidenceChars: packet.bodyEvidenceChars,
-      totalEvidenceChars: packet.totalEvidenceChars, bodyLength: packet.bodyLength, truncated: packet.truncated, omittedRatio: packet.omittedRatio,
-      contextSufficiency: packet.contextSufficiency, insufficientReasons: packet.insufficientReasons,
-      packetVersion: packet.packetVersion,
+      title: recordPacket.title, spans: recordPacket.spans, bodyEvidenceChars: recordPacket.bodyEvidenceChars,
+      totalEvidenceChars: recordPacket.totalEvidenceChars, bodyLength: recordPacket.bodyLength, truncated: recordPacket.truncated, omittedRatio: recordPacket.omittedRatio,
+      contextSufficiency: recordPacket.contextSufficiency, insufficientReasons: recordPacket.insufficientReasons,
+      packetVersion: recordPacket.packetVersion,
+      // 🔴 (quality-v35) 이 초안이 원문을 어디까지 읽었나 — 나중 재판정(`gateBodyLengthOf`)이 이 표식을 본다. 길이만이다
+      workingChars: workPacket.bodyEvidenceChars, workingScope,
     },
     dropped,
     plan: {
@@ -489,9 +531,9 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
    * 🔴 **이미지·링크·앞 대화 없이는 알 수 없는 글은 만들지 않는다.**
    *    묻기 전에 멈춘다 — 확인 못 한 글에 돈을 쓰지 않는다.
    */
-  if (packet.contextSufficiency === 'insufficient') {
+  if (workPacket.contextSufficiency === 'insufficient') {
     return blank(null, [], null, null, noDet, null, notRun('contextInsufficient'),
-      'hold', `무슨 이야기인지 확인하지 못했다 (${packet.insufficientReasons.join('·')})`)
+      'hold', `무슨 이야기인지 확인하지 못했다 (${workPacket.insufficientReasons.join('·')})`)
   }
 
   // ── ① 화자 계획 — 🔴 원문과 실제 카드를 함께 보고, 코드가 근거를 검증한다 ──
@@ -528,7 +570,7 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
    */
   const pRes = await ask('speakerPlan', buildSpeakerPlanSystemPrompt(),
     buildSpeakerPlanPayload({
-      packet, personas: ordered, priorFailures: priorFailureNeedLines(prior), selfForbidden,
+      packet: workPacket, personas: ordered, priorFailures: priorFailureNeedLines(prior), selfForbidden,
     }))
   const pC = completionOf(pRes)
   if (!pC.complete) {
@@ -559,7 +601,7 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
       candidates: [], selfAlreadyFailed: false,
     }).ok
   }
-  const parse = parseSpeakerPlan(pRes.rawText, packet, ordered, { prefer: satisfiesLoadBearing })
+  const parse = parseSpeakerPlan(pRes.rawText, workPacket, ordered, { prefer: satisfiesLoadBearing })
   personaDecision = parse.decision
   const plan = parse.plan
   const dropped = parse.dropped
@@ -588,7 +630,7 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
   const narrowNote = narrowed
     ? ` (이번 묶음 ${input.personas.length}/${input.personaPoolSize}명 — 좁혀져 있었다)`
     : ''
-  const gen = canGenerate(packet, plan)
+  const gen = canGenerate(workPacket, plan)
   if (!gen.ok) {
     return blank(plan, dropped, null, null, noDet, null, notRun(noSpeakerCause),
       'hold', `${gen.why}${narrowNote}`)
@@ -726,7 +768,7 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
   })
   const reviewSystem = buildV2ReviewSystemPrompt({ plan, life: persona, mappings: mapping.mappings })
   phase = 'draftGen'
-  const dRes = await ask('draftGen', draftSystem, buildV2DraftPayload({ packet, plan }))
+  const dRes = await ask('draftGen', draftSystem, buildV2DraftPayload({ packet: workPacket, plan }))
   const dC = completionOf(dRes)
   const read = dC.complete ? parseDraft(dRes.rawText, persona.code) : null
   if (read === null || !read.ok) {
@@ -794,7 +836,8 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
   if (!kept.ok) failures.push({ code: 'loadBearingLost', detail: `${kept.code}: ${kept.reason}` })
   if (isPersonalInfo(draftText)) failures.push({ code: 'personalInfo', detail: '개인정보 표식' })
   if (hasBannedWord(draftText)) failures.push({ code: 'bannedWord', detail: '금지 낱말' })
-  const copy = judgeCopy(measureOriginality(draftText, evidenceText(packet)))
+  // 🔴 (quality-v35) 모델이 읽은 그 원문과 견준다 — 머리만 보면 뒤쪽 문장을 옮겨도 잡지 못한다
+  const copy = judgeCopy(measureOriginality(draftText, evidenceText(workPacket)))
   if (copy.copied) failures.push({ code: 'copiedFromSource', detail: copy.reason })
   // 🔴 글자 그대로 지켜야 할 **원자적 사실**만 본다 — 문장은 애초에 여기 들어오지 못한다
   const missing = missingProtectedFacts(plan.protectedFacts, draftText)
@@ -815,7 +858,7 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
     // 🔴 (quality-v3) 모델에 준 그 원문과 회차 시각 — 캐시 채택 자리(`pickV2`)와 같은 값이다
     context: {
       at: input.now,
-      source: { title: input.title, body: sourceBody, ...input.sourceMeta },
+      source: { title: input.title, body: sourceBody, ...gateSourceMeta },
     },
   })) failures.push(g)
   const det: DeterministicResult = { pass: failures.length === 0, failures }
@@ -836,14 +879,14 @@ export async function runContentCore(input: RunInput): Promise<HumanReviewArtifa
 
   // ── ⑤ 의미 검수 — 차단 finding이 있을 때만 같은 요청으로 1회 확인 ──
   phase = 'semanticReview'
-  const reviewPayload = buildV2ReviewPayload({ draft, packet })
+  const reviewPayload = buildV2ReviewPayload({ draft, packet: workPacket })
   // 🔴 코드가 초안에 넣은 Persona 나이 — 위 자동 보정과 이행 후조건이 이미 확정한 값이다
   const systemAges = ageMaps.flatMap((m) => (m.personaText === null ? [] : [m.personaText]))
   const groundSemantic = (raw: string): SemanticVerdict | null => {
     const parsed = parseSemanticReview(raw)
     return parsed === null ? null : demoteSystemAgeSubstitutions({
       ...parsed,
-      droppedFromSource: groundedInSource(parsed.droppedFromSource, sourceBlock(packet)),
+      droppedFromSource: groundedInSource(parsed.droppedFromSource, sourceBlock(workPacket)),
       unsupportedAdditions: groundedInDraft(parsed.unsupportedAdditions, draftText),
       lifeContradictions: groundedInDraft(parsed.lifeContradictions, draftText),
     }, systemAges)

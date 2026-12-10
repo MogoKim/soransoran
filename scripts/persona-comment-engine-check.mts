@@ -1902,7 +1902,9 @@ console.log('⑧ 역할 어휘 통합 — planner 가 고른 것을 생성기가
   })
   if (built.ok) {
     const body = toPromptPost(built.input).content
-    check('🔴 기억이 없다는 문장이 프롬프트에 들어간다', body.includes(NO_MEMORY_NOTE))
+    // 🔴 댓글 ③(2026-12-06) — [기억] 줄은 지웠다. "과거의 일을 지어내지 마세요"가 system 의 일상 경험 허용과 부딪쳤다
+    check('🔴 [기억] 줄이 프롬프트에 없다(댓글 ③)', !body.includes('[기억]') && !body.includes(NO_MEMORY_NOTE))
+    check('🔴 사진이 없다는 사실이 프롬프트에 들어간다(댓글 ③)', body.includes('[이 글에는 사진이 없습니다]'))
     check('🔴 기존 댓글 문맥이 프롬프트에 들어간다', body.includes('이미 달린 댓글'))
     check('🔴 댓글이 없으면 없다고 적는다',
       toPromptPost({ ...built.input, post: { ...post, existingCommentDigests: [] } }).content.includes('아직 댓글이 없습니다'))
@@ -2199,7 +2201,7 @@ console.log('⑬ Gate 입력 완비 — 빠뜨린 것을 미리 안다')
 
   const full = toGateInput({
     input: built.input, text: '저도 그래요', sourceTexts: ['무릎이 아프다'],
-    knownNames: [],
+    knownNames: [], personaNames: [],
     // 🔴 후보 포함 표본이 minSamples 가 되도록 채운다 — 1건만 넣으면 ⑧ 이 못 돈다
     priorTexts: Array.from({ length: REQUIRED_PRIOR_TEXTS }, (_, i) => `이전 발화 ${i}`),
     seedUseCount: 1,
@@ -2226,15 +2228,33 @@ console.log('⑬ Gate 입력 완비 — 빠뜨린 것을 미리 안다')
   check('🔴 그때 ⑥ 이 돌지 않을 것이라고 미리 말한다', nv.willNotRun.includes('⑥'))
   check('🔴 빈 배열은 "조회했다" 로 인정한다',
     !judgeGateInputs(describeGateInput(toGateInput({
-      input: built.input, text: 'x', sourceTexts: ['무릎'], knownNames: [],
+      input: built.input, text: 'x', sourceTexts: ['무릎'], knownNames: [], personaNames: [],
       priorTexts: [],
       adviceForbidden: false, sourceIsCafeOperational: false,
     }))).willNotRun.includes('⑥'))
+  /** 🔴 `personaNames`(2026-12-07)도 같은 계약 — 실회원만 읽고 Persona 를 못 읽으면 ⑥ 은 미완이다 */
+  const onlyMembers = toGateInput({
+    input: built.input, text: 'x', sourceTexts: ['무릎'], knownNames: [],
+    priorTexts: [], adviceForbidden: false, sourceIsCafeOperational: false,
+  })
+  check('🔴 personaNames 를 안 넘기면 undefined 로 남는다', onlyMembers.personaNames === undefined)
+  const pv = judgeGateInputs(describeGateInput(onlyMembers))
+  check('🔴 personaNames 가 undefined 면 ⑥ 이 돌지 않는다고 말하고 입력 미완이다',
+    pv.willNotRun.includes('⑥') && !pv.fieldsComplete && pv.missing.some((m) => m.startsWith('personaNames')))
+  check('🔴 personaNames 를 넘기면 그대로 이어진다(knownNames 에 합치지 않는다)',
+    (() => {
+      const gi = toGateInput({
+        input: built.input, text: 'x', sourceTexts: ['무릎'], knownNames: ['합성회원'], personaNames: ['합성봄'],
+        priorTexts: [], adviceForbidden: false, sourceIsCafeOperational: false,
+      })
+      return gi.personaNames?.join() === '합성봄' && gi.knownNames?.join() === '합성회원'
+    })())
 
   // 🔴 각 입력을 빼면 어느 관문이 죽는지
   const baseArgs = {
     input: built.input, text: 'x', sourceTexts: ['무릎'] as readonly string[],
     knownNames: [] as readonly string[],
+    personaNames: [] as readonly string[],
     priorTexts: [] as readonly string[] | undefined,
     adviceForbidden: false as boolean | undefined,
     sourceIsCafeOperational: false as boolean | undefined,
@@ -2249,7 +2269,7 @@ console.log('⑬ Gate 입력 완비 — 빠뜨린 것을 미리 안다')
   }
   check('🔴 sourceTexts 가 비면 ① 이 성립하지 않는다',
     judgeGateInputs(describeGateInput(toGateInput({
-      input: built.input, text: 'x', sourceTexts: ['  '], knownNames: [],
+      input: built.input, text: 'x', sourceTexts: ['  '], knownNames: [], personaNames: [],
       priorTexts: [],
       adviceForbidden: false, sourceIsCafeOperational: false,
     }))).willNotRun.includes('①'))
@@ -2562,7 +2582,7 @@ console.log('⑲ Gate 사전 판정 정직성 — 필드 전달 ≠ 실행 가�
 {
   const gi = (prior: readonly string[] | undefined): ReturnType<typeof judgeGateInputs> =>
     judgeGateInputs({
-      knownNames: [],
+      knownNames: [], personaNames: [],
       identity: { a: 1 }, noGoTopics: [], noGoExpressions: [],
       priorTexts: prior, sourceTexts: ['x'], forbiddenRoles: [],
       adviceForbidden: false, sourceIsCafeOperational: false,
@@ -3011,8 +3031,8 @@ console.log('㉙ 실제 배선 — 재검사가 발행 함수에 닿아 있는�
   check('🔴 예산도 트랜잭션 안에서 단계로 다시 센다',
     txSrc.includes('countManagedPostsToday(tx') && txSrc.includes('stage: stage.stage'))
   /**
-   * 🔴 **자정 근처 첫 댓글 예산** (2026-11-23 · 공개 하루 전체) — 23:55 글의 첫 댓글 회차가 00:01 에 돌아도 그 글이
-   *    예산에 든다. 하한 = min(KST 자정, 지금 − 첫 댓글 시한 60분). 한낮에는 자정 그대로(어제 글을 끌어오지 않는다).
+   * 🔴 **자정 근처 첫 댓글 예산** (2026-11-23 · 2026-12-10) — 어제 저녁 글의 첫 댓글 회차가 00:01 에 돌아도 그 글이
+   *    예산에 든다. 하한 = min(KST 자정, 지금 − 대화 마감 8시간). 한낮(08:00 뒤)에는 자정 그대로(어제 글을 끌어오지 않는다).
    *    회차 · 트랜잭션 재검사가 같은 함수라 같은 하한이다. 가짜 DB 로 실제 조회 조건을 잰다(문자열 검사 아님).
    */
   {
@@ -3026,9 +3046,10 @@ console.log('㉙ 실제 배선 — 재검사가 발행 함수에 닿아 있는�
     const midnightRun = await countManagedPostsToday(fakeDb, dayStart, new Date('2026-11-24T00:01:00+09:00'))
     await countManagedPostsToday(fakeDb, dayStart, new Date('2026-11-24T10:00:00+09:00'))
     const post2355 = Date.parse('2026-11-23T23:55:00+09:00')
-    check('🔴 🔴 **자정 첫 댓글 — 00:01 회차의 예산 하한은 23:01(지금 − 60분)이라 23:55 글이 든다 · 10:00 회차의 하한은 자정 그대로**',
-      midnightRun !== null && seen.length === 2 && seen[0]!.getTime() === Date.parse('2026-11-23T23:01:00+09:00')
-      && seen[0]!.getTime() <= post2355 && seen[1]!.getTime() === dayStart.getTime())
+    const post2230 = Date.parse('2026-11-23T22:30:00+09:00')
+    check('🔴 🔴 **자정 첫 댓글 — 00:01 회차의 예산 하한은 16:01(지금 − 대화 마감 8시간)이라 23:55 · 22:30 글이 든다 · 10:00 회차의 하한은 자정 그대로**',
+      midnightRun !== null && seen.length === 2 && seen[0]!.getTime() === Date.parse('2026-11-23T16:01:00+09:00')
+      && seen[0]!.getTime() <= post2355 && seen[0]!.getTime() <= post2230 && seen[1]!.getTime() === dayStart.getTime())
   }
 
   /** 🔴 server action 과 CLI 가 **같은 함수**를 쓴다 — 우회 경로가 없어야 한다 */
@@ -3957,6 +3978,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     openDedupKeys: async () => [],
     recentRoleCounts: async () => ({}),
     knownNames: async () => ['홍길동'],
+    personaNames: async () => ['합성봄'],
     seedUseCount: async () => 1,
     // 🔴 카드 상한 — 넉넉한 상한 · 사용 0(상한 판정은 아래 전용 검사가 본다)
     capStates: async () => new Map([persona].map((p) => [p.code, { limits: { dailyCap: 99, weeklyCap: 999 }, used: { usedToday: 0, usedWeek: 0 } }])),
@@ -4045,6 +4067,12 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     })
     check('🔴 knownNames 를 못 읽으면 미완이다',
       !noNames.gateInputsComplete && noNames.gaps.some((g) => g.startsWith('knownNames')))
+    const noPersonaNames = await materializeTargets({
+      source: makeSource({ personaNames: async () => undefined }),
+      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+    })
+    check('🔴 personaNames 를 못 읽으면 미완이다',
+      !noPersonaNames.gateInputsComplete && noPersonaNames.gaps.some((g) => g.startsWith('personaNames')))
     const noSeed = await materializeTargets({
       source: makeSource({ seedUseCount: async () => null }),
       limit: 5, nowMs: NOW, windowMs: 7 * DAY,
@@ -4159,6 +4187,8 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     if (t === undefined) throw new Error('fixture 대상 없음')
     const gi = gateInputOf(t.gate, t.target.input, '저도 그런 날이 있어요')
     check('🔴 ⑥ 회원 표시명이 실제로 들어간다', gi.knownNames?.includes('홍길동') === true)
+    check('🔴 ⑥ Persona 표시명은 따로 들어간다 — 회원 목록에 섞이지 않는다',
+      gi.personaNames?.includes('합성봄') === true && gi.knownNames?.includes('합성봄') === false)
     check('🔴 ⑧ 이전 발화가 실제 발화다', (gi.priorTexts?.length ?? 0) === 5)
     check('🔴 ⑧ seed 사용 횟수가 소스에서 온 값이다', gi.seedUseCount === 1)
     check('🔴 ⑨ 카페 운영 문맥 여부를 명시한다', gi.sourceIsCafeOperational === false)
@@ -4588,6 +4618,7 @@ console.log('㊸ 사실성·분산 실패가 유료 호출을 막는가 (행동)
     openDedupKeys: async () => [],
     recentRoleCounts: async () => ({}),
     knownNames: async () => ['홍길동'],
+    personaNames: async () => ['합성봄'],
     seedUseCount: async () => 1,
     // 🔴 카드 상한 — 넉넉한 상한 · 사용 0(상한 판정은 아래 전용 검사가 본다)
     capStates: async () => new Map([persona].map((p) => [p.code, { limits: { dailyCap: 99, weeklyCap: 999 }, used: { usedToday: 0, usedWeek: 0 } }])),
@@ -4660,11 +4691,13 @@ console.log('㊸ 사실성·분산 실패가 유료 호출을 막는가 (행동)
       user: {
         findMany: async () => {
           if (t.throws) throw new Error('연결 끊김')
-          return [{ nickname: '홍길동', name: null }]
+          // 🔴 u2 는 Persona 계정이다(아래 persona.findMany) — 실회원 목록에 들어가면 안 된다
+          return [{ id: 'u1', nickname: '홍길동', name: null }, { id: 'u2', nickname: '합성봄', name: null }]
         },
       },
       persona: {
         findUnique: async () => { if (t.throws) throw new Error('연결 끊김'); return { id: 'x' } },
+        findMany: async () => { if (t.throws) throw new Error('연결 끊김'); return [{ userId: 'u2', user: { nickname: '합성봄', name: null } }] },
       },
       comment: {
         count: async () => { if (t.throws) throw new Error('연결 끊김'); return 3 },
@@ -4690,6 +4723,9 @@ console.log('㊸ 사실성·분산 실패가 유료 호출을 막는가 (행동)
     check('🔴 회원 표시명도 실패를 undefined 로 돌려준다',
       await src(true).knownNames() === undefined)
     check('🟢 정상이면 표시명을 돌려준다', (await src(false).knownNames())?.length === 1)
+    check('🔴 Persona 표시명도 실패를 undefined 로 돌려준다', await src(true).personaNames() === undefined)
+    check('🔴 어댑터는 실회원 · Persona 를 가른다 — Persona 계정 이름은 회원 목록에 없다',
+      (await src(false).knownNames())?.join() === '홍길동' && (await src(false).personaNames())?.join() === '합성봄')
     check('🔴 seed 사용 횟수도 실패를 null 로 돌려준다',
       await src(true).seedUseCount('P01') === null)
     /**

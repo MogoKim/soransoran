@@ -5,7 +5,7 @@
  *   npm run content:source-form-check
  *
  * ① `sourceFormOf` 가 실제 원문 꼴(두 줄 · 마침표 없음 · ㅋㅋ 끝 · 빈 줄 많음 · 한 줄 · 빈 본문 …)을 잰 값
- * ② 초안 지시문에 "낱말은 새로, 꼴은 원문 그대로" 절이 있고 지운 문장이 없다 · (v2-draft-p18) 문단 한 줄 · 병원 이름 한 문장 · 대상 한 줄
+ * ② 초안 지시문에 "처음 이야기하듯 다시 말하고, 꼴은 원문 그대로" 절이 있고 지운 문장이 없다 · (v2-draft-p18) 문단 한 줄 · 병원 이름 한 문장 · 대상 한 줄
  * ③ 생성 요청 페이로드에 `꼴` 이 실리고 그 값이 원문 본문(제목 제외 · 보이는 부분)의 `sourceFormOf` 와 같다
  * ④ 수집 때 잘린 원문은 근거 묶음 전에 끝맺은 자리까지 걷는다(`closedCutBody`) — 잘리지 않은 원문은 한 글자도 안 바뀐다
  * 🔴 네트워크 0 · provider 0 · DB 0. 실제 함수를 돌려 값을 본다.
@@ -13,7 +13,7 @@
 import { readFileSync } from 'node:fs'
 
 import { buildEvidencePacket, closedCutBody, closesSentence, EVIDENCE_CHAR_BUDGET } from '../src/lib/content-core/evidence'
-import { sourceFormOf, SOURCE_FORM_LINE_SHAPES_MAX, type SourceForm } from '../src/lib/content-core/source-form'
+import { sourceFormOf, type SourceForm } from '../src/lib/content-core/source-form'
 import {
   buildSpeakerPlanSystemPrompt, buildV2DraftPayload, buildV2DraftSystemPrompt, buildV2ReviewSystemPrompt, DRAFT_FORM_LINES,
 } from './lib/content-core-prompts.mjs'
@@ -34,20 +34,20 @@ console.log('\n① sourceFormOf — 실제 꼴 사례')
 // ─────────────────────────────────────────────────────────
 {
   const EMPTY: SourceForm = {
-    글자수: 0, 줄수: 0, 마침표로끝나는줄: 0, 어미없이끊긴줄: 0, 말줄임: 0, 울음웃음: 0, 물음표: 0, 느낌표: 0, 줄끝모양: [], 끝맺음: '',
+    글자수: 0, 줄수: 0, 마침표로끝나는줄: 0, 어미없이끊긴줄: 0, 말줄임: 0, 울음웃음: 0, 물음표: 0, 느낌표: 0, 끝맺음: '',
   }
   const cases: { name: string; body: string; want: Partial<SourceForm> }[] = [
     { name: '빈 본문', body: '', want: EMPTY },
     { name: '공백·빈 줄뿐', body: '  \n\n \t\n', want: EMPTY },
     { name: '한 줄 글 · 마침표 없음',
       body: '오늘 김장했는데 허리가 끊어질듯',
-      want: { 글자수: 17, 줄수: 1, 마침표로끝나는줄: 0, 어미없이끊긴줄: 1, 줄끝모양: ['끊어질듯'], 끝맺음: '했는데 허리가 끊어질듯' } },
+      want: { 글자수: 17, 줄수: 1, 마침표로끝나는줄: 0, 어미없이끊긴줄: 1, 끝맺음: '했는데 허리가 끊어질듯' } },
     { name: '두 줄 글 · 물음표로 끝',
       body: '갱년기 열감 때문에 잠을 못자요\n다들 어떻게 버티세요?',
-      want: { 줄수: 2, 마침표로끝나는줄: 0, 어미없이끊긴줄: 0, 물음표: 1, 줄끝모양: ['을못자요', '티세요?'], 끝맺음: '다들 어떻게 버티세요?' } },
+      want: { 줄수: 2, 마침표로끝나는줄: 0, 어미없이끊긴줄: 0, 물음표: 1, 끝맺음: '다들 어떻게 버티세요?' } },
     { name: 'ㅋㅋ 로 끝나는 글',
       body: '남편이 설거지를 했어요\n해가 서쪽에서 뜨려나 ㅋㅋㅋ',
-      want: { 줄수: 2, 울음웃음: 1, 어미없이끊긴줄: 0, 줄끝모양: ['를했어요', '나ㅋㅋㅋ'], 끝맺음: '서쪽에서 뜨려나 ㅋㅋㅋ' } },
+      want: { 줄수: 2, 울음웃음: 1, 어미없이끊긴줄: 0, 끝맺음: '서쪽에서 뜨려나 ㅋㅋㅋ' } },
     { name: '빈 줄 많은 글 — 빈 줄은 세지 않는다',
       body: '첫 줄이에요\n\n\n\n둘째 줄\n\n\n셋째 줄입니다.',
       want: { 줄수: 3, 글자수: 6 + 4 + 8, 마침표로끝나는줄: 1, 어미없이끊긴줄: 1 } },
@@ -65,7 +65,7 @@ console.log('\n① sourceFormOf — 실제 꼴 사례')
       want: { 느낌표: 2, 물음표: 1, 마침표로끝나는줄: 0 } },
     { name: 'zero-width 와 \\r\\n 은 꼴에 들어가지 않는다',
       body: '​첫줄이에요\r\n​\r\n둘째줄요​',
-      want: { 줄수: 2, 글자수: 5 + 4, 줄끝모양: ['줄이에요', '둘째줄요'], 끝맺음: '둘째줄요' } },
+      want: { 줄수: 2, 글자수: 5 + 4, 끝맺음: '둘째줄요' } },
     { name: '어미 없이 끊긴 줄 — 는데 · 인듯 · 했음',
       body: '아침에 일어났는데\n몸이 무거운게 몸살인듯\n결국 병원 갔음',
       want: { 어미없이끊긴줄: 3, 마침표로끝나는줄: 0 } },
@@ -77,9 +77,9 @@ console.log('\n① sourceFormOf — 실제 꼴 사례')
   }
   const long = Array.from({ length: 20 }, (_, i) => `${i + 1}번째 줄이에요`).join('\n')
   const lf = sourceFormOf(long)
-  check(`줄끝모양은 앞에서 ${SOURCE_FORM_LINE_SHAPES_MAX}줄까지 · 줄수는 전부 · 끝맺음은 마지막 줄`,
-    lf.줄수 === 20 && lf.줄끝모양.length === SOURCE_FORM_LINE_SHAPES_MAX && lf.끝맺음 === '20번째 줄이에요',
-    JSON.stringify({ 줄수: lf.줄수, n: lf.줄끝모양.length, 끝: lf.끝맺음 }))
+  check('줄수는 전부 · 끝맺음은 마지막 줄', lf.줄수 === 20 && lf.끝맺음 === '20번째 줄이에요', JSON.stringify({ 줄수: lf.줄수, 끝: lf.끝맺음 }))
+  // 🔴 (quality-v36) 줄마다 끝 모양 배열을 지웠다 — 원문 줄을 하나씩 따라 고쳐 쓰는 손잡이였다(12-06 감사 W2)
+  check('🔴 (v36) 줄마다 끝 모양 배열이 없다 — 줄 끝은 글 전체 비율 · 끝맺음으로만', !('줄끝모양' in lf), Object.keys(lf).join(','))
   check('끝맺음은 마지막 줄의 마지막 12글자', sourceFormOf('가나다라마바사아자차카타파하 끝이에요').끝맺음 === '아자차카타파하 끝이에요')
   check('같은 본문이면 같은 값(순수)', same(sourceFormOf(long), sourceFormOf(long)))
 }
@@ -121,12 +121,12 @@ const AUDIENCE = '30대부터 50대까지 여성들이 모인 커뮤니티'
   for (const [stance, closing] of [['SELF_EXPERIENCE', 'ask'], ['QUESTION', 'none'], ['REFLECTION', 'vent']] as const) {
     const sys = buildV2DraftSystemPrompt({ plan: planOf(stance, closing), life: LIFE, mappings: [] })
     const lines = sys.split('\n')
-    check(`${stance}/${closing}: "낱말은 새로, 꼴은 원문 그대로" 절이 줄 그대로 있다`,
-      DRAFT_FORM_LINES.every((l) => lines.includes(l)) && lines.includes('## 🔴 낱말은 새로, 꼴은 원문 그대로'))
+    check(`${stance}/${closing}: "처음 이야기하듯 다시 말하고, 꼴은 원문 그대로" 절이 줄 그대로 있다`,
+      DRAFT_FORM_LINES.every((l) => lines.includes(l)) && lines.includes('## 🔴 처음 이야기하듯 다시 말하고, 꼴은 원문 그대로'))
     const back = DELETED_LINES.filter((l) => sys.includes(l))
     check(`${stance}/${closing}: 지운 문장이 하나도 없다`, back.length === 0, back.join(' | '))
-    check(`${stance}/${closing}: 제목 길이는 원문 제목의 0.7~1.3배`,
-      lines.includes('  제목 길이는 원문 제목의 0.7~1.3배입니다. 원문 제목이 짧으면 짧게 둡니다 — 설명하는 문장으로 늘리지 않습니다. 원문 제목과 글자가 똑같지만 않으면 됩니다.'))
+    check(`${stance}/${closing}: 제목 길이는 원문 제목의 0.7~1.3배 · 드러내지 못하면 본문의 이름 · 물음 하나(30자까지)`,
+      lines.includes('  제목이 무슨 이야기인지 드러내면 지금처럼 둡니다(길이는 원문 제목의 0.7~1.3배). 드러내지 못하면(예: 「질문이요」 「잠깐 자고 일어났어요」) 본문에 나온 구체 이름(사람 · 프로그램 · 상품 · 제도 · 지명)이나 물음 하나를 제목에 넣습니다. 이때 길이는 30자까지입니다. 원문 제목과 글자가 똑같지만 않으면 됩니다.'))
     check(`${stance}/${closing}: [보존] 설명에 꼴 줄이 있다`, lines.some((l) => l.startsWith('- 꼴: ')))
     check(`${stance}/${closing}: 🔴 문단 한 줄 · 병원 이름 한 문장 · 대상 한 줄 (v2-draft-p18)`,
       lines.includes(PARAGRAPH_LINE) && lines.includes(HOSPITAL_LINE) && lines[0]!.includes(AUDIENCE)
@@ -213,8 +213,9 @@ console.log('\n④ 수집 때 잘린 원문 — 근거 묶음 전에 끝맺은 �
   const run = readFileSync('scripts/lib/content-core-run.mts', 'utf8')
   const draft = readFileSync('scripts/micro-seed-auto-draft.mts', 'utf8')
   // 🔴 초안 게이트 원천 두 자리(runContentCore · pickV2)의 글자는 draft-life-gates-check 가 본다
+  // 🔴 (quality-v35) 작업 본문이 없을 때(앞판 길)만 걷는다 — 작업 본문은 수집 때 잘리지 않았다
   check('🔴 runContentCore — 걷은 본문으로 근거 묶음을 만든다',
-    run.includes('const sourceBody = closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)')
+    run.includes('    : closedCutBody(input.maskedBody, input.sourceMeta.bodyLength)\n')
     && run.includes('title: input.title, maskedBody: sourceBody,'))
   check('🔴 원래 길이를 bodyHead 와 같은 줄에서 읽어 원천 메타에 싣는다',
     draft.includes('imageCount: m.imageCount, bodyLength: m.bodyLength,')

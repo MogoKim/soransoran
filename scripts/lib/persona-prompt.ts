@@ -38,13 +38,19 @@ import type { CommentForm } from '../../src/lib/persona-comment-form'
  *    여기서는 다시 내보내기만 한다. 값을 여기 다시 적지 않는다.
  */
 export { REACTION_TYPES, isReactionType, type ReactionType } from '../../src/lib/persona-reaction-roles'
-import { REACTION_TYPES, isReactionType, type ReactionType } from '../../src/lib/persona-reaction-roles'
+import { isReactionType, type ReactionType } from '../../src/lib/persona-reaction-roles'
 import {
   dominantRepeatMarks, endingOf, hookOf, type DominantRepeatMarks,
 } from '../../src/lib/persona-voice-repeat'
 
-/** 사람 말로 옮긴 반응 지침. 🔴 모델에게 코드값을 그대로 주지 않는다 */
-const REACTION_GUIDE: Record<ReactionType, string> = {
+/**
+ * 사람 말로 옮긴 반응 지침. 🔴 모델에게 코드값을 그대로 주지 않는다
+ *
+ * 🔴 `information` 은 지침이 없다(댓글 ③ · 2026-12-06). 첫 댓글 · 추가 댓글 어느 계획도 그 역할을 배정하지 않는다
+ *    (`COMMENT_REACTION_ROLES` · `FOLLOWUP_REACTION_ROLES`). 지침이 없는 역할로 부르면 `buildPrompt` 가 `REACTION_TYPE_INVALID` 로 돌려준다.
+ */
+export type GuidedReactionType = Exclude<ReactionType, 'information'>
+const REACTION_GUIDE: Record<GuidedReactionType, string> = {
   /**
    * 🔴 **"나도 비슷했다" 를 지웠다** (2026-09-10, 창업자 판정 A).
    *    그 한 줄이 **자기 경험을 요구**했다. 겪은 일이 없는 Persona 는
@@ -57,14 +63,14 @@ const REACTION_GUIDE: Record<ReactionType, string> = {
     + ' 물을 것이 없으면 묻지 말고 한마디만 남긴다. 취조하듯 여러 개 묻지 않는다.',
   rebuttal: '조심스러운 다른 생각. 상대를 가르치지 않고 "저는 이랬어요" 로 둔다.',
   experience: '경험 공유. 내 이야기 한 토막만. 교훈으로 끝내지 않는다.',
-  information: '아는 것 나누기. 확정적으로 말하지 않고 들은 범위로만 말한다.',
   /**
    * 🔴 **기본 역할이다** (실측: 실제 댓글의 81.3%).
-   *    억지로 공감이나 질문으로 만들지 않는다.
+   *    `other` 는 분류기(`classifyReaction`)에 아무것도 안 걸린 **나머지**다 — "한마디"가 아니다. 실제 other 댓글에는
+   *    답 · 경험 · 의견이 다 들어 있다(1인칭 22% · 숫자 12% · 여러 줄 28%). 길이 · 줄은 꼴이 정한다(댓글 ③ · 2026-12-06).
    */
-  other: '그냥 한마디. 읽고 든 생각을 한 줄로 남긴다.'
-    + ' 공감으로도 질문으로도 만들지 않는다 — 할 말이 그것뿐이면 그것으로 끝낸다.',
+  other: '읽고 든 생각을 말한다.',
 }
+const isGuidedReaction = (v: string): v is GuidedReactionType => Object.hasOwn(REACTION_GUIDE, v)
 
 /** 응답 상한. 500자 댓글 + JSON 껍데기에 넉넉한 값 */
 export const MAX_OUTPUT_TOKENS = 800
@@ -257,7 +263,7 @@ export const COMMENT_FORM_LINES: readonly string[] = [
   '## 🔴 이번 댓글의 꼴',
   '아래 [꼴]은 실제 댓글 하나에서 잰 값입니다. 이번 댓글은 그 꼴로 씁니다.',
   '- 길이: [꼴].글자수 안팎(±20%)으로 씁니다. 줄이지도 늘리지도 않습니다.',
-  '- 줄: [꼴].줄 이 "한 줄"이면 줄을 바꾸지 않습니다. "여러 줄"이면 2~4줄로, 말이 끊기는 자리에서만 줄을 바꿉니다.',
+  '- 줄: [꼴].줄 이 "한 줄"이면 줄을 바꾸지 않습니다. "여러 줄"이면 문장이 끝난 자리에서만 줄을 바꿉니다.',
   '- 말끝: [꼴].말끝 이 "요"면 "…요/…죠"로, "니다"면 "…니다/…습니다"로, "다"면 "…네/…다/…음/…지" 가운데 자연스러운 것으로, "명사"면 낱말로 끝냅니다.',
   '  "끊김"이면 **할 말은 다 하고** 끝만 흐립니다("…는데.." · "…싶어서요" 처럼). 할 말이 빠진 반 토막 문장으로 끝내지 않습니다.',
   '  뜻이 어색해지면 말끝은 따르지 않아도 됩니다.',
@@ -273,6 +279,26 @@ export const COMMENT_FORM_LINES: readonly string[] = [
 export const NOW_CUE_LINE = '[지금]과 맞지 않는 시간 말(낮인데 밤 인사 · 새벽인데 점심 이야기)은 쓰지 않습니다. 글 속 시간은 글쓴이의 시간이라 그대로 받아도 됩니다.'
 export const PRIOR_COMMENTS_CUE_LINE = '앞 댓글과 같은 말을 되풀이하지 않고, 다른 점 하나(내 경험 · 다른 각도 · 덧붙임)를 더합니다.'
 export const ANSWER_QUESTION_CUE_LINE = '글쓴이가 묻고 있습니다. 아는 만큼 · 겪은 만큼 그 물음에 직접 답합니다(모르면 겪은 비슷한 일).'
+
+/**
+ * 🔴 **조언 한계 — 첫 댓글 · 추가 댓글이 같은 두 줄** (댓글 ③ · 2026-12-06).
+ *    옛 판은 첫 댓글에 "방법을 알려주지 않습니다 · 판단하지 않습니다 · 묻지 않은 정보… 곁에 있는 자리",
+ *    추가 댓글에 "특정 제품 · 업체 · 가게 이름을 권하지 않습니다"를 따로 두었다. 노출이 가장 많은 첫 댓글이 가장 엄했고,
+ *    질문 글에 답할 길이 "구체를 빼는 것" 하나만 남았다(12-05 표본 · W1 감사). 의학 줄과 단정 줄만 남긴다.
+ */
+export const ADVICE_LIMIT_LINES: readonly string[] = [
+  '- 진단·처방·약 이름·용량·시술·검사 수치를 말하지 않습니다. 병원에 가라 마라도 정하지 않습니다.',
+  '- 지시하거나 단정하지 않습니다("~하셔야 해요" · "~하는 게 낫습니다"). 아픈 몸을 어떻게 하라고 말하지 않습니다.',
+]
+
+/**
+ * 🔴 **글쓴이 답글 — 한 줄** (댓글 ③ · 2026-12-06). 옛 판은 세 줄이 서로 막았다 — "글에 없는 사실을 새로 더하지 않습니다" ·
+ *    "새로 보탤 한 가지만 적습니다" · "답하는 댓글의 낱말을 되받아 쓰지 않습니다". 남는 것이 감정 되풀이뿐이었고,
+ *    정보가 모자라면 지어냈다(W1 감사 (e) · (d)).
+ *    🔴 2026-12-07(판정 0 B1) — 「그 뒤 소식」 허용과 「큰 사실(병 · 가족 · 사건)」 한정을 지웠다. 그 두 구절 안에서
+ *    사진 속 간식(「편의점 롤케이크」)과 원문에 없던 정정(「단위를 잘못 적었다」)이 나왔다. 할 수 있는 것 둘과 「글에 없던 사실은 만들지 않는다」만 남긴다.
+ */
+export const AUTHOR_REPLY_LINE = '글쓴이로서 고마움 · 되묻기 가운데 하나로 답합니다. 글에 없던 사실은 새로 만들지 않습니다.'
 
 /**
  * 프롬프트를 만든다.
@@ -305,8 +331,9 @@ export function buildPrompt(input: {
    */
   form?: CommentForm
   /**
-   * 🔴 **대화 계획의 자리** — 추가 댓글에만 있다(첫 댓글에는 없다).
+   * 🔴 **이 자리의 화자 사실** — 운영 경로(`buildPromptFromInput`)는 첫 댓글 · 추가 댓글 모두 넘긴다(댓글 ③ · 2026-12-06 부터 첫 댓글도).
    *    가벼운 일상 경험을 자기 이야기로 말하게 하고, 이 글의 앞 Persona 댓글 표지를 건넨다. 무거운 사실은 그대로 막는다.
+   *    관문 ⑦ 의 `everydayExperience` 와 같은 사실이다(`everydaySeatOf`) — 프롬프트가 허용한 것을 관문이 버리지 않게.
    */
   seat?: {
     selfFacts: readonly string[]; menopauseExperienced: boolean; spouseStrain: boolean; reply: boolean
@@ -327,10 +354,10 @@ export function buildPrompt(input: {
   const blocks: PromptBlock[] = []
   const { persona, post } = input
 
-  if (!isReactionType(input.reactionType)) {
+  if (!isReactionType(input.reactionType) || !isGuidedReaction(input.reactionType)) {
     blocks.push({
       code: 'REACTION_TYPE_INVALID',
-      message: `알 수 없는 반응 유형: ${input.reactionType} (${REACTION_TYPES.join(' · ')})`,
+      message: `알 수 없는 반응 유형: ${input.reactionType} (${Object.keys(REACTION_GUIDE).join(' · ')})`,
     })
   } else if (persona.forbiddenReactionRoles.includes(input.reactionType)) {
     // 🔴 이 페르소나가 맡지 않기로 한 역할이다. 만들지 않는다
@@ -368,7 +395,7 @@ export function buildPrompt(input: {
 
   if (blocks.length > 0) return { ok: false, blocks }
 
-  const reaction = input.reactionType as ReactionType
+  const reaction = input.reactionType as GuidedReactionType
   const recentOpeners = input.recentMarks?.openers ?? []
   const recentEndings = input.recentMarks?.endings ?? []
   /** 🔴 이미 여러 번 써서 **또 쓰면 막히는** 말 — 최소 주입(도입 · 말끝 · 3글자 조각만) */
@@ -383,7 +410,7 @@ export function buildPrompt(input: {
   const postEndings = input.seat?.postPersonaMarks.endings ?? []
 
   const systemPrompt = [
-    '당신은 한국의 40~60대 여성 커뮤니티에서 활동하는 한 사람입니다.',
+    '당신은 한국의 35세 이상 여성 커뮤니티에서 활동하는 한 사람입니다.',
     '아래 설정은 당신 자신입니다. 연기하는 것이 아니라 그 사람으로서 댓글 하나를 씁니다.',
     '',
     '## 당신',
@@ -424,7 +451,8 @@ export function buildPrompt(input: {
         '아래 글은 남의 글이 아니라 **당신이 직접 쓴 글**이고, 글에 적은 일은 당신이 겪은 일입니다.',
         '글쓴이로서 댓글에 답합니다. 자기 일은 자기가 겪은 일로 말합니다.',
         '🔴 자기 일을 "~래요" · "~대요" · "~다더라고요" 처럼 남에게 들은 말투로 옮기지 않습니다.',
-        '글에 쓴 낱말을 다시 써도 됩니다. 다만 글의 문장을 길게 다시 옮겨 적지는 않고, 글에 없는 사실을 새로 더하지 않습니다.',
+        '글에 쓴 낱말을 다시 써도 됩니다. 다만 글의 문장을 길게 다시 옮겨 적지는 않습니다.',
+        AUTHOR_REPLY_LINE,
       ]
       : [
         '## 글의 문장을 길게 옮겨 적지 않습니다',
@@ -432,7 +460,8 @@ export function buildPrompt(input: {
         `글에 나온 낱말을 받아서 말하는 것은 괜찮습니다(그것이 댓글입니다). 글의 문장을 ${M3_LEAK_RUN_MIN}자 이상 그대로 옮기지만 않습니다.`,
         '글 내용을 다시 요약하지 않습니다.',
       ]),
-    ...(input.seat?.reply === true
+    // 🔴 글쓴이 답글은 위 한 줄(`AUTHOR_REPLY_LINE`)이 정한다 — 이 줄을 겹쳐 얹으면 "새로 보탤 것"과 "새 사실 금지"가 다시 부딪친다
+    ...(input.seat?.reply === true && !input.seat.ownPost
       ? ['🔴 답하는 댓글의 낱말을 되받아 쓰지 않습니다. "네" · "그쵸" · "맞아요" 로 시작하지 말고, 그 말에 **새로 보탤 한 가지**만 적습니다.']
       : []),
     '',
@@ -474,11 +503,8 @@ export function buildPrompt(input: {
         '   맞장구는 새 사실을 보태지 않기 때문입니다.',
       ]),
     '',
-    // 🔴 근거가 있든 없든 **항상** 말한다 — 두 갈래 중 한쪽만 두면 계약이 갈린다
-    input.seat?.ownPost === true
-      ? '🔴 쓸 상황이 없으면 만들지 말고, **댓글에 직접 답하면 됩니다.**'
-      : '🔴 쓸 상황이 없으면 만들지 말고, **윗글에 직접 반응하면 됩니다.**',
-    '',
+    // 🔴 근거가 있든 없든 **항상** 말한다 — 두 갈래 중 한쪽만 두면 계약이 갈린다. 글쓴이 답글은 `AUTHOR_REPLY_LINE` 이 같은 말을 이미 했다
+    ...(input.seat?.ownPost === true ? [] : ['🔴 쓸 상황이 없으면 만들지 말고, **윗글에 직접 반응하면 됩니다.**', '']),
     '## 참고 댓글은 말투 근거입니다',
     '🔴 위 참고 댓글에 담긴 **그 사람들의 경험은 당신의 경험이 아닙니다.**',
     '   말하는 방식·호흡·표현만 가져오고, 그들이 겪은 일을 자기 일처럼 옮기지 않습니다.',
@@ -490,17 +516,9 @@ export function buildPrompt(input: {
     `- 다루지 않는 주제: ${listOr(persona.noGoTopics, '(없음)')}`,
     // 🔴 개인 말버릇(열쇠) + 전원 공통 금지(§7-2) — `persona-no-go` 하나
     `- 쓰지 않는 표현: ${promptNoGoExpressions(persona.noGoExpressions).join(' · ')}`,
-    ...(input.seat === undefined
-      ? [
-        '- 진단·처방·약 이름·용량을 말하지 않습니다. 병원에 가라 마라도 정하지 않습니다.',
-        '- 방법을 알려주지 않습니다. 무엇이 좋다 나쁘다 판단하지 않습니다.',
-        '  묻지 않은 정보를 얹지 않습니다 — 여기는 답하는 자리가 아니라 곁에 있는 자리입니다.',
-      ]
-      : [
-        '- 진단·처방·약 이름·용량·시술·검사 수치를 말하지 않습니다. 병원에 가라 마라도 정하지 않습니다.',
-        '- 특정 제품 · 업체 · 가게 이름을 권하지 않습니다.',
-        '- 지시하거나 단정하지 않습니다("~하셔야 해요" · "~하는 게 낫습니다"). 아픈 몸을 어떻게 하라고 말하지 않습니다.',
-      ]),
+    // 🔴 첫 댓글 · 추가 댓글이 같은 두 줄이다(댓글 ③ · 2026-12-06) — 의학 줄 + 단정 줄. 방법 · 판단 · 정보 · 제품 이름 금지는 지웠다:
+    //    질문 글의 답이 바로 그것이고, 남은 위험(의학 단정 · 지시)은 이 두 줄과 관문 ⑤ 단정형 regenerate 가 본다.
+    ...ADVICE_LIMIT_LINES,
     '- 정리된 목록·번호·소제목을 쓰지 않습니다. 사람이 쓴 댓글은 그렇게 생기지 않았습니다.',
     '- 존재하지 않는 가족을 근거로 말하지 않습니다.',
     '- 어느 카페·사이트에서 봤다는 말을 하지 않습니다.',
@@ -524,8 +542,8 @@ export function buildPrompt(input: {
       ]
       : []),
     '## 사람이 한 말처럼',
-    '말끝을 다듬지 말고 평소 말하듯 씁니다. 완성된 문장이 아니어도 괜찮습니다.',
-    '문장을 반듯하게 마무리하려 애쓰지 않습니다 — 너무 잘 쓰면 사람이 쓴 것으로 읽히지 않습니다.',
+    // 🔴 "완성된 문장이 아니어도 · 반듯하게 마무리하려 애쓰지 않는다"를 지웠다(댓글 ③) — 꼴의 끝부호 · 말끝이 그 일을 하고, 남겨 두면 문장 쪼개기 · 반 토막을 부추겼다
+    '말끝을 다듬지 말고 평소 말하듯 씁니다.',
     '',
     '## 출력 형식',
     '설명 없이 JSON 하나만 출력합니다. 코드블록으로 감싸지 않습니다.',

@@ -34,7 +34,7 @@ import {
   recordFailure, recordRequest, recordSuccess, rollBudgetDay,
   type BlockedBy, type FailureClass, type GuardState, type SourceId,
 } from '../../src/lib/collect-guard'
-import { dailyRequestsOf, SOURCE_IDS } from '../../src/lib/collect-sources'
+import { dailyRequestsOf, isSourceId, siblingSourceOf, SOURCE_IDS } from '../../src/lib/collect-sources'
 
 /**
  * 🔴 상태·잠금이 놓이는 뿌리. **운영 기본값은 바뀌지 않는다.**
@@ -544,7 +544,19 @@ export function accountUsedToday(now: Date, known: Partial<Record<SourceId, Guar
 export async function reserveRequest(source: SourceId, now: Date): Promise<Reservation> {
   return withGuardLock(source, () => {
     const state = readGuard(source, now)
-    const gate = canRequest(state, now.getTime(), { accountUsedToday: accountUsedToday(now, { [source]: state }) })
+    // 🔴 같은 카페의 다른 창 — 잠그지 않고 읽는다(한 job 이 차례로 돈다). 못 읽으면 막는다(fail-closed)
+    const siblingId = siblingSourceOf(source)
+    let sibling: GuardState | null = null
+    if (siblingId !== null) {
+      try { sibling = readGuard(siblingId, now) } catch (e) {
+        return { ok: false as const, reason: `같은 카페 ${siblingId} 상태를 읽지 못했다 — ${e instanceof Error ? e.message : String(e)}`, blockedBy: 'OTHER' as const }
+      }
+    }
+    // 🔴 계정 하루 합은 계정 창만 본다 — 로그인 없는 창의 목록은 계정 300 밖이다(12-05)
+    const gate = canRequest(state, now.getTime(), {
+      ...(isSourceId(source) ? { accountUsedToday: accountUsedToday(now, { [source]: state }) } : {}),
+      sibling,
+    })
     if (!gate.ok) return { ok: false as const, reason: gate.reason, blockedBy: gate.blockedBy }
     // 🔴 여기서 예산을 쓰고 half-open 이면 "시험 중" 을 함께 박는다
     const next = recordRequest(state, now.getTime())
@@ -607,7 +619,7 @@ export async function guardedNavigate(input: {
 }): Promise<{ response: NavigationResponse; state: GuardState }> {
   const reserved = await reserveRequest(input.source, input.now())
   if (!reserved.ok) {
-    throw new GuardedNavigationError(`수집 보호장치가 막았다 — ${reserved.reason} (${input.url})`, reserved.blockedBy ?? 'OTHER')
+    throw new GuardedNavigationError(`수집 보호장치가 막았다 — ${reserved.reason} (${input.url})`, reserved.blockedBy ?? 'OTHER', 'reserve')
   }
   let response: NavigationResponse = null
   try {
@@ -615,14 +627,14 @@ export async function guardedNavigate(input: {
   } catch (e) {
     const cls = classifyNavigation({ error: e }) ?? 'OTHER'
     await settleRequest(input.source, input.now(), { ok: false, cls })
-    throw new GuardedNavigationError(e instanceof Error ? e.message : String(e), cls)
+    throw new GuardedNavigationError(e instanceof Error ? e.message : String(e), cls, 'response')
   }
   const cls = classifyNavigation({ status: response === null ? null : response.status() })
   const state = cls === null
     ? await settleRequest(input.source, input.now(), { ok: true })
     : await settleRequest(input.source, input.now(), { ok: false, cls })
   if (cls !== null) {
-    throw new GuardedNavigationError(`${input.url} → HTTP ${response?.status()} (${cls}) — 차단기 상태를 남겼다`, cls)
+    throw new GuardedNavigationError(`${input.url} → HTTP ${response?.status()} (${cls}) — 차단기 상태를 남겼다`, cls, 'response')
   }
   return { response, state }
 }
@@ -632,5 +644,9 @@ export async function guardedNavigate(input: {
  *    예외 글자를 정규식으로 다시 읽었기 때문이다. 보호장치가 이미 분류한 값을 그대로 싣는다.
  */
 export class GuardedNavigationError extends Error {
-  constructor(message: string, readonly blockedBy: BlockedBy) { super(message) }
+  /**
+   * `phase` — 🔴 `reserve` 는 요청을 **보내기 전에** 보호장치가 막았다(예산 · 열린 차단기 · 같은 카페 다른 창의 차단기),
+   *    `response` 는 보냈고 상대가 막았다(403 · 429 · TCP). 로그인 없는 창의 회차 자동 대체는 `response` 만 받는다(12-05).
+   */
+  constructor(message: string, readonly blockedBy: BlockedBy, readonly phase: 'reserve' | 'response' = 'response') { super(message) }
 }

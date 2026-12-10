@@ -5,7 +5,7 @@
  *    위험한 의료 지시 · 광고)이다(`micro-seed-auto-judge` `JUDGE_RISKS`). 의료 · 광고 낱말로 보류하던 칸은 지웠다 —
  *    "처방" "계좌" 한 낱말이 갱년기 경험담을 판정에 가기도 전에 막았고, 같은 함수가 초안 · 적재 · 공개 · 감사에서 다시 걸렸다.
  *    여기 남은 것은 모델에게 물을 필요가 없는 결정적인 것뿐이다:
- *      버림   연락처·식별번호 패턴 · 고정 슬롯(공지) · 한자 · 보호 대상 집단 비하어 · 사진 없이는 못 읽는 글
+ *      버림   연락처·식별번호 패턴 · 고정 슬롯(공지) · 한자 · 보호 대상 집단 비하어 · 사진 1장 이상인데 본문이 거의 없는 글
  *      보류   위기 신호 낱말(사람이 본다)
  *      못 읽음
  *
@@ -130,9 +130,14 @@ export function hasContactOrIdNumber(text: string): boolean {
 const HOSTILITY =
   /틀딱|맘충|한남|김치녀|병신/
 
-/** 이미지 의존 — 사진 없이는 읽히지 않는 글이다. 우리는 사진을 가져오지 않는다 */
-const VISUAL_DEPENDENT =
-  /글씨체|폰트|이 ?사진|사진 ?속|사진 ?좀|이미지|그림 ?속|무슨 ?글씨|이거 ?뭔지|이게 ?뭔지|사진 ?참고|아래 ?사진|첨부 ?사진/
+/**
+ * 🔴 **사진 물음은 판정 한 곳이 답한다**(2026-12-06 · REDESIGN-1206 §3-C · 판정 v6).
+ *    우리는 사진을 가져오지 않는다. 그래서 남는 물음은 「이 글은 사진 없이, 글만으로 읽히는가」 하나이고,
+ *    그 물음은 이미 돈을 내는 판정 호출(`micro-seed-auto-judge` · 사진 수를 입력으로 받는다)이 묻는다.
+ *    낱말 정규식(`VISUAL_DEPENDENT`)과 세 번째 갈래(`shortPhotoQuestionOf`)는 지웠다 — 낱말을 덧대는 길은
+ *    「사진에 있는」「이런 손톱」을 끝내 못 잡았다(19d67624 · 12-05 표본 6건 중 1건).
+ *    여기 남은 것은 수로 확실한 것뿐이다: 사진 1장 이상인데 본문이 거의 없다(`imageOnly` · `imageLikelyBody`).
+ */
 
 /**
  * 🟡 **volatile — Drop 신호가 아니다** (§4-T · §4-U ⑤).
@@ -195,12 +200,12 @@ export function safetyFilter(input: SafetyInput): SafetyResult {
   const hostile = has(HOSTILITY, title, body, cmtText)
   if (hostile) add('hostility', '보호 대상 집단 비하', 'drop')
 
-  // 이미지 의존 — 🔴 이미지 없이는 재사용이 안 된다
-  //    본문이 거의 없고 이미지만 있는 경우도 같다
-  const visual = has(VISUAL_DEPENDENT, title, body)
-  const imageOnly = (input.imageCount ?? 0) > 0 && body.trim().length > 0 && body.trim().length < 30
-  if (visual || imageOnly || flags.includes('imageLikelyBody')) {
-    add('visualDependent', visual ? '이미지 의존 표현' : '본문이 거의 없고 이미지 중심', 'drop')
+  // 이미지 의존 — 🔴 수로 확실한 것만 본다: 사진 1장 이상인데 본문이 거의 없다(낱말 판단은 판정 v6 의 사진 물음)
+  //    `imageLikelyBody`(50자 미만 · 2줄 이하)도 사진이 있을 때만이다 — 사진 없는 짧은 글을 「사진 의존」이라는 틀린 사유로 버리지 않는다
+  const hasPhoto = (input.imageCount ?? 0) > 0
+  const imageOnly = hasPhoto && body.trim().length > 0 && body.trim().length < 30
+  if (imageOnly || (hasPhoto && flags.includes('imageLikelyBody'))) {
+    add('visualDependent', '본문이 거의 없고 이미지 중심', 'drop')
   }
 
   // 위기 신호 — 버리지 않고 **사람에게 넘긴다**(hold). 판정은 `judgeCrisisSignal` 하나가 한다

@@ -14,7 +14,7 @@
  *      · 댓글 관문 판정 — `checkCommentCandidate` (완화 없음)
  *      · 발행 · 재검사 — `publishCandidateTx({ autoLane: true })` (Serializable · 재검사 전부)
  *      · 비용 — `SupplyLlmSession` 장부 (댓글 전용 디렉터리 · 하루 상한)
- *    무인 레인이 더하는 규칙 넷(60분 · 글당 1건 · 자기 글 · 단계/주체/상태)은
+ *    무인 레인이 더하는 규칙 넷(대화 마감 8시간 · 글당 1건 · 자기 글 · 단계/주체/상태)은
  *    `src/lib/persona-comment-auto-lane.ts` 에만 있다.
  *
  * 🔴 **실패는 그 한 건만 격리한다.** provider 오류 · Gate 실패 · 적재 충돌 · 발행 차단은
@@ -51,7 +51,7 @@ import {
   PROVIDER_CREDIT_EXHAUSTED, runEnqueuePipeline,
   type PipelineGate, type PipelineOutcome, type PipelineResult, type PipelineWriter,
 } from './persona-comment-pipeline'
-import { checkCommentCandidate } from './persona-comment-candidate.mjs'
+import { checkCommentCandidate, nameMixNoteOf } from './persona-comment-candidate.mjs'
 import { voiceCauseNote } from '../../src/lib/persona-voice-repeat'
 import { FOLLOWUP_KEY_PREFIX } from '../../src/lib/persona-comment-followup'
 import {
@@ -101,7 +101,7 @@ export function generationGateOf(i: {
 }
 /** 🔴 한 회차가 만들 수 있는 후보 상한 — Queue CLI(`QUEUE_RUN_MAX`) · 발행 배치(`BATCH_MAX`)와 같다 */
 export const COMMENT_LOOP_RUN_MAX = 25
-/** 🔴 발행 sweep 이 다시 보는 PENDING 의 나이 — 창(60분)보다 넉넉히, 하루를 넘지 않게 */
+/** 🔴 발행 sweep 이 다시 보는 PENDING 의 나이 — 첫 댓글 창(대화 마감 8시간)보다 넉넉히, 하루를 넘지 않게 */
 export const COMMENT_LOOP_SWEEP_LOOKBACK_MS = 24 * 3_600_000
 /** 🔴 sweep 한 번이 보는 행 상한 — 회차가 끝나야 한다 */
 export const COMMENT_LOOP_SWEEP_MAX = 50
@@ -109,7 +109,7 @@ export const COMMENT_LOOP_SWEEP_MAX = 50
 export const COMMENT_LOOP_PREVIEW = 5
 
 // ─────────────────────────────────────────────────────────
-// 대상 — 60분 창 안의 새 관리형 글만
+// 대상 — 대화 마감(8시간) 안의 첫 댓글 없는 관리형 글만
 // ─────────────────────────────────────────────────────────
 
 /**
@@ -248,7 +248,7 @@ export type SweepResult = {
  *    · published — 끝
  *    · blocked   — 🔴 **그 행만 닫는다**(EXPIRED · `AUTO_LANE_BLOCKED` · 기계 결정 표식).
  *                  닫지 않으면 그 글의 자리를 영원히 차지한다(planner 가 열린 후보로 센다).
- *                  60분 창이 지난 행도 여기서 닫힌다 — 늦은 첫 댓글을 나중에 내보내지 않는다.
+ *                  대화 마감(8시간)이 지난 행도 여기서 닫힌다 — 끝난 대화에 첫 댓글을 내보내지 않는다.
  *    · error     — 직렬화 충돌 등. 남겨 둔다 — 창 안이면 다음 회차가 다시 보고, 창 밖이면 막혀 닫힌다.
  *
  * 🔴 이 함수는 단계를 보지 않는다 — 부르는 쪽이 bootstrap-auto 일 때만 부르고,
@@ -327,7 +327,7 @@ export type CommentLoopDeps = {
    */
   followupPhase?: () => Promise<FollowupPhaseReport>
   /**
-   * 🔴 **첫 댓글 시도 기억** (2026-11-01 · D20). 같은 글 60분 window 안에서 provider 로 이미 보낸 `post × Persona × role` 을
+   * 🔴 **첫 댓글 시도 기억** (2026-11-01 · D20). 같은 글 첫 댓글 window(대화 마감 8시간) 안에서 provider 로 이미 보낸 `post × Persona × role` 을
    *    다시 고르지 않고 보내지도 않는다. 진입점은 커널 lease 증명에서 만든 저장소를 넘긴다 — **필수**다(빠뜨리면 typecheck 가 막는다).
    *    추가 댓글 단계는 이 저장소를 보지 않는다.
    */
@@ -376,7 +376,7 @@ const materialLines = (material: MaterializeResult): string[] => {
   const out: string[] = []
   for (const b of material.providerBlockers) out.push(`유료 호출 차단 사유: ${b}`)
   const excluded = material.counts.attemptExcluded
-  if (excluded > 0) out.push(`이미 보낸 조합 ${excluded}건 제외 — 같은 글 60분 window 안에서는 다시 보내지 않는다`)
+  if (excluded > 0) out.push(`이미 보낸 조합 ${excluded}건 제외 — 같은 글 첫 댓글 window(대화 마감 8시간) 안에서는 다시 보내지 않는다`)
   if (material.counts.voiceAttemptExcluded > 0) {
     out.push(`planner skip ⑧ 시도 ${material.counts.voiceAttemptExcluded}건 — 그 글에서 ⑧ 로 막힌 Persona 는 다른 역할로 다시 보내지 않는다`)
   }
@@ -389,10 +389,13 @@ const materialLines = (material: MaterializeResult): string[] => {
   return out
 }
 
-/** 🔴 결과 한 줄 — 두 라운드가 같은 모양으로 찍는다. ⑧ 원인을 가른다(후보 원인 막음 · 기준선 초과 통과) · 축 이름만 */
-const outcomeLine = (o: PipelineOutcome): string => {
-  const cause = voiceCauseNote(o.plan?.gates ?? [])
-  return `   ${o.personaCode} → 글 ${o.postId.slice(0, 8)} · ${o.step} — ${o.reason}${cause === '' ? '' : ` · ${cause}`}`
+/**
+ * 🔴 결과 한 줄 — 두 라운드가 같은 모양으로 찍는다. ⑧ 원인을 가른다(후보 원인 막음 · 기준선 초과 통과) · 축 이름만.
+ *    ⑥ 이 막았으면 건수(회원 N · Persona 호명 N)를 붙인다 — 이름 글자 0 · 관측만(12-10 D-1)
+ */
+export const outcomeLineOf = (o: Pick<PipelineOutcome, 'personaCode' | 'postId' | 'step' | 'reason' | 'plan'>): string => {
+  const notes = [voiceCauseNote(o.plan?.gates ?? []), nameMixNoteOf(o.plan?.gates ?? [])].filter((n) => n !== '')
+  return `   ${o.personaCode} → 글 ${o.postId.slice(0, 8)} · ${o.step} — ${o.reason}${notes.map((n) => ` · ${n}`).join('')}`
 }
 
 /**
@@ -670,7 +673,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
     enqueued = result.created
     outcomes = [...result.outcomes]
     if (result.stoppedReason !== null) lines.push(`생성 멈춤: ${result.stoppedReason}`)
-    for (const o of result.outcomes) lines.push(outcomeLine(o))
+    for (const o of result.outcomes) lines.push(outcomeLineOf(o))
 
     /**
      * 🔴 **라운드 2 — 회차 안 재시도 한 번** (2026-11-25 · D50 첫 댓글 10분 창).
@@ -714,7 +717,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
         enqueued += r2.result.created
         outcomes = [...outcomes, ...r2.result.outcomes]
         if (r2.result.stoppedReason !== null) lines.push(`재시도 생성 멈춤: ${r2.result.stoppedReason}`)
-        for (const o of r2.result.outcomes) lines.push(outcomeLine(o))
+        for (const o of r2.result.outcomes) lines.push(outcomeLineOf(o))
       }
     }
   }

@@ -134,7 +134,8 @@ export const FIXTURES: readonly GateFixture[] = [
       speakerWarrants: [{ fact: 'spouse', requiredValue: '있음', evidenceRef: 'title', evidenceText: '남편이' }],
       protectedFacts: [{ kind: 'relation', text: '남편', evidenceRef: 'title' }],
     }),
-    card: P12, expect: ['mediaDependentDraft'],
+    // 🔴 (quality-v36) 초안 쪽 사진 정규식을 지웠다 — 사진 물음은 판정 v6 이 원천에서 답한다(이 초안의 원천은 판정에서 걸러질 자리다)
+    card: P12, expect: [],
   },
   {
     queueId: 'cmuge1hw100012yurrubvszeh', label: 'P02 QUESTION · selfBasis=null 인데 자기 부모·자산',
@@ -288,7 +289,7 @@ const thirdParty = (id: string, who: string, title: string): GateFixture => ({
       + '저희 때랑은 참 많이 달라졌지요?',
   },
   plan: planOf({
-    personaCode: 'P14', stance: 'OBSERVATION', selfBasis: null,
+    personaCode: 'P14', stance: 'REFLECTION', selfBasis: null,
     protectedFacts: [{ kind: 'searchTerm', text: '초1', evidenceRef: 'head' }],
   }),
   card: P14, expect: [],
@@ -419,6 +420,8 @@ export async function runFixturePath(fx: GateFixture, opt: { cachedAdopt?: boole
     artifactId: randomUUID().replace(/-/g, ''),
     // 🔴 러너와 같다 — 원천은 (사이트, id) 쌍이다(P0-B). fixture 는 사이트 하나만 쓴다
     sourceSite: 'navercafe:fixture', sourceArticleId: fx.source.id, title: fx.source.title, maskedBody: fx.source.body,
+    // 🔴 (quality-v35) 작업 본문 없음 — 앞판 길(저장 본문 · 걷기)을 그대로 본다
+    workingBody: null,
     // 🔴 (quality-v3) 러너와 같다 — 원천 사실은 채택 자리와 같은 함수에서 온다
     sourceMeta: sourceMetaOf(fx),
     personas: [persona], personaPoolSize: 1, voiceSourceDigest: 'asset000000000',

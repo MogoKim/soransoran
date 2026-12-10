@@ -21,10 +21,13 @@
  *    그래야 fixture 가 시각·파일 없이 같은 결과를 재현한다.
  */
 
-import { ACCOUNT_DAILY_REQUESTS, dailyRequestsOf, type SourceId } from './collect-sources'
+import { ACCOUNT_DAILY_REQUESTS, dailyRequestsOf, type GuardSourceId } from './collect-sources'
 
-// 🔴 호출부가 한 곳에서 import 하도록 그대로 내보낸다 — 원천 목록의 정본은 collect-sources 다
-export type { SourceId }
+/**
+ * 보호장치가 상태를 드는 source — 계정 창(`navercafe:<cafe>`)과 로그인 없는 창 목록(`navercafe-list:<cafe>`).
+ * 🔴 원천 목록의 정본은 collect-sources 다. 계정 하루 합은 계정 창만 센다(`accountUsedToday`).
+ */
+export type SourceId = GuardSourceId
 
 // ─────────────────────────────────────────────────────────
 // ① 실패 분류
@@ -199,7 +202,14 @@ export type BlockedBy = 'budget' | 'accountBudget' | FailureClass
  * 🔴 지금 요청을 보내도 되는가 — **카페 예산 · 계정 전체 예산 · 차단기를 함께 본다.**
  *    `accountUsedToday` 는 같은 날 모든 원천의 사용량 합이다(이 원천 포함). 넘기지 않으면 카페 예산만 본다.
  */
-export function canRequest(state: GuardState, nowMs: number, opts: { accountUsedToday?: number } = {}): {
+export function canRequest(state: GuardState, nowMs: number, opts: {
+  accountUsedToday?: number
+  /**
+   * 🔴 **같은 카페의 다른 창 상태**(12-05) — 로그인 없는 창과 계정 창은 같은 IP 다. 한쪽의 403 · 429 차단기가 열려 있으면
+   *    다른 쪽도 요청하지 않는다. 넘기지 않으면 이 source 만 본다.
+   */
+  sibling?: GuardState | null
+} = {}): {
   ok: boolean
   reason: string
   /** 막은 것이 무엇인가 */
@@ -230,8 +240,19 @@ export function canRequest(state: GuardState, nowMs: number, opts: { accountUsed
       }
     }
   }
+  const sib = opts.sibling ?? null
+  if (sib !== null) {
+    for (const cls of SHARED_BREAKERS) {
+      if (breakerOf(sib, cls, nowMs) === 'open') {
+        return { ok: false, blockedBy: cls, reason: `같은 카페 ${sib.source} 의 ${cls} 차단기가 열려 있다 — 두 창 모두 요청하지 않는다` }
+      }
+    }
+  }
   return { ok: true, blockedBy: null, reason: '예산·차단기 모두 통과' }
 }
+
+/** 🔴 같은 카페의 두 창이 함께 지키는 차단기 — 알아보고 막음(403) · 속도 제한(429). TCP · 5xx 는 창마다 따로다 */
+export const SHARED_BREAKERS: readonly FailureClass[] = ['FORBIDDEN', 'RATE_LIMIT']
 
 /**
  * 요청 하나를 보냈다 — 🔴 성패와 무관하게 예산을 쓴다.

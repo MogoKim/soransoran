@@ -263,7 +263,7 @@ check('🔴 salt 없이는 댓글 DOM read 0 · 저장 0이다',
     && /댓글 본문 미수집/.test(COLLECTOR)
     && /DOM read 0 · 저장 0/.test(COLLECTOR))
 check('🔴 말투 근거는 이미 연 상세 화면만 읽고 작성자를 HMAC으로 바꾼다',
-  /readArticleComments\(page\)/.test(COLLECTOR_CODE)
+  /readArticleComments\(accountPage\)/.test(COLLECTOR_CODE)
     && /captureVoiceEvidence/.test(COLLECTOR_CODE)
     && /writeSecureJsonl\(evidencePath, keptEvidence\)/.test(COLLECTOR_CODE))
 check('🔴 이미지는 수집하지 않는다',
@@ -681,8 +681,8 @@ check('🔴 메타를 옵셔널 체이닝으로 직접 읽는다 (중간 함수 
     /imageCount: imageCount \?\? 0/.test(thinCode) && /bodyHeadChars: BODY_HEAD_CHARS, imageCount,/.test(thinCode)
     && !/imageCount: 0,/.test(thinCode))
   check('🔴 수집기 배선 — 카페 공지 줄을 마스킹 · 분류 · 자르기 전에 걷는다(이 회차 이 카페 본문 묶음)',
-    /stripCafeNoticeLines\(collected\.map/.test(thinCode)
-    && thinCode.indexOf('stripCafeNoticeLines(') < thinCode.indexOf('maskSensitive(')
+    /stripCafeNoticeLinesWithBook\(\s*collected\.map/.test(thinCode)
+    && thinCode.indexOf('stripCafeNoticeLinesWithBook(') < thinCode.indexOf('maskSensitive(')
     && /maskSensitive\(noticeStrip\.bodies\[at\]/.test(thinCode))
 }
 check('🔴 진단이 예외 message 만 담는다 (스택·HTML 아님)',
@@ -821,9 +821,11 @@ console.log('\n㉑ 원천 목록 — 🔴 카페마다 한 줄 · 게시판 하�
   check('활성 카페는 레몬테라스 · 미즈넷 · 파우더룸 · 우아한 갱년기 넷', ids.join(',') === 'remonterrace,miznett,cosmania,wgang', ids.join(' · '))
   const j = findSource('remonterrace')!
   const w = findSource('wgang')!
-  check('🔴 쫑알쫑알 menuId=23 · 1쪽부터 읽는다(새벽 글을 새벽에)', j.menuId === '23' && j.maxListPages === 1)
-  check('🔴 유머 게시판(menuId=56)은 수집하지 않는다', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56'))
-  check('우갱 전체글보기 menuId=0 · 1쪽(하루 40)', w.menuId === '0' && w.maxListPages === 1 && w.dailyRequests === 40)
+  // 🔴 12-05 수집 재설계 — `early-comments` 는 50줄 쪽 상한(레몬 6 · 나머지 2) · `newest`(되돌림)는 옛 1쪽 그대로
+  check('🔴 쫑알쫑알 menuId=23 · 1쪽부터 읽는다(새벽 글을 새벽에) · 50줄 쪽 상한 6 · newest 는 1쪽', j.menuId === '23' && j.maxListPages === 6
+    && j.newest.menuId === '23' && j.newest.maxListPages === 1)
+  check('🔴 유머 게시판(menuId=56)은 수집하지 않는다', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56' && String(c.newest.menuId) !== '56'))
+  check('우갱 전체글보기 menuId=0 · 50줄 쪽 상한 2 · newest 1쪽(하루 40)', w.menuId === '0' && w.maxListPages === 2 && w.newest.maxListPages === 1 && w.dailyRequests === 40)
   check('URL 이 신형 menuId 경로다',
     boardListUrl(j, 3) === 'https://cafe.naver.com/f-e/cafes/10298136/menus/23?viewType=L&page=3', boardListUrl(j, 3))
   check('우갱 cafeNo 가 다르다', boardListUrl(w, 1).includes('29349320'))
@@ -886,7 +888,7 @@ console.log('\n㉔ 목록에서 글의 주제로 빼지 않는다 — 정치 낱
 console.log('\n㉖ 게시판명 — 🔴 기본값을 조용히 씌우지 않는다 (PR-S2-b-8)')
 // ─────────────────────────────────────────────────────────
 check('🔴 게시판 셀이 없으면 원천 줄의 게시판 이름으로 채운다',
-  /sourceBoardName: r\.board \|\| cafe!\.boardLabel/.test(COLLECTOR_CODE),
+  /sourceBoardName: r\.board \|\| lane\.boardLabel/.test(COLLECTOR_CODE),
   '개별 게시판 페이지에는 a.board_name 셀이 없다 — 쫑알쫑알 225건이 전부 "전체글보기" 로 기록됐다')
 {
   const b = { sourceArticleId: '1', sourceUrl: ARTICLE_URL('remonterrace', '1'), originalTitle: '반찬 고민', sourceCommentCount: 0 }
@@ -1949,24 +1951,30 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
   }
 
   // collector 배선 — 🔴 실제 경로가 위 판정을 부르는가
-  const homeAt = COLLECTOR_CODE.indexOf('await open(CAFE_HOME_URL(CAFE_ID))')
+  const homeAt = COLLECTOR_CODE.indexOf('await open(accountPage, CAFE_HOME_URL(CAFE_ID), GUARD_SOURCE)')
   // 🔴 COLLECTOR_CODE 는 주석을 지운 코드다 — 목록 단계의 첫 실제 줄을 기준점으로 쓴다
-  const listAt = COLLECTOR_CODE.indexOf('const allProbes: FrameProbe[] = []')
+  //    12-05: 회원 확인은 목록 단계(`runListPhase`) 안에서 불린다 — `newest` 는 목록 앞 · `early-comments` 는 로그인 없는 목록 뒤 · 둘 다 본문 앞
+  const listAt = COLLECTOR_CODE.indexOf('const phase = await runListPhase({')
   const firstDetailAt = COLLECTOR_CODE.indexOf('detailRequests += 1')
-  check('🔴 ② 회원 확인이 목록·상세보다 먼저다 → 실패하면 상세 요청 0',
+  const LANE_CODE = readFileSync('scripts/lib/navercafe-list-lane.mts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
+  check('🔴 ② 회원 확인이 상세보다 먼저다(newest 는 목록보다도 먼저) → 실패하면 상세 요청 0',
     homeAt > 0 && listAt > homeAt && firstDetailAt > listAt
     && /if \(stop !== null\) throw new MembershipStop\(stop, membership\)/.test(COLLECTOR_CODE.slice(homeAt, listAt))
-    && /const stop = membershipFailureCode\(membership\)/.test(COLLECTOR_CODE.slice(homeAt, listAt)))
+    && /const stop = membershipFailureCode\(membership\)/.test(COLLECTOR_CODE.slice(homeAt, listAt))
+    && /if \(d\.selection === 'newest'\) \{\s*await d\.memberCheck\(\)/.test(LANE_CODE)
+    && (LANE_CODE.match(/await d\.memberCheck\(\)/g) ?? []).length === 2)
   // ⑨ 홈 확인도 보호장치를 지난다 — raw goto 금지
   check('🔴 ⑨ 카페 홈 요청이 보호장치를 지나는 open() 안에 있다',
-    /await open\(CAFE_HOME_URL\(CAFE_ID\)\)/.test(COLLECTOR_CODE)
-    && /const open = async \(url: string\): Promise<void> => \{\s*await guardedNavigate\(\{/.test(COLLECTOR_CODE))
+    /await open\(accountPage, CAFE_HOME_URL\(CAFE_ID\), GUARD_SOURCE\)/.test(COLLECTOR_CODE)
+    && /const open = async \(page: NaverPage, url: string, source: GuardSourceId\): Promise<void> => \{\s*await guardedNavigate\(\{/.test(COLLECTOR_CODE))
   check('🔴 ⑨ 수집기의 page.goto 는 전부 guardedNavigate 의 goto 콜백 안에만 있다', (() => {
     const at = [...COLLECTOR_CODE.matchAll(/page\.goto\(/g)].map((m) => m.index!)
     return at.length >= 1 && at.every((i) => COLLECTOR_CODE.slice(Math.max(0, i - 40), i).includes('goto: async (u) => (await '))
   })())
   check('🔴 ⑨ 매 회차 회원 확인 카페는 그 요청이 바퀴마다 남겨 두는 몫에 들어가고 · 하루 1번 카페는 들어가지 않는다',
-    COLLECT_SOURCES.every((c) => overheadPerCycle(c) === (c.memberCheck === 'everyCycle' ? 1 : 0) + c.maxListPages))
+    // 🔴 12-05: 계정 창 몫에 목록이 들어가는 것은 `newest` 뿐이다 — `early-comments` 목록은 로그인 없는 창 장부다
+    COLLECT_SOURCES.every((c) => overheadPerCycle(c) === (c.memberCheck === 'everyCycle' ? 1 : 0) + (String(c.selection) === 'newest' ? c.newest.maxListPages : 0)
+      && overheadPerCycle(c, 'newest') === (c.memberCheck === 'everyCycle' ? 1 : 0) + c.newest.maxListPages))
   check('🔴 회원 확인 실패는 브라우저를 닫은 직후 끝낸다',
     /if \(membershipStop !== null\) \{\s*await endWithSessionFailure\(membershipStop\.code/.test(COLLECTOR_CODE))
   check('🔴 MembershipStop 외 예외는 다시 던진다(삼키지 않는다)',

@@ -18,6 +18,7 @@ import type { TargetSource } from './persona-comment-targets'
 import { referenceSeedShareCount, stableAssignment } from './persona-reference-store.mjs'
 import type { VoiceReferenceBundle } from '../../src/lib/persona-voice-reference'
 import { countCapUsage, type PersonaCapState } from '../../src/lib/persona-cap-usage'
+import { loadMemberNames, loadPersonaDisplayNames } from './persona-name-collision-sets.mjs'
 
 export function makeDbTargetSource(args: {
   prisma: PrismaClient
@@ -50,7 +51,7 @@ export function makeDbTargetSource(args: {
           operatorWriterId: true,
           author: { select: { providerId: true, isAdmin: true, _count: { select: { accounts: true } } } },
           comments: {
-            // 🔴 시각순 — 앞 댓글 발췌가 최근 6개를 고른다(댓글 ②)
+            // 🔴 시각순 — 앞 댓글 발췌가 이 순서 그대로 실린다(댓글 ②)
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             // 🔴 `persona.code` 까지 읽는다 — "누가 달았나" 를 모르면
             //    같은 Persona 가 같은 글에 두 번 다는 것을 막을 수 없다
@@ -153,13 +154,16 @@ export function makeDbTargetSource(args: {
       } catch { return null }
     },
 
-    // 🔴 값은 찍지 않는다. 수만 센다
+    /**
+     * ⑥-A 두 집합 — 🔴 ⑥-B 작명 충돌과 **같은 읽기**(`persona-name-collision-sets`)다. 실회원(Persona 계정 제외)과
+     *    Persona 계정 표시명을 거기서 가른다 — 막는 기준이 다르다(실회원은 포함 · Persona 는 부르는 꼴, `calledByName`).
+     *    못 읽으면 각각 `undefined`(빈 배열과 다르다). 값은 찍지 않는다
+     */
     knownNames: async () => {
-      try {
-        const users = await prisma.user.findMany({ select: { nickname: true, name: true } })
-        return users.flatMap((u) => [u.nickname, u.name])
-          .filter((v): v is string => v !== null && v.trim() !== '')
-      } catch { return undefined }
+      try { return await loadMemberNames(prisma) } catch { return undefined }
+    },
+    personaNames: async () => {
+      try { return await loadPersonaDisplayNames(prisma) } catch { return undefined }
     },
 
     /**

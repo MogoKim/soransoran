@@ -11,6 +11,8 @@ import {
   isNaverCafeRow, statsOf, verifyThinRun, dedupKeyOf, uniqueSourceCount, sourceTimesOf, type CafeRow,
 } from '../src/lib/micro-seed-navercafe-thin'
 import { THIN_COLUMNS, FORBIDDEN_COLUMNS, toThinRow, violatesStorage } from '../src/lib/micro-seed-82cook-thin'
+import { RETAINED_SOURCE_CHARS } from '../src/lib/content-core/evidence'
+import { BODY_HEAD_CHARS } from './lib/micro-seed-raw-originality.mjs'
 
 let pass = 0
 let failN = 0
@@ -130,10 +132,13 @@ check('🔴 전문을 끼워 넣으면 관문이 잡는다', (() => {
 })())
 
 // ── ⑤ 본문 길이 계약이 82cook 과 같다 ──
+// 🔴 (quality-v35) 둘 다 보관 상수 하나(`RETAINED_SOURCE_CHARS`)를 읽는다 — 값과 출처를 함께 본다
 check('🔴 CAFE_BODY_HEAD_CHARS 가 정본과 같다 — 한쪽만 늘어나면 여기서 걸린다', (() => {
   const src = readFileSync('scripts/lib/micro-seed-raw-originality.mts', 'utf-8')
-  const m = /export const BODY_HEAD_CHARS = (\d+)/.exec(src)
-  return m !== null && Number(m[1]) === CAFE_BODY_HEAD_CHARS
+  const lib = readFileSync('src/lib/micro-seed-navercafe-thin.ts', 'utf-8')
+  return BODY_HEAD_CHARS === CAFE_BODY_HEAD_CHARS && CAFE_BODY_HEAD_CHARS === RETAINED_SOURCE_CHARS
+    && /export const BODY_HEAD_CHARS = RETAINED_SOURCE_CHARS\b/.test(src)
+    && /export const CAFE_BODY_HEAD_CHARS = RETAINED_SOURCE_CHARS\b/.test(lib)
 })())
 
 // ── ⑥ 산출 경로 — 기존 adapt 가 집는 접미여야 한다 ──
@@ -237,7 +242,7 @@ for (const [cafe, site] of [['remonterrace', R], ['wgang', W]] as const) {
   check('🔴 --thin 경로가 drop·hardExclude 를 저장하지 않는다', /keepAfterClassify/.test(collector))
   // 🔴 파일 write 가 루프 밖 한 곳뿐이어야 crash 시 전문이 남지 않는다
   check('🔴 수집 루프 안에서 파일을 쓰지 않는다 — crash 해도 전문 파일이 생기지 않는 근거다', (() => {
-    const loop = /for \(const \[idx, id\] of plan\.picked\.entries\(\)\) \{([\s\S]*?)\n    \}/.exec(collector)
+    const loop = /for \(const \[idx, id\] of plan\.openOrder\.entries\(\)\) \{([\s\S]*?)\n    \}/.exec(collector)
     return loop !== null && !/writeJsonl|writeFileSync|appendFileSync/.test(loop[1])
   })())
 }

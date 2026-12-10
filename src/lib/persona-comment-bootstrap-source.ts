@@ -20,7 +20,7 @@ import { judgePostAuthor } from './persona-comment-release'
 import {
   countManagedPosts, type ManagedCount, type ManagedPostFacts,
 } from './persona-comment-bootstrap-budget'
-import { AUTO_FIRST_COMMENT_WINDOW_MS } from './persona-comment-auto-lane'
+import { THREAD_DEADLINE_MS } from './persona-thread-target'
 import {
   isExternalSourcedBody, pickPostVisibility, POST_VISIBILITY_SELECT,
 } from './post-visibility'
@@ -35,24 +35,30 @@ export type PostReader = Pick<PrismaClient, 'post'>
 /**
  * 오늘(KST 하루) 공개된 글 중 bootstrap 대상이 될 수 있는 자리 수.
  *
- * 🔴 **하한은 KST 자정과 "지금 − 첫 댓글 시한(60분)" 중 이른 쪽이다** (2026-11-23 · 공개 하루 전체).
- *    23:5x 에 나간 글의 첫 댓글 회차는 글이 열리기를 기다리다(3~9분) 자정을 넘어 00:0x 에 돈다. 하한이 자정이면
- *    그 글이 예산에서 빠지고, 새 날 글이 아직 없으면 예산 0 → 첫 댓글 0 이다. 첫 댓글 시한 안의 어제 글만 더 세고,
- *    하루 절대 상한은 오늘 댓글 수로 따로 누른다(`judgeBootstrapBudget`) — 상한은 늘지 않는다.
+ * 🔴 **하한은 KST 자정과 "지금 − 대화 마감(`THREAD_DEADLINE_MS` 8시간)" 중 이른 쪽이다** (2026-11-23 · 2026-12-10).
+ *    저녁에 나간 글의 첫 댓글은 하루 상한이 찼거나 회차가 밀리면 자정을 넘어 돈다. 하한이 자정이면
+ *    그 글이 예산에서 빠지고, 새 날 글이 아직 없으면 예산 0 → 첫 댓글 0 이다. 첫 댓글을 받을 수 있는 기간(대화 마감) 안의
+ *    어제 글만 더 세고, 하루 절대 상한은 오늘 댓글 수로 따로 누른다(`judgeBootstrapBudget`) — 상한은 늘지 않는다.
+ *    🔴 옛 판(60분)은 어제 19~22시 글을 자정 뒤 조회에서 놓쳤다 — 그 글은 영원히 댓글 0 이었다(12-08).
  *    🔴 하한은 이 함수 **안에서** 정한다 — 회차(러너 · 큐 · 관측)와 발행 트랜잭션 재검사가 같은 답을 낸다.
  *
  * 🔴 **읽지 못하면 회차를 죽이지 않고 그 글만 뺀다.** 다만 조회 자체가 실패하면
  *    `null` 을 돌려준다 — 그때는 예산이 0 이어야 한다(fail-closed).
+ *
+ * 🔴 **첫 댓글 몫 재료도 같은 조회에서 낸다** (2026-12-08) — 기다리는 글 · 오늘 공개된 Persona 글(`ManagedCount`).
+ *    러너 · 추가 댓글 회차 · 발행 트랜잭션이 같은 답을 내도록 두 번째 조회를 만들지 않는다.
  */
 export async function countManagedPostsToday(
   db: PostReader, dayStart: Date, now: Date,
 ): Promise<ManagedCount | null> {
   try {
-    const from = new Date(Math.min(dayStart.getTime(), now.getTime() - AUTO_FIRST_COMMENT_WINDOW_MS))
+    const from = new Date(Math.min(dayStart.getTime(), now.getTime() - THREAD_DEADLINE_MS))
     const rows = await db.post.findMany({
       where: { status: 'PUBLISHED', createdAt: { gte: from, lte: now } },
       select: {
         source: true,
+        // 🔴 공개 시각(`publishAt ?? createdAt`) — 첫 댓글 몫(기다리는 글 · 오늘 공개)을 센다
+        publishAt: true, createdAt: true,
         // 🔴 3축은 정본 select 를 쓴다 — 손으로 고르면 판정 입력이 갈라진다(C-2)
         ...POST_VISIBILITY_SELECT,
         persona: { select: { code: true } },
@@ -81,9 +87,13 @@ export async function countManagedPostsToday(
         externalSourced: isExternalSourcedBody(visibility),
         // 🔴 **수**를 넘긴다. 있음/없음으로 접으면 "4건이라 1자리 남았다" 를 말할 수 없다
         personaCommentCount: p.comments.filter((c) => c.personaId !== null).length,
+        // 🔴 시각을 못 읽은 행은 회차를 죽이지 않고 "모름"(null)으로 넘긴다 — 몫은 그 글을 기다리는 글로 센다(첫 댓글 보호 쪽)
+        publishedAtMs: (() => { const t = p.publishAt ?? p.createdAt; return t instanceof Date ? t.getTime() : null })(),
       }
     })
-    return countManagedPosts(facts)
+    return countManagedPosts(facts, {
+      nowMs: now.getTime(), dayStartMs: dayStart.getTime(), awaitingWindowMs: THREAD_DEADLINE_MS,
+    })
   } catch {
     return null
   }

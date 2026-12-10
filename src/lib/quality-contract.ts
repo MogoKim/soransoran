@@ -268,8 +268,27 @@ import {
  * 초안 `v2-draft-p19` · 검수 `v2-review-p15` · 사후 감사 `semantic-audit-prompt-v9`). ③ 초안: 병원 · 의원 · 의사 이름은 일반 표현으로 한 문장 ·
  * 줄 수를 원문에 맞추라던 지시를 "한 문단 1~3문장" 한 줄로 바꿨다. ④ 발행 배정의 "자기 말투 우선"(운영 결과 영향 0)을 지웠다.
  * 막는 검사는 더하지 않았다.
+ *
+ * `quality-v35` (2026-12-06 지문 밤 2) = **보관은 300 · 작업은 전문 · 제목 한 줄.** ① 수집기가 마스킹 · 공지 줄 걷기 뒤의 본문을
+ * 수집 뒤 6시간만 작업 본문으로 둔다(`scripts/lib/working-source.mts` · 수명은 `CAPTURE_AGE_LIMIT_HOURS`). 있으면 계획 · 초안 · 검수 ·
+ * 복제 검사 · 초안 게이트가 작업 묶음(본문 `WORKING_SOURCE_CHARS` 1,500)을 읽고, 산출물에는 300자 기록 묶음(머리+진짜 꼬리)만 남는다
+ * (`human-review-v10` · `workingScope` · `workingChars`). 없으면 앞판 그대로다. ② 흩어진 300 넷이 보관 상수 하나(`RETAINED_SOURCE_CHARS`)를 읽는다.
+ * ③ 전문을 읽은 초안을 저장된 머리로 다시 판정할 때 그 머리를 「잘린 원문」으로 읽지 않는다(`gateBodyLengthOf`).
+ * ④ 초안 제목 줄: 드러내지 못하는 제목만 본문의 이름 · 물음 하나 · 30자까지(`v2-draft-p20`). 막는 검사는 더하지 않았다.
+ * 🔴 v35 보정(12-06 · 운영 v35 행 0 · 배포 전 · 판 이름 그대로 digest `--revise`) — 두 벌 걷기가 「상한에서 잘렸다」를 원래 길이로 본다
+ * (`content-core-v2.7`). 작업 본문(전문)의 끝 줄이 첫 줄을 되풀이하면 그 끝이 잘리던 것을 고쳤다. 새 규칙은 없다.
+ *
+ * `quality-v36` (2026-12-08 단독 밤 예정 · REDESIGN-1206 §3-E) = **초안 다시 쓰기 + 화자.** 지움 9 · 합침 3 · 입력 사실 1 · 막는 규칙 더함 0.
+ * ① 화자: 1인칭이 아닌 자리도 같은 자격 대조를 선호로(맞는 사람 먼저 · 없으면 순서상 첫 사람 · HOLD 0 증가 · `speaker-plan-v9`) ·
+ * 계획이 쓸 법한 사람의 처지를 `speakerWarrants` 에 적는다(`speaker-plan-p9`) · OBSERVATION 자리 지움. ② 가족 사전 한 벌
+ * (`family-specifics-v3` — 발행 배정이 신생아 · 아기 · 조리원 · 애가를 읽는다). ③ 지킬 말: 문장부호 · 줄바꿈 · 4어절 넘음만 절.
+ * ④ 초안 지시(`v2-draft-p21`): 「처음 이야기하듯 다시 말한다 · 이름 · 숫자 · 검색될 낱말은 원문 글자 그대로」 한 줄로 합침 ·
+ * 줄끝모양 · 가입인사 변환 · 비1인칭 「일반적인 말까지만」 지움. 복제 게이트(6어절 · 25자 · 0.35)는 그대로다.
+ * ⑤ 초안 쪽 사진 정규식 두 벌(`mediaDependentDraft` · `draft-gates-v16`)과 원천 `needsImage`(`evidence-v4`)를 지웠다 —
+ * 사진 물음은 판정 한 곳(`micro-seed-auto-judge` v6)이 답한다. ⑥ 실질 변경 계약 v3(이름 · 숫자 예외 · 사진 구절 지움) —
+ * 검수 `v2-review-p16` · 사후 감사 `semantic-audit-prompt-v10` 이 같이 올랐다. ⑦ 죽은 것: `HARM_BANS` · `relationAxisOf` · 낡은 주석.
  */
-export const QUALITY_CONTRACT_VERSION = 'quality-v34'
+export const QUALITY_CONTRACT_VERSION = 'quality-v36'
 
 /**
  * 🔴 **열림 근거** (quality-v4) — `founderGold`: 창업자 gold 재생(`founder-gold.ts`)이 30/30 이고 지금 계약 행에
@@ -379,7 +398,8 @@ export const KNOWN_LEGACY_QUALITY_CONTRACT_VERSIONS: readonly string[] = Object.
   'quality-v1', 'quality-v3', 'quality-v4', 'quality-v5', 'quality-v6', 'quality-v7', 'quality-v8', 'quality-v9',
   'quality-v10', 'quality-v11', 'quality-v12', 'quality-v13', 'quality-v14', 'quality-v15', 'quality-v16', 'quality-v17',
   'quality-v18', 'quality-v19', 'quality-v20', 'quality-v22', 'quality-v23', 'quality-v24', 'quality-v25', 'quality-v26',
-  'quality-v27', 'quality-v28', 'quality-v29', 'quality-v30', 'quality-v31', 'quality-v32', 'quality-v33',
+  'quality-v27', 'quality-v28', 'quality-v29', 'quality-v30', 'quality-v31', 'quality-v32', 'quality-v33', 'quality-v34',
+  'quality-v35',
 ])
 
 /** 🔴 품질 계약 표식의 상태 — 호출부가 조건을 다시 쓰지 않게 넷으로 명시한다 */

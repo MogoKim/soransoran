@@ -33,6 +33,7 @@ import {
   type CandidateInput, type CandidateVerdict,
 } from './lib/persona-comment-candidate.mjs'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
+import { loadMemberNames, loadPersonaDisplayNames } from './lib/persona-name-collision-sets.mjs'
 // 🔴 전제 확인은 순수 함수로 뺐다. 스크립트 안에 두면 fixture 가 검증할 수 없다
 import { planPersonaPreflight, planPriorOutputPrecondition } from './lib/persona-preflight.mjs'
 
@@ -158,12 +159,10 @@ if (!priorOutput.ok) {
 for (const note of priorOutput.notes) console.log(`   🟡 ${note}`)
 ok(`Post.personaId ${linkedPosts} · Comment.personaId ${linkedComments}`)
 
-// ── ⑥-A 대조 집합 — 회원 표시명. 🔴 값을 출력하지 않는다 ──
-const users = await prisma.user.findMany({ select: { nickname: true, name: true } })
-const knownNames = users
-  .flatMap((u) => [u.nickname, u.name])
-  .filter((v): v is string => v !== null && v.trim() !== '')
-ok(`⑥-A 대조 집합 ${knownNames.length}건 (회원 표시명)`)
+// ── ⑥-A 대조 집합 — 실회원 · Persona 표시명(운영 회차 · ⑥-B 와 같은 읽기). 🔴 값을 출력하지 않는다 ──
+const knownNames = await loadMemberNames(prisma)
+const personaNames = await loadPersonaDisplayNames(prisma)
+ok(`⑥-A 대조 집합 회원 ${knownNames.length}건 · Persona ${personaNames.length}건`)
 
 // 🔴 후보 파일은 위(전제 확인 앞)에서 이미 읽었다.
 //    알 수 없는 personaCode 검사도 planPersonaPreflight 의 PERSONA_NOT_FOUND 가 대신한다 —
@@ -283,6 +282,7 @@ for (const [ci, c] of candidates.entries()) {
     text: c.text,
     sourceTexts: fileSource.length > 0 ? fileSource : (runtimeSource.get(ci) ?? []),
     knownNames,
+    personaNames,
     forbiddenRoles: persona?.forbiddenReactionRoles ?? [],
     identity: (persona?.identity ?? null) as CandidateInput['identity'],
     noGoTopics: persona?.noGoTopics ?? [],

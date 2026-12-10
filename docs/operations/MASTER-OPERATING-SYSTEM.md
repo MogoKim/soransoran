@@ -302,8 +302,7 @@ freshness TTL(§8.2)은 이 값을 **관측 시각 proxy**로 쓴다. 그래서
 따라서 `MicroSeedRawContent = 외부 원문 전용 Raw Vault`라고 설명하면 현재 DB와 맞지 않는다.
 스키마 분리 또는 명시적인 origin/type 계약 보강이 필요하다.
 
-Automated thin Lane은 외부 전문을 DB에 저장하지 않는다. 수집 메모리에서 마스킹한 뒤
-300자 이하의 `bodyHead`만 파일로 남기고, 하류에서 생성된 후보 envelope가 DB에 들어간다.
+Automated thin Lane은 외부 전문을 DB에 저장하지 않는다. 보관은 마스킹 뒤 300자 이하의 `bodyHead` 파일이고, 초안 입력용 작업 본문(마스킹본)은 수집 뒤 6시간만 따로 둔다 — 하류에서 생성된 후보 envelope가 DB에 들어간다.
 
 ### 4.2 현재 생성 순서
 
@@ -1507,7 +1506,7 @@ health · Queue · runner · 발행 트랜잭션 중 **아무도 주지 않았�
 
 | 축 | 수 | 뜻 |
 |---|---|---|
-| production 정본 universe | **169명** | `PRODUCTION_PERSONA_CODES` (P09 정본 제외 · 수는 회차 코드 합에서 파생) — 운영 103명(wave1~wave8)과 35+ 피벗 cohort wave9-pivot(P107~P172 · 12-03 만 나이 30~34 6 · 35~39 27 · 40~44 33) 코드 자산을 포함한다. 이 설계 universe는 운영 active 수가 아니다. 새 66명은 배포 창의 원자적 create·seed·activate와 재검증 뒤에만 운영 용량이 된다 |
+| production 정본 universe | **209명** | `PRODUCTION_PERSONA_CODES` (P09 정본 제외 · 수는 회차 코드 합에서 파생) — 운영 169명(wave1~wave9)과 D100 보충 cohort wave10-d100(P173~P212 · 12-07 만 나이 30~34 · 35~39 · 40~44) 코드 자산을 포함한다. 이 설계 universe는 운영 active 수가 아니다. 새 40명은 배포 창의 원자적 create·seed·activate와 재검증 뒤에만 운영 용량이 된다 |
 | 측정 기준 universe | **24명** | 아래 bundle · 입력 · shadow 수는 2026-09-10 회차 당시 24명 기준 측정이다 — wave5 6명은 아직 재지 않았다 |
 | **reference bundle 성립** | **18명** | P01~P08 P10~P19 · 한 화자 3~8건 |
 | bundle 미성립 | **6명** | P20 P21 P22 P23 P24 P25 — 화자 부족 |
@@ -1987,7 +1986,7 @@ DB 읽기는 `persona-comment-source-db.ts` 가 맡고 판정 함수는 그것�
 
 #### 유료 호출 앞의 fail-closed
 
-`knownNames`(⑥-A) · `priorTexts`(⑧) · `seedUseCount`(⑧) 를
+`knownNames` · `personaNames`(⑥-A 실회원 · Persona 표시명) · `priorTexts`(⑧) · `seedUseCount`(⑧) 를
 **읽지 못하면** provider 를 한 번도 부르지 않는다. 부른 뒤에 "잴 수 없다" 를 알게 되면
 돈은 이미 나갔고 표본도 못 쓴다.
 

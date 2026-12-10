@@ -30,7 +30,9 @@ import {
   planCommentDistribution, type PlannerPersona, type PlannerPost,
 } from '../../src/lib/persona-comment-planner'
 import { COMMENT_REACTION_ROLES, isAdviceForbidden } from '../../src/lib/persona-reaction-roles'
-import { PRIOR_COMMENT_DIGEST_CHARS, PRIOR_COMMENT_DIGEST_MAX } from '../../src/lib/persona-comment-context'
+import { PRIOR_COMMENT_DIGEST_CHARS, priorCommentDigestsOf } from '../../src/lib/persona-comment-context'
+import { hasPostPhoto } from '../../src/lib/post-content-format'
+import { postContentToText } from '../../src/lib/post-text'
 import { judgeSourceContext } from '../../src/lib/persona-comment-source-context'
 import { dedupKeyOf } from '../../src/lib/persona-comment-queue'
 import { judgeRealMember } from '../../src/lib/real-member-gate'
@@ -103,8 +105,10 @@ export type TargetSource = {
    *    조회 실패와 실제 0건은 다른 사실이다.
    */
   recentRoleCounts: () => Promise<Record<string, number> | null>
-  /** ⑥-A 회원 표시명 — 🔴 못 읽으면 `undefined`. `[]` 는 "없었다" 라 다른 뜻이다 */
+  /** ⑥-A **실회원** 표시명 — 🔴 못 읽으면 `undefined`. `[]` 는 "없었다" 라 다른 뜻이다 */
   knownNames: () => Promise<readonly string[] | undefined>
+  /** ⑥-A **Persona 계정** 표시명 — 🔴 `knownNames` 와 같은 계약(못 읽으면 `undefined`). 합쳐 넘기지 않는다 */
+  personaNames: () => Promise<readonly string[] | undefined>
   /** ⑧ seed 재사용 횟수 — 🔴 못 세면 `null` */
   seedUseCount: (personaCode: string) => Promise<number | null>
   /**
@@ -133,6 +137,7 @@ export function sourceTextsOf(input: CommentInput): string[] {
 export type GateContext = {
   sourceTexts: readonly string[]
   knownNames: readonly string[] | undefined
+  personaNames: readonly string[] | undefined
   priorTexts: readonly string[]
   seedUseCount: number | null
   /** 🔴 반응 역할 정본에서 파생한다 — 고정 false 를 적어 넣지 않는다 */
@@ -151,6 +156,7 @@ export function gateInputOf(ctx: GateContext, input: CommentInput, text: string)
     text,
     sourceTexts: ctx.sourceTexts,
     ...(ctx.knownNames === undefined ? {} : { knownNames: ctx.knownNames }),
+    ...(ctx.personaNames === undefined ? {} : { personaNames: ctx.personaNames }),
     priorTexts: ctx.priorTexts,
     ...(ctx.seedUseCount === null ? {} : { seedUseCount: ctx.seedUseCount }),
     adviceForbidden: ctx.adviceForbidden,
@@ -283,7 +289,7 @@ export async function materializeTargets(args: {
    */
   attemptedCombos?: ReadonlySet<string>
   /**
-   * 🔴 **이 60분 window 안에 ⑧ 로 막힌 글 × Persona**(`postPersonaKeyOf`) — 첫 댓글 lane 만 넘긴다.
+   * 🔴 **이 첫 댓글 window(대화 마감 8시간) 안에 ⑧ 로 막힌 글 × Persona**(`postPersonaKeyOf`) — 첫 댓글 lane 만 넘긴다.
    *    ⑧ 의 원인은 역할이 아니라 말투라, 그 글에서는 그 Persona 의 다른 역할도 뺀다. 다른 글은 그대로다.
    */
   voiceFailedPostPersonas?: ReadonlySet<string>
@@ -294,12 +300,13 @@ export async function materializeTargets(args: {
   const commentDigestChars = args.commentDigestChars ?? PRIOR_COMMENT_DIGEST_CHARS
   const windowStartMs = args.nowMs - args.windowMs
 
-  const [posts, personas, openKeys, recentRoleCounts, knownNames, capStates] = await Promise.all([
+  const [posts, personas, openKeys, recentRoleCounts, knownNames, personaNames, capStates] = await Promise.all([
     args.source.posts(),
     args.source.personas(),
     args.source.openDedupKeys(),
     args.source.recentRoleCounts(),
     args.source.knownNames(),
+    args.source.personaNames(),
     args.source.capStates(),
   ])
 
@@ -329,6 +336,7 @@ export async function materializeTargets(args: {
 
   const gaps: string[] = []
   if (knownNames === undefined) gaps.push('knownNames (⑥-A 회원 표시명을 읽지 못했다)')
+  if (personaNames === undefined) gaps.push('personaNames (⑥-A Persona 표시명을 읽지 못했다)')
   // 🔴 상한 사용량을 못 읽으면 고르는 순간의 상한 확인이 꺼진다 — 계획은 보여 주되 그 회차 유료 호출은 하지 않는다
   if (capStates === null) gaps.push('capStates (카드 상한 사용량을 읽지 못했다)')
   /**
@@ -425,7 +433,10 @@ export async function materializeTargets(args: {
       id: pr.id,
       title: pr.title,
       // 🔴 원문 앞부분이다. 개인정보 판정을 통과한 글만 provider 로 간다
-      bodyDigest: pr.content.slice(0, digestChars),
+      // 🔴 글자만 자른다 — 에디터 글(예약 글 · 회원 글)은 HTML 이라 태그 · 사진 주소가 모델 입력에 실렸다(12-06). 평문은 그대로
+      bodyDigest: postContentToText(pr.content).slice(0, digestChars),
+      // 🔴 사진 사실은 잘라 낸 요약이 아니라 본문 전체로 잰다(댓글 ③ — 뒤쪽에만 사진이 있는 긴 글)
+      ...(hasPostPhoto(pr.content) ? { hasPhoto: true as const } : {}),
       boardLabel: pr.boardType,
       /**
        * 🔴 **운영 댓글도 기존 댓글과 똑같이 넘긴다** (2026-09-17 · 창업자 결정).
@@ -444,8 +455,10 @@ export async function materializeTargets(args: {
        *    운영 댓글은 `personaId` 가 null 이라 그 관계에 **구조적으로 들어갈 수 없다** —
        *    막는 필터가 아니라 표의 모양이 답한다.
        */
-      // 🔴 최근 6개까지(`PRIOR_COMMENT_DIGEST_MAX` · 오래된 것부터 자른다) — 원천이 시각순으로 읽는다(`persona-comment-source-db`)
-      existingCommentDigests: pr.comments.slice(-PRIOR_COMMENT_DIGEST_MAX).map((c) => c.content.slice(0, commentDigestChars)),
+      // 🔴 앞 댓글 전부 · 글쓴이 답글은 전문(추가 댓글과 같은 함수) — 원천이 시각순으로 읽는다(`persona-comment-source-db`)
+      existingCommentDigests: priorCommentDigestsOf(pr.comments.map((c) => ({
+        text: c.content, byAuthor: c.personaCode !== null && c.personaCode === pr.authorPersonaCode,
+      })), commentDigestChars),
     },
     reactionRole,
     voice: voiceEvidenceFromAssets({
@@ -553,6 +566,7 @@ export async function materializeTargets(args: {
       // 🔴 provider 로 나갈 조각 그대로다
       sourceTexts: sourceTextsOf(built.input),
       knownNames,
+      personaNames,
       priorTexts: recentTexts,
       seedUseCount,
       // 🔴 반응 역할 정본에서 파생한다 — advice·caution 전면 금지가 지금 정본이다

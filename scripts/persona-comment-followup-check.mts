@@ -180,6 +180,7 @@ const baseTick: FollowupModule.FollowupTickFacts = {
   pendingFirstComments: 0, profile: fx.profiles.approved, runtimeStage: 'd10',
   followupsToday: 0, followupUsdToday: 0, commentLedgerRemainingUsd: 0.2, firstCommentReserveUsd: 0.02,
   perCallReserveUsd: 0.001, conversationAudit: { verdict: 'PASS', codes: [], counts: {} },
+  followupDailyCap: 500, personaCommentsToday: 0,
 }
 const tick = (over: Partial<FollowupModule.FollowupTickFacts>) => M.judgeFollowupTick({ ...baseTick, ...over })
 check('③ 승인 profile(d10) → 회차 상한 3', tick({}).allowed === 3)
@@ -198,6 +199,15 @@ check('③ 🔴 공유 장부 잔량이 첫 댓글 몫뿐 → 0',
   tick({ commentLedgerRemainingUsd: 0.02, firstCommentReserveUsd: 0.02 }).allowed === 0)
 check('③ 공유 장부에서 첫 댓글 몫을 뺀 잔량 0.0025 → 2',
   tick({ commentLedgerRemainingUsd: 0.0225, firstCommentReserveUsd: 0.02 }).allowed === 2)
+// 🔴 하루 500 에서 첫 댓글 몫을 먼저 뗀 나머지(2026-12-08) — 회차도 트랜잭션과 같은 추가 상한을 본다
+check('③ 🔴 추가 댓글 하루 상한(500 − 몫 7 = 493)을 오늘 다 썼다 → 0',
+  tick({ followupDailyCap: 493, personaCommentsToday: 493 }).allowed === 0)
+check('③ 🔴 오늘 사용이 추가 상한을 넘었다(첫 댓글이 몫을 쓴 뒤) → 0',
+  tick({ followupDailyCap: 493, personaCommentsToday: 498 }).allowed === 0)
+check('③ 추가 상한 잔량 2 → 2', tick({ followupDailyCap: 495, personaCommentsToday: 493 }).allowed === 2,
+  tick({ followupDailyCap: 495, personaCommentsToday: 493 }).detail)
+check('③ 🔴 추가 상한 모름(첫 댓글 몫 모름) → 0', tick({ followupDailyCap: null }).allowed === 0)
+check('③ 🔴 오늘 Persona 댓글 수 모름 → 0', tick({ personaCommentsToday: null }).allowed === 0)
 check('③ 비용 값 NaN → 0', tick({ commentLedgerRemainingUsd: Number.NaN }).allowed === 0)
 check('③ 예약액 0 → 0', tick({ perCallReserveUsd: 0 }).allowed === 0)
 // ── profile 주입 · 손상 ──
@@ -1297,17 +1307,19 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   //    이 값이 바뀌면 첫 댓글 지시문이 바뀐 것이다 — 자리 칸만 고치려다 첫 댓글을 건드리지 않았는지 본다
   //    🔴 2026-11-29 다시 고정 — 꼴 절 말끝 줄에 "니다"면 "…니다/…습니다" 한 구절을 더했다(합쇼체 꼴이 반말 지시로 가던 것).
   //       그 한 줄 밖은 바이트 그대로다(persona-prompt.ts diff 1줄)
+  //    🔴 2026-12-06 다시 고정(댓글 ③) — 35세 이상 · other 지침 · 꼴 줄 · 조언 한계 두 줄 · 「사람이 한 말처럼」 두 줄. 줄마다 `comment3-check` 가 잠근다
   check('⑮ 🔴 자리 칸이 없으면(첫 댓글) 프롬프트가 꼴 판 고정 지문과 바이트 동일하다',
-    shaOf({ reactionType: 'other' }) === 'c472c381dcc7' && shaOf({ reactionType: 'experience' }) === '34545b1c5d26'
-    && shaOf({ reactionType: 'other', grounding: '작년에 무릎 수술을 받았다' }) === '72dd5fa928aa',
+    shaOf({ reactionType: 'other' }) === 'bdc9d28f8616' && shaOf({ reactionType: 'experience' }) === '60a4aca8d29d'
+    && shaOf({ reactionType: 'other', grounding: '작년에 무릎 수술을 받았다' }) === 'd9d55ab09f4d',
     `${shaOf({ reactionType: 'other' })} ${shaOf({ reactionType: 'experience' })} ${shaOf({ reactionType: 'other', grounding: '작년에 무릎 수술을 받았다' })}`)
   const seat = { ordinal: 3, postPersonaMarks: { openers: [], endings: [] }, selfFacts: ['자녀 2명 (고등학생)'], menopauseExperienced: false, spouseStrain: false, reply: true, ownPost: false }
   const text = JSON.stringify(built({ reactionType: 'experience', seat }))
   check('⑮ 🔴 자리 — 자기 사실과 가벼운 일상 경험을 말하게 한다("들려줄 이야기가 없다"가 아니다) · 길이 등급 · 경험담 권유가 없다',
     text.includes('- 자녀 2명 (고등학생)') && text.includes('가벼운 일상 경험')
     && !text.includes('들려줄 자기 이야기가 없습니다') && !text.includes('내 경우') && !text.includes('**한 줄**') && !text.includes('서너 문장'))
-  check('⑮ 🔴 자리 — 병명·약·시술·검사 수치와 제품·업체 권유는 그대로 막고, 갱년기를 안 겪은 사람은 자기 일로 말하지 않는다',
-    text.includes('병명 · 약 이름 · 시술 · 검사 수치') && text.includes('특정 제품 · 업체') && text.includes('갱년기를 직접 겪은 것처럼 말하지 않습니다')
+  // 🔴 댓글 ③(2026-12-06) — 제품 · 업체 이름 금지는 지웠다(질문 글의 답이 바로 그것). 의학 줄은 그대로다
+  check('⑮ 🔴 자리 — 병명·약·시술·검사 수치는 그대로 막고(제품·업체 금지는 지웠다), 갱년기를 안 겪은 사람은 자기 일로 말하지 않는다',
+    text.includes('병명 · 약 이름 · 시술 · 검사 수치') && !text.includes('특정 제품 · 업체') && text.includes('갱년기를 직접 겪은 것처럼 말하지 않습니다')
     && !JSON.stringify(built({ reactionType: 'experience', seat: { ...seat, menopauseExperienced: true } })).includes('갱년기를 직접 겪은 것처럼'))
   check('⑮ 🔴 답글 자리만 — 앞 댓글을 되받지 않게 한다(메아리 방지)',
     text.includes('되받아 쓰지 않습니다') && !JSON.stringify(built({ reactionType: 'other', seat: { ...seat, reply: false } })).includes('되받아 쓰지 않습니다'))
@@ -1393,8 +1405,14 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   const text = '저도 그 드라마 봤어요 주말에 몰아서 봤네요'
   const sevenOf = (input: CommentInput) => checkCommentCandidate(toGateInput({ input, text, sourceTexts: [input.post.title, input.post.bodyDigest] }))
     .gates.find((g) => g.gate === '⑦')?.outcome
-  check('⑯ 🔴 관문 ⑦ — 같은 말이 첫 댓글 입력에서는 막히고 자리 입력에서는 통과한다(배선 확인)',
-    sevenOf(base) === 'regenerate' && sevenOf(seated) === 'pass', `첫 댓글 ${sevenOf(base)} · 자리 ${sevenOf(seated)}`)
+  // 🔴 댓글 ③(2026-12-06) — 첫 댓글에도 일상 경험 판정을 건다(`everydaySeatOf`). 의학 사실은 첫 댓글에서도 근거가 있어야 한다
+  const medicalClaim = '저도 작년에 무릎 수술 받고 한동안 약 먹었어요'
+  const sevenMed = (input: CommentInput) => checkCommentCandidate(toGateInput({ input, text: medicalClaim, sourceTexts: [input.post.title, input.post.bodyDigest] }))
+    .gates.find((g) => g.gate === '⑦')?.outcome
+  check('⑯ 🔴 관문 ⑦ — 가벼운 일상 경험은 첫 댓글 · 자리 입력 모두 통과한다(댓글 ③ 배선 확인)',
+    sevenOf(base) === 'pass' && sevenOf(seated) === 'pass', `첫 댓글 ${sevenOf(base)} · 자리 ${sevenOf(seated)}`)
+  check('⑯ 🔴 관문 ⑦ — 근거 없는 의료 자기 주장은 첫 댓글 · 자리 입력 모두 막는다',
+    sevenMed(base) === 'regenerate' && sevenMed(seated) === 'regenerate', `첫 댓글 ${sevenMed(base)} · 자리 ${sevenMed(seated)}`)
 }
 
 // ═════════ ⑰ 뜨거운 글 판독기는 고객 번들 사슬 밖이다 (밤 4) ═════════

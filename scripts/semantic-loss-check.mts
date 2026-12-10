@@ -36,7 +36,7 @@ import {
   CONTENT_CORE_PIPELINE_VERSION, CONTENT_CORE_PROMPT_VERSION, STAGE_MAX_OUTPUT_LABEL,
   V2_DRAFT_PROMPT_VERSION, V2_REVIEW_PROMPT_VERSION,
 } from '../src/lib/content-core/pipeline'
-import { COPY_RUN_CHARS, COPY_RUN_WORDS } from '../src/lib/draft-originality'
+import { COPY_RUN_CHARS, COPY_RUN_WORDS, COVER_RATIO } from '../src/lib/draft-originality'
 import { MATERIAL_CONTRACT_LINES } from '../src/lib/content-core/material-contract'
 import { SEMANTIC_AUDIT_SYSTEM_PROMPT } from '../src/lib/auto-ready-semantic-audit'
 import { SPEAKER_PLAN_VERSION, parseSpeakerPlan, type SpeakerPlan } from '../src/lib/content-core/speaker'
@@ -134,7 +134,7 @@ console.log('\n① 🔴 수집기가 두 번 이어 붙인 본문만 걷어낸�
 console.log('\n② 재생 — 고치기 전 근거 묶음(evidence-v1)과 고친 뒤(evidence-v2)')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 근거 묶음 판 = evidence-v3', EVIDENCE_PACKET_VERSION === 'evidence-v3')
+  check('🔴 근거 묶음 판 = evidence-v4', EVIDENCE_PACKET_VERSION === 'evidence-v4')
   const A = CASE('A'); const B = CASE('B'); const C = CASE('C')
   const pa = packetOf(A); const pb = packetOf(B); const pc = packetOf(C)
   const headOf = (p: SourceEvidencePacket) => p.spans.find((s) => s.kind === 'head')?.text ?? ''
@@ -161,7 +161,7 @@ console.log('\n② 재생 — 고치기 전 근거 묶음(evidence-v1)과 고친
 console.log('\n③ 생성 입력 — 🔴 보존할 사실은 구조로 · 안전한 창작만 허용한다')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 초안 프롬프트 판 = v2-draft-p19', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p19' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p19'))
+  check('🔴 초안 프롬프트 판 = v2-draft-p21', V2_DRAFT_PROMPT_VERSION === 'v2-draft-p21' && CONTENT_CORE_PROMPT_VERSION.includes('v2-draft-p21'))
   for (const id of ['A', 'B', 'C']) {
     const c = CASE(id); const packet = packetOf(c); const plan = planOf(c)
     const keep = sourceKeepOf(plan, packet)
@@ -196,11 +196,13 @@ console.log('\n③ 생성 입력 — 🔴 보존할 사실은 구조로 · 안�
     sys.includes('짧은 원자적 사실만') && sys.includes('원문의 앞뒤 문장은 옮기지 않습니다'))
   check('🔴 원문의 물음은 뜻만 살리고 문장·표현은 새로 쓴다',
     sys.includes('물음의 뜻') && sys.includes('문장과 표현은 새로 씁니다'))
-  check('🔴 그대로쓸말 밖의 문장과 표현은 원문에서 옮기지 않고 새로 쓴다',
-    sys.includes('원문과 겹치지 않게') && sys.includes('그대로쓸말 밖의 문장과 표현은 원문에서 옮기지 말고 새로 씁니다'))
-  check('🔴 생성이 현행 복제 게이트 경계를 답하기 전 스스로 대조한다',
-    sys.includes(`연속 ${COPY_RUN_WORDS}어절`) && sys.includes(`공백을 빼고 ${COPY_RUN_CHARS}자`)
-    && sys.includes('그 문장을 다시 씁니다'))
+  // 🔴 (v2-draft-p21 · quality-v36) 「낱말은 새로」와 끝의 자기점검을 한 줄로 합쳤다 — 뜻은 그대로: 이름 · 숫자 · 검색될 낱말만 원문 글자, 나머지는 다시 말한다
+  check('🔴 (v36) 처음 이야기하듯 다시 말한다 — 이름 · 숫자 · 검색될 낱말만 원문 글자 그대로 · 그 밖의 원문 문장은 옮기지 않는다',
+    sys.includes('처음 이야기하듯 당신의 문장으로 다시 말합니다') && sys.includes('이름 · 숫자 · 검색될 낱말은 원문 글자 그대로 씁니다')
+    && sys.includes('그 밖의 원문 문장은 옮기지 않습니다'))
+  check('🔴 (v36) 자기점검 절은 합쳐져 없다 — 복제 게이트(6어절 · 25자 · 0.35)는 코드에 그대로다',
+    !sys.includes('원문과 겹치지 않게') && !sys.includes('그 문장을 다시 씁니다')
+    && COPY_RUN_WORDS === 6 && COPY_RUN_CHARS === 25 && COVER_RATIO === 0.35)
   // 🔴 (v2-draft-p17) 내용과 꼴은 원문에서 — 원문에 없는 감상·질문으로 새 글을 만들라는 줄은 지웠다
   check('🔴 원문에 없는 사정·감상·당부·질문을 더하지 않는다 — 감상·질문·비유로 새 글을 만들라는 줄은 없다',
     sys.includes('원문에 없는 사정 · 감상 · 당부 · 질문을 더하지 않습니다')
@@ -235,7 +237,7 @@ console.log('\n③ 생성 입력 — 🔴 보존할 사실은 구조로 · 안�
 console.log('\n④ 🔴 검수는 안전한 창작과 위험 사실·핵심 손실을 구분한다')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 검수 판 review-v11 · 검수 프롬프트 p15', V2_REVIEW_PROMPT_VERSION === 'v2-review-p15' && REVIEW_VERSION === 'review-v11')
+  check('🔴 검수 판 review-v11 · 검수 프롬프트 p16', V2_REVIEW_PROMPT_VERSION === 'v2-review-p16' && REVIEW_VERSION === 'review-v11')
   check('🔴 의미 경고 코드 그대로', JSON.stringify(SEMANTIC_HOLD_CODES) === JSON.stringify({
     unsupportedAdditions: 'SEMANTIC_UNSUPPORTED_ADDITION', lifeContradictions: 'SEMANTIC_LIFE_CONTRADICTION',
     droppedFromSource: 'SEMANTIC_DROPPED_FROM_SOURCE', incomplete: 'SEMANTIC_REVIEW_INCOMPLETE',
@@ -261,6 +263,9 @@ console.log('\n④ 🔴 검수는 안전한 창작과 위험 사실·핵심 손�
     && MATERIAL_CONTRACT_LINES.some((l) => l.includes('"새벽"·"이 밤"·"밤늦게"'))
     && MATERIAL_CONTRACT_LINES.some((l) => l.includes('"회사를 그만두고"를 "일을 쉬고"로'))
     && MATERIAL_CONTRACT_LINES.some((l) => l.includes('"퇴사했다"를 "새 회사에 입사했다"로')))
+  // 🔴 (material-contract-v3 · quality-v36) 약한 일반화 허용에서 이름 · 숫자는 예외다 — 초안 지시(원문 글자 그대로)와 같은 뜻
+  check('🔴 (v36) 실질 변경 계약 — 이름 · 숫자를 뭉뚱그리면 실질 변경이다(병원 이름 일반 표현 · 코드가 바꾼 값은 제외)',
+    MATERIAL_CONTRACT_LINES.some((l) => l.includes('이름과 숫자는 예외다') && l.includes('병원 · 의원 · 의사 이름을 일반 표현으로 쓴 것')))
   // 🔴 같은 경고가 고친 뒤에도 오면 **그대로 센다** — 근거 대조가 느슨해지지 않았다
   for (const id of ['A', 'B', 'C']) {
     const k = CASE(id); const packet = packetOf(k); const draftText = `${k.draft.title}\n${k.draft.body}`
@@ -423,7 +428,7 @@ console.log('\n⑥ 러너 배선 — 🔴 실제 `runContentCore` 가 고친 묶
 async function runOf(c: Case, ask: Ask) {
   return runContentCore({
     artifactId: randomUUID().replace(/-/g, ''), sourceSite: 'navercafe:fixture', sourceArticleId: c.id,
-    title: c.title, maskedBody: c.rawBody,
+    title: c.title, maskedBody: c.rawBody, workingBody: null,
     sourceMeta: { site: 'navercafe:fixture', postedAt: NOW, capturedAt: NOW, imageCount: null, bodyLength: null },
     personas: PERSONAS, personaPoolSize: PERSONAS.length, voiceSourceDigest: 'asset000000000',
     contract: {
@@ -460,7 +465,7 @@ async function runOf(c: Case, ask: Ask) {
     && MATERIAL_CONTRACT_LINES.every((l) => r.system.includes(l))
     && REVIEW_SEVERITY_LINES.every((l) => r.system.includes(l))
     && REVIEW_FAMILY_SPECIFICS_LINES.every((l) => r.system.includes(l)))
-  check('🔴 artifact 근거 판 = evidence-v3 · 길이는 한 벌', a.evidence.packetVersion === 'evidence-v3' && a.evidence.bodyLength === packet.bodyLength && packet.bodyLength < c.v1BodyLength)
+  check('🔴 artifact 근거 판 = evidence-v4 · 길이는 한 벌', a.evidence.packetVersion === 'evidence-v4' && a.evidence.bodyLength === packet.bodyLength && packet.bodyLength < c.v1BodyLength)
 
   // 🔴 등급이 러너까지 이어졌는가 — 같은 지적을 참고로 답하면 한 번에 채택, 등급 없이 답하면 지금까지처럼 HOLD
   const line = c.draft.body.split('\n').find((x) => x.trim().length >= 6)!.trim()

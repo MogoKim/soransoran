@@ -42,7 +42,9 @@ const { SANITIZER_VERSION } = await import('../src/lib/persona-eval-invalidation
 const { REFERENCE_MANIFEST_FILE } = await import('../src/lib/persona-reference-asset')
 const { GATE_CODES } = await import('../src/lib/persona-comment-gate-report')
 const { publishCandidateTx } = await import('../src/lib/persona-publish-tx')
-const { AUTO_LANE_ACTIVITY_DECIDED_BY, AUTO_LANE_DECIDED_BY, COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT } = await import('../src/lib/persona-comment-auto-lane')
+const {
+  AUTO_LANE_ACTIVITY_DECIDED_BY, AUTO_LANE_DECIDED_BY, COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT, isAutoLaneCandidatePost, judgeAutoLane,
+} = await import('../src/lib/persona-comment-auto-lane')
 const F = await import('../src/lib/persona-comment-followup')
 const { threadPlanOf } = await import('../src/lib/persona-thread-plan')
 const {
@@ -56,7 +58,7 @@ const { spawnSync } = await import('node:child_process')
 const { fileURLToPath } = await import('node:url')
 const { dirname } = await import('node:path')
 const { makeDbTargetSource } = await import('./lib/persona-comment-source-db')
-const { runCommentLoop, sweepAutoLane } = await import('./lib/persona-comment-loop.mjs')
+const { autoLaneTargetSource, runCommentLoop, sweepAutoLane } = await import('./lib/persona-comment-loop.mjs')
 const { createAttemptStore } = await import('./lib/persona-comment-attempt-store.mjs')
 /** 🔴 호출마다 빈 시도 기억 — 이 검사의 시나리오는 서로 이어지지 않는다(첫 댓글 시도 기억 자체는 loop-check 가 시험한다) */
 const freshAttemptStore = () => createAttemptStore({ dir: mkdtempSync(join(HOME, 'attempts-')) })
@@ -67,7 +69,9 @@ const { SupplyLlmSession } = await import('./lib/supply-llm-call.mjs')
 const { judgeCommentCall } = await import('./lib/persona-comment-call.mjs')
 const { readLedgerToday } = await import('./lib/ops-signals.mjs')
 const { commentLoopLimitsFromEnv } = await import('../src/lib/persona-comment-auto-lane')
-const { BOOTSTRAP_DAILY_MAX } = await import('../src/lib/persona-comment-bootstrap-budget')
+const { BOOTSTRAP_DAILY_MAX, firstCommentReserveOf, followupDailyCapOf } = await import('../src/lib/persona-comment-bootstrap-budget')
+const { countManagedPostsToday } = await import('../src/lib/persona-comment-bootstrap-source')
+const { dedupKeyOf } = await import('../src/lib/persona-comment-queue')
 type TargetSource = import('./lib/persona-comment-targets').TargetSource
 type FollowupGenerate = import('./lib/persona-comment-followup-run.mjs').FollowupGenerate
 type FollowupPhaseReport = import('./lib/persona-comment-followup-run.mjs').FollowupPhaseReport
@@ -482,6 +486,24 @@ async function main(): Promise<void> {
     check('🟢 대조 — 같은 상태에서 seed 를 다 세면 추가 댓글 유료 호출이 난다', f2.calls() > 0 && r2.providerCalls > 0, JSON.stringify(r2.lines))
   }
 
+  console.log('\n③-b2 🔴 ⑥-A 표시명(실회원 · Persona)을 못 읽었다 — 회차 전체 유료 호출 0 (2026-12-07)')
+  {
+    await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
+    const a = await persona('P01'); const b = await persona('P02'); await persona('P03'); await persona('P04')
+    const pid = await post(a, 200); await autoFirst(b, pid, 180)
+    for (const field of ['knownNames', 'personaNames'] as const) {
+      const f = fakeGen()
+      const r = await phase(f.gen, { source: { ...source(), [field]: async () => undefined } })
+      check(`🔴 ${field} 를 못 읽으면 유료 호출 0 · 추가 댓글 0 · 사유를 남긴다`,
+        f.calls() === 0 && r.providerCalls === 0 && (await personaRows(pid)).length === 1 && r.lines.some((l) => l.includes(field)),
+        `${f.calls()} · ${JSON.stringify(r.lines)}`)
+    }
+    const f2 = fakeGen()
+    const r2 = await phase(f2.gen)
+    check('🟢 대조 — 두 집합을 다 읽으면 추가 댓글 유료 호출이 난다', f2.calls() > 0 && r2.providerCalls > 0, JSON.stringify(r2.lines))
+    followupOn(false)
+  }
+
   console.log('\n③-c 🔴 카드 상한 — 고르는 순간에 발행 트랜잭션과 같은 planCap 으로 뺀다 (2026-11-21)')
   {
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
@@ -860,16 +882,139 @@ async function main(): Promise<void> {
       isDeleted: true, createdAt: new Date(Date.now() - MIN),
     })) })
     const cappedQueue = await injectFollowup(a, pid, stamp(pid, 2, first), 2)
-    const capped = await publishCandidateTx(prisma, { id: cappedQueue, now: new Date(), followupLane: true })
+    const cappedNow = new Date()
+    // 🔴 추가 댓글의 하루 천장은 500 이 아니라 500 − 첫 댓글 몫이다 — 트랜잭션과 같은 함수 · 같은 조회로 그 값을 읽는다
+    const cappedCap = followupDailyCapOf(firstCommentReserveOf(await countManagedPostsToday(prisma, new Date(kstDayStartMs(cappedNow.getTime())), cappedNow), STAGE))
+    const capped = await publishCandidateTx(prisma, { id: cappedQueue, now: cappedNow, followupLane: true })
     const cappedRow = await prisma.personaApprovalQueue.findUniqueOrThrow({
       where: { id: cappedQueue }, select: { status: true, publishedCommentId: true },
     })
-    check('🔴 첫 댓글·추가 댓글 공용 하루 500 상한 — 삭제된 과거 500건도 재사용하지 않음',
-      capped.kind === 'blocked'
-      && capped.blocks.some((x) => x.message.includes(`오늘 상한 ${BOOTSTRAP_DAILY_MAX}건`))
+    check('🔴 추가 댓글 하루 상한(500 − 첫 댓글 몫) — 삭제된 과거 500건도 재사용하지 않음',
+      capped.kind === 'blocked' && cappedCap !== null && cappedCap < BOOTSTRAP_DAILY_MAX
+      && capped.blocks.some((x) => x.message.includes(`오늘 상한 ${cappedCap}건`))
       && cappedRow.status === 'PENDING' && cappedRow.publishedCommentId === null
       && (await personaRows(pid)).length === 1,
-      JSON.stringify(capped))
+      `추가 상한 ${cappedCap} · ${JSON.stringify(capped)}`)
+
+    /**
+     * 🔴 **첫 댓글 몫 — 12-07 재현** (2026-12-08). 오늘 사용이 추가 댓글 상한(500 − 몫)에 닿으면 추가 댓글은 막히고,
+     *    방금 공개돼 첫 댓글을 기다리는 글은 떼어 둔 몫으로 무인 첫 댓글을 받는다(합 ≤ 500).
+     */
+    await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
+    const ra = await persona('P01'); const rb = await persona('P02'); const rc = await persona('P03'); const rf = await persona('P04')
+    const rPid = await post(ra, 200); const rFirst = await autoFirst(rb, rPid, 180)
+    const rFiller = await post(rf, 160)
+    const rWaiting = await post(ra, 5)
+    const rNow = new Date()
+    const rDayStart = new Date(kstDayStartMs(rNow.getTime()))
+    const rReserve = firstCommentReserveOf(await countManagedPostsToday(prisma, rDayStart, rNow), STAGE)
+    const rCap = followupDailyCapOf(rReserve)
+    const usedBefore = await prisma.comment.count({ where: { commentOrigin: 'PERSONA', createdAt: { gte: rDayStart } } })
+    // 🔴 기다리는 글 = 대화 마감(8시간) 안 · 첫 댓글 0 — 5분 전 글과 160분 전 채움 글(살아 있는 Persona 댓글 0) 둘이다(2026-12-10 · 옛 60분이면 1)
+    check('🔴 첫 댓글 몫 — 5분 전 · 160분 전(대화 마감 안) 첫 댓글 0 글이 기다리는 글로 든다(트랜잭션과 같은 조회)',
+      rReserve !== null && rReserve.awaiting === 2 && rCap !== null && rCap === BOOTSTRAP_DAILY_MAX - rReserve.reserve, rReserve?.detail ?? 'null')
+    const fill = (rCap ?? 0) - usedBefore
+    await prisma.comment.createMany({ data: Array.from({ length: Math.max(0, fill) }, (_, i) => ({
+      postId: rFiller, authorId: rf.userId, content: `오늘 추가 댓글 상한 fixture ${i}`,
+      source: 'SYSTEM' as const, commentOrigin: 'PERSONA' as const, personaId: rf.id,
+      isDeleted: true, createdAt: new Date(rNow.getTime() - MIN),
+    })) })
+    const rFuQueue = await injectFollowup(ra, rPid, stamp(rPid, 2, rFirst), 2)
+    const rFu = await publishCandidateTx(prisma, { id: rFuQueue, now: new Date(), followupLane: true })
+    check('🔴 🔴 오늘 사용 = 500 − 몫 → 추가 댓글은 막힌다(떼어 둔 몫을 쓰지 않는다)',
+      rFu.kind === 'blocked' && rFu.blocks.some((x) => x.message.includes(`오늘 상한 ${rCap}건`)), JSON.stringify(rFu))
+    const rAutoQueue = (await prisma.personaApprovalQueue.create({
+      data: {
+        personaId: rc.id, targetPostId: rWaiting, status: 'PENDING',
+        candidateText: '읽으면서 고개가 계속 끄덕여졌어요. 그런 밤은 괜히 마음이 싱숭생숭하죠. 오늘은 푹 주무셨으면 좋겠네요~',
+        reactionType: 'empathy', gateStatus: 'pass',
+        gateResults: GATE_CODES.map((g) => ({ gate: g, outcome: 'pass', detail: 'fx' })),
+        dedupKey: dedupKeyOf(rWaiting, rc.code, 'empathy'),
+        generatedModel: PROV.model, canonRunId: PROV.canonRunId, canonDigest: PROV.canonDigest,
+      },
+      select: { id: true },
+    })).id
+    const rAuto = await publishCandidateTx(prisma, { id: rAutoQueue, now: new Date(), autoLane: true })
+    const usedAfter = await prisma.comment.count({ where: { commentOrigin: 'PERSONA', createdAt: { gte: rDayStart } } })
+    check('🔴 🔴 같은 순간 첫 댓글은 떼어 둔 몫으로 발행된다 · 합 ≤ 500',
+      rAuto.kind === 'published' && usedAfter === (rCap ?? 0) + 1 && usedAfter <= BOOTSTRAP_DAILY_MAX,
+      `사용 ${usedBefore} → ${usedAfter} · ${JSON.stringify(rAuto)}`)
+
+    /**
+     * 🔴 **늦은 첫 댓글 — 어제 22:30 글 · 지금 00:20 · 오늘 글 0편** (2026-12-10 · 🟣 판정 1 조건 4).
+     *    12-08 은 18:45 에 하루 상한이 차 저녁 글 6편이 60분을 넘겼고, 무인 레인이 그 글들을 영원히 막았다.
+     *    지금은 첫 댓글을 받을 수 있는 기간이 대화 마감(8시간)이다 — 자정 뒤 회차가 그 글을 읽고(예산 조회 하한 · 기다리는 글),
+     *    후보로 고르고(실제 조회 + 후보 필터), 발행 판정이 통과하고, 트랜잭션이 실제로 첫 댓글 1건을 낸다.
+     */
+    await wipe(); await stageDecisionToday()
+    const lAuthor = await persona('P01'); const lBy = await persona('P03')
+    const lNow = new Date('2026-12-09T00:20:00+09:00')
+    const lDayStart = new Date('2026-12-09T00:00:00+09:00')
+    const lPublished = new Date('2026-12-08T22:30:00+09:00')
+    const lPost = (await prisma.post.create({
+      data: {
+        boardType: 'FREE', title: '저녁에 올린 이야기', status: 'PUBLISHED', source: 'SYSTEM',
+        content: '오늘 저녁에 갑자기 열이 확 올라서 한참 창문을 열어 두었어요. 다들 이럴 때 어떻게 하세요?',
+        authorId: lAuthor.userId, personaId: lAuthor.id, publishAt: lPublished, createdAt: lPublished,
+      },
+      select: { id: true },
+    })).id
+    const lManaged = await countManagedPostsToday(prisma, lDayStart, lNow)
+    check('🔴 🔴 늦은 첫 댓글 — 00:20 예산 조회가 어제 22:30 글을 읽고 기다리는 글 1 · 오늘 공개 0',
+      lManaged !== null && lManaged.awaitingFirstComment === 1 && lManaged.eligible === 1 && lManaged.personaPostsToday === 0,
+      JSON.stringify(lManaged))
+    const lCandidates = await autoLaneTargetSource(
+      makeDbTargetSource({ prisma, windowStart: new Date(lNow.getTime() - 7 * 86_400_000), now: lNow }), lNow.getTime(),
+    ).posts()
+    const lFacts = await prisma.post.findUniqueOrThrow({ where: { id: lPost }, select: { publishAt: true, createdAt: true, personaId: true } })
+    const lPublishedAtMs = (lFacts.publishAt ?? lFacts.createdAt).getTime()
+    check('🔴 🔴 늦은 첫 댓글 — 실제 조회 + 후보 필터가 그 글을 후보로 고른다(isAutoLaneCandidatePost true)',
+      lCandidates.length === 1 && lCandidates[0]!.id === lPost
+      && isAutoLaneCandidatePost({ id: lPost, publishedAtMs: lPublishedAtMs, personaComments: 0, hasOpenQueue: false }, lNow.getTime()),
+      lCandidates.map((c) => c.id).join(','))
+    const lLane = judgeAutoLane({
+      stage: 'bootstrap-auto', actor: 'automation', queueStatus: 'PENDING', nowMs: lNow.getTime(), postPublishedAtMs: lPublishedAtMs,
+      personaCommentsOnPost: 0, postAuthorPersonaId: lFacts.personaId, candidatePersonaId: lBy.id, memberCommentsOnPost: 0,
+    })
+    check('🔴 늦은 첫 댓글 — DB 사실로 본 발행 판정(judgeAutoLane) 통과', lLane.ok, lLane.blockers.join(' / '))
+    const lQueue = (await prisma.personaApprovalQueue.create({
+      data: {
+        personaId: lBy.id, targetPostId: lPost, status: 'PENDING',
+        candidateText: '저도 요즘 저녁만 되면 그래요. 찬물 한 잔 마시고 잠깐 바람 쐬면 좀 나아지더라고요.',
+        reactionType: 'empathy', gateStatus: 'pass',
+        gateResults: GATE_CODES.map((g) => ({ gate: g, outcome: 'pass', detail: 'fx' })),
+        dedupKey: dedupKeyOf(lPost, lBy.code, 'empathy'),
+        generatedModel: PROV.model, canonRunId: PROV.canonRunId, canonDigest: PROV.canonDigest,
+      },
+      select: { id: true },
+    })).id
+    const lTx = await publishCandidateTx(prisma, { id: lQueue, now: lNow, autoLane: true })
+    check('🔴 🔴 늦은 첫 댓글 — 00:20 트랜잭션(예산 재조회 · 무인 레인 판정)이 어제 22:30 글에 첫 댓글 1건을 낸다',
+      lTx.kind === 'published' && (await personaRows(lPost)).length === 1, JSON.stringify(lTx))
+
+    /**
+     * 🔴 **추가 댓글 양보는 재는 60분** (2026-12-10 메인 판정 · 변경 0). 첫 댓글을 **받는** 기간은 8시간이지만
+     *    추가 댓글 회차의 양보(`pendingFirstComments`)는 옛 60분 그대로다 — 8시간이면 첫 댓글이 막힌 글 하나가
+     *    모든 글의 추가 댓글을 8시간 굶긴다. 한 쌍: 첫 댓글 0 글이 61분이면 양보 0 · 30분이면 양보.
+     */
+    for (const [label, minutes, yields] of [['61분', 61, false], ['30분', 30, true]] as const) {
+      await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
+      const ya = await persona('P01'); const yb = await persona('P02'); await persona('P03')
+      const yOld = await post(ya, 200); await autoFirst(yb, yOld, 180)
+      await post(ya, minutes) // 🔴 첫 댓글 0 인 자동 글
+      const yg = fakeGen()
+      const yr = await phase(yg.gen, { conversationAudit: PASS_AUDIT })
+      if (yields) {
+        check(`🔴 🔴 양보 — 첫 댓글 0 글이 ${label}(재는 60분 안) → 추가 댓글 회차 양보 · provider 0`,
+          yr.outcome === 'TICK_ZERO' && yr.reason.includes('첫 댓글을 기다리는 글 1편') && yg.calls() === 0
+          && (await personaRows(yOld)).length === 1, `${yr.outcome} ${yr.reason}`)
+      } else {
+        check(`🔴 🔴 양보 0 — 첫 댓글 0 글이 ${label}(재는 60분 밖 · 받는 기간 8시간 안) → 추가 댓글 회차 RAN · 1건`,
+          yr.outcome === 'RAN' && !yr.reason.includes('첫 댓글을 기다리는 글') && yg.calls() === 1
+          && (await personaRows(yOld)).length === 2, `${yr.outcome} ${yr.reason} ${JSON.stringify(yr.lines)}`)
+      }
+      followupOn(false)
+    }
 
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const aa = await persona('P01'); const bb = await persona('P02')

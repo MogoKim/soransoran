@@ -7,7 +7,7 @@
  *   ① `kstNowLine` — 시간대 경계 8개 · 요일 · UTC 15시 = KST 자정 넘김
  *   ② 첫 댓글 · 추가 댓글 프롬프트에 [지금] 줄과 그 지시 · 운영 회차가 회차의 now 를 넘긴다
  *   ③ 앞 댓글 0개 · 물음 없는 글 → [지금] 줄(글 칸 한 줄 + 지시 한 줄)을 뺀 나머지가 origin/main 프롬프트와 바이트 같다
- *   ④ 앞 댓글 8개 → 최근 6개 · 각 ≤120자(첫 댓글 · 추가 댓글 같은 상수)
+ *   ④ 앞 댓글 8개 → 전부 · 각 ≤120자 · 글쓴이 답글은 전문(첫 댓글 · 추가 댓글 같은 함수 · 12-10)
  *   ⑤ `asksQuestion` 표본 10(물음 6 · 아님 4) · 답 줄은 계획의 첫 "글에 답" 자리에만
  *   ⑥ 첫 댓글 planner(글 1,000개 모의)에 반박 0
  *   ⑦ 추가 댓글 모양 중 반박 0.3~1.5%(글 2,000개 모의) · 글쓴이 자리 0 · 추가 댓글 자리 · 도장이 반박을 받는다
@@ -36,6 +36,7 @@ const MOD = {
   cost: process.env.COMMENT2_COST_MODULE ?? join(here, '../src/lib/persona-comment-cost.ts'),
 }
 const LOOP_SRC = process.env.COMMENT2_LOOP_FILE ?? join(here, 'persona-comment-loop.mts')
+const TARGETS_SRC = process.env.COMMENT2_TARGETS_FILE ?? join(here, 'lib/persona-comment-targets.ts')
 
 const C = await import(MOD.context) as typeof import('../src/lib/persona-comment-context')
 const B = await import(MOD.bridge) as typeof import('./lib/persona-comment-bridge')
@@ -55,12 +56,14 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
 /**
  * 🔴 **origin/main 3d80dc2a 기준값** — 같은 fixture 를 바꾸기 전 코드로 만든 해시(2026-12-05 · 작업자 실측).
  *    계획(크기 · 자리 종류 · 간격)이나 [지금] 줄을 뺀 프롬프트가 한 바이트라도 바뀌면 여기서 FAIL 한다.
+ * 🔴 프롬프트 두 값은 댓글 ③(2026-12-06)에서 다시 고정했다 — 6dfda5a2 와 다른 줄은 지움 · 합침 · 사실 줄뿐이고,
+ *    그 줄 하나하나는 `comment3-check.mts` 가 조립한 문자열로 잠근다(계획 두 값은 그대로).
  */
 const BASE = {
   planNormal: '6fc40a391f56dad22ffefbfd4e94424662bf829693829478c8907464280f97b2',
   planHot: '5ca55dae84b04675f8285071d5a3d81bce98e88179ba3a3380bb1e2c2e266f45',
-  firstPrompt: '30d2405290e136fbf7a5c280ae4faca0b6d5dbf031baca01cbcf9f9596d60d11',
-  followupPrompt: 'dccbca461c966cfb9f6833edf850e8a2d2dee55a7e146160c7a2a1ad3388cb72',
+  firstPrompt: 'ca771776335a1aaed3902cb064a4000b655e21f6622ddc2c72505a85089f4507',
+  followupPrompt: '797b0877dbaeda79f342e13520516c465c40f448b3b4876d69d2be550b89e2bc',
 }
 
 // ── fixture — 실제 댓글 꼴(중앙 약 50자 · 최대 500자) 안 ──
@@ -94,9 +97,11 @@ type Live = { id: string; commentOrigin: string; personaId: string | null }
 const followupPost = (a: {
   postId: string; title?: string; body?: string; comments?: readonly [string, string][]
   seat: Parameters<typeof R.followupInputPostOf>[0]['seat']; firstPostOrdinal?: number | null
+  /** 이 순번의 댓글은 글쓴이(`pAuthor`)가 단 답글이다 */
+  authorAt?: readonly number[]
 }): CommentInput['post'] => {
   const comments = a.comments ?? SHORT_COMMENTS
-  const live: Live[] = comments.map(([id], i) => ({ id, commentOrigin: 'PERSONA', personaId: `pc${i}` }))
+  const live: Live[] = comments.map(([id], i) => ({ id, commentOrigin: 'PERSONA', personaId: a.authorAt?.includes(i) === true ? 'pAuthor' : `pc${i}` }))
   return R.followupInputPostOf({
     post: { id: a.postId, title: a.title ?? TITLE, content: a.body ?? BODY, boardType: 'FREE' },
     liveComments: live, contentOf: new Map(comments), seat: a.seat,
@@ -167,39 +172,51 @@ console.log('\n③ 앞 댓글 0개 · 물음 없는 글 — [지금] 줄만 다�
   const firstInput = inputOf({ id: 'c2-first', title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [] })
   const first = promptOf(firstInput, FRI_2PM)
   const stripped = { system: without(first.system, [NOW_CUE_LINE]), user: without(first.user, [line]) }
-  check('🔴 첫 댓글 · 앞 댓글 0 · 물음 없음 — [지금] 두 줄을 빼면 origin/main 해시', shaOf(stripped) === BASE.firstPrompt, shaOf(stripped))
+  check('🔴 첫 댓글 · 앞 댓글 0 · 물음 없음 — [지금] 두 줄을 빼면 기준값(댓글 ③ 고정) 해시', shaOf(stripped) === BASE.firstPrompt, shaOf(stripped))
   check('[지금] 두 줄 말고 다른 줄은 늘지 않았다(앞 댓글 · 물음 지시 0)',
     first.system.split('\n').length - stripped.system.split('\n').length === 1 && first.user.split('\n').length - stripped.user.split('\n').length === 1
       && !first.system.includes(PRIOR_COMMENTS_CUE_LINE) && !first.system.includes(ANSWER_QUESTION_CUE_LINE))
-  check('now 없이 만들면 origin/main 과 바이트 그대로', shaOf(promptOf(firstInput)) === BASE.firstPrompt)
+  check('now 없이 만들면 기준값(댓글 ③ 고정)과 바이트 그대로', shaOf(promptOf(firstInput)) === BASE.firstPrompt)
   // 추가 댓글 — 앞 댓글이 짧아(≤60자 · 2개) 발췌가 옛 판과 같다. [지금] 두 줄 · 앞 댓글 지시 한 줄만 다르다
   const fu = promptOf(inputOf(followupPost({ postId: 'c2-fu', seat: postSeat(3) })), FRI_2PM)
   const fuStripped = { system: without(fu.system, [NOW_CUE_LINE, PRIOR_COMMENTS_CUE_LINE]), user: without(fu.user, [line]) }
-  check('추가 댓글 · 물음 없음 · 짧은 앞 댓글 — [지금] 두 줄 · 앞 댓글 지시를 빼면 origin/main 해시', shaOf(fuStripped) === BASE.followupPrompt, shaOf(fuStripped))
+  check('추가 댓글 · 물음 없음 · 짧은 앞 댓글 — [지금] 두 줄 · 앞 댓글 지시를 빼면 기준값(댓글 ③ 고정) 해시', shaOf(fuStripped) === BASE.followupPrompt, shaOf(fuStripped))
   check('🔴 앞 댓글이 있으면 앞 댓글 지시 한 줄', fu.system.split('\n').includes(PRIOR_COMMENTS_CUE_LINE) && !first.system.includes(PRIOR_COMMENTS_CUE_LINE))
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n④ 앞 댓글 — 최근 6개 · 각 120자(첫 댓글 · 추가 댓글 같은 상수)')
+console.log('\n④ 앞 댓글 — 전부 · 각 120자 · 글쓴이 답글은 전문(첫 댓글 · 추가 댓글 같은 함수 · 12-10)')
 // ─────────────────────────────────────────────────────────
 {
   const eight = Array.from({ length: 8 }, (_, i) => `${i + 1}번째 댓글 ${'가나다라마바사아자차'.repeat(15)}`)
-  const got = C.priorCommentDigestsOf(eight)
-  check('🔴 8개 → 최근 6개(오래된 2개를 자른다)', got.length === 6 && got[0]!.startsWith('3번째') && got[5]!.startsWith('8번째'), got.map((g) => g.slice(0, 4)).join(','))
+  const other = (t: string) => ({ text: t, byAuthor: false })
+  const got = C.priorCommentDigestsOf(eight.map(other))
+  check('🔴 8개 → 8개 전부(개수로 자르지 않는다 · 시각순 그대로)', got.length === 8 && got[0]!.startsWith('1번째') && got[7]!.startsWith('8번째'), got.map((g) => g.slice(0, 4)).join(','))
   check('🔴 각 120자(긴 댓글은 120자에서 자른다)', got.every((g) => g.length === 120), got.map((g) => g.length).join(','))
-  check('짧은 댓글은 전문 그대로', C.priorCommentDigestsOf(['짧은 댓글'])[0] === '짧은 댓글')
-  check('상수 — 120자 · 6개 · 답글 대상(FOLLOWUP_REPLY_DIGEST_CHARS)과 같은 길이',
-    C.PRIOR_COMMENT_DIGEST_CHARS === 120 && C.PRIOR_COMMENT_DIGEST_MAX === 6 && R.FOLLOWUP_REPLY_DIGEST_CHARS === C.PRIOR_COMMENT_DIGEST_CHARS)
-  const fu = followupPost({ postId: 'c2-fu', seat: postSeat(3), comments: eight.map((t, i) => [`e${i}`, t] as [string, string]) })
-  check('🔴 추가 댓글 입력 — 최근 6개 · 각 120자', fu.existingCommentDigests.length === 6 && fu.existingCommentDigests.every((d) => d.length === 120)
-    && fu.existingCommentDigests[0]!.startsWith('3번째'), fu.existingCommentDigests.map((d) => `${d.slice(0, 4)}:${d.length}`).join(','))
-  // 첫 댓글 materializer 는 같은 상수를 읽는다(겉 확인 — 행동은 `operator-compose-check` 의 발췌 길이 절이 실제 materializer 로 본다)
-  const targets = readFileSync(join(here, 'lib/persona-comment-targets.ts'), 'utf-8')
-  check('첫 댓글 materializer 가 같은 상수(최근 6개 · 120자)를 읽는다',
-    targets.includes('args.commentDigestChars ?? PRIOR_COMMENT_DIGEST_CHARS') && targets.includes('pr.comments.slice(-PRIOR_COMMENT_DIGEST_MAX)'))
+  check('짧은 댓글은 전문 그대로', C.priorCommentDigestsOf([other('짧은 댓글')])[0] === '짧은 댓글')
+  const mixed = C.priorCommentDigestsOf([other(eight[0]!), { text: eight[1]!, byAuthor: true }, other(eight[2]!)])
+  check('🔴 글쓴이 답글은 자르지 않는다(전문) · 다른 댓글은 120자', mixed[1] === eight[1] && mixed[1]!.length > 120
+    && mixed[0]!.length === 120 && mixed[2]!.length === 120, mixed.map((d) => d.length).join(','))
+  check('발췌 길이는 부르는 쪽이 넘길 수 있다(운영 조합 60자) — 글쓴이 답글은 그때도 전문',
+    C.priorCommentDigestsOf([other(eight[0]!), { text: eight[1]!, byAuthor: true }], 60).map((d) => d.length).join(',') === `60,${eight[1]!.length}`)
+  check('상수 — 120자 · 개수 상한 없음 · 답글 대상(FOLLOWUP_REPLY_DIGEST_CHARS)과 같은 길이',
+    C.PRIOR_COMMENT_DIGEST_CHARS === 120 && !('PRIOR_COMMENT_DIGEST_MAX' in C) && R.FOLLOWUP_REPLY_DIGEST_CHARS === C.PRIOR_COMMENT_DIGEST_CHARS)
+  const fu = followupPost({ postId: 'c2-fu', seat: postSeat(3), comments: eight.map((t, i) => [`e${i}`, t] as [string, string]), authorAt: [4] })
+  check('🔴 추가 댓글 입력 — 8개 전부 · 글쓴이 답글(5번째)만 전문 · 나머지 120자',
+    fu.existingCommentDigests.length === 8 && fu.existingCommentDigests[0]!.startsWith('1번째')
+    && fu.existingCommentDigests.every((d, i) => (i === 4 ? d === eight[4] : d.length === 120)),
+    fu.existingCommentDigests.map((d) => `${d.slice(0, 4)}:${d.length}`).join(','))
+  // 첫 댓글 materializer 는 같은 함수를 부른다(겉 확인 — 행동은 `operator-compose-check` 의 발췌 절이 실제 materializer 로 본다)
+  const targets = readFileSync(TARGETS_SRC, 'utf-8')
+  check('첫 댓글 materializer 가 같은 함수(전부 · 120자 · 글쓴이 전문)를 부른다',
+    targets.includes('args.commentDigestChars ?? PRIOR_COMMENT_DIGEST_CHARS')
+    && targets.includes('existingCommentDigests: priorCommentDigestsOf(pr.comments.map((c) => ({')
+    && targets.includes('text: c.content, byAuthor: c.personaCode !== null && c.personaCode === pr.authorPersonaCode,')
+    && targets.includes('})), commentDigestChars),')
+    && !targets.includes('pr.comments.slice('))
   const source = readFileSync(join(here, 'lib/persona-comment-source-db.ts'), 'utf-8')
   const runSrc = readFileSync(join(here, 'lib/persona-comment-followup-run.mts'), 'utf-8')
-  check('🔴 "최근"은 시각순으로 센다 — 첫 댓글 원천 · 추가 댓글 회차 댓글 읽기가 createdAt 오름차순',
+  check('🔴 순서는 시각순 — 첫 댓글 원천 · 추가 댓글 회차 댓글 읽기가 createdAt 오름차순',
     source.includes("orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]") && runSrc.includes("orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]"))
 }
 
@@ -245,7 +262,9 @@ console.log('\n⑤ 물음 — 표본 10 · 답 줄은 계획의 첫 "글에 답"
     const sub = plan.slots.find((s) => s.kind === 'reply')!
     check('답글 자리를 "글에 답"이 대신 서도 0(계획의 자리가 아니다)', !has(followupPost({ postId: id, ...Q, seat: postSeat(sub.ordinal) })))
     check('물음 없는 글의 첫 "글에 답" 자리에는 0', !has(followupPost({ postId: id, seat: postSeat(firstPost!) })))
-    check('🔴 첫 댓글 레인(1번 자리)은 물어도 0', !has({ id, title: Q.title, bodyDigest: Q.body, boardLabel: 'FREE', existingCommentDigests: [] }))
+    // 🔴 댓글 ③(2026-12-06) — 첫 댓글(1번 자리)도 글이 물으면 답 줄이 붙는다. 묻지 않는 글에는 0
+    check('🔴 첫 댓글 레인(1번 자리)은 물으면 답 줄(댓글 ③)', has({ id, title: Q.title, bodyDigest: Q.body, boardLabel: 'FREE', existingCommentDigests: [] }))
+    check('첫 댓글 레인 — 묻지 않는 글에는 0', !has({ id, title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [] }))
   }
 }
 

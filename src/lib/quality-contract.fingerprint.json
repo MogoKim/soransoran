@@ -1,22 +1,22 @@
 {
-  "version": "quality-v34",
-  "digest": "bdf1b90df999978b28d93a51862df6377b60fb996633eb415520ae7a39d891ad",
+  "version": "quality-v36",
+  "digest": "69261f461af55e7ac9f5bd395eaaf1848bd474dc895a3a01569d5258b5459144",
   "files": {
-    "src/lib/quality-contract.ts": "a45dc3567cf480b99b1926e9e4da15fde8b8642a2acf14c2bfa252a98d9eb1bd",
+    "src/lib/quality-contract.ts": "d3835e3d0fc260d26ce0b4edc66d1052b419bbf0859087f8e4b5968970fdedaf",
     "src/lib/semantic-summary-codes.ts": "50b05bd3570e2745c5538a31bf4d858e690bbcdcfc969e477c68c89badddbdcc",
-    "src/lib/content-core/draft-life-gates.ts": "9932027e88ab0a9fc680847ff25d697704c59822133caa7bfb20fa9e086e7d0d",
+    "src/lib/content-core/draft-life-gates.ts": "6efb5807d24a8b087cb7180ce6c7c083fc4ebd0090fe9b26dacd446df27089a9",
     "src/lib/content-core/review.ts": "cfa6d53b5efe22189764d720327e4a1530357b05ae0b9369130dcf5061890f6a",
-    "src/lib/content-core/pipeline.ts": "5bc1c11c723f483b5cc42fd3f3e49acfde13fb552822cf3f183a41f9edaebe77",
-    "src/lib/content-core/evidence.ts": "64cbab6168372eb79f634f0a7e47d6a5892be71f903b440b00d4424bd1419a11",
+    "src/lib/content-core/pipeline.ts": "9b3c49b109af2e1a0c5e66828180689c453587d87d627a7f3b234a7eeb8a5c51",
+    "src/lib/content-core/evidence.ts": "ce5a61236ba125ebf92959bd7fe4b6ce3650dca627a675d6fddb2647049c7e0c",
     "src/lib/content-core/load-bearing.ts": "71f2c1bcb77faa5f560a23f320691a26af4533f5fa5b1722d2a070f8da02471e",
     "src/lib/micro-seed-auto-draft.ts": "28cc4da6a68ed424fda043aa11ccc9cf7acc15fed16ab2f9845d073c3230f678",
     "src/lib/auto-ready-v2.ts": "bdb3e1901bb2f89ea377904f852b8a38e1bee71fc8db9782c8b930db4d03fc68",
     "src/lib/supply-schedule-contract.ts": "38d1cb70a61cd2101c34861cdc3161d073f725bb3a02f72fffaa60d7802b617f",
     "src/lib/draft-originality.ts": "9242a0d004b58641595ed11648c7b85be4c14f19b5d3d6582d4982701a182fa6",
     "src/lib/persona-self-age.ts": "1949bdf3bfc6d4be5e2a82c7ec770ef8a9a3b699b371718918b0842a99652001",
-    "src/lib/original-post-persona-match.ts": "df77975ccd1443325c64b9b85bfa4b44c7971c113299bee67819acadfc88f31d",
-    "scripts/lib/content-core-run.mts": "a9b7dacbbf4a7b4bed2a6774db044d51d23533d7a4192bf6c3b3e559430b8540",
-    "scripts/lib/content-core-prompts.mts": "b6df7565f95a9cba206607b49c1f303e367ba87e68bf68bf221f233f645b14e0",
+    "src/lib/original-post-persona-match.ts": "0084e33bb4f999ad8484699919f69f7ffd7df952641bf953c108d11f1486c90e",
+    "scripts/lib/content-core-run.mts": "1c7ac3482a95bf6d55ca220974fd22d1f6bb247cd675431a9073180ce34aaf15",
+    "scripts/lib/content-core-prompts.mts": "af132d26792bedc460373448c48df21dbce9757990703ba598595a05b2ad9154",
     "src/lib/auto-ready-quality-cohort.ts": "80ca4176a4c40e54119235ec807c0b3cf5407f081f1e88bea8936951cfd8a75c",
     "src/lib/auto-ready-repo.ts": "4c12db6eddbf20efa168eff6f274aee48b005d097e35332c52312feb22d3eafd",
     "src/lib/auto-ready-evidence.ts": "769d34a93acc9631ef6f4f4f3491cf882d19ac9638a0a19540c5764654385b5f",
@@ -28,20 +28,28 @@
     "src/lib/persona-no-go.ts": "043c734ff551c93a5e5cfe18ebaf56c0b5087232efb0ecc75581ffdaf6bf4318",
     "src/lib/auto-ready-defect-resolution.ts": "8df39a11c25842864c3f537bc2a34af628663fdbff3409720b2f081c06db1136",
     "src/lib/auto-ready-defect-resolution-store.ts": "ea8718f390d8762fd1d44b6a28a0d3916b8734aa861cc123e533473cc77ee5ec",
-    "src/lib/auto-ready-semantic-audit.ts": "2f2a5b5012a80c2119ebbe5a27324f9de0c0f71d72d1386eb14fe61eb82bdc5f",
+    "src/lib/auto-ready-semantic-audit.ts": "511ea49ec03fc80c379a75baed44395186596bb549bbdfffafa8bc6ca8264951",
     "scripts/lib/auto-ready-rule-judge.mts": "d9348652c0ab2d5ab6c98a358fd99408c3a34483895ab3b58fe72deb2a48b293",
-    "src/lib/content-core/material-contract.ts": "0e17d2d4e46b14dafa948745406c986c3526a6181998cdba528219b022c40e48",
-    "src/lib/content-core/speaker.ts": "ddcc67cbe3c6628070d2ea7761373ece64df35464fcf19b2c5c910fb336a7a30",
-    "src/lib/content-core/family-specifics.ts": "5d376dcd734b01d4dce610cdce99323bccc6e23b1965fa121f85100f0cb9f1a4",
-    "src/lib/content-core/source-form.ts": "7d52821d5ad61632108fffd4dcb214ae29ef465377ae75311b6049d507c1cfb3"
+    "src/lib/content-core/material-contract.ts": "915ea1ea9a5d29e45083cce68424de3ee7d925fa441e9f3745e46985617ca554",
+    "src/lib/content-core/speaker.ts": "dcceaf3bb1661b633769f3ec459c13645e9af2ad709207fff8ac9ef56ec915d3",
+    "src/lib/content-core/family-specifics.ts": "9115c98edc45bb2abb11279f75dafda900e981415e29368cb761a1bdf4da8ab6",
+    "src/lib/content-core/source-form.ts": "745c753cb228581e39a3dadedaf48f50012b540727eff833532e70a1c61c86fc"
   },
   "acknowledgement": {
-    "kind": "revise",
-    "reason": "quality-v34 digest a01b210912eb… → bdf1b90df999… · quality-v34 digest a01b210912eb… → 새 값 · 초안 지시문 p18→p19: 병원 문장 예시 '강남 쪽 피부과'를 '다니던 병원'으로(지역·진료과가 원문에 없는 사실로 옮겨질 위험 · Fable 판정 12-04) · 운영 v34 행 0 · 배포 전",
+    "kind": "bump",
+    "reason": "판 quality-v35 → quality-v36",
     "changedFiles": [
       "src/lib/quality-contract.ts",
+      "src/lib/content-core/draft-life-gates.ts",
       "src/lib/content-core/pipeline.ts",
-      "scripts/lib/content-core-prompts.mts"
+      "src/lib/content-core/evidence.ts",
+      "src/lib/original-post-persona-match.ts",
+      "scripts/lib/content-core-prompts.mts",
+      "src/lib/auto-ready-semantic-audit.ts",
+      "src/lib/content-core/material-contract.ts",
+      "src/lib/content-core/speaker.ts",
+      "src/lib/content-core/family-specifics.ts",
+      "src/lib/content-core/source-form.ts"
     ]
   }
 }
