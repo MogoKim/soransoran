@@ -51,7 +51,7 @@ export function makeDbTargetSource(args: {
           operatorWriterId: true,
           author: { select: { providerId: true, isAdmin: true, _count: { select: { accounts: true } } } },
           comments: {
-            // 🔴 시각순 — 앞 댓글 발췌가 최근 6개를 고른다(댓글 ②)
+            // 🔴 시각순 — 앞 댓글 발췌가 이 순서 그대로 실린다(댓글 ②)
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             // 🔴 `persona.code` 까지 읽는다 — "누가 달았나" 를 모르면
             //    같은 Persona 가 같은 글에 두 번 다는 것을 막을 수 없다
