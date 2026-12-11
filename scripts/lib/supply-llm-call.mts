@@ -29,8 +29,8 @@ import { runTokenShadowFromEnv } from './supply-lease.mjs'
 import { shadowTagOf } from '../../src/lib/supply-run-token'
 import {
   LAUNCHD_LABEL_ENV, SCHEDULED_COST_LOOKBACK_DAYS, SUPPLY_PROCESS_LAUNCHD_LABEL,
-  activeSlotAt, missingTodayLedgerVerdict, slotHistoryFrom, supplyRunKindOf,
-  supplySpendProtectAt, type SlotHistory, type SupplyRunKind,
+  activeSlotAt, missingTodayLedgerVerdict, supplyRunKindOf,
+  supplySpendProtectAt, type SupplyRunKind,
 } from '../../src/lib/supply-scheduled-reserve'
 import { PRICING_VERSION, costOf, reserveOf } from '../../src/lib/llm-pricing'
 import {
@@ -429,33 +429,12 @@ function writeCreditAlertState(path: string | null, state: Record<string, string
  */
 export type ProtectDecision = { kind: SupplyRunKind; why: string; slot?: string | null; protect: SpendProtect | null }
 
-/** 🔴 **보호 판정이 받는 장부 문맥** — 오늘 장부는 **잠금 안에서** 읽은 것이다 */
+/** 🔴 **보호 판정이 받는 장부 문맥** — 전부 **잠금 안에서** 읽은 것이다 */
 export type ProtectContext = {
   todayEntries: readonly LedgerEntry[]
   dailyUsd: number | null
   /** 🔴 이 세션을 만든 벽시계 시각 — 회차 시작 시각(잠·늦은 복귀 규칙)의 한쪽 근거 */
   sessionStartedAt: Date
-  /** 🔴 회차 시각별 지난 7일 지출 — 세션 시작 때 **한 번** 읽은 것(`slotHistoryOfLedger`). 요청마다 다시 읽지 않는다 */
-  slotHistory: SlotHistory
-}
-
-/**
- * 🔴 **회차 몫 실측의 입력 — 오늘 앞 `SCHEDULED_COST_LOOKBACK_DAYS` 일 장부** (2026-12-11).
- *
- *    `today` 는 `ledgerDateOf` 가 주는 KST 날짜다. 오늘 파일은 넣지 않는다(오늘 몫은 오늘 지출로 정하지 않는다).
- *    · 파일이 없거나 · 깨진 날은 표본이 아니다 — 0 을 넣지 않는다(`slotHistoryFrom`). 지난 장부 하나가 깨져도
- *      회차는 돈다(그날이 빠질 뿐이다). 어제 장부가 깨지면 회차 집계가 따로 `LEDGER_ERROR` 로 멈춘다.
- *    · 세션이 자정을 넘어도 다시 읽지 않는다 — 몫의 근거가 하루 늦을 뿐 금액 규칙은 같다.
- */
-export function slotHistoryOfLedger(io: Pick<LedgerIo, 'readDay'>, dir: string, today: string): SlotHistory {
-  const days: (readonly LedgerEntry[])[] = []
-  let d = today
-  for (let i = 0; i < SCHEDULED_COST_LOOKBACK_DAYS; i += 1) {
-    d = previousLedgerDate(d)
-    const r = io.readDay(ledgerPathOf(dir, d))
-    if (r.ok) days.push(r.entries)
-  }
-  return slotHistoryFrom(days)
 }
 
 /**
@@ -481,7 +460,7 @@ export function runStartedAtOf(env: NodeJS.ProcessEnv, sessionStartedAt: Date): 
 /**
  * 🔴 **공급 장부의 보호 판정 — 운영 경로는 이것 하나다.**
  *    정기 여부는 launchd 가 넣은 `XPC_SERVICE_NAME` 과 **벽시계**로만 정한다(정본 `supply-scheduled-reserve`).
- *    회차 몫은 그 회차 시각의 7일 실측(평균 × 1.2 · 표본 3 미만은 미측정 = 균등 몫)이다 — 이력은 `ctx.slotHistory`.
+ *    회차 몫은 남은 하루 예산을 남은 정기 회차 수로 나눈 값이다.
  */
 export function supplyProtectFromEnv(env: NodeJS.ProcessEnv): (now: Date, ctx: ProtectContext) => ProtectDecision {
   return (now, ctx) => {
@@ -489,7 +468,7 @@ export function supplyProtectFromEnv(env: NodeJS.ProcessEnv): (now: Date, ctx: P
     const t = seam?.() ?? now
     return supplySpendProtectAt({
       env, now: t,
-      todayEntries: ctx.todayEntries, dailyUsd: ctx.dailyUsd, slotHistory: ctx.slotHistory,
+      todayEntries: ctx.todayEntries, dailyUsd: ctx.dailyUsd,
       // 🔴 시험 이음매가 걸리면 시작 시각도 그 시각이다(가짜 provider 프로세스 전용 — 아래 주석)
       runStartedAt: seam === null ? runStartedAtOf(env, ctx.sessionStartedAt) : t,
     })
@@ -577,8 +556,6 @@ export class SupplyLlmSession {
   readonly budgetEnv: ReturnType<typeof budgetEnvProvenance> | null
   /** 🔴 정기 회차 몫 보호 — 공급 장부면 언제나 켜져 있다 */
   private readonly protectAt: ((now: Date, ctx: ProtectContext) => ProtectDecision) | null
-  /** 🔴 회차 몫 실측의 입력 — 세션을 만들 때 한 번 읽는다(보호가 꺼진 장부는 빈 이력) */
-  private readonly slotHistory: SlotHistory
   /** 🔴 세션을 만든 벽시계 시각 — 회차 시작 시각의 근거(잠·늦은 복귀 규칙) */
   private readonly createdAt: Date
   /**
@@ -663,7 +640,6 @@ export class SupplyLlmSession {
     this.protectAt = this.supply
       ? supplyProtectFromEnv(process.env)
       : cfg.protectAt ?? null
-    this.slotHistory = this.protectAt === null ? new Map() : slotHistoryOfLedger(this.io, this.dir, ledgerDateOf(this.createdAt))
     this.budgetEnv = this.supply
       ? budgetEnvProvenance(process.env, readEnvLocalText(cfg.envLocalPath ?? join(process.cwd(), '.env.local')))
       : null
@@ -700,7 +676,7 @@ export class SupplyLlmSession {
     }
     // 실행 종류만 본다 — 몫 계산은 여기서 쓰지 않는다
     const kind = this.protectAt(startedAt, {
-      todayEntries: [], dailyUsd: this.limits.dailyUsd, sessionStartedAt: this.createdAt, slotHistory: this.slotHistory,
+      todayEntries: [], dailyUsd: this.limits.dailyUsd, sessionStartedAt: this.createdAt,
     }).kind
     const v = missingTodayLedgerVerdict({ now: startedAt, todayExists: false, recentDaysExist: recent, kind })
     return v.ok ? null : v.reason
@@ -957,7 +933,6 @@ export class SupplyLlmSession {
           todayEntries: read.ok ? read.entries : [],
           dailyUsd: this.limits.dailyUsd,
           sessionStartedAt: this.createdAt,
-          slotHistory: this.slotHistory,
         })
         this.lastKind = decided
         tag = decided === null ? null : { runKind: decided.kind, runSlot: decided.slot ?? null }
