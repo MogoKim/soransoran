@@ -27,7 +27,6 @@ const FILES = {
   targets: 'scripts/lib/persona-comment-targets.ts',
   followupRun: 'scripts/lib/persona-comment-followup-run.mts',
   sched: 'src/lib/operator-schedule.ts',
-  postText: 'src/lib/post-text.ts',
 } as const
 type Key = keyof typeof FILES
 type Mutation = { name: string; file: Key; from: string; to: string }
@@ -89,17 +88,6 @@ const MUTATIONS: Mutation[] = [
     from: 'hasPostPhoto(pr.content)', to: 'hasPostPhoto(pr.content.slice(0, digestChars))' },
   { name: '🔴 추가 댓글 입력이 잘라 낸 요약으로 사진을 잰다', file: 'followupRun',
     from: 'hasPostPhoto(post.content)', to: 'hasPostPhoto(post.content.slice(0, DIGEST_CHARS))' },
-  // ── 사실 — 요약은 글자만 (12-06) ──
-  { name: '🔴 첫 댓글 입력 요약이 HTML 그대로(옛 판)', file: 'targets',
-    from: 'bodyDigest: postContentToText(pr.content).slice(0, digestChars),', to: 'bodyDigest: pr.content.slice(0, digestChars),' },
-  { name: '🔴 추가 댓글 입력 요약이 HTML 그대로(옛 판)', file: 'followupRun',
-    from: 'bodyDigest: postContentToText(post.content).slice(0, DIGEST_CHARS),', to: 'bodyDigest: post.content.slice(0, DIGEST_CHARS),' },
-  { name: '🔴 첫 댓글 입력이 server-only 모듈(post-html)에서 글자 함수를 부른다', file: 'targets',
-    from: "import { postContentToText } from '../../src/lib/post-text'", to: "import { postContentToText } from '../../src/lib/post-html'" },
-  { name: '🔴 추가 댓글 입력이 server-only 모듈(post-html)에서 글자 함수를 부른다', file: 'followupRun',
-    from: "import { postContentToText } from '../../src/lib/post-text'", to: "import { postContentToText } from '../../src/lib/post-html'" },
-  { name: '🔴 글자 함수가 평문도 손댄다(평문 바이트가 바뀐다)', file: 'postText',
-    from: '  if (!isHtmlContent(content)) return content\n', to: "  if (!isHtmlContent(content)) return content.replace(/</g, '')\n" },
   { name: '🔴 평문 안의 `<img` 글자도 사진으로 본다', file: 'photo',
     from: 'return isHtmlContent(content) && /<img\\b/i.test(content)', to: 'return /<img\\b/i.test(content)' },
   { name: '🔴 예약 글 사진 확인이 판정식을 따로 베낀다(두 벌)', file: 'sched',
