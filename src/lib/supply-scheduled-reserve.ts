@@ -9,7 +9,7 @@
  * 규칙 하나 — **남은 회차의 몫은 그 회차의 7일 실측이다** (`allocateScheduledReserve` · 2026-12-11):
  *   오늘 아직 끝나지 않은 정기 회차(바퀴마다 하나 · `SUPPLY_RUN_SLOTS_KST`)가 남은 하루 예산을 나눠 갖는다.
  *   · 몫 = 같은 시각 회차가 지난 7일 하루에 쓴 금액의 평균 × `SLOT_SHARE_HEADROOM`. 쓴 날이 `SLOT_SHARE_MIN_SAMPLES`
- *     보다 적으면 미측정 — 미측정 회차들은 측정 몫을 뺀 나머지를 똑같이 나눈다(새 회차 시각은 저절로 미측정이다).
+ *     보다 적으면 미측정 — 미측정 회차의 몫은 옛 균등 몫(남은 예산 ÷ 남은 회차)이다(새 회차 시각은 저절로 미측정이다).
  *   · 몫 합이 남은 예산을 넘으면 비례로 줄인다 — 어느 회차에서 봐도 다른 회차 몫이 남은 예산을 넘지 않는다.
  *   · 정기 회차는 다른 회차의 남은 몫만 남긴다. 몫 밖에 남는 예산은 먼저 온 정기 회차가 쓴다.
  *   · 손 실행(수동 · 창 밖 kickstart · 잠에서 깬 회차)은 남은 회차 전부의 몫을 남긴 나머지만 쓴다.
@@ -54,8 +54,13 @@ export const SCHEDULED_RUN_WINDOW_MS = SUPPLY_RUN_WINDOW_MS
  */
 export const SCHEDULED_COST_LOOKBACK_DAYS = 7
 
-/** 🔴 측정 회차 몫 = 지난 날 평균 × 이 배수 — 실측보다 큰 날을 받아 줄 여유(2026-12-11 🟣 Q9 · 숫자 1/2) */
-export const SLOT_SHARE_HEADROOM = 1.5
+/**
+ * 🔴 측정 회차 몫 = 지난 날 평균 × 이 배수 — 실측보다 큰 날을 받아 줄 여유(숫자 1/2).
+ *    🟣 Q9 설계는 1.5 였다. 12-03~12-10 장부 재생에서 1.5 는 다른 회차 12개의 몫이 하루 천장의 대부분을 묶어
+ *    새벽 회차가 다시 막혔다(12-07 01:15 보류 14 → 10 · 12-10 04:15 보류 6 → 8). 1.2 는 같은 재생에서 보류 0
+ *    (1.3 도 0 · 1.4 는 3). 하루 회차 실측 합이 천장에 가까워지면 ③ 비례 축소가 몫을 줄인다.
+ */
+export const SLOT_SHARE_HEADROOM = 1.2
 
 /** 🔴 같은 시각 회차가 쓴 날이 이보다 적으면 미측정이다 — 하루 이틀 값으로 몫을 정하지 않는다(숫자 2/2) */
 export const SLOT_SHARE_MIN_SAMPLES = 3
@@ -289,7 +294,7 @@ export function slotHistoryFrom(days: readonly (readonly LedgerEntry[])[]): Map<
 
 export type SlotAllocation = {
   label: string
-  /** 이 회차의 몫 — 측정이면 7일 평균 × 배수, 미측정이면 측정 몫을 뺀 나머지의 균등분. 합이 넘치면 비례 축소 뒤 */
+  /** 이 회차의 몫 — 측정이면 7일 평균 × 배수, 미측정이면 남은 예산 ÷ 남은 회차. 합이 넘치면 비례 축소 뒤 */
   shareUsd: number
   /** 지난 날 표본이 `SLOT_SHARE_MIN_SAMPLES` 이상인가 */
   measured: boolean
@@ -317,7 +322,9 @@ export type ScheduledAllocation = {
  *
  *    ① 나눌 예산 B = 천장 − (남은 회차 밖에서 쓴 것). 남은 회차가 이미 쓴 금액은 자기 몫에서만 빠진다.
  *    ② 측정 회차 몫 = 그 시각 회차의 지난 날 평균 × `SLOT_SHARE_HEADROOM`(표본 `SLOT_SHARE_MIN_SAMPLES` 이상).
- *       미측정 회차 몫 = max(0, B − Σ측정 몫) ÷ 미측정 회차 수. 표본이 하나도 없으면 전부 미측정 = B ÷ 남은 회차.
+ *       미측정 회차 몫 = B ÷ 남은 회차(옛 균등 몫). 표본이 하나도 없으면 전부 미측정 = 옛 식 그대로다.
+ *       🔴 「측정 몫을 뺀 나머지 ÷ 미측정 수」(🟣 Q9 설계)는 재생에서 표본이 모이는 첫 며칠 미측정 회차를 새로 굶겼다
+ *          (12-06 01:15 · 12-07 04:15) — 측정 몫이 큰 날 미측정 회차가 부스러기만 받는다.
  *    ③ 몫 합 > B 면 전부 같은 비율로 줄인다 — 어느 회차에서 봐도 다른 회차 몫 합 ≤ B(자기 여력이 음수가 되지 않는다).
  *    ④ 회차 j 의 남은 몫 = max(0, 몫 − 그 회차가 쓴 것). 몫 밖에 남는 예산(측정 몫 합 < B)은 먼저 온 정기 회차가 쓴다.
  *    회차 수가 바뀌어도(13 → 14) 이 식은 그대로다 — 회차 수를 여기 적지 않는다.
@@ -346,10 +353,9 @@ export function allocateScheduledReserve(input: {
     if (days.length < SLOT_SHARE_MIN_SAMPLES) return null
     return (days.reduce((sum, x) => sum + x, 0) / days.length) * SLOT_SHARE_HEADROOM
   })
-  const measuredSum = measuredShares.reduce<number>((sum, m) => sum + (m ?? 0), 0)
-  const unmeasured = measuredShares.filter((m) => m === null).length
-  const unmeasuredShare = unmeasured === 0 ? 0 : Math.max(0, basisUsd - measuredSum) / unmeasured
-  const rawShares = measuredShares.map((m) => m ?? unmeasuredShare)
+  // 미측정 — 옛 균등 몫
+  const equalShare = input.pending.length === 0 ? 0 : basisUsd / input.pending.length
+  const rawShares = measuredShares.map((m) => m ?? equalShare)
   // ③ 비례 축소
   const rawSum = rawShares.reduce((sum, x) => sum + x, 0)
   const scale = rawSum > basisUsd ? basisUsd / rawSum : 1

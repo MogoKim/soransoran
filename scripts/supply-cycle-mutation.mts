@@ -43,7 +43,7 @@ const MUTATIONS: Mutation[] = [
   // 예산 — 남은 회차의 몫 = 그 회차 시각의 7일 실측
   M('측정 회차 몫에 여유 배수를 곱하지 않는다', RESERVE, ') * SLOT_SHARE_HEADROOM', ')'),
   M('몫 합이 남은 예산을 넘어도 비례 축소하지 않는다', RESERVE, 'const scale = rawSum > basisUsd ? basisUsd / rawSum : 1', 'const scale = 1'),
-  M('미측정 회차가 측정 몫을 빼지 않은 예산을 나눈다', RESERVE, 'Math.max(0, basisUsd - measuredSum) / unmeasured', 'basisUsd / unmeasured'),
+  M('미측정 회차 몫이 균등 몫이 아니라 0 이다', RESERVE, 'measuredShares.map((m) => m ?? equalShare)', 'measuredShares.map((m) => m ?? 0)'),
   M('표본 하루로도 측정 회차다', RESERVE, 'export const SLOT_SHARE_MIN_SAMPLES = 3', 'export const SLOT_SHARE_MIN_SAMPLES = 1'),
   M('요청이 전부 막혀 쓴 것이 0 인 날을 표본에 넣는다', RESERVE, 'if (Number.isFinite(usd) && usd > 0) out.set', 'if (Number.isFinite(usd)) out.set'),
   M('끝난 회차 · 손 실행이 쓴 금액을 남은 예산에서 빼지 않는다', RESERVE, 'const basisUsd = Math.max(0, cap - (used - pendingSpent))', 'const basisUsd = cap'),

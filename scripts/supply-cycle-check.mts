@@ -7,7 +7,7 @@
  *   ② 그 시각에 뜬 회차를 러너가 정기 회차로 판정한다 · 회차 창은 겹치지 않고 자정을 넘지 않는다
  *   ③ 그날 결정(controller · 01:50)이 직전 공급 회차를 기다렸다가 판정할 예약을 갖고 있다 ·
  *      결정 전 새벽 자리의 감사가 한 번 다시 돈 뒤에 결정한다
- *   ④ 예산 — 남은 회차의 몫은 그 회차 시각의 7일 실측(평균 × 배수 · 표본 부족은 미측정 · 합이 넘치면 비례 축소)이다.
+ *   ④ 예산 — 남은 회차의 몫은 그 회차 시각의 7일 실측(평균 × 배수 · 표본 부족은 균등 몫 · 합이 넘치면 비례 축소)이다.
  *      이력이 없으면 남은 예산 ÷ 남은 회차다 — 회차 수가 바뀌어도 식이 그대로다
  *   ⑤ 새 시각표로 하루를 정상 운영한 장부는 비용 증거가 모름(COST_UNKNOWN)이 아니다 ·
  *      시각표를 바꾸기 전날의 장부도 그대로 읽힌다 · 손 실행 · 다른 회차 표식은 여전히 모름으로 닫힌다
@@ -224,15 +224,15 @@ function entry(o: Partial<LedgerEntry>): LedgerEntry {
       p.allocation.scale < 1 && near(roomOf(p, []), CAP / N), `scale=${p.allocation.scale} room=${roomOf(p, [])}`)
   }
   {
-    // 표본 부족 → 미측정 · 미측정은 측정 몫을 뺀 나머지를 나눈다
+    // 표본 부족 → 미측정 · 미측정 몫은 남은 예산 ÷ 남은 회차
     const h = histOf(0.05, SLOT_SHARE_MIN_SAMPLES)
     // 🔴 표본 수는 숫자로 적는다 — 기준 상수에서 빼면 기준을 바꾼 변이를 못 잡는다
     h.set(hhmm(SLOT_MIN[0]!), [0.05, 0.05])
     const p = withHist(SLOT_MIN[0]! + 1, LABEL, h)
     const own = p.allocation.slots.find((x) => x.label === p.slot)
-    const want = CAP - (N - 1) * 0.05 * SLOT_SHARE_HEADROOM
-    check(`표본 2일 회차는 미측정(기준 ${SLOT_SHARE_MIN_SAMPLES}일) — 몫 = 남은 예산 − 측정 몫 합`,
-      own?.measured === false && near(own.shareUsd, want) && near(roomOf(p, []), want), `share=${own?.shareUsd} want=${want}`)
+    check(`표본 2일 회차는 미측정(기준 ${SLOT_SHARE_MIN_SAMPLES}일) — 몫 = 천장 ÷ 회차 수 · 여력 = 천장 − 뒤 회차 측정 몫 합`,
+      own?.measured === false && near(own.shareUsd, CAP / N) && near(roomOf(p, []), CAP - (N - 1) * 0.05 * SLOT_SHARE_HEADROOM),
+      `share=${own?.shareUsd} room=${roomOf(p, [])}`)
   }
   {
     // 이력 — 요청이 전부 막혀 쓴 것이 0 인 날은 표본이 아니다

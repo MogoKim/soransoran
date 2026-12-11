@@ -554,8 +554,8 @@ const flatHistory = (usd: number, days: number, slots: readonly number[] = SLOT_
   const p = supplySpendProtectAt({ env: LABEL, now: atMin(D, 6), dailyUsd: CAP, slots: slots14, slotHistory: h })
   const byTime = new Map(p.allocation.slots.map((x) => [x.label.slice(11), x]))
   const measuredShare = 0.01 * SLOT_SHARE_HEADROOM
-  const unmeasuredWant = (CAP - (slots14.length - 2) * measuredShare) / 2
-  check(`🔴 [미측정] 새 회차 시각 ${NEW}(표본 0) · 표본 2일 회차(기준 ${SLOT_SHARE_MIN_SAMPLES}일)는 미측정 — 둘이 측정 몫을 뺀 나머지를 똑같이 나눈다`,
+  const unmeasuredWant = CAP / slots14.length
+  check(`🔴 [미측정] 새 회차 시각 ${NEW}(표본 0) · 표본 2일 회차(기준 ${SLOT_SHARE_MIN_SAMPLES}일)는 미측정 — 둘 다 균등 몫(남은 예산 ÷ 남은 회차)`,
     p.slot === `${D} ${NEW}` && byTime.get(NEW)?.measured === false && byTime.get(SHORT)?.measured === false
     && near(byTime.get(NEW)?.shareUsd ?? -1, unmeasuredWant) && near(byTime.get(SHORT)?.shareUsd ?? -1, unmeasuredWant)
     && [...byTime.entries()].filter(([t]) => t !== NEW && t !== SHORT).every(([, x]) => x.measured && near(x.shareUsd, measuredShare)),

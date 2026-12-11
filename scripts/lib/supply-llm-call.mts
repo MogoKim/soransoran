@@ -481,7 +481,7 @@ export function runStartedAtOf(env: NodeJS.ProcessEnv, sessionStartedAt: Date): 
 /**
  * 🔴 **공급 장부의 보호 판정 — 운영 경로는 이것 하나다.**
  *    정기 여부는 launchd 가 넣은 `XPC_SERVICE_NAME` 과 **벽시계**로만 정한다(정본 `supply-scheduled-reserve`).
- *    회차 몫은 그 회차 시각의 7일 실측(평균 × 1.5 · 표본 3 미만은 미측정 균등)이다 — 이력은 `ctx.slotHistory`.
+ *    회차 몫은 그 회차 시각의 7일 실측(평균 × 1.2 · 표본 3 미만은 미측정 = 균등 몫)이다 — 이력은 `ctx.slotHistory`.
  */
 export function supplyProtectFromEnv(env: NodeJS.ProcessEnv): (now: Date, ctx: ProtectContext) => ProtectDecision {
   return (now, ctx) => {
