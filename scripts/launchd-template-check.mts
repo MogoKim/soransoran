@@ -102,7 +102,7 @@ check('🔴 검사표가 템플릿 전부를 덮는다 — 표에 없는 템플�
   files.every((f) => EXPECTED[f] !== undefined) && Object.keys(EXPECTED).length === files.length)
 
 /**
- * 🔴 **수집 job 템플릿은 생성된다** — 바퀴 시각을 손으로 13개 적지 않는다.
+ * 🔴 **수집 job 템플릿은 생성된다** — 바퀴 시각(14개)을 손으로 적지 않는다.
  *    파일이 생성 결과와 다르면 누군가 손으로 고친 것이다(`npm run launchd:collect-template -- --write`).
  */
 {
@@ -132,8 +132,12 @@ check('🔴 검사표가 템플릿 전부를 덮는다 — 표에 없는 템플�
   const got = calendarSlots(xml).map((x) => x.hour * 60 + x.minute)
   check('🔴 [supply-process] 예약 시각이 바퀴 표에서 계산한 공급 시각(SUPPLY_CYCLE_MINUTES)과 같다',
     got.length === SUPPLY_CYCLE_MINUTES.length && got.every((m, i) => m === SUPPLY_CYCLE_MINUTES[i]))
+  // 🔴 23:50 바퀴의 공급은 다음 날 00:05 — 하루를 넘는 차이로 잰다(같은 분 · 앞이면 0 이하)
   check('🔴 [supply-process] 회차마다 그 바퀴의 수집 시각보다 뒤에 뜬다 — 같은 분이거나 앞이면 그 바퀴 글을 못 본다',
-    got.length === CYCLE_MINUTES.length && got.every((m, i) => m > CYCLE_MINUTES[i]!))
+    got.length === CYCLE_MINUTES.length && got.every((m, i) => (m - CYCLE_MINUTES[i]! + 24 * 60) % (24 * 60) > 0
+      && (m - CYCLE_MINUTES[i]! + 24 * 60) % (24 * 60) < 60))
+  check('🔴 [supply-process] 예약에 24시가 없다 — 0~23시 · 23:50 바퀴의 공급은 00:05',
+    calendarSlots(xml).every((x) => x.hour >= 0 && x.hour <= 23) && got.at(-1) === 5)
   const label = { [LAUNCHD_LABEL_ENV]: SUPPLY_PROCESS_LAUNCHD_LABEL }
   const fireAt = (minute: number): Date => new Date(Date.parse('2026-11-21T00:00:00.000+09:00') + minute * 60_000)
   check('🔴 [supply-process] 템플릿이 띄우는 분마다 러너가 정기 회차로 판정한다(그 분에 시작한 회차)',

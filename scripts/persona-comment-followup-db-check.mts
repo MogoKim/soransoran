@@ -1241,7 +1241,7 @@ async function main(): Promise<void> {
           (c.env.SORAN_STAGE_DECISION_DATE ?? '') === '' && g.calls() === 0 && (await personaRows(pid)).length === 1, c.note)
       }
       // (다-마) 🔴 (2026-11-23 · 밤 3) 발행 consumer 도 그날 결정 전에는 전날 결정으로 잇는다 — 공개가 하루 전체라
-      //    자정~그날 결정(01:50) 사이 새벽 자리를 낸다. 공급 · 댓글과 같은 readSupplyHeadStart → headStartFor
+      //    자정~그날 결정(02:50) 사이 새벽 자리를 낸다. 공급 · 댓글과 같은 readSupplyHeadStart → headStartFor
       {
         await setup()
         await storeDecision(y)
