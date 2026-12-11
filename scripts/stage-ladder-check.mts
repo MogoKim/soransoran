@@ -93,8 +93,8 @@ const passEvidence = (stage: RuntimeStage): StageEvidenceVerdict => {
     posts: Array.from({ length: n }, (_, i) => ({
       postId: `pp-${i}`, queueId: `pq-${i}`,
       publishedAtMs: at + i * 3600_000, unattended: true, queueRows: 1, publishLogs: 1, authorPersonaId: `pa-${i}`,
-      decider: 'auto' as const, release: 'STAMPED_ELIGIBLE' as const, sourceComments: 6,
-      // 첫 댓글 5분 뒤 + 추가 댓글 5건(화자 5명) — 결의 통과선을 넉넉히 넘는 하루(원천 6 = 계획 6 을 다 채움)
+      decider: 'auto' as const, release: 'STAMPED_ELIGIBLE' as const,
+      // 첫 댓글 5분 뒤 + 추가 댓글 5건(화자 5명) — 결의 통과선을 넉넉히 넘는 하루
       personaComments: [
         { personaId: `pc-${i}-0`, createdAtMs: at + i * 3600_000 + 300_000, topLevel: true, provenance: 'auto' as const },
         ...[1, 2, 3, 4, 5].map((k) => ({ personaId: `pc-${i}-${k}`, createdAtMs: at + i * 3600_000 + (k + 1) * 900_000, topLevel: false, provenance: 'followup' as const })),

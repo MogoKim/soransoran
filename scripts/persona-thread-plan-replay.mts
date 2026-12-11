@@ -7,8 +7,6 @@
  * 🔴 DB · 네트워크 · provider 0. 판정은 운영과 같은 함수(`judgeFollowupPost` · `pickFollowupSeat` · `orderFollowupGo`)다.
  *    생성기는 가짜다 — 통과율만 흉내 낸다(글 · 자리 · 사람으로 결정적). 본문은 읽지 않는다.
  *    글 목록은 `#n HH:MM Pxx … | <글 id> | 제목` 줄과 그 아래 `+N분 Pyy PERSONA` 줄(첫 댓글)을 읽는다.
- *    🔴 계획 크기는 그 글 원천의 댓글 수다(리듬 P1) — 머리 줄에 `원천댓글 N` 이 있으면 그 수, 없으면 모름(계획 1 · 첫 댓글만).
- *       몇 편이 모름이었는지 첫 줄에 적는다(지어내지 않는다).
  */
 import { readFileSync } from 'node:fs'
 
@@ -23,20 +21,16 @@ const [file, day] = process.argv.slice(2)
 if (file === undefined || day === undefined) { console.error('사용법: <글 목록 파일> <YYYY-MM-DD>'); process.exit(2) }
 const MIN = 60_000
 const at = (d: string, hm: string): number => Date.parse(`${d}T${hm}:00+09:00`)
-type Post = { id: string; publishedAtMs: number; author: string; source: number | null; first: { persona: string; atMs: number } }
+type Post = { id: string; publishedAtMs: number; author: string; first: { persona: string; atMs: number } }
 const posts: Post[] = []
 {
   let on = false
-  let cur: { id: string; publishedAtMs: number; author: string; source: number | null } | null = null
+  let cur: { id: string; publishedAtMs: number; author: string } | null = null
   for (const line of readFileSync(file, 'utf-8').split('\n')) {
     if (line.startsWith('== ')) { on = line.includes(day); cur = null; continue }
     if (!on) continue
     const head = /^#\d+ (\d\d:\d\d) (P\d+) .*\| (\S+) \|/.exec(line)
-    if (head !== null) {
-      const src = /원천댓글 (\d+)/.exec(line)
-      cur = { id: head[3]!, publishedAtMs: at(day, head[1]!), author: head[2]!, source: src === null ? null : Number(src[1]) }
-      continue
-    }
+    if (head !== null) { cur = { id: head[3]!, publishedAtMs: at(day, head[1]!), author: head[2]! }; continue }
     const c = /^\s+\+(\d+)분 (P\d+)(?:\(글쓴이\))? PERSONA/.exec(line)
     if (c !== null && cur !== null && c[2] !== cur.author) {
       posts.push({ ...cur, first: { persona: c[2]!, atMs: cur.publishedAtMs + Number(c[1]) * MIN } })
@@ -75,7 +69,8 @@ function run(o: { passRate: number; dailyCount: number; runMax: number; perPerso
       const v = judgeFollowupPost({
         postId: p.id, publishedAtMs: p.publishedAtMs, postStatus: 'PUBLISHED', authorPersonaId: p.author, autoManagedPost: true,
         comments: rows.get(p.id)!.filter((c) => c.createdAt.getTime() <= now), hasOpenQueue: false,
-        sourceComments: p.source,
+        // 재생 목록에는 원천 증거가 없다 — 뜨거운 글도 보통 글 계획으로 재생한다
+        hot: false,
       }, now)
       if (v.verdict === 'GO') ready.push({ postId: p.id, publishedAtMs: p.publishedAtMs, go: v })
     }
@@ -124,11 +119,11 @@ function run(o: { passRate: number; dailyCount: number; runMax: number; perPerso
   return { calls, sameDay: stat(endOfDay), full: stat(null) }
 }
 
-const plans = posts.map((p) => threadPlanOf(p.id, p.source))
+const plans = posts.map((p) => threadPlanOf(p.id, p.publishedAtMs, false))
 const dist = (xs: number[]): string => [...new Set(xs)].sort((a, b) => a - b).map((n) => `${n}개 ${xs.filter((x) => x === n).length}편`).join(' · ')
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0)
 const slots = plans.flatMap((p) => p.slots)
-console.log(`# 대화 계획 재생 — ${day} 글 ${posts.length}편 · 원천 댓글 수 모름 ${posts.filter((p) => p.source === null).length}편(계획 1)\n`)
+console.log(`# 대화 계획 재생 — ${day} 글 ${posts.length}편\n`)
 console.log(`계획 크기: ${dist(plans.map((p) => p.size))} — 합 ${sum(plans.map((p) => p.size))} · 글당 ${(sum(plans.map((p) => p.size)) / posts.length).toFixed(2)}`)
 console.log(`계획 자리(2번부터 ${slots.length}개): 글에 답 ${slots.filter((s) => s.kind === 'post').length} · 글쓴이 답글 ${slots.filter((s) => s.kind === 'author').length} · 다른 사람 답글 ${slots.filter((s) => s.kind === 'reply').length}`)
 console.log(`계획 모양(길이는 꼴이 정한다): 한마디 ${slots.filter((s) => s.shape === 'other').length} · 되묻기 ${slots.filter((s) => s.shape === 'question').length} · 공감 ${slots.filter((s) => s.shape === 'empathy').length} · 경험 ${slots.filter((s) => s.shape === 'experience').length}`)

@@ -6,7 +6,7 @@
  *
  *    여기 적지 않는 숫자(원천이 따로 있다 — 다시 적으면 두 번째 원천이 된다):
  *      · 하루 편수            `profileOf(stage).dailyTarget` (scale-profile)
- *      · 글당 댓글 계획        `threadSizeOf(원천 댓글 수)` (persona-thread-target) — 통과선은 계획 달성률(Σ실제 ÷ Σ계획) ≥ `countRatio`
+ *      · 글당 댓글 목표 평균   `threadMeanSizeAt(공개 시각)` (persona-thread-target) — 통과선은 그 값 × `countRatio`
  *      · 대화 마감            `THREAD_DEADLINE_MS` (persona-thread-target)
  *      · 첫 댓글 대기 상한     `FIRST_COMMENT_DELAY_MAX_MS` (persona-comment-auto-lane)
  *      · 감사 표본 비율        `auditTarget` (auto-ready-v2)
@@ -41,7 +41,7 @@ export function ladderRowOf(stage: string): LadderRow | null {
 }
 
 export const LADDER_RULE = {
-  /** 수: 자동 공개가 목표의 이 비율 이상. 글당 댓글도 계획 달성률(Σ실제 ÷ Σ계획)이 같은 비율 이상(`stage-evidence` ②) */
+  /** 수: 자동 공개가 목표의 이 비율 이상. 글당 댓글 통과선도 목표 평균에 같은 비율을 곱한다 */
   countRatio: 0.9,
   /** 올림: 같은 단계에서 PASS 가 이만큼 연속 */
   consecutiveDays: 2,
@@ -66,4 +66,9 @@ export const LADDER_RULE = {
 /** 수의 통과선 — 목표 편수의 `countRatio` 이상(올림). 목표가 0 이하이면 0 */
 export function countFloorOf(postsPerDay: number): number {
   return postsPerDay > 0 ? Math.ceil(postsPerDay * LADDER_RULE.countRatio - 1e-9) : 0
+}
+
+/** 글당 댓글의 통과선 — 그날 글에 효력이 있던 목표 평균의 `countRatio` */
+export function commentDepthFloorOf(targetMean: number): number {
+  return targetMean * LADDER_RULE.countRatio
 }
