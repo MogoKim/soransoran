@@ -5,7 +5,7 @@
  * 재는 것 (정책 하나에 절 하나):
  *   ① 공급 회차는 바퀴마다 한 번, 그 바퀴의 수집 뒤 · 다음 바퀴의 수집 전에 뜬다 — 시각은 바퀴 표에서 계산된다
  *   ② 그 시각에 뜬 회차를 러너가 정기 회차로 판정한다 · 회차 창은 겹치지 않고 자정을 넘지 않는다
- *   ③ 그날 결정(controller · 02:50)이 직전 공급 회차를 기다렸다가 판정할 예약을 갖고 있다 ·
+ *   ③ 그날 결정(controller · 01:50)이 직전 공급 회차를 기다렸다가 판정할 예약을 갖고 있다 ·
  *      결정 전 새벽 자리의 감사가 한 번 다시 돈 뒤에 결정한다
  *   ④ 예산은 남은 예산 ÷ 남은 회차다 — 회차 수가 바뀌어도 식이 그대로다
  *   ⑤ 새 시각표로 하루를 정상 운영한 장부는 비용 증거가 모름(COST_UNKNOWN)이 아니다 ·
@@ -20,7 +20,6 @@ import { join } from 'node:path'
 
 import {
   CYCLES, CYCLE_MINUTES, HEARTBEAT_INTERVAL_MINUTES, STAGE_DECISION_BASE_MINUTE, SUPPLY_AFTER_COLLECT_MINUTES, SUPPLY_CYCLE_MINUTES, cycleLabel,
-  cycleQuotas, cycleSlots, placeCycleSlots,
 } from '../src/lib/cycle-schedule'
 import { profileOf } from '../src/lib/scale-profile'
 import type { LedgerEntry } from '../src/lib/llm-ledger'
@@ -46,11 +45,7 @@ const check = (label: string, ok: boolean, detail = ''): void => {
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9
 
 const WINDOW_MIN = SUPPLY_RUN_WINDOW_MS / 60_000
-/** 🔴 바퀴 순서(공급 i = 바퀴 i) — 23:50 바퀴의 공급이 00:05 로 접혀 마지막 원소가 가장 이르다 */
 const SLOT_MIN = SUPPLY_RUN_SLOTS_KST.map((s) => s.hour * 60 + s.minute)
-/** 🔴 달력일 순서 — 장부 · 예산 · 비용 증거는 KST 달력일로 센다(00:05 회차가 그날 첫 회차) */
-const SLOT_DAY = [...SLOT_MIN].sort((a, b) => a - b)
-const DAY_MIN = 24 * 60
 const LABEL = { [LAUNCHD_LABEL_ENV]: SUPPLY_PROCESS_LAUNCHD_LABEL }
 /** KST 날짜 `date` 의 자정에서 `minute` 분 뒤 */
 const at = (date: string, minute: number, second = 0): Date =>
@@ -63,21 +58,13 @@ console.log('\n══ 바퀴마다 공급 — 시각 · 정기 회차 · 예산 
 console.log('\n① 공급 회차는 바퀴마다 한 번 — 그 바퀴의 수집 뒤 · 다음 바퀴의 수집 전')
 // ─────────────────────────────────────────────────────────
 check(`회차 수 = 바퀴 수(${CYCLES.length})`, SUPPLY_RUNS_PER_DAY === CYCLES.length && SLOT_MIN.length === CYCLES.length)
-check('회차 시각 = 바퀴 시각 + 공급 지연(한 상수) · 하루를 넘으면 접는다(23:50 → 00:05)',
-  SLOT_MIN.every((m, i) => m === (CYCLE_MINUTES[i]! + SUPPLY_AFTER_COLLECT_MINUTES) % DAY_MIN)
+check('회차 시각 = 바퀴 시각 + 공급 지연(한 상수)',
+  SLOT_MIN.every((m, i) => m === CYCLE_MINUTES[i]! + SUPPLY_AFTER_COLLECT_MINUTES)
   && SUPPLY_CYCLE_MINUTES.every((m, i) => m === SLOT_MIN[i]),
   SLOT_MIN.map(cycleLabel).join(' '))
-// 🔴 (2026-12-07 Fable 판정 3 조건 6) launchd 에 24시가 없다 — 공급 시각이 하루 안이어야 예약이 뜬다
-check('🔴 공급 시각에 hour 24 가 없다 — 전부 0~23시 · 23:50 바퀴의 공급은 00:05',
-  SUPPLY_RUN_SLOTS_KST.every((s) => Number.isInteger(s.hour) && s.hour >= 0 && s.hour <= 23 && s.minute >= 0 && s.minute <= 59)
-  && cycleLabel(SLOT_MIN[CYCLES.length - 1]!) === '00:05', SUPPLY_RUN_SLOTS_KST.map((s) => `${s.hour}:${s.minute}`).join(' '))
-check('🔴 공급 회차 순번 = 바퀴 순번(접어도 순서를 다시 정렬하지 않는다)',
-  SLOT_MIN.every((m, i) => (m - CYCLE_MINUTES[i]! + DAY_MIN) % DAY_MIN === SUPPLY_AFTER_COLLECT_MINUTES))
-check('회차마다 그 바퀴의 수집보다 뒤에 뜬다(자정을 넘으면 다음 날 같은 시각 뒤)',
-  SLOT_MIN.every((m, i) => (m - CYCLE_MINUTES[i]! + DAY_MIN) % DAY_MIN > 0))
+check('회차마다 그 바퀴의 수집보다 뒤에 뜬다', SLOT_MIN.every((m, i) => m > CYCLE_MINUTES[i]!))
 check('회차마다 다음 바퀴의 수집보다 먼저 뜬다 — 한 바퀴를 건너뛰어 두 바퀴 글을 한꺼번에 받지 않는다',
-  SLOT_MIN.every((m, i) => (m - CYCLE_MINUTES[i]! + DAY_MIN) % DAY_MIN
-    < (CYCLE_MINUTES[(i + 1) % CYCLES.length]! - CYCLE_MINUTES[i]! + DAY_MIN) % DAY_MIN))
+  SLOT_MIN.every((m, i) => i === SLOT_MIN.length - 1 ? m < 24 * 60 : m < CYCLE_MINUTES[i + 1]!))
 
 // ─────────────────────────────────────────────────────────
 console.log('\n② 그 시각에 뜬 회차가 정기 회차다 · 창은 겹치지 않는다')
@@ -94,9 +81,8 @@ console.log('\n② 그 시각에 뜬 회차가 정기 회차다 · 창은 겹치
   }))
   check('수집이 뜨는 분(바퀴 시각)에 시작한 회차는 정기가 아니다 — 공급 job 이 옛 시각에 남으면 유료 요청이 나가지 않는다',
     CYCLE_MINUTES.every((m) => kindAt(m).kind === 'manual'))
-  check('창이 다음 회차 시각 전에 끝난다(겹치지 않는다 · 달력일 순서)', SLOT_DAY.every((m, i) => i === SLOT_DAY.length - 1 || m + WINDOW_MIN <= SLOT_DAY[i + 1]!))
-  check('어느 회차의 창도 자정을 넘지 않는다 — 한 회차의 지출이 두 날 장부에 갈리지 않는다(00:05 회차는 통째로 새 날)',
-    SLOT_MIN.every((m) => m + WINDOW_MIN <= DAY_MIN))
+  check('창이 다음 회차 시각 전에 끝난다(겹치지 않는다)', SLOT_MIN.every((m, i) => i === SLOT_MIN.length - 1 || m + WINDOW_MIN <= SLOT_MIN[i + 1]!))
+  check('마지막 회차의 창이 자정을 넘지 않는다 — 한 회차의 지출이 두 날 장부에 갈리지 않는다', SLOT_MIN[SLOT_MIN.length - 1]! + WINDOW_MIN <= 24 * 60)
   check('라벨 없는 실행은 회차 시각이어도 손 실행이다', supplyRunKindOf({}, at(DAY, SLOT_MIN[0]!)).kind === 'manual')
 }
 
@@ -116,9 +102,7 @@ console.log('\n③ 그날 결정은 직전 공급 회차를 기다렸다가 판�
   check('공급이 도는 동안의 결정 예약은 미룬다(HOLD 아님)',
     controller.filter((m) => m < lastEnd).every((m) => stageControllerLeaseDisposition('busy', at(DAY, m)) === 'defer'))
   /**
-   * 🔴 결정 기준(02:50)은 결정 전에 나간 새벽 자리의 감사가 **한 번 다시 돈 뒤**다 — 재시도 회차 + 한 틱 ≤ 기준.
-   *    (2026-12-07 Fable 판정 3) 결정 전 자리 = 23:50 바퀴 몫(00:10~) + 01:00 바퀴 몫(01:20~ · 5분마다). 01:00 몫 10편까지 담는다 —
-   *    마지막 02:05 → 감사 02:10 · 재시도 02:40 + 한 틱 = 02:45 ≤ 02:50. 몫이 11편을 넘으면(02:10 자리 → 재시도 03:10) 여기서 FAIL 한다.
+   * 🔴 결정 기준(01:50)은 결정 전에 나간 새벽 자리의 감사가 **한 번 다시 돈 뒤**다 — 재시도 회차 + 한 틱 ≤ 기준.
    *    재시도 가능 감사 실패 한 건은 그날 품질 신호를 나쁨으로 만든다(`qualitySignalOf`). 첫 감사가 제공사 일시 오류로
    *    한 번 실패해도 재시도가 결정 전에 끝나야 그 한 번이 그날 단계를 굳히지 않는다. 자리는 정본(profileOf) · 감사는 정본 예약표.
    */
@@ -126,13 +110,8 @@ console.log('\n③ 그날 결정은 직전 공급 회차를 기다렸다가 판�
     const audits = auditRunnerSlots().map((s) => s.hour * 60 + s.minute)
     const seen: string[] = []
     const late: string[] = []
-    // d20~d50 은 러너 프로필(정본) · d100 은 러너 프로필이 없어(scale-profile RUNTIME_STAGES) 정본 자리 함수(`cycleSlots(100)`)로 잰다
-    const d100 = cycleSlots(100)
-    const minutesOf = (st: 'd20' | 'd30' | 'd50' | 'd100'): number[] => (st === 'd100'
-      ? (d100.ok ? [...d100.minutes] : [Number.NaN])
-      : profileOf(st).slots.map((s) => s.hour * 60 + s.minute))
-    for (const st of ['d20', 'd30', 'd50', 'd100'] as const) {
-      for (const m of minutesOf(st).filter((x) => !(x >= STAGE_DECISION_BASE_MINUTE))) {
+    for (const st of ['d20', 'd30', 'd50'] as const) {
+      for (const m of profileOf(st).slots.map((s) => s.hour * 60 + s.minute).filter((x) => x < STAGE_DECISION_BASE_MINUTE)) {
         const retry = audits.filter((a) => a > m)[1]
         seen.push(`${st} ${cycleLabel(m)}`)
         if (retry === undefined || retry + HEARTBEAT_INTERVAL_MINUTES > STAGE_DECISION_BASE_MINUTE) {
@@ -142,19 +121,8 @@ console.log('\n③ 그날 결정은 직전 공급 회차를 기다렸다가 판�
     }
     check('결정 첫 예약 = 결정 기준(STAGE_DECISION_BASE_MINUTE) · 결정 전에 나가는 새벽 자리가 실제로 있다(관계가 헛돌지 않는다)',
       controller[0] === STAGE_DECISION_BASE_MINUTE && seen.length > 0, seen.join(' · '))
-    check('🔴 결정 기준은 결정 전 새벽 자리(d20·d30·d50·d100)의 감사 재시도 + 한 틱 뒤다 — 감사 한 번의 일시 실패가 그날 단계를 굳히지 않는다',
+    check('🔴 결정 기준은 결정 전 새벽 자리(d20·d30·d50)의 감사 재시도 + 한 틱 뒤다 — 감사 한 번의 일시 실패가 그날 단계를 굳히지 않는다',
       late.length === 0, late.join(' · '))
-    // 🔴 (2026-12-07 Fable 판정 3) 02:50 의 근거 — 01:00 바퀴 몫이 10편까지 늘어도(23:50 · 01:00 weight 는 추정 칸) 결정 전에
-    //    감사 재시도가 끝난다: 01:20 부터 5분마다 10편 → 마지막 02:05 → 감사 02:10 · 재시도 02:40 + 한 틱 = 02:45 ≤ 02:50.
-    //    지금 표의 몫(d100 4편)만 재면 기준을 02:20 으로 되돌려도 통과한다 — 추정 칸 여유를 숫자로 박는다.
-    const HEADROOM = 10
-    const q10 = placeCycleSlots(CYCLES.map((_, i) => (i === 0 ? HEADROOM : 0)))
-    const lastDawn = q10.ok ? Math.max(...q10.minutes) : Number.NaN
-    const retry10 = audits.filter((a) => a > lastDawn)[1]
-    check(`🔴 결정 기준은 01:00 바퀴 몫 ${HEADROOM}편(추정 칸 여유)까지 감사 재시도 + 한 틱 뒤다`,
-      q10.ok && retry10 !== undefined && retry10 + HEARTBEAT_INTERVAL_MINUTES <= STAGE_DECISION_BASE_MINUTE
-      && cycleQuotas(100)[0]! <= HEADROOM,
-      `마지막 자리 ${cycleLabel(lastDawn)} · 재시도 ${retry10 === undefined ? '없음' : cycleLabel(retry10)} · 기준 ${cycleLabel(STAGE_DECISION_BASE_MINUTE)} · d100 01:00 몫 ${cycleQuotas(100)[0]}`)
   }
 }
 
@@ -183,32 +151,29 @@ function entry(o: Partial<LedgerEntry>): LedgerEntry {
   const roomOf = (p: ReturnType<typeof protectAt>, today: LedgerEntry[]): number =>
     CAP - today.reduce((s, e) => s + (e.settledUsd ?? 0), 0) - p.protect.reservedForOthersUsd
 
-  const first = protectAt(SLOT_DAY[0]! + 1, LABEL, [])
-  // 🔴 (2026-12-07 판정 3 조건 6) 하루 첫 회차는 00:05(23:50 바퀴의 공급) — 오늘 장부 · 오늘 14회차 중 하나로 센다
-  check('🔴 00:05 회차는 오늘 장부의 첫 정기 회차다 — 이름이 오늘 날짜 · 그 시각 남은 회차 = 하루 회차 수',
-    first.kind === 'scheduled' && first.slot === `${DAY} 00:05` && cycleLabel(SLOT_DAY[0]!) === '00:05', String(first.slot))
+  const first = protectAt(SLOT_MIN[0]! + 1, LABEL, [])
   check('하루 첫 회차의 몫 = 천장 ÷ 회차 수', first.kind === 'scheduled' && near(roomOf(first, []), CAP / N), `$${roomOf(first, []).toFixed(4)}`)
 
-  const third = protectAt(SLOT_DAY[2]! + 1, LABEL, [])
+  const third = protectAt(SLOT_MIN[2]! + 1, LABEL, [])
   check('앞 회차가 덜 쓴 몫은 남은 회차에 똑같이 넘어간다', near(roomOf(third, []), CAP / (N - 2)), `$${roomOf(third, []).toFixed(4)}`)
 
   const label0 = first.slot!
   const busy = [spent(label0, 0.5, 0)]
-  const afterBusy = protectAt(SLOT_DAY[1]! + 1, LABEL, busy)
+  const afterBusy = protectAt(SLOT_MIN[1]! + 1, LABEL, busy)
   check('끝난 회차가 쓴 금액은 남은 예산에서 빠진다', near(roomOf(afterBusy, busy), (CAP - 0.5) / (N - 1)), `$${roomOf(afterBusy, busy).toFixed(4)}`)
 
   const own = [spent(afterBusy.slot!, 0.05, 1)]
-  const mid = protectAt(SLOT_DAY[1]! + 2, LABEL, own)
+  const mid = protectAt(SLOT_MIN[1]! + 2, LABEL, own)
   check('회차는 자기가 이미 쓴 것만큼만 자기 몫이 준다(다른 회차 몫은 그대로)', near(roomOf(mid, own), CAP / (N - 1) - 0.05), `$${roomOf(mid, own).toFixed(4)}`)
 
-  const manualDuring = protectAt(SLOT_DAY[1]! + 3, {}, own)
+  const manualDuring = protectAt(SLOT_MIN[1]! + 3, {}, own)
   check('도는 회차가 이미 쓴 금액은 손 실행에게 남기는 몫에서 한 번만 빠진다(쓸 수 있는 금액은 0 — 음수가 아니다)',
     near(manualDuring.protect.reservedForOthersUsd, CAP - 0.05) && near(roomOf(manualDuring, own), 0), `$${manualDuring.protect.reservedForOthersUsd.toFixed(4)}`)
 
-  const manual = protectAt(SLOT_DAY[4]! + 1, {}, [])
+  const manual = protectAt(SLOT_MIN[4]! + 1, {}, [])
   check('손 실행은 남은 회차 전부의 몫을 남긴다 — 쓸 수 있는 금액 0', manual.kind === 'manual' && near(roomOf(manual, []), 0))
 
-  const lastMinute = SLOT_DAY[N - 1]!
+  const lastMinute = SLOT_MIN[N - 1]!
   const afterLast = protectAt(lastMinute + WINDOW_MIN, {}, [])
   check('마지막 회차의 창이 끝나면 남은 예산이 풀린다', near(afterLast.protect.reservedForOthersUsd, 0) && near(roomOf(afterLast, []), CAP))
 
@@ -216,7 +181,7 @@ function entry(o: Partial<LedgerEntry>): LedgerEntry {
   {
     const today: LedgerEntry[] = []
     let ok = true
-    SLOT_DAY.forEach((m, i) => {
+    SLOT_MIN.forEach((m, i) => {
       const p = protectAt(m + 1, LABEL, today)
       const room = roomOf(p, today)
       if (room < -1e-9 || p.slot === null) ok = false
@@ -282,9 +247,9 @@ try {
   }
   const costCodes = (codes: readonly string[]): string => codes.filter((c) => c.startsWith('COST_')).join(',') || '없음'
 
-  // (가) 새 시각표로 하루 — 14회차(00:05 포함) 전부 2건씩
+  // (가) 새 시각표로 하루 — 13회차 전부 2건씩
   {
-    const lines = SLOT_DAY.flatMap((m, s) => [0, 1].map((k) => scheduledLine(DAY, m, s * 2 + k)))
+    const lines = SLOT_MIN.flatMap((m, s) => [0, 1].map((k) => scheduledLine(DAY, m, s * 2 + k)))
     const r = evidenceOf(DAY, lines)
     check('회차마다 요청이 실제로 정기 회차로 기록됐다(fixture 가 실제 판정을 지났다)', lines.every((l) => l.runKind === 'scheduled' && typeof l.runSlot === 'string'))
     check(`정상 운영일(회차 ${SLOT_MIN.length}개 전부) → 비용 코드 없음`, !r.codes.includes('COST_UNKNOWN') && !r.codes.includes('COST_BAD'), costCodes(r.codes))
@@ -295,9 +260,9 @@ try {
   }
   // (나) 새벽 회차만 돈 날(아침에 판정하는 날의 앞부분) · 밤 회차만 돈 날
   {
-    const dawn = evidenceOf(DAY, [scheduledLine(DAY, SLOT_DAY[0]!, 0), scheduledLine(DAY, SLOT_DAY[1]!, 1)])
+    const dawn = evidenceOf(DAY, [scheduledLine(DAY, SLOT_MIN[0]!, 0), scheduledLine(DAY, SLOT_MIN[1]!, 1)])
     check('새벽 회차 요청만 있는 장부 → 비용 코드 없음', costCodes(dawn.codes) === '없음', costCodes(dawn.codes))
-    const night = evidenceOf(DAY, [scheduledLine(DAY, SLOT_DAY[SLOT_DAY.length - 1]!, 0)])
+    const night = evidenceOf(DAY, [scheduledLine(DAY, SLOT_MIN[SLOT_MIN.length - 1]!, 0)])
     check('마지막(밤) 회차 요청만 있는 장부 → 비용 코드 없음', costCodes(night.codes) === '없음', costCodes(night.codes))
   }
   // (다) 시각표를 바꾸기 전날 — 그날의 시각표(다른 시각)로 쌓인 장부를 지금 코드가 읽는다

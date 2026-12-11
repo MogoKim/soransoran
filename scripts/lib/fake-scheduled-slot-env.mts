@@ -15,7 +15,6 @@
 import { SUPPLY_RUN_SLOTS_KST } from '../../src/lib/supply-schedule-contract'
 import { LAUNCHD_LABEL_ENV, SUPPLY_PROCESS_LAUNCHD_LABEL } from '../../src/lib/supply-scheduled-reserve'
 
-// 🔴 그 달력일의 마지막 회차 = 최댓값(배열 끝은 23:50 바퀴의 00:05 회차 — 그 날의 첫 회차다)
 const LAST_SLOT_MINUTE = Math.max(...SUPPLY_RUN_SLOTS_KST.map((s) => s.hour * 60 + s.minute))
 
 /** 2026-09-28 KST · 마지막 정기 회차 시각 + 5분 — 그 회차 창 안(시각은 바퀴 표에서 계산한다) */

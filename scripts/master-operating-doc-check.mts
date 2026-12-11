@@ -1476,12 +1476,12 @@ check('🔴 번호를 당기지 않고 옛 행의 ②·④ 줄은 읽을 때 버
   master.includes('②·④ 는 없는 번호다') && master.includes('`judgeGateReport` 가 읽을 때 버린다'))
 check('🔴 지운 ② 코퍼스 읽기를 살아 있는 것처럼 적지 않는다',
   !master.includes('loadCanonCorpusTexts') && !master.includes('frequencyLookup'))
-/** 🔴 운영 창 계약 — 발행 · 댓글 · 감사 24시간 · 결정 02:50(2026-11-23 · 11-19 승인 묶음 C · 2026-12-07 Fable 판정 2 · 3) */
+/** 🔴 운영 창 계약 — 발행 · 댓글 · 감사 24시간 · 결정 01:50(2026-11-23 · 11-19 승인 묶음 C) */
 check('🔴 운영 창 계약을 발행 · 댓글 · 감사 24시간으로 적는다',
-  master.includes('#### 🔴 운영 창 계약 — 발행 · 댓글 · 감사 24시간 · 결정 02:50')
+  master.includes('#### 🔴 운영 창 계약 — 발행 · 댓글 · 감사 24시간 · 결정 01:50')
   && !master.includes('24시간으로 만들지 않는다') && !master.includes('발행 08~22시 · 댓글 24시간'))
 check('🔴 관리형 글 발행은 하루 전체 창에 바퀴 비중으로 배치한다고 적는다(옛 08~22시 문장 없음)',
-  master.includes('관리형 글 발행은 하루 전체(00:00~23:55) 창에 바퀴 비중으로 배치한다')
+  master.includes('관리형 글 발행은 하루 전체(00:00~23:50) 창에 바퀴 비중으로 배치한다')
   && !master.includes('관리형 글 발행은 08:00~22:00 창 안에만 배치한다'))
 check('🔴 글 100/day 확장은 별도 승인 대상이라고 적는다',
   master.includes('글 파이프라인을 100/day 로 확장하는 것은 여전히 별도 승인 대상이다'))
@@ -1506,8 +1506,8 @@ check('🔴 글 100/day 확장은 별도 승인 대상이라고 적는다',
       const next = commentMins.find((c) => c >= m) ?? commentMins[0]! + 24 * 60
       return next - m <= FIRST_COMMENT_MAX_MINUTES
     }))
-  // 🔴 격자 밖 자리는 heartbeat 가 늦게 낸다 — 자리가 전부 격자 위인지 코드에 묻는다
-  check('🔴 모든 공개 슬롯이 heartbeat 격자(HEARTBEAT_INTERVAL_MINUTES) 위다 — 격자 밖 자리가 없다',
+  // 🔴 옛 00:05 같은 격자 밖 자리는 heartbeat 가 늦게 낸다 — 자리가 전부 10분 격자 위인지 코드에 묻는다
+  check('🔴 모든 공개 슬롯이 heartbeat 10분 격자 위다 — 00:05 같은 격자 밖 자리가 없다',
     allPostMins.every((m) => m % HEARTBEAT_INTERVAL_MINUTES === 0))
 }
 /** 🔴 Persona 하루 1건 폐기를 기록으로 남긴다 */

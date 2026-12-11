@@ -1,7 +1,7 @@
 /**
  * 수집 원천 · 바퀴 몫 검사 — 🔴 동작을 잰다. 네트워크 0 · DB 0 · 카페 요청 0
  *
- *   ① 하루 바퀴(14)를 어떻게 돌아도(최악 포함) 카페 하루 상한 · 계정 전체 상한을 넘지 않는다
+ *   ① 13바퀴를 어떻게 돌아도(최악 포함) 카페 하루 상한 · 계정 전체 상한을 넘지 않는다
  *   ② 몫은 새 글 수에 비례한다 — 새벽 바퀴는 작고, 마지막 바퀴는 남은 예산을 쓴다
  *   ③ 목록은 쪽이 전부 새 글일 때만 다음 쪽 · 날짜만 아는 새 글은 앞 목록 시각이 하한
  *   ④ 보호장치가 계정 전체 상한을 본다 · 403 · 429 · 로그인 화면이 각자의 코드로 남는다
@@ -46,7 +46,7 @@ check('바퀴마다 목록을 다 읽어도 본문 몫이 남는다', COLLECT_SO
 check('목록 주소가 원천 줄의 카페 번호 · 게시판을 쓴다',
   COLLECT_SOURCES.every((s) => boardListUrl(s, 2) === `https://cafe.naver.com/f-e/cafes/${s.cafeNo}/menus/${s.menuId}?viewType=L&page=2`))
 
-// ── ① 하루 상한 — 하루 바퀴(14) 시뮬레이션 ──
+// ── ① 하루 상한 — 13바퀴 시뮬레이션 ──
 type Sim = { used: number; accountUsed: number; quotas: number[]; minLeftAtStart: number }
 /**
  * 한 원천의 하루. 바퀴마다 회원 확인(필요할 때) + 계정 창 목록(`pagesRead` · `newest` 만)을 먼저 쓰고 몫을 정한다 — 수집기와 같은 순서다.
@@ -113,8 +113,7 @@ for (const s of COLLECT_SOURCES.flatMap((row) => COLLECT_SELECTIONS.map((selecti
 // ── ② 새 글 비례 ──
 {
   // 시간대별 새 글(우아한 갱년기 7일 평균 · R1 §4-3) — 어제도 오늘도 같다고 둔다
-  //   (2026-12-07) 옛 01:00 칸 24(22:20 → 01:00)를 23:50 바퀴 16 · 01:00 바퀴 8 로 나눴다(바퀴 표 weight 173 : 89 비율)
-  const arrivals = [8, 5, 2, 9, 22, 23, 17, 16, 33, 30, 12, 24, 21, 16]
+  const arrivals = [24, 5, 2, 9, 22, 23, 17, 16, 33, 30, 12, 24, 21]
   const history = CYCLES.map((c, i) => ({ minute: c.minute + 1, newSincePrevious: arrivals[i]! }))
   // 비례 셈은 본문 예산이 넉넉한 카페로 잰다 — 하루 40 카페는 바퀴마다 1건씩이라 비례가 보이지 않는다
   const s = [...COLLECT_SOURCES].sort((a, b) => detailCeilingPerDay(b) - detailCeilingPerDay(a))[0]!
@@ -128,16 +127,9 @@ for (const s of COLLECT_SOURCES.flatMap((row) => COLLECT_SELECTIONS.map((selecti
   check('새 글 0 이면 몫 0', cycleDetailQuota({ dailyLimit: 150, usedToday: 0, accountLimit: 300, accountUsedToday: 0, cyclesAfter: 5, overheadPerCycle: 2, newCount: 0, expectedLater: null }).quota === 0)
   check('새 글이 있고 예산이 있으면 적어도 1건', cycleDetailQuota({ dailyLimit: 150, usedToday: 0, accountLimit: 300, accountUsedToday: 0, cyclesAfter: 12, overheadPerCycle: 2, newCount: 1, expectedLater: 500 }).quota === 1)
   check('어제 기록이 없으면 null(고르게 나눈다)', expectedLaterNew([], 60) === null)
-  check('오늘 마지막 바퀴(23:50) 뒤 예상은 0 · 23:00 에는 23:50 바퀴가 남았다',
-    expectedLaterNew(history, 23 * 60 + 50) === 0 && expectedLaterNew(history, 23 * 60) === 16)
-  check('빠진 바퀴는 있는 바퀴 평균으로 채운다(18:21 뒤 20:20 · 22:20 · 23:50 세 바퀴)',
-    expectedLaterNew([{ minute: CYCLES[11]!.minute + 2, newSincePrevious: 10 }], CYCLES[10]!.minute + 1) === 30)
-  // 🔴 (2026-12-07 Fable 판정 3 조건 6) 23:55 에 오늘 남은 수집 바퀴는 0 · 23:49 에는 23:50 하나
-  check('🔴 23:55 의 「남은 수집 바퀴」 = 0 · 23:49 = 1(23:50)', cyclesAfterMinute(23 * 60 + 55) === 0 && cyclesAfterMinute(23 * 60 + 49) === 1,
-    `${cyclesAfterMinute(23 * 60 + 55)} · ${cyclesAfterMinute(23 * 60 + 49)}`)
-  // 🔴 감기(`cycleOfMinute`) — 00:30 에 시작한 회차 기록은 전날 23:50 바퀴다(옛 22:20 아님)
-  check('🔴 00:30 에 시작한 회차 기록은 23:50 바퀴로 읽힌다(22:30 기준 남은 23:50 바퀴 예상 = 7)',
-    expectedLaterNew([{ minute: 30, newSincePrevious: 7 }], 22 * 60 + 30) === 7)
+  check('오늘 마지막 바퀴 뒤 예상은 0', expectedLaterNew(history, 23 * 60) === 0)
+  check('빠진 바퀴는 있는 바퀴 평균으로 채운다',
+    expectedLaterNew([{ minute: CYCLES[11]!.minute + 2, newSincePrevious: 10 }], CYCLES[10]!.minute + 1) === 20)
 }
 
 // ── ③ 목록 · 새 글 · 게시 시각 하한 ──
@@ -275,7 +267,7 @@ for (const s of COLLECT_SOURCES.flatMap((row) => COLLECT_SELECTIONS.map((selecti
 
 // ── 하루 본문 상한 표 ──
 {
-  console.log(`\n  하루 본문 상한(카페별 · ${CYCLES.length}바퀴 목록을 끝까지 읽어도 남는 몫)`)
+  console.log('\n  하루 본문 상한(카페별 · 13바퀴 목록을 끝까지 읽어도 남는 몫)')
   console.log('  카페            하루  쪽  회원 확인     지금 상한  전부 daily 일 때')
   let now = 0
   let allDaily = 0
