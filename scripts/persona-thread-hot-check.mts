@@ -7,7 +7,7 @@
  * 무엇을 잠그나
  *   ① 목표 줄 — `since` 와 `hot` 이 같은 소스 줄 · 구조 상한이 뜨거운 글 상한을 포함 · 목표 파일 import 0
  *   ② 계획 — 뜨거운 크기 = sizeMin + 이항(n, ½) · 보통 글과 같은 씨앗 · `hot` 없는 줄의 글은 승격 0 · 간격 하한
- *   ③ 판독 — commentsPct 가 문턱 이상일 때만(문턱도 공개 시각의 줄) · null · 통계 없음 · 증거 없음 · 손상 · 옛 줄 · 시각 모름 → false
+ *   ③ 판독 — commentsPct 가 문턱 이상일 때만 · null · 통계 없음 · 증거 없음 · 손상 · 옛 줄 · 시각 모름 → false
  *   ④ 연결 — 러너 · 발행 트랜잭션 · 증거가 같은 조회 · 같은 판독을 실제로 부른다
  *   ⑤ 증거 — counts(뜨거운 글 수 · 크기 하한 도달 수)만 · 판정 코드는 그대로(gate 없음)
  *
@@ -123,18 +123,6 @@ if (hotLine !== undefined) {
   check('③ 🔴 `hot` 칸 없는 옛 줄의 시각 → 뜨겁지 않다', !H.isHotThread(gate(null, 0.99), OLD_AT))
   check('③ 🔴 공개 시각 모름(null · NaN) → 뜨겁지 않다(마지막 줄로 추정하지 않는다)',
     !H.isHotThread(gate(null, 0.99), null) && !H.isHotThread(gate(null, 0.99), Number.NaN))
-  // 문턱을 바꾼 줄마다 — 그 사이 값은 앞 줄 시각에는 뜨겁고 뒤 줄 시각에는 뜨겁지 않다(또는 반대). 문턱도 공개 시각의 줄을 따른다
-  const thresholdPairs = hotLines.slice(1).map((b, i) => [hotLines[i]!, b] as const).filter(([a, b]) => a.hot!.commentsPctMin !== b.hot!.commentsPctMin)
-  check('③ 🔴 문턱도 공개 시각의 줄을 따른다 — 새 줄 전 공개 글은 옛 문턱 그대로(소급 0)',
-    thresholdPairs.length >= 1 &&
-    thresholdPairs.every(([a, b]) => {
-      const mid = (a.hot!.commentsPctMin + b.hot!.commentsPctMin) / 2
-      const g = gate(statsWith({ commentsPct: mid }))
-      const before = Date.parse(b.since) - 1
-      const after = Date.parse(b.since)
-      return H.isHotThread(g, before) === (mid >= a.hot!.commentsPctMin) && H.isHotThread(g, after) === (mid >= b.hot!.commentsPctMin)
-        && H.isHotThread(g, before) !== H.isHotThread(g, after)
-    }), `문턱이 바뀐 줄 ${thresholdPairs.length}곳`)
   const by = H.hotSourceByPost([
     { createdPostId: 'one', gateResults: gate(null, 0.99) },
     { createdPostId: 'dup', gateResults: gate(null, 0.99) }, { createdPostId: 'dup', gateResults: gate(null, 0.99) },

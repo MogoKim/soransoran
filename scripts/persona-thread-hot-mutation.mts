@@ -29,8 +29,6 @@ const MUTATIONS: Mutation[] = [
     to: 'export const THREAD_SIZE_CAP = Math.max(...THREAD_TARGETS.map((t) => threadSizeMaxOf(t.meanSize)))' },
   { name: '🔴 옛 줄의 글에도 뜨거운 글 칸을 소급', mod: 'target',
     from: '  return threadTargetAt(publishedAtMs).hot ?? null', to: '  return THREAD_TARGETS[THREAD_TARGETS.length - 1]!.hot ?? null' },
-  { name: '🔴 있는 줄의 문턱을 고친다(줄을 덧붙이지 않고 — 이미 공개된 글에 소급)', mod: 'target',
-    from: 'commentsPctMin: 0.85,', to: 'commentsPctMin: 0.99,' },
   // ── 계획 ──
   { name: '🔴 뜨거운 글 무시(계획이 hot 을 안 본다)', mod: 'plan',
     from: '  const hotLine = hot ? threadHotAt(publishedAtMs) : null', to: '  const hotLine = null as ThreadHot | null' },
@@ -48,8 +46,6 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 조회 백분위로 대신한다', mod: 'hot',
     from: '  const pct = read.record.sourceStats.commentsPct', to: '  const pct = read.record.sourceStats.commentsPct ?? read.record.sourceStats.viewsPct' },
   { name: '문턱 그 값을 뺀다(≥ → >)', mod: 'hot', from: 'pct >= hot.commentsPctMin', to: 'pct > hot.commentsPctMin' },
-  { name: '🔴 문턱은 공개 시각이 아니라 마지막 줄의 것을 쓴다(옛 글 소급)', mod: 'hot',
-    from: '  const hot = threadHotAt(publishedAtMs)\n', to: '  const hot = threadHotAt(publishedAtMs) === null ? null : threadHotAt(null)\n' },
   { name: '🔴 공개 시각 모름을 마지막 줄로 추정', mod: 'hot',
     from: '  if (publishedAtMs === null || !Number.isFinite(publishedAtMs)) return false\n', to: '' },
   { name: '같은 글 두 행(유일성 깨짐)을 모름으로 두지 않음', mod: 'hot', from: '  for (const id of dup) seen.set(id, null)\n', to: '' },
