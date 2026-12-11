@@ -13,7 +13,9 @@
  *       `LEDGER_ERROR` · 손 실행이 env 로 하루 예산을 올려도 계약 천장을 넘지 못한다
  *    ⑤ 배분의 사고 재현 — 하루를 요청 단위로 돌린다(실제 판정 `supplySpendProtectAt` → `judgeSpend`):
  *       손 실행이 먼저 와도 마지막 회차까지 돈다 · 몫을 넘는 요청은 `SCHEDULED_RESERVE` · 열린 예약 ·
- *       덜 쓴 몫이 뒤 회차로 · 손 실행 지출이 몫을 줄이되 음수가 되지 않는다
+ *       덜 쓴 몫이 뒤 회차로 · 손 실행 지출이 몫을 줄이되 음수가 되지 않는다(이력 없음 = 남은 예산 ÷ 남은 회차)
+ *    ⑤-2 회차 몫 = 그 회차 시각의 7일 실측(2026-12-11) — 반례 다섯: ① 12-10 KST 01:15 재현(실제 장부 금액)
+ *       ② 몫 합 > 남은 예산 → 비례 축소 ③ 표본 부족 · 새 회차 시각 → 미측정 ④ 몫 밖 예산은 먼저 온 회차 ⑤ 손 실행은 전부 보호
  *    ⑥ 세션 — 실제 장부 파일과 가짜 fetch 로 유료 요청 수를 센다: 사고 재현 · 재시도 · 열린 예약 ·
  *       공급 장부에서는 호출부가 보호를 끄지 못한다 · 사람이 마감한 줄(실제 `supply:ledger-resolve`)의 회차 표식 ·
  *       잠에서 깬 · 창 전에 뜬 회차는 손 실행이다(회차 시작 시각도 같은 창)
@@ -31,7 +33,8 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import {
   judgeSpend, tallyOf, type BudgetLimits, type DayTally, type LedgerEntry, type SpendProtect,
@@ -41,13 +44,13 @@ import { SUPPLY_RUN_WINDOW_MS } from '../src/lib/supply-process'
 import { SUPPLY_RUN_SLOTS_KST } from '../src/lib/supply-schedule-contract'
 import { supplyApprovedDailyUsdOf } from '../src/lib/supply-cost-envelope'
 import {
-  LAUNCHD_LABEL_ENV, SCHEDULED_COST_LOOKBACK_DAYS, SCHEDULED_RUN_WINDOW_MS, SUPPLY_PROCESS_LAUNCHD_LABEL,
-  activeSlotAt, allocateScheduledReserve, missingTodayLedgerVerdict, pendingSlotsAt,
-  supplyRunKindOf, supplySpendProtectAt,
+  LAUNCHD_LABEL_ENV, SCHEDULED_COST_LOOKBACK_DAYS, SCHEDULED_RUN_WINDOW_MS, SLOT_SHARE_HEADROOM, SLOT_SHARE_MIN_SAMPLES,
+  SUPPLY_PROCESS_LAUNCHD_LABEL, activeSlotAt, allocateScheduledReserve, missingTodayLedgerVerdict, pendingSlotsAt,
+  slotHistoryFrom, supplyRunKindOf, supplySpendProtectAt, type SlotKst,
 } from '../src/lib/supply-scheduled-reserve'
 import {
   BUDGET_ENV, REAL_LEDGER_IO, SUPPLY_LEDGER_ISOLATION_MARK, SUPPLY_PROTECT_TEST_SEAM, SupplyLlmSession,
-  budgetEnvProvenance, ledgerIsolationActive, runStartedAtOf, supplyProtectFromEnv,
+  budgetEnvProvenance, ledgerIsolationActive, runStartedAtOf, slotHistoryOfLedger, supplyProtectFromEnv,
   type LedgerIo, type ProtectContext, type ProtectDecision,
 } from './lib/supply-llm-call.mjs'
 import {
@@ -274,7 +277,7 @@ const CAP = 0.5
   const left = N - NEXT
   const mm = prot({}, gapAfter(D, MID))
   check(`손 실행(회차 사이 틈) — 남은 회차 ${left}개가 남은 예산을 똑같이 나누고, 손 실행은 그 전부를 남긴다 · 천장 = 계약 천장`,
-    mm.kind === 'manual' && mm.allocation.slots.length === left && near(mm.allocation.shareUsd, CAP / left)
+    mm.kind === 'manual' && mm.allocation.slots.length === left && mm.allocation.slots.every((s) => near(s.shareUsd, CAP / left))
     && near(mm.protect.reservedForOthersUsd, CAP) && mm.protect.ceilingUsd === supplyApprovedDailyUsdOf(D),
     `${mm.protect.reservedForOthersUsd}`)
   const sc = prot(LABEL, slotAt(D, MID, 5))
@@ -284,7 +287,7 @@ const CAP = 0.5
   const spentPrev = [line({ usd: 0.05, kind: 'scheduled', slot: slotLabel(D, PREV) })]
   const carry = prot({}, gapAfter(D, MID), spentPrev)
   check('끝난 회차가 쓴 금액만큼만 남은 회차가 나눌 예산이 준다 — 손 실행이 남기는 몫 = 하루 예산 − 그 금액',
-    near(carry.protect.reservedForOthersUsd, CAP - 0.05) && near(carry.allocation.shareUsd, (CAP - 0.05) / left),
+    near(carry.protect.reservedForOthersUsd, CAP - 0.05) && carry.allocation.slots.every((s) => near(s.shareUsd, (CAP - 0.05) / left)),
     `${carry.protect.reservedForOthersUsd}`)
   const released = prot({}, afterLast(D))
   check('🔴 손 실행 — 마지막 회차 창이 끝나면 남길 몫 0 (풀림)',
@@ -301,8 +304,10 @@ console.log('\n⑤ 배분의 사고 재현 — 🔴 하루를 요청 단위로 �
 // ─────────────────────────────────────────────────────────
 const LIM_SIM = (daily: number): BudgetLimits => ({ dailyUsd: daily, runRequestCap: 1_000_000, headroomMultiplier: 1.2 })
 /** 이 요청이 쓸 수 있는 폭 — `judgeSpend` 가 보는 값 그대로(적용 한도 − 쓴 것 − 열린 예약 − 남겨 둔 몫) */
-function roomOf(env: Record<string, string>, now: Date, today: LedgerEntry[], daily = CAP): number {
-  const d = supplySpendProtectAt({ env, now, todayEntries: today, dailyUsd: daily })
+function roomOf(
+  env: Record<string, string>, now: Date, today: LedgerEntry[], daily = CAP, slotHistory: Map<string, number[]> = new Map(),
+): number {
+  const d = supplySpendProtectAt({ env, now, todayEntries: today, dailyUsd: daily, slotHistory })
   const t = tallyOf(today)
   const cap = d.protect.ceilingUsd === null ? daily : Math.min(daily, d.protect.ceilingUsd)
   return cap - t.settledUsd - t.openReservedUsd - d.protect.reservedForOthersUsd
@@ -328,7 +333,7 @@ function simulate(o: { daily: number; events: readonly Ev[]; prefill?: LedgerEnt
       const want = Math.min(STEP, ev.demand - spent)
       if (want <= 1e-12) break
       const d = supplySpendProtectAt({ env: ev.env, now: ev.at, todayEntries: today, dailyUsd: o.daily })
-      if (shareAtStart[ev.name] === undefined) shareAtStart[ev.name] = d.allocation.shareUsd
+      if (shareAtStart[ev.name] === undefined) shareAtStart[ev.name] = d.allocation.slots.find((s) => s.label === d.slot)?.shareUsd ?? 0
       const v = judgeSpend({
         limits: LIM_SIM(o.daily), tally: tallyOf(today), runPaid: 0, reserve: R(want),
         ledgerOk: true, settleHold: null, unresolved: [], protect: o.unprotected === true ? null : d.protect,
@@ -447,8 +452,8 @@ const SCHED = SLOT_MIN.map((_, i) => sName(i))
   const manualSpent = [line({ usd: 0.2, kind: 'manual', slot: null })]
   const a = supplySpendProtectAt({ env: LABEL, now, todayEntries: manualSpent, dailyUsd: CAP })
   check('🔴 손 실행 지출 0.2 — 남은 회차가 나눌 예산이 그만큼 준다: 회차 몫 = (하루 예산 − 0.2) ÷ 남은 회차',
-    near(a.allocation.basisUsd, CAP - 0.2) && near(a.allocation.shareUsd, (CAP - 0.2) / k)
-    && near(roomOf(LABEL, now, manualSpent), (CAP - 0.2) / k), `${a.allocation.shareUsd}`)
+    near(a.allocation.basisUsd, CAP - 0.2) && a.allocation.slots.every((s) => near(s.shareUsd, (CAP - 0.2) / k))
+    && near(roomOf(LABEL, now, manualSpent), (CAP - 0.2) / k), `${a.allocation.slots[0]?.shareUsd}`)
   const overspent = [line({ usd: CAP + 0.2, kind: 'manual', slot: null })]
   const b = supplySpendProtectAt({ env: LABEL, now, todayEntries: overspent, dailyUsd: CAP })
   const v = judgeSpend({
@@ -456,20 +461,147 @@ const SCHED = SLOT_MIN.map((_, i) => sName(i))
     protect: b.protect,
   })
   check('🔴 손 실행 지출이 하루 예산을 넘은 장부 — 회차 몫 · 남길 몫이 0 에서 멈춘다(음수 아님) · 판정은 DAILY_EXHAUSTED',
-    b.allocation.basisUsd === 0 && b.allocation.shareUsd === 0 && b.protect.reservedForOthersUsd === 0
+    b.allocation.basisUsd === 0 && b.allocation.slots.every((s) => s.shareUsd === 0) && b.protect.reservedForOthersUsd === 0
     && b.allocation.slots.length === k && b.allocation.slots.every((s) => s.claimUsd === 0)
     && !v.ok && v.code === 'DAILY_EXHAUSTED', JSON.stringify(b.allocation.slots[0]))
-  const badCap = allocateScheduledReserve({ pending: pendingSlotsAt(now), capUsd: Number.NaN, todayEntries: [], ownSlot: null })
+  const badCap = allocateScheduledReserve({ pending: pendingSlotsAt(now), capUsd: Number.NaN, todayEntries: [], ownSlot: null, slotHistory: new Map() })
   check('🔴 하루 예산을 읽지 못한 값(NaN)은 0 으로 본다 — 남길 몫이 NaN 이 되지 않는다',
     badCap.basisUsd === 0 && badCap.reservedForOthersUsd === 0)
 }
 {
   // ⓕ 🔴 회차 이름은 날짜까지 같아야 그 회차다 — 어제 같은 시각 회차의 줄은 오늘 그 회차가 쓴 것이 아니다
   const yday = [line({ usd: 0.04, kind: 'scheduled', slot: slotLabel(D, LAST) })]
-  const al = allocateScheduledReserve({ pending: pendingSlotsAt(kst(`${D_NEXT}T00:05:00`)), capUsd: CAP, todayEntries: yday, ownSlot: null })
+  const al = allocateScheduledReserve({
+    pending: pendingSlotsAt(kst(`${D_NEXT}T00:05:00`)), capUsd: CAP, todayEntries: yday, ownSlot: null, slotHistory: new Map(),
+  })
   check(`🔴 00:05 — 새 날 회차 ${N}개 · 어제 회차 이름의 지출은 오늘 어느 회차의 지출로도 세지 않는다(남은 회차 밖 지출로 나눌 예산에서만 빠진다)`,
     al.slots.length === N && al.slots.every((s) => s.spentUsd === 0 && near(s.claimUsd, (CAP - 0.04) / N) && s.label.startsWith(D_NEXT)),
     al.slots.map((s) => `${s.label}=${s.claimUsd}`).join(','))
+}
+
+// ─────────────────────────────────────────────────────────
+console.log('\n⑤-2 회차 몫 = 그 회차 시각의 7일 실측 — 🔴 반례 다섯')
+// ─────────────────────────────────────────────────────────
+/** 회차 시각 열쇠(`HH:MM`) — 장부 `runSlot` 의 날짜 뒤 부분 */
+const hhmmOf = (i: number): string => slotLabel(D, i).slice(11)
+/** 모든 회차 시각에 같은 하루 지출 `usd` 를 `days` 날 넣은 이력 */
+const flatHistory = (usd: number, days: number, slots: readonly number[] = SLOT_MIN.map((_, i) => i)): Map<string, number[]> =>
+  new Map(slots.map((i) => [hhmmOf(i), Array.from({ length: days }, () => usd)]))
+{
+  /**
+   * ① 🔴 **2026-12-10 KST 01:15 재현** — 호스트 공급 장부의 그 회차 요청 55건(금액 · 요청 모양만)과 12-03~12-09 실측.
+   *    요청마다 실제 판정(`supplySpendProtectAt` → `judgeSpend`)을 지난다. 실제로 막힌 요청이 통과하면 정산액을 모르니
+   *    **예약액 전액**을 쓴 것으로 둔다(보수적). 몫과 무관하게 막힌 줄(회차 요청 상한)은 그대로 건너뛴다.
+   */
+  type Req = {
+    runner: string; requestNo: number; stage: LedgerEntry['stage']; model: string; at: string; slot: string
+    status: LedgerEntry['status']; blockCode: string | null; countedInputTokens: number; maxOutputTokens: number
+    reservedUsd: number | null; settledUsd: number | null
+  }
+  const fx = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures/supply-slot-share-20261210-0115.json'), 'utf-8')) as {
+    date: string; capUsd: number; history: Record<string, number[]>; requests: Req[]
+  }
+  const replay0115 = (slotHistory: Map<string, number[]>): { blocked: string[]; slots: Set<string | null>; spent: number } => {
+    const today: LedgerEntry[] = []
+    const blocked: string[] = []
+    const slots = new Set<string | null>()
+    for (const q of fx.requests) {
+      if (q.status === 'blocked' && q.blockCode !== 'SCHEDULED_RESERVE') continue
+      const r = q.reservedUsd === null
+        ? reserveOf({ model: q.model, countedInputTokens: q.countedInputTokens, maxOutputTokens: q.maxOutputTokens, headroomMultiplier: 1.2 })
+        : R(q.reservedUsd)
+      if (!r.known) throw new Error(`fixture 예약액을 내지 못했다 — ${q.model}`)
+      const d = supplySpendProtectAt({ env: LABEL, now: new Date(q.at), todayEntries: today, dailyUsd: fx.capUsd, ceilingUsd: fx.capUsd, slotHistory })
+      slots.add(d.slot)
+      const v = judgeSpend({
+        limits: LIM_SIM(fx.capUsd), tally: tallyOf(today), runPaid: 0, reserve: R(r.usd), ledgerOk: true, settleHold: null, unresolved: [],
+        protect: d.protect,
+      })
+      if (!v.ok) { blocked.push(`${q.runner}#${q.requestNo}:${v.code}`); continue }
+      today.push(line({ usd: q.settledUsd ?? r.usd, kind: d.kind, slot: d.slot, at: new Date(q.at) }))
+    }
+    return { blocked, slots, spent: tallyOf(today).settledUsd }
+  }
+  const eq = replay0115(new Map())
+  const nw = replay0115(new Map(Object.entries(fx.history).map(([k, v]) => [k, [...v]])))
+  check('fixture 전제 — 55건이 모두 12-10 01:15 정기 회차로 판정된다 · 그 회차 이력 표본이 측정 기준 이상이다',
+    fx.requests.length === 55 && eq.slots.size === 1 && eq.slots.has(`${fx.date} 01:15`)
+    && (fx.history['01:15']?.length ?? 0) >= SLOT_SHARE_MIN_SAMPLES, [...eq.slots].join(','))
+  check('🔴 [12-10 01:15 · 옛 식] 이력 없이(= 남은 예산 ÷ 남은 회차) 재생하면 실제처럼 초안 요청 22번부터 SCHEDULED_RESERVE 9건',
+    eq.blocked.length === 9 && eq.blocked[0] === 'd#22:SCHEDULED_RESERVE' && eq.blocked.every((b) => b.endsWith(':SCHEDULED_RESERVE')),
+    eq.blocked.join(' '))
+  check('🔴 [12-10 01:15 · 새 식] 7일 실측 몫이면 보류 0 — 막혔던 9건도 나가고 하루 천장 안이다',
+    nw.blocked.length === 0 && nw.spent <= fx.capUsd, `${nw.blocked.join(' ')} spent=${nw.spent}`)
+}
+{
+  // ② 🔴 몫 합(배수 × 실측)이 남은 예산을 넘는 날 — 비례로 줄여 자기 여력이 음수가 되지 않는다
+  const heavy = flatHistory(CAP, SLOT_SHARE_MIN_SAMPLES)
+  const now = slotAt(D, MID, 5)
+  const p = supplySpendProtectAt({ env: LABEL, now, dailyUsd: CAP, slotHistory: heavy })
+  const sum = p.allocation.slots.reduce((s, x) => s + x.shareUsd, 0)
+  check('🔴 [비례 축소] 회차마다 실측이 하루 예산만큼인 이력 — 몫 합 = 남은 예산 · 비율 < 1 · 이 회차 여력 = 자기 몫(≥ 0)',
+    p.allocation.scale < 1 && near(sum, CAP) && p.allocation.slots.every((x) => x.measured)
+    && near(roomOf(LABEL, now, [], CAP, heavy), CAP / (N - MID)) && roomOf(LABEL, now, [], CAP, heavy) >= 0,
+    `scale=${p.allocation.scale} sum=${sum} room=${roomOf(LABEL, now, [], CAP, heavy)}`)
+}
+{
+  // ③ 🔴 표본 부족(기준 미만)과 새 회차 시각(#964 의 00:05 처럼 이력 0) — 둘 다 미측정이다
+  const slots14: SlotKst[] = [{ hour: 0, minute: 5 }, ...SUPPLY_RUN_SLOTS_KST]
+  const NEW = '00:05'
+  const SHORT = hhmmOf(MID)
+  const h = flatHistory(0.01, SLOT_SHARE_MIN_SAMPLES)
+  h.set(SHORT, [0.01, 0.01]) // 🔴 숫자로 적는다 — 기준 상수에서 빼면 기준을 바꾼 변이를 못 잡는다
+  const p = supplySpendProtectAt({ env: LABEL, now: atMin(D, 6), dailyUsd: CAP, slots: slots14, slotHistory: h })
+  const byTime = new Map(p.allocation.slots.map((x) => [x.label.slice(11), x]))
+  const measuredShare = 0.01 * SLOT_SHARE_HEADROOM
+  const unmeasuredWant = (CAP - (slots14.length - 2) * measuredShare) / 2
+  check(`🔴 [미측정] 새 회차 시각 ${NEW}(표본 0) · 표본 2일 회차(기준 ${SLOT_SHARE_MIN_SAMPLES}일)는 미측정 — 둘이 측정 몫을 뺀 나머지를 똑같이 나눈다`,
+    p.slot === `${D} ${NEW}` && byTime.get(NEW)?.measured === false && byTime.get(SHORT)?.measured === false
+    && near(byTime.get(NEW)?.shareUsd ?? -1, unmeasuredWant) && near(byTime.get(SHORT)?.shareUsd ?? -1, unmeasuredWant)
+    && [...byTime.entries()].filter(([t]) => t !== NEW && t !== SHORT).every(([, x]) => x.measured && near(x.shareUsd, measuredShare)),
+    p.allocation.slots.map((x) => `${x.label.slice(11)}=${x.shareUsd.toFixed(4)}${x.measured ? '' : '(미)'}`).join(' '))
+  const none = supplySpendProtectAt({ env: LABEL, now: slotAt(D, MID, 5), dailyUsd: CAP, slotHistory: new Map() })
+  check('[미측정] 이력이 하나도 없으면 전부 미측정 — 남은 예산 ÷ 남은 회차(옛 식과 같다)',
+    none.allocation.slots.every((x) => !x.measured && near(x.shareUsd, CAP / (N - MID))))
+}
+{
+  // ④ 🔴 몫 밖에 남는 예산은 먼저 온 정기 회차가 쓴다 — 자기 몫을 다 쓴 회차도 남이 남긴 것을 쓴다
+  const light = flatHistory(0.002, SLOT_SHARE_MIN_SAMPLES)
+  const now = slotAt(D, MID, 10)
+  const own = slotLabel(D, MID)
+  const ownShare = 0.002 * SLOT_SHARE_HEADROOM
+  const spent = [line({ usd: ownShare * 3, kind: 'scheduled', slot: own })]
+  const room = roomOf(LABEL, now, spent, CAP, light)
+  const othersClaim = (N - MID - 1) * ownShare
+  check('🔴 [선착순] 자기 몫의 3배를 이미 쓴 회차 — 여력 = 하루 예산 − 쓴 것 − 다른 회차 몫(> 0) · 요청이 나간다',
+    near(room, CAP - ownShare * 3 - othersClaim) && room > STEP
+    && judgeSpend({
+      limits: LIM_SIM(CAP), tally: tallyOf(spent), runPaid: 0, reserve: R(STEP), ledgerOk: true, settleHold: null, unresolved: [],
+      protect: supplySpendProtectAt({ env: LABEL, now, todayEntries: spent, dailyUsd: CAP, slotHistory: light }).protect,
+    }).ok, `room=${room}`)
+}
+{
+  // ⑤ 🔴 손 실행(정기 표식 없음) — 남은 회차 몫을 전부 남긴다. 몫 밖 예산만 쓸 수 있다
+  const h = flatHistory(0.03, SLOT_SHARE_MIN_SAMPLES)
+  const now = gapAfter(D, MID)
+  const m = supplySpendProtectAt({ env: {}, now, dailyUsd: CAP, slotHistory: h })
+  const claims = m.allocation.slots.reduce((s, x) => s + x.claimUsd, 0)
+  check('🔴 [손 실행] 남은 회차 전부의 남은 몫을 남긴다 — 남길 몫 = 남은 회차 몫 합 · 여력 = 하루 예산 − 그 합',
+    m.kind === 'manual' && m.allocation.slots.length === N - NEXT && near(claims, (N - NEXT) * 0.03 * SLOT_SHARE_HEADROOM)
+    && near(m.protect.reservedForOthersUsd, claims) && near(roomOf({}, now, [], CAP, h), CAP - claims),
+    `${m.protect.reservedForOthersUsd} vs ${claims}`)
+}
+{
+  // 이력 묶음 — 0 과 「안 셌다」를 섞지 않는다 · 열쇠는 회차 시각
+  const dayA = [line({ usd: 0.02, kind: 'scheduled', slot: '2026-09-25 08:35' }), line({ usd: 0.01, kind: 'scheduled', slot: '2026-09-25 08:35' })]
+  const dayB = [
+    line({ usd: 0.03, kind: 'scheduled', slot: '2026-09-26 08:35' }),
+    line({ usd: 9, kind: 'scheduled', slot: '2026-09-26 12:35', status: 'blocked' }),
+    line({ usd: 0.5, kind: 'manual', slot: null }),
+  ]
+  const hist = slotHistoryFrom([dayA, [], dayB])
+  check('🔴 [이력] 날마다 회차 시각별 지출 합 — 장부가 빈 날 · 요청이 전부 막힌 회차 · 손 실행은 표본이 아니다(0 을 넣지 않는다)',
+    JSON.stringify([...hist.entries()]) === JSON.stringify([['08:35', [0.03, 0.03]]]), JSON.stringify([...hist.entries()]))
 }
 
 // ─────────────────────────────────────────────────────────
@@ -515,7 +647,7 @@ const at = (t: Date) => () => t
 const limOf = (dailyUsd: number): BudgetLimits => ({ dailyUsd, runRequestCap: 1000, headroomMultiplier: HEAD })
 const protectOf = (env: Record<string, string | undefined>) =>
   (t: Date, ctx: ProtectContext): ProtectDecision => supplySpendProtectAt({
-    env, now: t, todayEntries: ctx.todayEntries, dailyUsd: ctx.dailyUsd,
+    env, now: t, todayEntries: ctx.todayEntries, dailyUsd: ctx.dailyUsd, slotHistory: ctx.slotHistory,
   })
 const blockedCodes = (dir: string, date: string): string[] => {
   try {
@@ -684,8 +816,9 @@ const K_LEFT = N - NEXT
     SUPPLY_PROTECT_TEST_SEAM.clock = () => T_IN
     const s3 = new SupplyLlmSession({ runId: 'F3', limits: lim, now: at(T_IN) })
     check('공급 job 라벨 + 회차 창 안 → 정기 → 통과', await runCalls(s3, 1) === 1)
-    check('🔴 운영 경로의 판정 사유에 남은 예산 · 남은 회차 수 · 회차 몫이 적힌다',
-      new RegExp(`남은 예산 \\$[\\d.]+ ÷ 남은 회차 ${K_LEFT}개 = 회차 몫 \\$[\\d.]+`).test(s3.describe()) && s3.describe().includes('정기'),
+    check('🔴 운영 경로의 판정 사유에 남은 예산 · 남은 회차 수(실측 · 미측정) · 이 회차 몫이 적힌다',
+      new RegExp(`남은 예산 \\$[\\d.]+ · 남은 회차 ${K_LEFT}개\\(7일 실측 \\d+ · 미측정 \\d+[^)]*\\) · 이 회차 몫 \\$[\\d.]+`).test(s3.describe())
+      && s3.describe().includes('정기'),
       s3.describe())
     delete process.env[LAUNCHD_LABEL_ENV]
     const s4 = new SupplyLlmSession({ runId: 'F4', limits: lim, now: at(T_IN) })
@@ -697,7 +830,7 @@ const K_LEFT = N - NEXT
      */
     SUPPLY_PROTECT_TEST_SEAM.clock = null
     const viaEnv = supplyProtectFromEnv({ ...LABEL, SORAN_RUN_AT: slotAt(D, MID, 5).toISOString() })(T_GAP,
-      { todayEntries: [], dailyUsd: 0.5, sessionStartedAt: T_GAP })
+      { todayEntries: [], dailyUsd: 0.5, sessionStartedAt: T_GAP, slotHistory: new Map() })
     check('🔴 운영 보호 판정(supplyProtectFromEnv)은 SORAN_RUN_AT 에 창 안 시각을 적어도 벽시계(창 밖)를 본다 — 손 실행',
       viaEnv.kind === 'manual' && viaEnv.protect !== null)
   } finally {
@@ -774,6 +907,7 @@ const K_LEFT = N - NEXT
   const ceiling = supplyApprovedDailyUsdOf(DG) ?? 0
   const al = allocateScheduledReserve({
     pending: pendingSlotsAt(slotAt(DG, NEXT, 30)), capUsd: ceiling, todayEntries: day.ok ? day.entries : [], ownSlot: own,
+    slotHistory: new Map(),
   })
   const ownRow = al.slots.find((x) => x.label === own)
   const spentAll = day.ok ? tallyOf(day.entries).settledUsd + tallyOf(day.entries).openReservedUsd : 0
@@ -784,9 +918,10 @@ const K_LEFT = N - NEXT
 }
 {
   /**
-   * ⓗ 🔴 **지난 날 장부 — 배분은 오늘 장부만 읽는다.**
-   *    회차 몫은 오늘 장부(남은 예산)와 시각(남은 회차)에서만 나온다. 며칠 전 장부가 깨져도 정기 회차는 돈다.
-   *    어제 장부는 회차 집계(자정을 넘긴 회차의 요청 수)가 읽으므로, 깨졌으면 `LEDGER_ERROR` 다.
+   * ⓗ 🔴 **지난 날 장부 — 깨진 날은 몫 실측의 표본에서 빠질 뿐이다.**
+   *    회차 몫은 오늘 장부(남은 예산) · 시각(남은 회차) · 지난 7일 실측(세션 시작 1회)에서 나온다. 며칠 전 장부가 깨져도
+   *    그날이 표본에서 빠지고 정기 회차는 돈다. 어제 장부는 회차 집계(자정을 넘긴 회차의 요청 수)도 읽으므로,
+   *    깨졌으면 `LEDGER_ERROR` 다.
    */
   const D6 = '2026-10-06'
   const once = async (brokenDate: string): Promise<{ ok: boolean; code: string }> => {
@@ -798,10 +933,40 @@ const K_LEFT = N - NEXT
     return { ok: r.ok, code: r.errorCode ?? '' }
   }
   const old = await once('2026-10-03')
-  check('[지난 장부] 사흘 전 장부가 깨져도 정기 회차는 돈다 — 배분은 지난 날 장부를 읽지 않는다', old.ok, old.code)
+  check('[지난 장부] 사흘 전 장부가 깨져도 정기 회차는 돈다 — 깨진 날은 몫 실측 표본에서 빠진다', old.ok, old.code)
   const yesterday = await once('2026-10-05')
   check('🔴 [지난 장부] 어제 장부가 깨졌으면 회차 집계부터 못 읽어 LEDGER_ERROR — 정기 회차도 멈춘다',
     !yesterday.ok && yesterday.code.endsWith('LEDGER_ERROR'), yesterday.code)
+}
+{
+  /**
+   * ⓗ-2 🔴 **몫 실측은 세션이 지난 장부에서 읽어 판정에 넘긴다 — 세션 시작 1회.**
+   *    지난 3일 장부에 회차마다 아주 적은 지출을 적어 두면, 뒤 회차들의 몫이 작아져 이 회차는 똑같이 나눈 몫보다 많이 쓴다.
+   *    요청을 여러 번 보내도 지난 장부를 다시 읽지 않는다(오늘 장부는 요청마다 잠금 안에서 읽는다).
+   */
+  const DH = '2026-10-06'
+  const dir = mkdtempSync(join(tmpdir(), 'reserve-h2-'))
+  for (let back = 1; back <= SLOT_SHARE_MIN_SAMPLES; back += 1) {
+    const day = new Date(Date.parse(`${DH}T00:00:00.000Z`) - back * 86_400_000).toISOString().slice(0, 10)
+    SLOT_MIN.forEach((_, i) => appendLedgerLine(ledgerPathOf(dir, day), line({ usd: 1e-5, kind: 'scheduled', slot: slotLabel(day, i) })))
+  }
+  const todayPath = ledgerPathOf(dir, DH)
+  let pastReads = 0
+  const io: LedgerIo = {
+    ...REAL_LEDGER_IO,
+    readDay: (p) => { if (p !== todayPath) pastReads += 1; return REAL_LEDGER_IO.readDay(p) },
+  }
+  const s = new SupplyLlmSession({ runId: 'HIST', dir, io, limits: limOf(K_LEFT * SH), now: at(slotAt(DH, NEXT, 5)), protectAt: supplyProtectFromEnv(LABEL) })
+  const readsAtStart = pastReads
+  const ok = await runCalls(s, 6)
+  check('🔴 [이력 연결] 지난 3일 실측이 작은 뒤 회차들 — 이 회차는 똑같이 나눈 몫(요청 수)보다 많이 나간다',
+    ok > fits(SH) && K_LEFT >= 2, `ok=${ok} fits(SH)=${fits(SH)}`)
+  check(`🔴 [세션 1회] 지난 장부는 세션을 만들 때 ${SCHEDULED_COST_LOOKBACK_DAYS}일치를 한 번 읽는다 — 요청 6건 동안 다시 읽지 않는다`,
+    readsAtStart === SCHEDULED_COST_LOOKBACK_DAYS && pastReads === readsAtStart, `start=${readsAtStart} end=${pastReads}`)
+  const direct = slotHistoryOfLedger(REAL_LEDGER_IO, dir, DH)
+  check('[이력 연결] 세션이 쓰는 읽기 함수는 오늘 파일을 넣지 않고 지난 날마다 회차 시각별 표본 하나를 만든다',
+    direct.size === N && [...direct.values()].every((v) => v.length === SLOT_SHARE_MIN_SAMPLES), `${direct.size}`)
+  rmSync(dir, { recursive: true, force: true })
 }
 {
   /**
@@ -822,7 +987,7 @@ const K_LEFT = N - NEXT
   check('정시 회차(회차 시각 2초 뒤 시작 · 25분 뒤 요청) → 그 정기 회차', kindOf(slotAt(D6, A, 25), startA).slot === slotLabel(D6, A))
   check('🔴 시작 시각을 모름(null) → 손 실행', kindOf(slotAt(D6, A, 25), null).kind === 'manual')
   // 운영 판정(supplyProtectFromEnv)이 시작 시각을 실제로 넣는다
-  const ctx = (sessionStartedAt: Date): ProtectContext => ({ todayEntries: [], dailyUsd: 0.3, sessionStartedAt })
+  const ctx = (sessionStartedAt: Date): ProtectContext => ({ todayEntries: [], dailyUsd: 0.3, sessionStartedAt, slotHistory: new Map() })
   check('🔴 부모 SORAN_RUN_AT=앞 회차 · 깨어난 뒤 띄운 자식(세션은 뒤 회차 창) → 손 실행 (이른 쪽 시작 시각)',
     supplyProtectFromEnv({ ...LABEL, SORAN_RUN_AT: startA.toISOString() })(slotAt(D6, B, 4), ctx(slotAt(D6, B, 3))).kind === 'manual')
   check('SORAN_RUN_AT 없음 · 세션과 요청이 같은 회차 창 → 그 정기 회차',
