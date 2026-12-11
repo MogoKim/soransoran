@@ -430,7 +430,7 @@ console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑦ 원천 목록 — 쫑알 1쪽부터 · 유머 게시판 없음 · 카페 하루 상한 합 = 계정 상한 · 13바퀴')
+console.log('\n⑦ 원천 목록 — 쫑알 1쪽부터 · 유머 게시판 없음 · 카페 하루 상한 합 = 계정 상한 · 14바퀴')
 // ─────────────────────────────────────────────────────────
 {
   const jjong = findSource('remonterrace')!
@@ -438,8 +438,8 @@ console.log('\n⑦ 원천 목록 — 쫑알 1쪽부터 · 유머 게시판 없�
   check('🔴 쫑알은 1쪽(가장 새 글)부터 읽는다', jjong.menuId === '23' && jjong.maxListPages >= 1)
   check('🔴 유머 게시판을 읽지 않는다', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56'))
   check('wgang 전체글보기 · 50줄 쪽 상한 2 · newest(되돌림) 1쪽', wgang.menuId === '0' && wgang.maxListPages === 2 && wgang.newest.maxListPages === 1)
-  check('🔴 카페 하루 상한 합이 계정 상한(300) 안 · 바퀴 13회',
-    COLLECT_SOURCES.reduce((n, c) => n + c.dailyRequests, 0) <= ACCOUNT_DAILY_REQUESTS && CYCLES.length === 13)
+  check('🔴 카페 하루 상한 합이 계정 상한(300) 안 · 바퀴 14회(23:50 바퀴 · 2026-12-07)',
+    COLLECT_SOURCES.reduce((n, c) => n + c.dailyRequests, 0) <= ACCOUNT_DAILY_REQUESTS && CYCLES.length === 14)
 }
 
 // ─────────────────────────────────────────────────────────

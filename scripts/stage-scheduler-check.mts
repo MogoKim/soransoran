@@ -153,16 +153,16 @@ console.log(`   유효 발행 분 ${valid.length}개 (격자 ${GRID.gridMinutes}
     COMMENT_RUNNER_SLOTS.every((x) => x.minute % 20 === 7) && perHour.every((n) => n === 3)
     && mins.includes(8 * 60 + 7), perHour.join(','))
 }
-// 🔴 (2026-11-23) 발행 창은 하루 전체 — 00:00 부터 마지막 10분 틱(23:50)까지. 자정을 넘는 댓글 회차까지 세면 모든 틱이 유효하다
-check(`🔴 운영 창 = 하루 전체(${cycleLabel(PUBLISH_WINDOW_START_MINUTE)}~${cycleLabel(PUBLISH_WINDOW_END_MINUTE)}) · 유효 발행 분 = 그 창의 10분 틱 전부 ${valid.length}개`,
+// 🔴 (2026-11-23) 발행 창은 하루 전체 — 00:00 부터 마지막 틱(2026-12-07 5분 격자 · 23:55)까지. 자정을 넘는 댓글 회차까지 세면 모든 틱이 유효하다
+check(`🔴 운영 창 = 하루 전체(${cycleLabel(PUBLISH_WINDOW_START_MINUTE)}~${cycleLabel(PUBLISH_WINDOW_END_MINUTE)}) · 유효 발행 분 = 그 창의 ${GRID.gridMinutes}분 틱 전부 ${valid.length}개`,
   PUBLISH_WINDOW_START_MINUTE === 0 && PUBLISH_WINDOW_END_MINUTE === 24 * 60 - GRID.gridMinutes
   && valid.length === 24 * 60 / GRID.gridMinutes && valid[0] === 0 && valid.at(-1) === PUBLISH_WINDOW_END_MINUTE
   && cap === valid.length * GRID.perRunMax)
 check('유효 발행 분은 전부 창 안 · 격자 위 · 60분 안 댓글 3회',
   valid.every((m) => m >= PUBLISH_WINDOW_START_MINUTE && m <= PUBLISH_WINDOW_END_MINUTE && m % GRID.gridMinutes === 0
     && commentCoverageOf(m, GRID).runs >= GRID.attempts))
-// 🔴 R1 — 댓글 덮개는 자정을 넘는 회차(다음 날 :07 · :27)도 센다. 23:30 · 23:50 자리가 시도 3회를 채운다
-for (const m of [23 * 60 + 30, 23 * 60 + 50]) {
+// 🔴 R1 — 댓글 덮개는 자정을 넘는 회차(다음 날 :07 · :27 · :47)도 센다. 23:30 · 마지막 틱 23:55 자리가 시도 3회를 채운다
+for (const m of [23 * 60 + 30, 23 * 60 + 55]) {
   const c = commentCoverageOf(m, GRID)
   check(`🔴 ${cycleLabel(m)} 자리 — 60분 안 댓글 시도 ${c.runs}회 = ${GRID.attempts}회 (자정 넘는 회차 포함 · 첫 대기 ${c.firstWait}분)`,
     c.runs === GRID.attempts && c.firstWait !== null && c.firstWait <= COMMENT_RUNNER_MAX_GAP_MINUTES)
@@ -186,7 +186,7 @@ for (const s of ['d20', 'd30', 'd50'] as const) {
   const d = cycleSlotsOf(genericDailyTarget(s))
   check(`🔴 ${s} 러너 프로필 슬롯 = 바퀴 비중 자리(cycleSlotsOf) 그대로 — 숫자는 바퀴 표 한 곳`,
     d.ok && JSON.stringify(d.slots) === JSON.stringify(profileOf(s).slots))
-  // 🔴 바퀴마다 몫(cycleQuotas)만큼 · 그 바퀴의 공개 창 안 — 22:20 바퀴의 자정 넘는 자리는 다음 날 앞자리로 감긴다
+  // 🔴 바퀴마다 몫(cycleQuotas)만큼 · 그 바퀴의 공개 창 안 — 23:50 바퀴의 자리(00:10~)는 그 달력일 앞자리로 감긴다
   const mins = profileOf(s).slots.map(minuteOfDay)
   const quotas = cycleQuotas(genericDailyTarget(s))
   const perCycle = CYCLES.map((_, i) => {
@@ -200,19 +200,20 @@ for (const s of ['d20', 'd30', 'd50'] as const) {
 }
 check('🔴 GitHub 예약 합집합은 d1~d10 그대로 10회 — D20 이상은 로컬 heartbeat 격자로 돈다(yml 불변)', allStageCronLines().length === 10)
 const g100 = genericProfileOf('d100', GRID)
-// 🔴 d100 을 막는 것은 용량(144 ≥ 100)이 아니라 바퀴 몫 — 짧은 바퀴의 공개 창 틱 수보다 몫이 크다(D100 일)
-check(`🔴 [blocker 실측] d100 은 지금 러너로 담을 수 없다 — 바퀴 몫 > 그 바퀴 틱 (용량 ${cap} ≥ 100 이라 용량 부족은 아니다)`,
-  !g100.ok && g100.problems.some((p) => p.includes('바퀴 몫')) && cap >= 100,
+// 🔴 (2026-12-07 판정 4) 10분 격자에서는 바퀴 몫이 짧은 바퀴의 틱을 넘어 d100 이 담기지 않았다(10:00 · 11:20 · 12:20 · 17:20).
+//    5분 격자 · 앞에서부터면 14바퀴 전부 담긴다 — 자리 100칸 · 격자 · 창 · 첫 댓글 3회 계약까지 통과(러너 단계 배선은 따로다)
+check(`🔴 d100 은 5분 격자에서 담긴다 — 자리 100칸 · 일반 프로필 계약 통과 · 용량 ${cap} ≥ 100`,
+  g100.ok && g100.profile.slots.length === 100 && cap >= 100,
   g100.ok ? '' : g100.problems.join(' / '))
 // 🔴 댓글 회차가 끊긴 격자(옛 08:07~22:00 창)에서는 22시에 가까운 슬롯이 시도 3회가 안 된다 — 자정을 감아 세도 그대로 막는다
 check('반례 — 댓글 회차가 22시에 끝나는 격자에서 21:40 슬롯은 시도 3회가 안 돼 계약 위반', verifyGenericProfile({
   dailyTarget: 1, postsPerWeek: 1, minDaysBetween: 5, slots: [{ hour: 21, minute: 40, count: 1 }],
 }, { ...GRID, commentSlots: GRID.commentSlots.filter((c) => minuteOfDay(c) >= 8 * 60 && minuteOfDay(c) <= 22 * 60) })
   .some((p) => p.includes('댓글 시도')))
-check('반례 — 격자 밖 분(09:35)은 계약 위반', verifyGenericProfile({
-  dailyTarget: 1, postsPerWeek: 1, minDaysBetween: 5, slots: [{ hour: 9, minute: 35, count: 1 }],
+check('반례 — 격자 밖 분(09:37)은 계약 위반', verifyGenericProfile({
+  dailyTarget: 1, postsPerWeek: 1, minDaysBetween: 5, slots: [{ hour: 9, minute: 37, count: 1 }],
 }, GRID).some((p) => p.includes('격자')))
-check('반례 — 목표 0 · 101 · 소수는 만들지 않는다', !cycleSlotsOf(0).ok && !cycleSlotsOf(101).ok && !cycleSlotsOf(2.5).ok)
+check('반례 — 목표 0 · 123(17:20 바퀴 13편 > 12틱 · 담는 끝은 119) · 소수는 만들지 않는다', !cycleSlotsOf(0).ok && !cycleSlotsOf(123).ok && !cycleSlotsOf(2.5).ok)
 
 // ─────────────────────────────────────────────────────────
 section('④ preflight — slot-valid 기회 · 처리량 · 지연 · 계약 유효 Persona · 비용 상한 · 러너')
@@ -665,8 +666,9 @@ for (const s of ['d3', 'd5', 'd10', 'd20', 'd30', 'd50'] as const) {
 }
 const pf100 = judgeNextPreflight('d100', factsFor('d100'), GRID)
 console.log(`   d100: ${pf100.verdict} [${pf100.codes.join(',')}] · 댓글 감당 ${pf100.counts.commentAffordable}건/day`)
-check('🔴 [blocker 실측] d100 — 바퀴 몫이 짧은 바퀴의 틱에 담기지 않아(SLOTS_INFEASIBLE) 자동 통과하지 않는다 · 하루 용량(144)은 모자라지 않다',
-  pf100.verdict === 'FAIL' && pf100.codes.includes('SLOTS_INFEASIBLE') && !pf100.codes.includes('PUBLISH_CAPACITY_SHORT'),
+// 🔴 (2026-12-07) 5분 격자에서 SLOTS_INFEASIBLE 이 사라진다. 그래도 d100 은 러너 단계가 아니라 controller 가 열지 않는다(S1)
+check('🔴 d100 — 5분 격자에서는 자리가 담겨 SLOTS_INFEASIBLE · PUBLISH_CAPACITY_SHORT 가 없다(하루 용량 288)',
+  !pf100.codes.includes('SLOTS_INFEASIBLE') && !pf100.codes.includes('PUBLISH_CAPACITY_SHORT') && pf100.counts.publishCapacity === 288,
   `[${pf100.codes.join(',')}] 용량 ${String(pf100.counts.publishCapacity)}`)
 /**
  * 🔴 **세 갈래** (PR1b · 2026-11-06 · canon §3.1·§3.2·§9):
@@ -1134,10 +1136,10 @@ section('⑥ 러너 연결 — consumer env → 러너 설정 · catch-up · 발
   const now = new Date(`${t.decision.kstDate}T${String(first.hour).padStart(2, '0')}:${String(first.minute).padStart(2, '0')}:00+09:00`)
   const cu = judgeCatchUp({ stage: sc.releaseStage, now, trigger: 'local', cron: null, publishedToday: 0 })
   check(`러너 — ${cycleLabel(minuteOfDay(first))} heartbeat 가 d20 첫 슬롯을 낸다(1건 · 새벽 자리)`, cu.run && cu.allowed === 1 && minuteOfDay(first) < 8 * 60)
-  // 🔴 창은 하루 전체 — 22:10 의 밀린 몫은 메우고, 마지막 틱(23:50) 뒤의 backlog 는 버린다(다음 날로 끌고 가지 않는다)
-  const lateIn = judgeCatchUp({ stage: 'd20', now: new Date(`${t.decision.kstDate}T22:10:00+09:00`), trigger: 'local', cron: null, publishedToday: 19 })
-  const late = judgeCatchUp({ stage: 'd20', now: new Date(`${t.decision.kstDate}T23:51:00+09:00`), trigger: 'local', cron: null, publishedToday: 19 })
-  check('🔴 러너 — 22:10 밀린 몫은 창 안이라 낸다 · 마지막 틱(23:50) 넘은 backlog 는 버린다', lateIn.run && lateIn.allowed === 1 && !late.run, late.reason)
+  // 🔴 창은 하루 전체 — 마지막 자리(22:40) 뒤 23:30 의 밀린 몫은 메우고, 마지막 틱(23:55) 뒤의 backlog 는 버린다(다음 날로 끌고 가지 않는다)
+  const lateIn = judgeCatchUp({ stage: 'd20', now: new Date(`${t.decision.kstDate}T23:30:00+09:00`), trigger: 'local', cron: null, publishedToday: 19 })
+  const late = judgeCatchUp({ stage: 'd20', now: new Date(`${t.decision.kstDate}T23:56:00+09:00`), trigger: 'local', cron: null, publishedToday: 19 })
+  check('🔴 러너 — 23:30 밀린 몫은 창 안이라 낸다 · 마지막 틱(23:55) 넘은 backlog 는 버린다', lateIn.run && lateIn.allowed === 1 && !late.run, `${lateIn.reason} / ${late.reason}`)
   check('🔴 발행 트랜잭션 천장 — 같은 env 로 d20 · d10 env 면 d20 요청도 d10 으로 누른다(옛 canary 키는 무시)',
     boundedReleaseStage('d20', env, now) === 'd20'
     && boundedReleaseStage('d20', markedStageEnv({ [CAPACITY_ENV]: 'd10', [RELEASE_ENV]: 'd10', SORAN_RELEASE_CANARY_STAGE: 'd20', SORAN_RELEASE_CANARY_DATE: t.decision.kstDate }), now) === 'd10')

@@ -68,7 +68,8 @@ const kst = (s: string): Date => new Date(`${s}+09:00`)
 const LABEL = { [LAUNCHD_LABEL_ENV]: SUPPLY_PROCESS_LAUNCHD_LABEL }
 
 // ── 회차 시각 — 🔴 전부 정본 시각표에서 계산한다 ──
-const SLOT_MIN = SUPPLY_RUN_SLOTS_KST.map((s) => s.hour * 60 + s.minute)
+// 🔴 달력일 순서로 정렬한다 — 시각표는 바퀴 순서라 23:50 바퀴의 00:05 회차가 배열 끝에 있다(장부 · 예산은 달력일로 센다)
+const SLOT_MIN = SUPPLY_RUN_SLOTS_KST.map((s) => s.hour * 60 + s.minute).sort((a, b) => a - b)
 const N = SLOT_MIN.length
 const WINDOW_MIN = SUPPLY_RUN_WINDOW_MS / 60_000
 const LAST = N - 1

@@ -184,7 +184,7 @@ plist 는 계속 돌지만 수집이 일어나지 않는다.
   회차 기록에 `listFallback: LIST_ANON_BLOCKED` 가 남는다. 되돌림은 표의 `selection` 한 칸을 `newest` 로.
 - **얼마나**: 바퀴의 본문 수는 수집기가 목록을 본 뒤 정한다(`cycleDetailQuota`) — 남은 하루 예산(남은 바퀴마다 회원 확인 ·
   계정 창 목록(`newest` 만) · 본문 1건을 먼저 뗀다)을 "이 바퀴 후보 : 어제 같은 고르는 방식 바퀴들이 본 후보" 비율로 나눈다.
-  13바퀴가 어떻게 돌아도 카페 상한 · 계정 상한을 넘지 않는다(`collect:sources-check` 가 최악의 경우까지 잰다).
+  하루 14바퀴가 어떻게 돌아도 카페 상한 · 계정 상한을 넘지 않는다(`collect:sources-check` 가 최악의 경우까지 잰다).
   목록은 1쪽부터, 그 쪽의 가장 오래된 일반 글이 후보 창(앞 바퀴 목록 시각 − 1시간 · 최대 4시간)보다 새로우면 다음 쪽.
   본문은 쓴 지 1시간 넘은 후보를 시간당 댓글 순으로 골라 역순(가장 좋은 글 마지막)으로 연다.
 - **열기 전에 보기**: 배포 전 로그인 없는 창 목록만 확인하려면 `--live --list-probe` — 목록 최대 2쪽 · 본문 · 회원 확인 · 파일 · 회차 기록 0.
@@ -214,8 +214,8 @@ npx tsx scripts/micro-seed-navercafe-run.mts
 |---|---|---|
 | `navercafe-collect` | 네이버 카페 수집(원천 목록을 차례로) | 바퀴 시각 — `cycle-schedule.ts` 의 `CYCLES` |
 | `supply-process` | 공급 처리(글 만들기) | 바퀴마다 수집 시작 뒤 `SUPPLY_AFTER_COLLECT_MINUTES` 분 — `cycle-schedule.ts` |
-| `stage-controller` | 그날 단계 결정 | 01:50 · 02:10 · 02:30 · 02:45 · 02:48 (5회 — 결정은 하루 한 번만 저장된다 · 기준은 `cycle-schedule.ts` 의 `STAGE_DECISION_BASE_MINUTE`) |
-| `original-post-runner` | 글 발행 | 00:00~23:50 10분마다 (144회 · 한 회차 1편 · 자리는 바퀴 비중 `cycleSlots`) |
+| `stage-controller` | 그날 단계 결정 | 02:50 · 03:10 · 03:30 · 03:45 · 03:48 (5회 — 결정은 하루 한 번만 저장된다 · 기준은 `cycle-schedule.ts` 의 `STAGE_DECISION_BASE_MINUTE`) |
+| `original-post-runner` | 글 발행 | 00:00~23:55 5분마다 (288회 · 한 회차 1편 · 자리는 바퀴 창 앞에서부터 `cycleSlots`) |
 | `persona-comment-runner` | 첫 댓글 · 추가 댓글 | 하루 24시간 :07 · :27 · :47 (72회) |
 | `auto-ready-audit` | 발행 뒤 감사 | 00:10~23:40 30분마다 (48회) |
 | `runner-recover` | 놓친 회차 복구 | 30분마다 |

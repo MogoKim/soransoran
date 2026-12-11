@@ -31,6 +31,7 @@ export function renderSupplyTemplate(): string {
     만드는 곳  scripts/lib/supply-process-template.mts (npm run launchd:supply-template -- --write)
     회차 시각  src/lib/cycle-schedule.ts — 수집 바퀴(CYCLES ${CYCLES.length}회)마다 수집 시작 ${SUPPLY_AFTER_COLLECT_MINUTES}분 뒤 한 번
                (${times})
+               바퀴 순서 그대로다 — 23:50 바퀴의 공급은 24:05 가 아니라 00:05(새 날 첫 회차 · 비용은 그 날 장부)
     회차 창    ${SUPPLY_RUN_WINDOW_MS / 60_000}분 — 이 시각들이 러너의 정기 회차 창과 같아야 유료 요청이 나간다
 
   하는 일: 디스크에 있는 미처리 수집 결과를 분류 → 판정 → 글쓴이 → 초안 → 검수 → 대기열까지 잇는다.
