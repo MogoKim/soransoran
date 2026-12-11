@@ -16,7 +16,7 @@
  *    · lease · 예산은 provider 호출 · DB write **전에** 본다 — lease 가 먼저, 유료 생성 전에 예산
  *    기계 사이는 발행 트랜잭션(Serializable · 글당 1건 재검사)이 막는다.
  * 🔴 **비용** — 댓글 전용 장부(`persona-comment-ledger`) · 하루 상한은 env(`SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD`)가 정한다 —
- *    없으면 기본 $0.20 · 그날 단계의 코드 천장(`commentDailyCapOf` — D50 날 $2.50 · 그 밖과 모름 $0.90)을 넘는 값은 천장으로 내린다.
+ *    없으면 기본 $0.20 · 그날 단계의 코드 천장(`commentDailyCapOf` — D50 날 $1.50 · 그 밖과 모름 $0.90)을 넘는 값은 천장으로 내린다.
  *    그날 단계는 추가 댓글과 같은 판독(`followupStageOf`)이다 — 표식 없음 · 낡음 · 브레이크 날은 모름(→ $0.90).
  *
  * 종료 코드 — 0 정상(할 일이 없던 회차 포함) · 1 잠금/설정/예외 · 2 발행 오류(재시도 대상)가 남았다
