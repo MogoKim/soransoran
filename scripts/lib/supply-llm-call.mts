@@ -17,8 +17,8 @@
  *    "일단 이 정도" 를 기본값으로 넣으면 아무도 정하지 않은 숫자가 운영값이 된다.
  */
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import {
   classifyReservations, judgeSettle, judgeSpend, ledgerDateOf, previousLedgerDate, runPaidCountOf, tallyOf,
@@ -44,10 +44,8 @@ import {
 } from './voice-m3-provider.mjs'
 import { thinkingLevelVerdict, type ThinkingLevel } from '../../src/lib/provider-thinking-contract'
 import { kstDateString } from '../../src/lib/release-canary'
-import { providerCreditExhausted } from '../../src/lib/content-core/generation-failure'
-import { alertDueToday } from '../../src/lib/naver-member-gate'
-import { COMMENT_LEDGER_DIR_NAME, writeSettleHold } from './llm-ledger-store.mjs'
-import { buildMessage, kstNow, send } from './slack-notify.mjs'
+import { writeSettleHold } from './llm-ledger-store.mjs'
+import { buildMessage, send } from './slack-notify.mjs'
 import { apiModelIdFor } from './voice-m3-contract.mjs'
 import { runClockFrom } from './run-clock.mjs'
 import { usesSupplyCostEnvelope } from '../../src/lib/supply-cost-envelope'
@@ -289,14 +287,6 @@ export type SupplySessionConfig = {
    *    다른 장부(댓글 루프 · 사후 감사 · 시험)는 보내지 않는다. 🔴 시험은 여기에 가짜를 준다.
    */
   notify?: UsageUnknownNotify
-  /**
-   * 🔴 **제공사 선불 크레딧(402) 알림** (2026-12-05). 없으면(`undefined`) 운영 장부(정본 자리의 공급 장부 · 댓글 장부)만
-   *    D100 운영 알림으로 보내고, 그 밖(감사 · 임시 장부 · 시험 격리 표식이 걸린 프로세스)은 보내지 않는다. `null` 은 끈다.
-   *    🔴 시험은 가짜를 주거나 끈다 — 줄 때는 상태 경로(`creditAlertStatePath`)도 임시 자리로 준다.
-   */
-  creditNotify?: ProviderCreditNotify | null
-  /** 🔴 하루 한 번 상태 파일 — 없으면 정본 공급 장부 옆(`providerCreditAlertStatePath`). 🔴 시험은 `mkdtemp` 자리를 준다 */
-  creditAlertStatePath?: string
 }
 
 /**
@@ -330,98 +320,6 @@ export function usageUnknownAlertMessage(a: UsageUnknownAlert): { severity: 'WAR
 /** 🔴 운영 알림 경로 — `slack-notify.send` 는 어떤 경우에도 throw 하지 않는다 */
 export const SLACK_USAGE_UNKNOWN_NOTIFY: UsageUnknownNotify = (a) =>
   send(buildMessage({ ...usageUnknownAlertMessage(a), logPath: undefined }), { dryRun: false })
-
-/**
- * 🔴 **제공사 선불 크레딧 알림** (2026-12-05) — 12-03 13:36 부터 Gemini 생성 호출이 전부 HTTP 402 였는데 3시간 반 동안 알림이 0 이었다.
- *    소진(402)은 하루(KST) 한 번 · 그날 소진 알림 뒤 첫 성공 호출에 「풀림」 한 번. 🔴 금액 · 키 · 원문 · 응답 본문 칸이 없다.
- */
-export const PROVIDER_CREDIT_ALERT_KEYS = { exhausted: 'provider-402', resolved: 'provider-402-resolved' } as const
-export type ProviderCreditAlert = {
-  kind: 'exhausted' | 'resolved'
-  /** 그 호출의 결과를 본 시각 */
-  at: Date
-  stage: LedgerStage
-  /** 제공사가 아는 모델 이름(`apiModelIdFor`) */
-  model: string
-}
-/** 🔴 `sent` 가 참일 때만 그날 보낸 것으로 적는다(설정이 없어 못 보냈으면 다음 건이 다시 보낸다) */
-export type ProviderCreditNotify = (a: ProviderCreditAlert) => Promise<{ sent: boolean }>
-
-export function providerCreditAlertMessage(a: ProviderCreditAlert): {
-  severity: 'BLOCKED' | 'INFO'; title: string; reason: string; next: string
-} {
-  const where = `단계 ${a.stage} · 모델 ${a.model}`
-  return a.kind === 'exhausted'
-    ? {
-      severity: 'BLOCKED',
-      title: 'Gemini 선불 크레딧 소진 — 글 · 댓글 생성이 멈췄다',
-      reason: `처음 본 시각 ${kstNow(a.at.getTime())} · ${where} · 제공사 응답 HTTP 402`,
-      next: 'AI Studio(ai.studio/projects)에서 충전 — 충전하면 다음 회차가 저절로 다시 고른다',
-    }
-    : {
-      severity: 'INFO',
-      title: 'Gemini 선불 크레딧 — 풀림(생성 호출이 다시 성공했다)',
-      reason: `처음 성공 시각 ${kstNow(a.at.getTime())} · ${where}`,
-      next: '할 일 없음 — 막혀 있던 원천은 다음 회차가 처음처럼 다시 고른다',
-    }
-}
-
-/** 🔴 운영 알림 경로 — `slack-notify.send` 는 어떤 경우에도 throw 하지 않는다 */
-export const SLACK_PROVIDER_CREDIT_NOTIFY: ProviderCreditNotify = async (a) => {
-  const r = await send(buildMessage({ ...providerCreditAlertMessage(a), logPath: undefined }), { dryRun: false }) as { sent?: unknown }
-  return { sent: r.sent === true }
-}
-
-/** 🔴 하루 한 번 상태 파일 — 공급 장부 디렉터리 안(설정 보류 표식 · 열린 예약 목록 옆). 공급 · 댓글 레인이 함께 쓴다 */
-export const PROVIDER_CREDIT_ALERT_STATE_FILE = '.provider-credit-alerts.json'
-/** 🔴 정본(계정 홈) 자리 — `$HOME` 을 보지 않는다. 계정을 못 읽으면 `null`(→ 알림 상태를 못 적는다 · 그래도 알림은 보낸다) */
-export function providerCreditAlertStatePath(canonical: string | null = canonicalLedgerDir()): string | null {
-  return canonical === null ? null : join(canonical, PROVIDER_CREDIT_ALERT_STATE_FILE)
-}
-
-const sameRealFile = (a: string, b: string): boolean => basename(a) === basename(b) && sameRealDir(dirname(a), dirname(b))
-
-/**
- * 🔴 **시험이 운영 알림 상태 파일에 쓰지 않게 한다.** 시험 격리 표식이 걸린 프로세스(가짜 provider)에서 알림을 켰는데
- *    상태 경로가 운영 자리(또는 모름)면 던진다 — 시험 래퍼가 주입한 경로를 버리면 여기서 멈춘다.
- */
-export function assertCreditAlertStatePathAllowed(
-  path: string | null, testMode: boolean, operational: string | null = providerCreditAlertStatePath(),
-): void {
-  if (!testMode) return
-  if (path === null || (operational !== null && sameRealFile(path, operational))) {
-    throw new Error('🔴 시험 모드에서 운영 알림 상태 파일을 쓰려 했다 — 상태 경로를 임시 자리(mkdtemp)로 주입한다')
-  }
-}
-
-/**
- * 🔴 **기본 알림을 켜는 장부인가** — 정본 공급 장부 또는 그 옆의 정본 댓글 장부(실경로 비교). 시험 격리 표식이 걸린
- *    프로세스 · 감사 장부 · 임시 장부는 거짓이다.
- */
-export function creditAlertDefaultOn(i: { dir: string; testMode: boolean; canonical: string | null }): boolean {
-  if (i.testMode || i.canonical === null) return false
-  return sameRealDir(i.dir, i.canonical) || sameRealDir(i.dir, join(dirname(i.canonical), COMMENT_LEDGER_DIR_NAME))
-}
-
-/** 하루 기록 — 문자열 값만 받는다. 없거나 깨졌으면 빈 기록(→ 보낸다) */
-function readCreditAlertState(path: string | null): Record<string, string> {
-  if (path === null) return {}
-  try {
-    const raw = JSON.parse(readFileSync(path, 'utf-8')) as unknown
-    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {}
-    return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'))
-  } catch { return {} }
-}
-/** 🔴 임시 파일 → rename. 실패는 삼킨다 — 다음 건이 한 번 더 보낼 뿐이다 */
-function writeCreditAlertState(path: string | null, state: Record<string, string>): void {
-  if (path === null) return
-  const tmp = `${path}.${process.pid}.tmp`
-  try {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-    writeFileSync(tmp, `${JSON.stringify(state)}\n`, { encoding: 'utf-8', mode: 0o600 })
-    renameSync(tmp, path)
-  } catch { /* 알림 상태를 못 적으면 다음 건이 다시 보낸다 */ }
-}
 
 /**
  * 보호 판정 한 건. `protect` 가 `null` 이면 보호 없음(공급 장부 밖의 시험·다른 장부 전용).
@@ -539,11 +437,6 @@ export class SupplyLlmSession {
   private readonly now: () => Date
   private readonly io: LedgerIo
   private readonly notify: UsageUnknownNotify | null
-  /** 🔴 제공사 선불 크레딧(402) 알림 — 꺼져 있으면 null */
-  private readonly creditNotify: ProviderCreditNotify | null
-  private readonly creditStatePath: string | null
-  /** 🔴 알림 출처 — 사람이 읽는 판정 · 검사용(`slack` 기본 운영 · `injected` 주입 · `off` 꺼짐) */
-  readonly creditAlert: 'slack' | 'injected' | 'off'
   /** 🔴 이 세션의 사용량 미상 추정 예약액 합 — 알림에만 쓴다(실제 비용 아님) */
   private unknownReservedUsd = 0
   /**
@@ -630,13 +523,6 @@ export class SupplyLlmSession {
     this.scheduledRunSlot = originKind?.kind === 'scheduled' ? originKind.slot : null
     // 🔴 알림 — 주입이 이긴다. 없으면 공급 장부만 운영 알림으로 보낸다(시험 · 다른 장부는 보내지 않는다)
     this.notify = cfg.notify ?? (this.supply ? SLACK_USAGE_UNKNOWN_NOTIFY : null)
-    // 🔴 크레딧 알림 — 주입이 이긴다(`null` 은 끈다). 없으면 정본 공급 · 댓글 장부만 운영 알림(시험 격리 프로세스 · 감사 · 임시 장부는 0)
-    const testMode = ledgerIsolationActive()
-    const creditDefault = creditAlertDefaultOn({ dir: this.dir, testMode, canonical })
-    this.creditNotify = cfg.creditNotify !== undefined ? cfg.creditNotify : creditDefault ? SLACK_PROVIDER_CREDIT_NOTIFY : null
-    this.creditAlert = cfg.creditNotify !== undefined ? (cfg.creditNotify === null ? 'off' : 'injected') : creditDefault ? 'slack' : 'off'
-    this.creditStatePath = cfg.creditAlertStatePath ?? providerCreditAlertStatePath(canonical)
-    if (this.creditNotify !== null) assertCreditAlertStatePathAllowed(this.creditStatePath, testMode, providerCreditAlertStatePath(canonical))
     this.protectAt = this.supply
       ? supplyProtectFromEnv(process.env)
       : cfg.protectAt ?? null
@@ -1124,8 +1010,6 @@ export class SupplyLlmSession {
       }
     }
     if (unknownUsage) await this.alertUsageUnknown(input.stage, verdict.reservedUsd)
-    // 🔴 크레딧 알림도 장부 처리가 끝난 **뒤**다 — 알림이 던지거나 늦어도 장부 줄 · 결과는 그대로다
-    await this.alertProviderCredit(res, input)
     /**
      * 🔴 **정산 줄을 적지 못했으면 금액을 주지 않고 완주로도 세지 않는다.**
      *    요청은 이미 나갔으니 사용량은 그대로 싣되, 이 단계는 **실패**다.
@@ -1145,30 +1029,6 @@ export class SupplyLlmSession {
     if (this.notify === null) return
     try {
       await this.notify({ runId: this.runId, stage, count: this.t.usageUnknown, reservedUsd, reservedTotalUsd: this.unknownReservedUsd })
-    } catch { /* 알림 실패는 장부 · 회차 결과를 바꾸지 않는다 */ }
-  }
-
-  /**
-   * 🔴 **제공사 선불 크레딧 알림 — 실패는 삼킨다** (2026-12-05).
-   *    · 402 → 그날(KST) 첫 번째면 「소진」 한 번
-   *    · 성공 → 그날 「소진」 을 보냈고 「풀림」 은 아직이면 한 번
-   *    보냈을 때만(`sent`) 그날 보낸 것으로 적는다. 상태 파일을 못 읽으면 보낸다(못 알리는 것보다 두 번이 낫다).
-   */
-  private async alertProviderCredit(res: LlmResponse, input: SupplyCallInput): Promise<void> {
-    if (this.creditNotify === null) return
-    try {
-      const exhausted = !res.ok && providerCreditExhausted(res.errorCode)
-      if (!exhausted && !res.ok) return
-      const at = this.now()
-      const today = kstDateString(at)
-      const state = readCreditAlertState(this.creditStatePath)
-      const key = exhausted ? PROVIDER_CREDIT_ALERT_KEYS.exhausted : PROVIDER_CREDIT_ALERT_KEYS.resolved
-      if (!exhausted && state[PROVIDER_CREDIT_ALERT_KEYS.exhausted] !== today) return
-      if (!alertDueToday(state, key, today)) return
-      const r = await this.creditNotify({
-        kind: exhausted ? 'exhausted' : 'resolved', at, stage: input.stage, model: apiModelIdFor(input.model),
-      })
-      if (r.sent) writeCreditAlertState(this.creditStatePath, { ...readCreditAlertState(this.creditStatePath), [key]: today })
     } catch { /* 알림 실패는 장부 · 회차 결과를 바꾸지 않는다 */ }
   }
 

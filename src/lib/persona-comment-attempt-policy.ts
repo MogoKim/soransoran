@@ -303,27 +303,6 @@ export function withAttemptOutcomes(
 }
 
 /**
- * 🔴 **보내지 않은 것과 같은 시작 기록을 지운다** (2026-12-05 · 선불 크레딧 소진 402). 제공사가 돈 없이 거절한 대상은
- *    시도가 아니다 — 충전한 뒤 같은 window 안에서 처음처럼 다시 고를 수 있어야 한다. 🔴 `STARTED` 줄만 지운다 —
- *    결과가 적힌 시도(provider 답 · 관문 결과)는 지우지 않는다. 지울 줄이 없는 열쇠는 `missing` 으로 돌려준다.
- */
-export function withoutStartedAttempts(
-  entries: readonly AttemptEntry[], keys: readonly string[], nowMs: number,
-  lane: AttemptLane = FIRST_COMMENT_ATTEMPT_LANE,
-): { entries: AttemptEntry[]; missing: string[] } {
-  const live = activeAttempts(entries, nowMs, lane)
-  const drop = new Set(keys)
-  const hit = new Set<string>()
-  const next = live.filter((e) => {
-    const k = attemptKeyOf(e)
-    if (!drop.has(k) || e.step !== 'STARTED') return true
-    hit.add(k)
-    return false
-  })
-  return { entries: next, missing: keys.filter((k) => !hit.has(k)) }
-}
-
-/**
  * 🔴 pipeline 결과 → 기록할 요약. provider 를 부른 뒤의 단계만 기록 대상이다(그 밖은 `null`).
  *    관문은 `통과가 아닌 것`만, 사유는 코드만 — 🔴 문장 · 본문은 받지도 않는다.
  */
