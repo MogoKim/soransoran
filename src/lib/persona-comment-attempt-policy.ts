@@ -3,15 +3,17 @@
  *
  * 🔴 **왜 생겼나** (2026-11-01 · D20 첫 댓글 재시도).
  *
- *    한 글의 60분 window 안에서 회차가 여러 번 돈다. 후보가 댓글 관문에서 막히면 적재가 0건이라
+ *    한 글의 첫 댓글 window 안에서 회차가 여러 번 돈다. 후보가 댓글 관문에서 막히면 적재가 0건이라
  *    **다음 회차가 읽는 상태는 그대로**였고, 같은 글에 같은 Persona × 같은 역할을 다시 보냈다
  *    (10회 호출 · distinct 조합 5개 · 반복 4개). 돈은 나갔고 같은 결과가 나왔다.
  *
- * 🔴 **계약 하나** — 같은 글의 발행 후 60분 window 안에서는 provider 에 이미 보낸 동일
+ * 🔴 **계약 하나** — 같은 글의 발행 후 첫 댓글 window(대화 마감 8시간) 안에서는 provider 에 이미 보낸 동일
  *    `postId × personaCode × reactionRole` 조합을 다시 선택 · 전송하지 않는다.
  *    새 조합이 없으면 반복하지 않고 유료 호출 0 으로 끝난다.
  *
- * 🔴 **TTL 은 날짜가 아니다.** `postPublishedAtMs + AUTO_FIRST_COMMENT_WINDOW_MS` 다 — 자정을 넘어도 같은 60분 계약이다.
+ * 🔴 **TTL 은 날짜가 아니다.** `postPublishedAtMs + THREAD_DEADLINE_MS` 다 — 자정을 넘어도 같은 8시간 계약이다.
+ *    첫 댓글을 받을 수 있는 기간과 같은 값이다(`judgeAutoLane` ①). 옛 판은 재는 60분(`AUTO_FIRST_COMMENT_WINDOW_MS`)이었다 —
+ *    기간이 8시간으로 늘었는데 기억이 60분이면 61분째부터 같은 조합을 다시 보내고, 스키마가 61분째 시도 줄을 거절한다(2026-12-10).
  *
  * 🔴 **기억하는 것은 조합과 결과 코드뿐이다.** 후보 댓글 본문 · prompt · 원문 · detail 은 이 타입에 자리가 없다 —
  *    스키마가 그 밖의 키를 거절한다(파일이 손으로 고쳐져도 본문이 들어올 길이 없다).
@@ -22,7 +24,7 @@
  *    파일 모양(v1)은 바꾸지 않는다 — 이미 적고 있는 `failedGates` 에서 파생한다(옛 reader 와 rollback 이 같은 파일을 읽는다).
  *
  * 🔴 **lane 두 개가 같은 모양 · 같은 함수를 쓴다** (2026-11-14 H1 · 추가 댓글 starvation).
- *    · 첫 댓글 lane(`FIRST_COMMENT_ATTEMPT_LANE`, 기본값) — 위 60분 계약 그대로다. 기본 인자라 기존 호출부는 바뀌지 않는다.
+ *    · 첫 댓글 lane(`FIRST_COMMENT_ATTEMPT_LANE`, 기본값) — 위 8시간 계약 그대로다. 기본 인자라 기존 호출부는 바뀌지 않는다.
  *      두 lane 훅(`replaceableOnRestart` · `startBlockedBy`)은 첫 댓글에서 "바꾸지 않음 · 더 막지 않음" 이다.
  *    · 추가 댓글 lane(`FOLLOWUP_ATTEMPT_LANE` · `persona-comment-followup.ts`) — 기억은 **시도한 KST 날의 자정까지**다.
  *      실패를 typed 분류 코드(`FU_*`, `blockCodes` 에 싣는다)로 나눠 **그 분류의 최소 범위만** 막는다 —
@@ -31,7 +33,7 @@
  *
  * 🔴 이 모듈은 Gate · threshold · 상수 · 비용 · Queue · 발행을 건드리지 않는다.
  */
-import { AUTO_FIRST_COMMENT_WINDOW_MS } from './persona-comment-auto-lane'
+import { THREAD_DEADLINE_MS } from './persona-thread-target'
 import { dedupKeyOf } from './persona-comment-queue'
 
 export const ATTEMPT_JOURNAL_VERSION = 1
@@ -83,13 +85,13 @@ export type AttemptLane = {
   readonly startBlockedBy: (live: readonly AttemptEntry[], e: AttemptEntry) => string | null
 }
 
-/** 🔴 첫 댓글 lane — 발행 + 60분. 모든 함수의 기본값이다 */
+/** 🔴 첫 댓글 lane — 발행 + 대화 마감(8시간). 모든 함수의 기본값이다 */
 export const FIRST_COMMENT_ATTEMPT_LANE: AttemptLane = Object.freeze({
   name: 'first-comment',
-  windowLabel: '60분 window',
-  expiresAtMs: (e: Pick<AttemptEntry, 'postPublishedAtMs' | 'attemptedAtMs'>) => e.postPublishedAtMs + AUTO_FIRST_COMMENT_WINDOW_MS,
-  attemptWindowMs: AUTO_FIRST_COMMENT_WINDOW_MS,
-  allExpiredAtMs: (lastWriteMs: number) => lastWriteMs + AUTO_FIRST_COMMENT_WINDOW_MS,
+  windowLabel: '8시간 window',
+  expiresAtMs: (e: Pick<AttemptEntry, 'postPublishedAtMs' | 'attemptedAtMs'>) => e.postPublishedAtMs + THREAD_DEADLINE_MS,
+  attemptWindowMs: THREAD_DEADLINE_MS,
+  allExpiredAtMs: (lastWriteMs: number) => lastWriteMs + THREAD_DEADLINE_MS,
   replaceableOnRestart: () => false,
   startBlockedBy: () => null,
 })
@@ -99,14 +101,14 @@ export function attemptKeyOf(c: { postId: string; personaCode: string; reactionR
   return dedupKeyOf(c.postId, c.personaCode, c.reactionRole)
 }
 
-/** 이 기억이 끝나는 시각(포함) — 첫 댓글은 발행 + 60분 · 추가 댓글은 시도한 KST 날의 끝 */
+/** 이 기억이 끝나는 시각(포함) — 첫 댓글은 발행 + 8시간 · 추가 댓글은 시도한 KST 날의 끝 */
 export function attemptExpiresAtMs(
   e: Pick<AttemptEntry, 'postPublishedAtMs' | 'attemptedAtMs'>, lane: AttemptLane = FIRST_COMMENT_ATTEMPT_LANE,
 ): number {
   return lane.expiresAtMs(e)
 }
 
-/** 🔴 window 는 경계 포함이다(`judgeAutoLane` 도 정확히 60분이면 통과). 그 뒤에는 글이 대상이 아니라 기억할 이유가 없다 */
+/** 🔴 window 는 경계 포함이다(`judgeAutoLane` 도 정확히 8시간이면 통과). 그 뒤에는 글이 대상이 아니라 기억할 이유가 없다 */
 export function isAttemptActive(
   e: Pick<AttemptEntry, 'postPublishedAtMs' | 'attemptedAtMs'>, nowMs: number, lane: AttemptLane = FIRST_COMMENT_ATTEMPT_LANE,
 ): boolean {
@@ -140,7 +142,7 @@ const VOICE_BLOCKING_GATES: ReadonlySet<string> = new Set(['⑧:review', '⑧:re
 export const isVoiceFailure = (e: Pick<AttemptEntry, 'failedGates'>): boolean =>
   e.failedGates.some((g) => VOICE_BLOCKING_GATES.has(g))
 
-/** 🔴 이 60분 window 안에서 ⑧ 로 막혀 **그 글에서는** 다시 부르지 않는 글 × Persona */
+/** 🔴 이 lane window 안에서 ⑧ 로 막혀 **그 글에서는** 다시 부르지 않는 글 × Persona */
 export function voiceFailedPostPersonaKeys(
   entries: readonly AttemptEntry[], nowMs: number, lane: AttemptLane = FIRST_COMMENT_ATTEMPT_LANE,
 ): Set<string> {
@@ -150,7 +152,7 @@ export function voiceFailedPostPersonaKeys(
 /**
  * 🔴 Persona 별로 이 window 안에서 **적재되지 못하고 끝난 시도 수**. planner 는 "덜 쓴 사람부터" 줄을 세우는데,
  *    탈락한 사람은 댓글이 안 늘어 다음 글에서도 맨 앞이었다(같은 사람이 연달아 1번으로 서서 연달아 탈락).
- *    탈락도 차례를 한 번 쓴 것으로 센다 — 격리가 아니라 순서다. 기억이 끝나면(발행 + 60분) 저절로 사라진다.
+ *    탈락도 차례를 한 번 쓴 것으로 센다 — 격리가 아니라 순서다. 기억이 끝나면(첫 댓글은 발행 + 8시간) 저절로 사라진다.
  */
 export function failedAttemptCounts(
   entries: readonly AttemptEntry[], nowMs: number, lane: AttemptLane = FIRST_COMMENT_ATTEMPT_LANE,
@@ -200,7 +202,8 @@ function entryProblem(raw: unknown, lane: AttemptLane): string | null {
   const publishedAtMs = raw.postPublishedAtMs as number
   const attemptedAtMs = raw.attemptedAtMs as number
   if (attemptedAtMs < publishedAtMs || attemptedAtMs > publishedAtMs + lane.attemptWindowMs) {
-    return `attemptedAtMs 가 글 발행 후 ${lane.name === 'first-comment' ? '60분 window' : '시도 범위'} 밖이다`
+    // 첫 댓글 lane 은 기억 기간 = 시도 범위라 그 이름을 쓴다. 추가 댓글 lane 의 이름(KST 하루)은 기억 기간이지 시도 범위가 아니다
+    return `attemptedAtMs 가 글 발행 후 ${lane.name === 'first-comment' ? lane.windowLabel : '시도 범위'} 밖이다`
   }
   if (!(ATTEMPT_STEPS as readonly unknown[]).includes(raw.step)) return 'step 이 계약 밖이다'
   if (!isStringList(raw.failedGates, FAILED_GATE_RE)) return 'failedGates 모양이 맞지 않는다'
@@ -297,6 +300,27 @@ export function withAttemptOutcomes(
     return { ...e, step: u.step, failedGates: [...u.failedGates], blockCodes: [...u.blockCodes] }
   })
   return { entries: next, missing: updates.filter((u) => !hit.has(u.key)).map((u) => u.key) }
+}
+
+/**
+ * 🔴 **보내지 않은 것과 같은 시작 기록을 지운다** (2026-12-05 · 선불 크레딧 소진 402). 제공사가 돈 없이 거절한 대상은
+ *    시도가 아니다 — 충전한 뒤 같은 window 안에서 처음처럼 다시 고를 수 있어야 한다. 🔴 `STARTED` 줄만 지운다 —
+ *    결과가 적힌 시도(provider 답 · 관문 결과)는 지우지 않는다. 지울 줄이 없는 열쇠는 `missing` 으로 돌려준다.
+ */
+export function withoutStartedAttempts(
+  entries: readonly AttemptEntry[], keys: readonly string[], nowMs: number,
+  lane: AttemptLane = FIRST_COMMENT_ATTEMPT_LANE,
+): { entries: AttemptEntry[]; missing: string[] } {
+  const live = activeAttempts(entries, nowMs, lane)
+  const drop = new Set(keys)
+  const hit = new Set<string>()
+  const next = live.filter((e) => {
+    const k = attemptKeyOf(e)
+    if (!drop.has(k) || e.step !== 'STARTED') return true
+    hit.add(k)
+    return false
+  })
+  return { entries: next, missing: keys.filter((k) => !hit.has(k)) }
 }
 
 /**

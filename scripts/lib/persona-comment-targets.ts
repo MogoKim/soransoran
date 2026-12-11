@@ -30,7 +30,7 @@ import {
   planCommentDistribution, type PlannerPersona, type PlannerPost,
 } from '../../src/lib/persona-comment-planner'
 import { COMMENT_REACTION_ROLES, isAdviceForbidden } from '../../src/lib/persona-reaction-roles'
-import { PRIOR_COMMENT_DIGEST_CHARS, PRIOR_COMMENT_DIGEST_MAX } from '../../src/lib/persona-comment-context'
+import { PRIOR_COMMENT_DIGEST_CHARS, priorCommentDigestsOf } from '../../src/lib/persona-comment-context'
 import { hasPostPhoto } from '../../src/lib/post-content-format'
 import { postContentToText } from '../../src/lib/post-text'
 import { judgeSourceContext } from '../../src/lib/persona-comment-source-context'
@@ -289,7 +289,7 @@ export async function materializeTargets(args: {
    */
   attemptedCombos?: ReadonlySet<string>
   /**
-   * 🔴 **이 60분 window 안에 ⑧ 로 막힌 글 × Persona**(`postPersonaKeyOf`) — 첫 댓글 lane 만 넘긴다.
+   * 🔴 **이 첫 댓글 window(대화 마감 8시간) 안에 ⑧ 로 막힌 글 × Persona**(`postPersonaKeyOf`) — 첫 댓글 lane 만 넘긴다.
    *    ⑧ 의 원인은 역할이 아니라 말투라, 그 글에서는 그 Persona 의 다른 역할도 뺀다. 다른 글은 그대로다.
    */
   voiceFailedPostPersonas?: ReadonlySet<string>
@@ -455,8 +455,10 @@ export async function materializeTargets(args: {
        *    운영 댓글은 `personaId` 가 null 이라 그 관계에 **구조적으로 들어갈 수 없다** —
        *    막는 필터가 아니라 표의 모양이 답한다.
        */
-      // 🔴 최근 6개까지(`PRIOR_COMMENT_DIGEST_MAX` · 오래된 것부터 자른다) — 원천이 시각순으로 읽는다(`persona-comment-source-db`)
-      existingCommentDigests: pr.comments.slice(-PRIOR_COMMENT_DIGEST_MAX).map((c) => c.content.slice(0, commentDigestChars)),
+      // 🔴 앞 댓글 전부 · 글쓴이 답글은 전문(추가 댓글과 같은 함수) — 원천이 시각순으로 읽는다(`persona-comment-source-db`)
+      existingCommentDigests: priorCommentDigestsOf(pr.comments.map((c) => ({
+        text: c.content, byAuthor: c.personaCode !== null && c.personaCode === pr.authorPersonaCode,
+      })), commentDigestChars),
     },
     reactionRole,
     voice: voiceEvidenceFromAssets({

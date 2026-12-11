@@ -31,7 +31,18 @@ import { judgeRealMember, type RealMemberProbe } from './real-member-gate'
 import {
   judgeTargetPost, type TargetPostFacts,
 } from './persona-target-rules'
-import { BOOTSTRAP_SLOTS_PER_POST } from './persona-comment-bootstrap-budget'
+
+/**
+ * 🔴 **첫 댓글 · 일반 planner 가 한 글에 채우는 자리 수 — 한 벌 5** (2026-11-04 · 12-10 예산 모듈에서 옮김).
+ *
+ *    하루 상한이 아니다. 무인 첫 댓글은 이 한 벌을 순서대로 시도해 하나만 적재하고(`oneCreatedPerPost`),
+ *    첫 댓글 회차 유료 요청 상한 기본값 10 은 「한 벌 + 같은 회차 재시도 한 벌」이다(`COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT`).
+ *    사람 승인 Queue CLI 는 한 글을 이 수까지 채운다. 그 위(글당 구조 상한 `PERSONA_COMMENTS_PER_POST_MAX` = `THREAD_SIZE_CAP` · 지금 20 까지)는
+ *    추가 댓글 레인이 대화 계획으로 잇는다 — 추가 댓글은 이 값을 쓰지 않는다.
+ *    옛 이름 `BOOTSTRAP_SLOTS_PER_POST` 는 하루 예산(500 = 100 × 5)의 곱수이기도 했다. 하루 상한을 지운 뒤(12-10)
+ *    남은 뜻은 planner 한 벌뿐이라 여기로 옮겼다.
+ */
+export const PLANNER_SLOTS_PER_POST = 5
 
 /** 대상 후보 글의 실측 */
 export type PlannerPost = {
@@ -145,11 +156,11 @@ export type PlanBlockCode =
   | 'PERSONA_ROLE_CONCENTRATED'
   | 'PERSONA_ROLE_HISTORY_UNKNOWN'
   | 'PERSONA_ALREADY_ON_POST'
-  /** 🔴 같은 글 60분 window 안에서 이미 provider 로 보낸 정확한 조합이다 — `feasible` 이 제외한다(첫 댓글 lane 전용) */
+  /** 🔴 같은 글 첫 댓글 window(대화 마감 8시간) 안에서 이미 provider 로 보낸 정확한 조합이다 — `feasible` 이 제외한다(첫 댓글 lane 전용) */
   | 'COMBO_ALREADY_ATTEMPTED'
   /** 🔴 후보와 무관하게 Gate ⑧ 이 막는 Persona(seed 공유) — `feasible` 이 유료 호출 전에 뺀다 */
   | 'VOICE_STATIC_LOCKED'
-  /** 🔴 같은 글 60분 window 안에서 이 Persona 가 이미 ⑧ 로 막혔다 — 역할만 바꿔 다시 보내지 않는다(첫 댓글 lane 전용) */
+  /** 🔴 같은 글 첫 댓글 window(대화 마감 8시간) 안에서 이 Persona 가 이미 ⑧ 로 막혔다 — 역할만 바꿔 다시 보내지 않는다(첫 댓글 lane 전용) */
   | 'PERSONA_VOICE_ATTEMPTED'
   /** 🔴 한 건 더 달면 카드 상한을 넘는다 — 발행 트랜잭션과 같은 `planCap` 블록 그대로 · `feasible` 이 유료 호출 전에 뺀다 */
   | CapBlockCode
@@ -183,17 +194,23 @@ export type PlanResult = {
  *    ② 댓글이 적은 글
  *    그 안에서 최신 글이 먼저다 — 오래된 글에 붙는 댓글은 대화가 아니다.
  *
- * 🔴 **나이를 신선도 상한으로 자른다.** 자르지 않으면 아주 오래된 글의 나이 점수가
- *    댓글 한 칸(1_000)을 넘어 **댓글 1건짜리 글이 댓글 0건짜리 글보다 먼저** 뽑힌다.
+ * 🔴 **나이는 시간 단위로 잰다** (2026-12-10 · 정렬 해상도 일 → 시). 첫 댓글은 대화 마감(8시간) 안이면
+ *    늦은 글도 받는다. 일 단위면 「어제 22:30 글」과 「지금 00:15 글」이 같은 점수(0일)로 묶여 id 순으로 갈려,
+ *    방금 공개된 글이 늦은 글 뒤로 밀릴 수 있다(첫 댓글 10분 판정을 깎는다). 시간 단위면 새 글이 먼저다.
+ *    같은 시간 안은 지금처럼 id 순이다. 일 사이의 상대 순서는 바뀌지 않는다(시간 = 일 × 24 의 세분).
+ *
+ * 🔴 **나이를 신선도 상한으로 자른다.** 상한은 `FRESHNESS_MAX_DAYS × 24` = 720시간이고 댓글 한 칸(1_000)보다 작다.
+ *    자르지 않으면 아주 오래된 글의 나이 점수가 댓글 한 칸을 넘어 **댓글 1건짜리 글이 댓글 0건짜리 글보다 먼저** 뽑힌다.
  *    실제로 그 글들은 `POST_TOO_OLD` 로 이미 걸러지지만, 정렬이 그 사실에 기대면
  *    상한이 바뀌는 날 조용히 뒤집힌다.
  */
 export function priorityOf(post: PlannerPost, nowMs: number): number {
   const total = post.memberComments + post.personaComments
-  const ageDays = post.publishedAtMs === null
-    ? FRESHNESS_MAX_DAYS
-    : (nowMs - post.publishedAtMs) / 86_400_000
-  return total * 1_000 + Math.min(FRESHNESS_MAX_DAYS, Math.max(0, Math.floor(ageDays)))
+  const maxAgeHours = FRESHNESS_MAX_DAYS * 24
+  const ageHours = post.publishedAtMs === null
+    ? maxAgeHours
+    : (nowMs - post.publishedAtMs) / 3_600_000
+  return total * 1_000 + Math.min(maxAgeHours, Math.max(0, Math.floor(ageHours)))
 }
 
 /**
@@ -205,7 +222,7 @@ export function priorityOf(post: PlannerPost, nowMs: number): number {
 export function postSlotsOf(post: PlannerPost): number {
   return Math.max(
     0,
-    BOOTSTRAP_SLOTS_PER_POST - post.personaComments - post.openQueuePersonaCodes.length,
+    PLANNER_SLOTS_PER_POST - post.personaComments - post.openQueuePersonaCodes.length,
   )
 }
 
@@ -226,7 +243,7 @@ export function judgePlannerPost(post: PlannerPost, nowMs: number): PlanBlock[] 
     blocks.push({
       code: 'POST_SLOTS_FULL',
       message: `댓글 ${post.personaComments}건 + 대기열 ${post.openQueuePersonaCodes.length}건`
-        + ` — 첫 댓글·일반 planner 예산 ${BOOTSTRAP_SLOTS_PER_POST}자리가 찼다`,
+        + ` — 첫 댓글·일반 planner 예산 ${PLANNER_SLOTS_PER_POST}자리가 찼다`,
     })
   }
   if (post.onHold === null) {
@@ -462,7 +479,7 @@ export function planCommentDistribution(input: PlanInput): PlanResult {
           priority: priorityOf(post, input.nowMs),
           why: total === 0 && taken.size === 0
             ? '아무도 답하지 않은 글이다'
-            : `댓글 ${total + taken.size}건 — 첫 댓글·일반 planner 예산 ${BOOTSTRAP_SLOTS_PER_POST}건 미만이라 아직 자리가 있다`,
+            : `댓글 ${total + taken.size}건 — 첫 댓글·일반 planner 예산 ${PLANNER_SLOTS_PER_POST}건 미만이라 아직 자리가 있다`,
         }
       }
     }
@@ -472,10 +489,10 @@ export function planCommentDistribution(input: PlanInput): PlanResult {
   }
 
   /**
-   * ③ 🔴 **라운드로빈.** 한 바퀴에 글마다 한 건씩, 최대 `BOOTSTRAP_SLOTS_PER_POST` 바퀴.
+   * ③ 🔴 **라운드로빈.** 한 바퀴에 글마다 한 건씩, 최대 `PLANNER_SLOTS_PER_POST` 바퀴.
    *    바퀴 수가 유한하고 한 바퀴가 유한하므로 무한 루프는 없다.
    */
-  outer: for (let pass = 0; pass < BOOTSTRAP_SLOTS_PER_POST; pass += 1) {
+  outer: for (let pass = 0; pass < PLANNER_SLOTS_PER_POST; pass += 1) {
     let progressed = false
     for (const post of eligible) {
       if (items.length >= input.limit) break outer

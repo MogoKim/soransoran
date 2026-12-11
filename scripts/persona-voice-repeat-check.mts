@@ -27,7 +27,7 @@ import {
   parseVoiceCause, patternsOf, REPEAT_AXES, voiceCauseNote, type RepeatAxis,
 } from '../src/lib/persona-voice-repeat'
 import {
-  attemptedComboKeys, isVoiceFailure, parseAttemptJournal, serializeAttemptJournal, voiceFailedPostPersonaKeys, withAttemptStarted,
+  FIRST_COMMENT_ATTEMPT_LANE, attemptedComboKeys, isVoiceFailure, parseAttemptJournal, serializeAttemptJournal, voiceFailedPostPersonaKeys, withAttemptStarted,
   type AttemptEntry,
 } from '../src/lib/persona-comment-attempt-policy'
 
@@ -264,8 +264,10 @@ console.log('\n⑤ 시도 기억 — ⑧ 실패는 글 × Persona 범위')
   check('🟢 다른 글의 같은 Persona — 막지 않는다(회복 허용)', start('postB', 'P14', 'empathy').ok)
   check('🟢 ⑦ 실패 Persona 의 다른 역할 — 조합 범위 그대로(다시 보낼 수 있다)', start('postA', 'P37', 'question').ok)
   check('🔴 정확한 조합 재전송은 여전히 거절', !start('postA', 'P37', 'empathy').ok && attemptedComboKeys(entries, now).size === 2)
-  const after = now + 60 * 60_000
-  check('🟢 60분 window 가 지나면 글 × Persona 기억도 끝난다', voiceFailedPostPersonaKeys(entries, after).size === 0)
+  // 🔴 첫 댓글 lane window = 대화 마감 8시간(2026-12-10) — 61분째에는 아직 기억한다
+  check('🔴 61분째에는 글 × Persona 기억이 살아 있다(첫 댓글 window 안)', voiceFailedPostPersonaKeys(entries, now + 61 * 60_000).size > 0)
+  const after = now + FIRST_COMMENT_ATTEMPT_LANE.attemptWindowMs
+  check('🟢 첫 댓글 window 가 지나면 글 × Persona 기억도 끝난다', voiceFailedPostPersonaKeys(entries, after).size === 0)
   const round = parseAttemptJournal(serializeAttemptJournal(entries))
   check('🔴 파일 모양 v1 그대로 — 새 키 0 · 옛 reader(같은 파서)가 그대로 읽는다(rollback 안전)',
     round.ok && round.journal.version === 1 && Object.keys(round.journal.entries[0]!).length === 8)

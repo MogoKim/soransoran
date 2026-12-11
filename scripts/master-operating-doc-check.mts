@@ -2,11 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { APPROVED_DECISION } from '../src/lib/persona-canon-decision'
 import { PRODUCTION_PERSONA_CODES } from '../src/lib/persona-cohort'
-import {
-  BOOTSTRAP_DAILY_MAX, BOOTSTRAP_SLOTS_PER_POST, countManagedPosts, judgeBootstrapBudget,
-} from '../src/lib/persona-comment-bootstrap-budget'
+import { countManagedPosts, judgeBootstrapBudget } from '../src/lib/persona-comment-bootstrap-budget'
 import { PERSONA_COMMENTS_PER_POST_MAX } from '../src/lib/persona-target-rules'
-import { planCommentLoopSchedule, FIRST_COMMENT_MAX_MINUTES } from './lib/persona-comment-runner-template'
+import { planCommentLoopSchedule, FIRST_COMMENT_MAX_MINUTES, COMMENT_RUNNER_DAILY_CAPACITY } from './lib/persona-comment-runner-template'
 import { HEARTBEAT_INTERVAL_MINUTES, PUBLISH_WINDOW_END_MINUTE, PUBLISH_WINDOW_START_MINUTE } from '../src/lib/publish-slot-catchup'
 import { COMMENT_STAGES } from '../src/lib/persona-comment-stage'
 import { PROFILES, RUNTIME_STAGES, minuteOfDay, profileOf } from '../src/lib/scale-profile'
@@ -1383,8 +1381,9 @@ check('🔴 2026-09-11 역사 표는 당시 글당 1~5 계약을 그대로 보�
   master.includes('| 한 글의 Persona 댓글 | **1~5건** |'))
 check('🔴 현재 글당 구조 상한은 canon과 코드가 같은 수다',
   d100Goal.includes(`합계 \`1..${PERSONA_COMMENTS_PER_POST_MAX}\`건`))
-check('🔴 일 절대 상한을 코드와 같은 수로 적는다',
-  master.includes(`| Persona 댓글 하루 상한 | **${BOOTSTRAP_DAILY_MAX}건** |`))
+check('🔴 하루 500건 상한은 역사 표에서 2026-12-10 삭제로 적는다 · 살아 있는 상수 이름을 적지 않는다',
+  master.includes('| Persona 댓글 하루 상한 | **500건** | 2026-12-10 삭제')
+  && !master.includes('BOOTSTRAP_DAILY_MAX') && !master.includes('min(남은 자리, 500'))
 check('🔴 첫 댓글 목표를 코드와 같은 수로 적는다',
   master.includes(`| 새 관리형 글의 첫 댓글 | **${FIRST_COMMENT_MAX_MINUTES}분 안에** |`))
 check('🔴 댓글 0개 글을 먼저 고른다고 적는다',
@@ -1397,7 +1396,7 @@ check('🔴 30% 는 organic 에서만이라고 적는다',
  * 🔴 **폐기한 계약을 역사로 명시한다.** 지우기만 하면 다음 사람이
  *    "왜 없지" 하고 되살린다 — 실제로 되살아난 적이 있다(은퇴 job 2개).
  */
-for (const gone of ['coverage **50%**', '하루 **100건** 절대 상한',
+for (const gone of ['coverage **50%**', '하루 **100건** 절대 상한', '하루 **500건** 절대 상한',
   '한 글에 Persona **1명**', 'Queue 적재 **회차당 1건**',
   '한 Persona 는 **한 회차에 한 번**', '댓글 runner **하루 1회**(19:40)']) {
   check(`🔴 폐기 계약을 역사로 남긴다 — ${gone}`, master.includes(gone))
@@ -1417,16 +1416,18 @@ check('🔴 폐기 표에 "되살리지 않는다" 를 적는다',
 /** 🔴 표의 네 줄을 실제 함수로 계산해 맞춘다 */
 for (const posts of [1, 10, 100, 200]) {
   const budget = judgeBootstrapBudget({
-    openSlots: posts * BOOTSTRAP_SLOTS_PER_POST, publishedToday: 0, killSwitchOff: true,
+    openSlots: posts * PERSONA_COMMENTS_PER_POST_MAX, publishedToday: 0, killSwitchOff: true,
   })
   const row = new RegExp(`\\| ${posts}편 \\| (\\d+) \\| \\*\\*(\\d+)건\\*\\*`).exec(master)
   check(`🔴 문서의 "글 ${posts}편 → 자리 N · 상한 M" 이 실제 계산과 같다`,
     row !== null
-    && Number(row[1]) === posts * BOOTSTRAP_SLOTS_PER_POST
+    && Number(row[1]) === posts * PERSONA_COMMENTS_PER_POST_MAX
     && Number(row[2]) === budget.remaining)
 }
+check('🔴 예산 절이 하루 건수 상한이 없고 돈 하나가 막는다고 적는다',
+  master.includes('🔴 하루 건수 상한은 없다 (2026-12-10)') && master.includes('하루 총량을 막는 것은 **돈 하나**다'))
 /**
- * 🔴 **남은 자리 표(기존 0/1/4/5 → 5/4/1/0)를 실제 계산과 맞춘다.**
+ * 🔴 **남은 자리 표(기존 0/1/4/5 → 글당 상한에서 뺀 값)를 실제 계산과 맞춘다.**
  *    이 줄이 문서에만 있고 코드와 어긋나면, 다음 사람은 문서를 믿고 예산을 잘못 읽는다.
  */
 {
@@ -1435,7 +1436,7 @@ for (const posts of [1, 10, 100, 200]) {
   const want = [0, 1, 4, 5].map((had) => countManagedPosts([
     { authorKind: 'persona', externalSourced: false, personaCommentCount: had },
   ]).openSlots)
-  check('🔴 "기존 0/1/4/5 → 남은 5/4/1/0" 이 실제 계산과 같다',
+  check(`🔴 "기존 0/1/4/5 → 남은 ${[0, 1, 4, 5].map((h) => PERSONA_COMMENTS_PER_POST_MAX - h).join('/')}" 가 실제 계산과 같다`,
     row !== null && want.every((v, i) => Number(row[i + 1]) === v))
 }
 /** 🔴 이중 차감 정정을 기록으로 남긴다 — 지우면 같은 산식이 되살아난다 */
@@ -1460,7 +1461,7 @@ check('🔴 다른 Gate 실패는 그대로 막는다고 적는다',
   master.includes('① 유출이 `reject` 면 Gate 재검사에서 그대로 막힌다'))
 /** 🔴 schedule 실측을 문서가 그대로 적는다 */
 {
-  const plan = planCommentLoopSchedule(BOOTSTRAP_DAILY_MAX)
+  const plan = planCommentLoopSchedule(COMMENT_RUNNER_DAILY_CAPACITY)
   check('🔴 슬롯 수·간격(자정 포함)을 실제 계산과 같이 적는다',
     master.includes(`회차당 25건 × **${plan.runs}회**`)
     && master.includes(`회차 간격 최대 ${plan.maxGapMinutes}분(자정 포함)`))
@@ -1492,7 +1493,7 @@ check('🔴 글 100/day 확장은 별도 승인 대상이라고 적는다',
  *    문자열을 세지 않고 **실제 슬롯과 실제 댓글 회차**를 대조한다.
  */
 {
-  const commentMins = planCommentLoopSchedule(BOOTSTRAP_DAILY_MAX).slots
+  const commentMins = planCommentLoopSchedule(COMMENT_RUNNER_DAILY_CAPACITY).slots
     .map(minuteOfDay).sort((a, b) => a - b)
   const winStart = PUBLISH_WINDOW_START_MINUTE
   const winEnd = PUBLISH_WINDOW_END_MINUTE

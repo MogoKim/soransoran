@@ -38,6 +38,7 @@ const { PrismaClient } = await import('@prisma/client')
 const { buildCanonFromScoring, provenanceOf, readConfirmedSelection, ARTIFACT_ROOT, MODEL_CANON_FILE } =
   await import('../src/lib/persona-comment-provenance')
 const { SANITIZER_VERSION } = await import('../src/lib/persona-eval-invalidation')
+const { PERSONA_COMMENTS_PER_POST_MAX } = await import('../src/lib/persona-target-rules')
 const { REFERENCE_MANIFEST_FILE } = await import('../src/lib/persona-reference-asset')
 const { GATE_CODES } = await import('../src/lib/persona-comment-gate-report')
 const { publishCandidateTx } = await import('../src/lib/persona-publish-tx')
@@ -265,18 +266,29 @@ async function main(): Promise<void> {
       `${cs.length} · ${JSON.stringify(r.lines.filter((l) => l.startsWith('예산')))} · ${JSON.stringify(r.outcomes.map((o) => o.step + ':' + o.reason))}`)
   }
 
-  console.log('\n② 60분 넘은 글 → 댓글 0 · provider 0 · 남은 후보는 닫는다')
+  console.log('\n② 늦은 첫 댓글 — 61분 글은 받고 · 대화 마감(8시간) 넘은 글 → 댓글 0 · provider 0 · 남은 후보는 닫는다')
+  {
+    // 🔴 (2026-12-10) 재는 60분은 막지 않는다 — 61분 된 첫 댓글 0 글도 실제 회차에서 첫 댓글 1건을 받는다
+    await wipe()
+    const a0 = await persona('P01'); await persona('P02')
+    const late61 = await post(a0, 61)
+    const f61 = fakeGenerate()
+    await loop(f61.gen)
+    const cs61 = await personaComments(late61)
+    check('🔴 🔴 61분 글 — 실제 회차가 첫 댓글 1건을 낸다(글쓴이 아님)', cs61.length === 1 && cs61[0]!.personaId !== a0.id && f61.calls() >= 1,
+      `댓글 ${cs61.length} · provider ${f61.calls()}`)
+  }
   {
     await wipe()
     const a = await persona('P01'); const b = await persona('P02')
-    const late = await post(a, 61)
+    const late = await post(a, 8 * 60 + 1)
     const f = fakeGenerate()
     await loop(f.gen)
-    check('🔴 61분 글 — provider 0 · 댓글 0', f.calls() === 0 && (await personaComments(late)).length === 0)
+    check('🔴 8시간 1분 글 — provider 0 · 댓글 0', f.calls() === 0 && (await personaComments(late)).length === 0)
     const qid = await pending(b, late)
     const s = await sweep()
     const row = await prisma.personaApprovalQueue.findUniqueOrThrow({ where: { id: qid }, select: { status: true, declineReason: true, decidedBy: true } })
-    check('🔴 트랜잭션이 막는다 — 창 밖 PENDING 은 발행 0 · EXPIRED 로 닫는다',
+    check('🔴 트랜잭션이 막는다 — 대화 마감 밖 PENDING 은 발행 0 · EXPIRED 로 닫는다',
       s.published === 0 && row.status === 'EXPIRED' && row.declineReason === AUTO_LANE_EXPIRE_REASON && row.decidedBy === AUTO_LANE_DECIDED_BY
       && (await personaComments(late)).length === 0, JSON.stringify(s.lines))
   }
@@ -380,15 +392,15 @@ async function main(): Promise<void> {
 
     // 🔴 반례① DB 판 (2026-11-25) — 라운드 1 후보가 모두 관문에 막혀도 같은 회차 라운드 2 가 다른 조합으로 실제 PENDING 1행을 만든다
     //    라운드 1 한 벌(5)은 본문 복제 → ① 관문 막힘 · 그 뒤는 깨끗한 문장.
-    //    🔴 (2026-11-28 밤 5-b) 오늘 자리(관리형 글 × 5)는 **적재 수** 상한이고 호출 상한이 아니다 — 막힌 호출은 자리를 쓰지 않는다.
+    //    🔴 (2026-11-28 밤 5-b) 오늘 자리(관리형 글 × 글당 상한 · 12-10 하루 500 · 글당 5 삭제)는 **적재 수** 상한이고 호출 상한이 아니다 — 막힌 호출은 자리를 쓰지 않는다.
     //       재시도 호출 = min(회차 호출 상한 − 라운드 1 호출, 오늘 자리 − 라운드 1 적재).
     const retryScenario = async (extraManagedPosts: number) => {
       await wipe()
       const author = await persona('P01')
       for (const c of ['P02', 'P03', 'P04', 'P05', 'P06', 'P07']) await persona(c)
       const target = await post(author, 10)
-      // 🔴 60분 창 밖 · 오늘 만든 관리형 글 — 대상은 아니고 오늘 자리(+5)만 늘린다
-      for (let i = 0; i < extraManagedPosts; i += 1) await post(author, 70 + i)
+      // 🔴 대화 마감(8시간) 밖 · 오늘 만든 관리형 글 — 대상은 아니고 오늘 자리(+글당 상한)만 늘린다(createdAt 은 오늘로 둔다 · `post`)
+      for (let i = 0; i < extraManagedPosts; i += 1) await post(author, 8 * 60 + 10 + i)
       const sent: { code: string; role: string }[] = []
       const gen: CommentGenerate = async ({ input }) => {
         sent.push({ code: input.personaCode, role: input.reactionRole })
@@ -406,11 +418,11 @@ async function main(): Promise<void> {
     {
       const only = await retryScenario(0)
       const onlyEnq = only.run.outcomes.find((o) => o.step === 'ENQUEUED')
-      check('🔴 🔴 반례③ DB (밤 5-b) — 오늘 자리 5(관리형 글 1편 · 자정 직후 모양)여도 라운드 1 관문 막힘 5 뒤 재시도가 돈다 · Queue 1행 · 댓글 1',
+      check(`🔴 🔴 반례③ DB (밤 5-b) — 오늘 자리 ${PERSONA_COMMENTS_PER_POST_MAX}(관리형 글 1편 · 자정 직후 모양)여도 라운드 1 관문 막힘 5 뒤 재시도가 돈다 · Queue 1행 · 댓글 1`,
         only.run.providerCalls === 6 && only.sent.length === 6 && only.blockedKeys.size === 5
         && only.rows.length === 1 && !only.blockedKeys.has(only.rows[0]!.dedupKey) && only.run.enqueued === 1
         && onlyEnq !== undefined && only.rows[0]!.dedupKey === dedupKeyOf(onlyEnq.postId, onlyEnq.personaCode, onlyEnq.reactionRole)
-        && only.run.lines.some((l) => l.startsWith('예산 ') && l.endsWith('→ 남은 5건'))
+        && only.run.lines.some((l) => l.startsWith('예산 ') && l.endsWith(`→ 남은 ${PERSONA_COMMENTS_PER_POST_MAX}건`))
         && only.run.lines.some((l) => l.startsWith('재시도 — 후보가 모두 관문에 막힌 글 1편'))
         && !only.run.lines.some((l) => l.startsWith('재시도 없음'))
         && (await personaComments(only.target)).length === 1,

@@ -24,30 +24,21 @@
 
 // 🔴 순수 표만 가져온다(그날 공개 목표) — scale-profile 은 시계 · DB 를 읽지 않는다
 import { isRuntimeStage, profileOf } from './scale-profile'
+import { PERSONA_COMMENTS_PER_POST_MAX } from './persona-target-rules'
 
 /**
- * 🔴 **bootstrap 운영 예산의 글당 자리 기준.** 구조 상한과 분리한다 (2026-11-04).
+ * 🔴 **하루 Persona 댓글 건수 상한은 없다** (2026-12-10 · 창업자 「500 삭제」).
  *
- *    공개 구조는 한 글에 Persona 댓글을 구조 상한(`PERSONA_COMMENTS_PER_POST_MAX`)까지 허용하지만, 그 숫자를 곧바로
- *    첫 댓글 예산에 곱하면 상한 변경만으로 provider 호출 여력과 러너 용량이 두 배가 된다.
- *    5는 첫 댓글·일반 planner 의 글당 자리 기준이다. 추가 댓글은 이 값을 쓰지 않는다 — 글의 대화 계획과
- *    승인 profile(`deriveCommentScale` 이 계산)이 센다.
- *    10은 `persona-target-rules`·발행 트랜잭션·대화 감사가 막는 **글당 구조 상한**이고,
- *    5는 이 모듈이 쓰는 **하루 운영 용량 기준**이다. 어느 쪽도 목표 수량이 아니다.
+ *    옛 판은 하루 절대 상한 500(`BOOTSTRAP_DAILY_MAX` = 글 100 × 글당 운영 예산 5)과 글당 운영 예산 5
+ *    (`BOOTSTRAP_SLOTS_PER_POST`)를 따로 두었다. 실제 댓글은 글당 구조 상한(지금 20)까지 갔고(추가 댓글 레인),
+ *    500 은 매일 19시쯤 차서 저녁 글이 첫 댓글 · 대화를 받지 못했다(12-07~09 장부 — 19시 뒤 지출 0).
+ *    자정에 다시 열려 새벽에 몰렸다. 건수 상한이 시간대 분포를 비틀었다.
+ *
+ *    지금 남는 것은 둘이다.
+ *    · **글당 상한**(`PERSONA_COMMENTS_PER_POST_MAX` · 지금 20) — 하루 최대는 저절로 「글당 상한 × 그날 글 수」다
+ *    · **돈** — 댓글 장부 하루 상한(`commentDailyCapOf` · env `SORAN_PERSONA_COMMENT_DAILY_BUDGET_USD`)이 요청 전에 막는다
+ *    (추가 댓글은 호스트 승인 profile 의 하루 건수 · USD 도 따로 본다 — 공급에 비례해 계산된 운영 파일이다.)
  */
-export const BOOTSTRAP_SLOTS_PER_POST = 5
-
-/**
- * 🔴 하루 절대 상한 — 글이 아무리 많아도 이보다 많이 달지 않는다.
- *
- *    공개 글 100/day · 운영 예산 기준 5건의 곱이 500 이다.
- *    구조 상한이 커져도 이 값을 올리지 않는다. 실제 추가 댓글은 별도 승인 profile 이 더 좁게 막는다.
- *
- * 🔴 **첫 댓글과 추가 댓글이 같은 500 을 나눠 쓴다 — 첫 댓글 몫을 먼저 뗀다** (2026-12-08).
- *    첫 댓글은 500 끝까지 쓴다(`judgeBootstrapBudget`). 추가 댓글 · 답글은 `followupDailyCapOf`(500 − 첫 댓글 몫)까지만 쓴다.
- *    옛 판은 두 레인이 500 을 먼저 온 순서대로 썼다 — 12-07 19시쯤 500 이 차 저녁 공개 6편이 첫 댓글 0 이었다(FIRST_COMMENT_SHORT 43/50).
- */
-export const BOOTSTRAP_DAILY_MAX = 500
 
 /**
  * 한 글이 bootstrap 대상이 될 수 있는가를 판정하는 데 필요한 것만.
@@ -71,7 +62,7 @@ export type ManagedPostFacts = {
 
 /**
  * 🔴 첫 댓글 몫을 세는 시계 — 부르는 쪽(DB 판독)이 넣는다. 이 파일은 시계를 읽지 않는다.
- *    `awaitingWindowMs` 는 무인 첫 댓글 시한(`AUTO_FIRST_COMMENT_WINDOW_MS` 60분)이다 — 그 안의 글만 첫 댓글을 기다린다.
+ *    `awaitingWindowMs` 는 첫 댓글을 받을 수 있는 기간 = 대화 마감(`THREAD_DEADLINE_MS` 8시간)이다 — 그 안의 글만 첫 댓글을 기다린다.
  */
 export type ManagedClock = { nowMs: number; dayStartMs: number; awaitingWindowMs: number }
 
@@ -83,7 +74,7 @@ export type ManagedCount = {
   /** 왜 빠졌는가 — 🔴 회차를 죽이지 않고 **그 글만** 뺀다 */
   excluded: Readonly<Record<string, number>>
   /**
-   * 🔴 **첫 댓글을 기다리는 글 수** — 첫 댓글 시한(60분) 안에 공개됐고 Persona 댓글이 0 인 관리형 글.
+   * 🔴 **첫 댓글을 기다리는 글 수** — 대화 마감(8시간) 안에 공개됐고 Persona 댓글이 0 인 관리형 글.
    *    읽는 중 지연(3~9분 · `firstCommentDelayMs`)과 무관하게 센다 — 지연이 안 지난 글도 곧 첫 댓글 자리가 필요하다.
    *    `clock` 없이 세면 null(모름).
    */
@@ -140,8 +131,9 @@ export function countManagedPosts(rows: readonly ManagedPostFacts[], clock?: Man
     if (r.authorKind === 'unknown') { drop('작성자 유형 불명'); continue }
     if (!isCount(r.personaCommentCount)) { drop('기존 Persona 댓글 수 불명'); continue }
     tallyFirst(r, r.personaCommentCount)
-    const slots = BOOTSTRAP_SLOTS_PER_POST - r.personaCommentCount
-    if (slots <= 0) { drop(`운영 예산 기준 ${BOOTSTRAP_SLOTS_PER_POST}건이 이미 찼다`); continue }
+    // 🔴 남은 자리 = 글당 구조 상한 − 이미 있는 Persona 댓글. 하루 건수로 따로 누르지 않는다(위 머리말)
+    const slots = PERSONA_COMMENTS_PER_POST_MAX - r.personaCommentCount
+    if (slots <= 0) { drop(`글당 ${PERSONA_COMMENTS_PER_POST_MAX}건이 이미 찼다`); continue }
     eligible += 1
     openSlots += slots
   }
@@ -153,7 +145,7 @@ export function countManagedPosts(rows: readonly ManagedPostFacts[], clock?: Man
 }
 
 export type FirstCommentReserve = {
-  /** 🔴 하루 500 에서 첫 댓글을 위해 먼저 떼어 두는 건수 */
+  /** 🔴 오늘 아직 첫 댓글을 받아야 할 글 수 — 추가 댓글 회차가 이만큼의 돈을 남긴다 */
   reserve: number
   /** 지금 첫 댓글을 기다리는 글 */
   awaiting: number
@@ -164,18 +156,19 @@ export type FirstCommentReserve = {
 }
 
 /**
- * 🔴 **첫 댓글 몫 — 오늘 아직 첫 댓글을 받아야 할 글 수.** 정의는 여기 하나다 (2026-12-08).
+ * 🔴 **첫 댓글 몫 — 오늘 아직 첫 댓글을 받아야 할 글 수.** 정의는 여기 하나다 (2026-12-08 · 12-10 돈 몫만 남김).
  *
  *    몫 = 기다리는 글 + max(0, 그날 공개 목표 − 오늘 공개된 Persona 글)
  *
  *    · 그날 공개 목표는 공개 러너가 따르는 그 값(`profileOf(stage).dailyTarget` · `original-post-publish-tx`)이다 — 새 추정 식이 아니다.
- *    · 추가 댓글 회차의 돈 몫(`firstCommentReserveUsd`)과 발행 트랜잭션 · 회차의 건수 몫(`followupDailyCapOf`)이 **같은 이 수**에서 나온다.
- *      옛 판은 돈 몫만 회차 안 인라인 식으로 셌고, 그 식은 읽는 중(3~9분) 글을 빠뜨렸다.
- *    · 공급이 목표에 못 미친 날은 모자란 만큼 몫이 자정까지 남는다 — 추가 댓글이 그만큼 덜 나간다(최대 = 목표 − 실제 공개).
+ *    · 🔴 **돈 몫으로만 쓴다**(`persona-comment-followup-run` 의 `firstCommentReserveUsd` = 몫 × 1건 예약액).
+ *      첫 댓글과 추가 댓글은 같은 댓글 장부 하루 상한을 나눠 쓴다. 하루 건수 상한(500)이 없어진 뒤로는 그 장부가
+ *      유일한 하루 브레이크라, 이 몫이 없으면 낮의 추가 댓글이 저녁 글의 첫 댓글 돈을 먹는다(12-07 의 500 사고와 같은 모양).
+ *      옛 판의 건수 몫(`followupDailyCapOf` = 500 − 몫)은 500 과 함께 지웠다.
+ *    · 공급이 목표에 못 미친 날은 모자란 만큼 몫이 자정까지 남는다 — 추가 댓글이 그만큼 돈을 덜 쓴다.
  *
  * 🔴 **모르면 null** — 관리형 글을 못 셌거나(조회 실패 · 시계 없음) 그날 단계를 모르면 몫을 지어내지 않는다.
- *    null 이면 추가 댓글이 0 이다(첫 댓글은 그대로). 추가 댓글은 같은 모름(단계 모름 → profile 검증)에서 원래도 0 이고,
- *    조회 실패는 첫 댓글 예산(`openSlots` NaN)도 원래 닫는다 — 이 기본값이 새로 닫는 정상 경로는 없다.
+ *    null 이면 추가 댓글이 0 이다(회차 판정의 비용 값 모름 · 첫 댓글은 그대로).
  */
 export function firstCommentReserveOf(
   managed: ManagedCount | null, runtimeStage: string | null,
@@ -190,33 +183,6 @@ export function firstCommentReserveOf(
     detail: `첫 댓글 몫 ${reserve} = 기다리는 글 ${managed.awaitingFirstComment}`
       + ` + 남은 공개 ${scheduledLeft}(${runtimeStage} 목표 ${target} − 오늘 공개 ${managed.personaPostsToday})`,
   }
-}
-
-/**
- * 🔴 **추가 댓글 · 답글의 하루 총 상한** = 500 − 첫 댓글 몫. 몫을 모르면 null(→ 추가 댓글 0).
- *    발행 트랜잭션(`persona-publish-tx` 추가 댓글 `allowanceCap`)과 회차 판정(`judgeFollowupTick`)이 이 값 하나를 쓴다.
- *    첫 댓글은 이 값을 쓰지 않는다 — 떼어 둔 몫을 포함한 500 끝까지 쓴다(`judgeBootstrapBudget`).
- */
-export function followupDailyCapOf(r: FirstCommentReserve | null): number | null {
-  return r === null ? null : Math.max(0, BOOTSTRAP_DAILY_MAX - r.reserve)
-}
-
-/**
- * 🔴 **발행 트랜잭션이 공통 재검사(`recheckBeforePublish`)에 넘기는 레인별 총 상한** — 재검사는 `총 상한 − 오늘 사용 ≤ 0` 이면 막는다.
- *    · 첫 댓글 · 사람 수동: bootstrap 예산의 총 상한(`judgeBootstrapBudget().cap` — 500 끝까지)
- *    · 추가 댓글 · 답글: min(500 − 첫 댓글 몫, 오늘 사용 + profile 잔량). 둘 중 하나라도 모르면 NaN(재검사가 막는다)
- *    트랜잭션 인라인 식을 여기로 옮긴 이유: 두 레인이 한 500 을 나눠 쓰는 규칙을 DB 없이 하루 흉내로 검사하려고(`first-comment-reserve-check`).
- */
-export function laneAllowanceCapOf(f: {
-  followupLane: boolean
-  bootstrapCap: number
-  publishedToday: number
-  followupProfileRemaining: number | null
-  followupDailyCap: number | null
-}): number {
-  if (!f.followupLane) return f.bootstrapCap
-  if (f.followupProfileRemaining === null || f.followupDailyCap === null) return Number.NaN
-  return Math.min(f.followupDailyCap, f.publishedToday + f.followupProfileRemaining)
 }
 
 export type BootstrapBudgetFacts = {
@@ -240,25 +206,21 @@ export type BootstrapBudget = {
 }
 
 /**
- * 🔴 **글 1편이면 운영 예산 5건, 100편이면 500건이다.**
+ * 🔴 **남은 수량 = 오늘 관리형 글의 남은 자리(글당 상한 − 이미 있는 Persona 댓글)의 합.** 하루 건수 상한은 없다.
  *
- *    글 1 → 5 · 10 → 50 · 100 → 500 · 200 → 500(절대 상한).
+ *    글당 상한 20 이면 글 1 → 20 · 50 → 1000 · 60 → 1200. 하루 최대는 「글당 상한 × 그날 글 수」이고, 돈은 댓글 장부가 요청 전에 막는다.
  *
  * 🔴 **오늘 발행 수를 두 번 빼지 않는다** (2026-09-11 정정).
  *
  *    `openSlots` 는 이미 **기존 Persona 댓글을 뺀 남은 자리**다. 오늘 발행한 댓글은
  *    그 글의 `personaCommentCount` 로 이미 반영돼 자리에서 빠져 있다.
- *    그런데 옛 산식은 `cap = min(500, openSlots)` 를 잡고 거기서 `publishedToday` 를
- *    **다시** 뺐다 — 한 건 나갈 때마다 예산이 **2씩** 줄었다.
- *    실측: 글 1편이 5건이 아니라 **3건**에서, 글 100편이 500건이 아니라
- *    **250건**에서 멈췄다. 절반이 조용히 사라지고 있었다.
+ *    옛 산식은 거기서 `publishedToday` 를 **다시** 뺐다 — 한 건 나갈 때마다 예산이 **2씩** 줄었다
+ *    (실측: 글 1편이 5건이 아니라 **3건**, 글 100편이 500건이 아니라 **250건**에서 멈췄다).
  *
- *    남은 수량은 **남은 자리**와 **하루 절대 상한에서 오늘 쓴 만큼을 뺀 값** 중
- *    작은 쪽이다. 자리는 자리대로, 일 상한은 일 상한대로 한 번씩만 센다.
- *
- * 🔴 `cap` 은 여전히 **총 상한**(= 남은 + 쓴)이다. 발행 트랜잭션이
- *    `allowanceCap - publishedTodayInTx` 로 다시 빼서 자리를 확인하기 때문이다 —
- *    그 재검증은 그대로 두고, 여기서 미리 빼지 않는다.
+ * 🔴 `cap` 은 **총 상한**(= 남은 + 쓴)이다. 발행 트랜잭션의 공통 재검사가 `allowanceCap − publishedTodayInTx`
+ *    로 다시 빼기 때문이다 — 그 재검사는 `organic` 단계(30% ratio · 일 cap)와 추가 댓글 profile 잔량도 같은 모양으로
+ *    지킨다. bootstrap 에서는 빼고 더한 `publishedToday` 가 상쇄돼 **남은 자리**만 본다(하루 건수를 세지 않는다).
+ *    그래서 `publishedToday` 를 못 세면 여전히 0(fail-closed)이다 — 재검사 산식이 그 값을 쓴다.
  *
  * 🔴 이것은 **상한**이지 목표가 아니다. 실제로 몇 건이 나가는지는 planner 가
  *    붙일 수 있는 Persona 수와 Gate 가 정한다 — 상한을 채우려 하지 않는다.
@@ -278,18 +240,14 @@ export function judgeBootstrapBudget(f: BootstrapBudgetFacts): BootstrapBudget {
 
   const slots = isCount(f.openSlots) ? f.openSlots : 0
   const used = isCount(f.publishedToday) ? f.publishedToday : 0
-  // 🔴 하루 절대 상한에서 오늘 쓴 만큼을 뺀다 — **여기서만** 뺀다
-  const dayLeft = Math.max(0, BOOTSTRAP_DAILY_MAX - used)
-  // 🔴 남은 수량 = min(남은 자리, 일 상한의 잔량). 자리에서 `used` 를 또 빼지 않는다
-  const remaining = blockers.length > 0 ? 0 : Math.min(slots, dayLeft)
+  // 🔴 남은 수량 = 남은 자리. 자리에서 `used` 를 또 빼지 않는다
+  const remaining = blockers.length > 0 ? 0 : slots
   // 🔴 총 상한 = 남은 + 쓴. 트랜잭션이 `cap - used` 로 다시 빼도 같은 값이 나온다
   const cap = blockers.length > 0 ? 0 : remaining + used
   return {
     cap, used, remaining, blockers,
     reason: blockers.length > 0
       ? blockers[0]!
-      : `열린 댓글 자리 ${slots}개(글당 운영 예산 기준 ${BOOTSTRAP_SLOTS_PER_POST})`
-        + ` · 오늘 ${used}건 발행 → 일 상한 잔량 ${dayLeft}건(절대 ${BOOTSTRAP_DAILY_MAX})`
-        + ` → 남은 ${remaining}건`,
+      : `열린 댓글 자리 ${slots}개(글당 ${PERSONA_COMMENTS_PER_POST_MAX}) · 오늘 ${used}건 발행 → 남은 ${remaining}건`,
   }
 }

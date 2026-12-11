@@ -42,6 +42,7 @@ export type CallShape = {
  *    지금 · 앞 댓글 · 물음 답이 다 붙는 자리) ≈ +110 토큰(`comment2-check` ⑨ · 계수는 11-29 재생성 350회 usage 회귀 —
  *    글 칸 0.671 · system 0.481 토큰/자). 앞 댓글 발췌(최근 6개 · 120자)는 11-25~27 실제 댓글로 재면 평균 −11자라 더하지 않았다.
  *    하루 예산 · 천장 값은 바꾸지 않는다.
+ *    12-10 앞 댓글을 전부(글쓴이 답글 전문)로 넓혔다 — 설계 추정 +300~800 토큰은 표본 usage 로 확정한 뒤 반영한다(이 값은 아직 그대로).
  */
 export const COMMENT_CALL_SHAPE: CallShape = { inputTokens: 1_510, outputTokens: 220 }
 

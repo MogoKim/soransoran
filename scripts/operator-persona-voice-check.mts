@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { AUTO_FIRST_COMMENT_WINDOW_MS } from '../src/lib/persona-comment-auto-lane'
 import { FOLLOWUP_POST_AGE_MAX_MS } from '../src/lib/persona-comment-followup'
+import { THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
 
 type Target = Record<string, unknown>
 type Mod = {
@@ -46,7 +47,8 @@ const verdict = (over: Target, now = NOW) => {
 
 console.log('\n① 25시간 경계 — 자동 레인 정본 상수와의 관계')
 expect('최소 나이 = 25시간', m.PERSONA_VOICE_AUTO_POST_MIN_AGE_MS, 25 * H)
-const lastAutoWrite = Math.max(AUTO_FIRST_COMMENT_WINDOW_MS, FOLLOWUP_POST_AGE_MAX_MS)
+// 첫 댓글도 대화 마감(`THREAD_DEADLINE_MS`) 안이면 달린다(2026-12-10 · 재는 60분이 아니다 — `judgeAutoLane` ①)
+const lastAutoWrite = Math.max(THREAD_DEADLINE_MS, FOLLOWUP_POST_AGE_MAX_MS)
 expect('🔴 25시간 ≥ 자동 레인 마지막 쓰기 나이(첫 댓글·추가 댓글 중 큰 쪽) + 첫 댓글 창 — D100 상수가 바뀌면 여기서 깨진다',
   m.PERSONA_VOICE_AUTO_POST_MIN_AGE_MS >= lastAutoWrite + AUTO_FIRST_COMMENT_WINDOW_MS, true)
 

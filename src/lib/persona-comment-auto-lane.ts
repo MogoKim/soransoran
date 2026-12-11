@@ -8,13 +8,13 @@
  *    후보는 아무도 만들지 않았다 — 그래서 공개 Persona 댓글은 0/day 였다.
  *
  *    무인으로 잇는 순간 새로 생기는 축은 넷뿐이다. 그 넷을 여기 한 곳에 둔다.
- *      ① 글이 공개된 뒤 **60분 안**에만 단다 — 늦은 첫 댓글은 대화가 아니라 발굴이다
+ *      ① 글이 공개된 뒤 **대화 마감(`THREAD_DEADLINE_MS` 8시간) 안**에만 단다 — 추가 댓글 레인과 같은 마감이다
  *      ② bootstrap-auto 에서는 **글당 1건**이다 — 선택적 추가 대화는 별도 followup 레인이 맡는다
  *      ③ 글을 쓴 Persona 는 **자기 글에** 달지 않는다 — 대화가 아니라 연출이다
  *      ④ 사람이 누르지 않은 발행은 **이 단계 · 자동 주체 · PENDING** 에서만 연다
  *
  * 🔴 **기존 규칙을 대신하지 않는다.** 댓글 관문 · 실회원 댓글 3건 · 같은 Persona 두 번 ·
- *    kill switch · 일일 상한 · provenance · 생활사는 `recheckBeforePublish` · `planPublish` 가
+ *    kill switch · 레인별 총 상한 · provenance · 생활사는 `recheckBeforePublish` · `planPublish` 가
  *    **같은 트랜잭션 안에서** 그대로 본다. 이 파일은 그 위에 넷을 더할 뿐 하나도 빼지 않는다.
  */
 
@@ -23,13 +23,17 @@ import type { CommentStage } from './persona-comment-stage'
 import type { RuntimeStage } from './scale-profile'
 import { MEMBER_COMMENT_LIMIT_ON_PUBLISH } from './persona-comment-queue'
 import type { SupportedThinkingLevel } from './provider-thinking-contract'
+import { THREAD_DEADLINE_MS } from './persona-thread-target'
 
 /** 🔴 이 레인이 열리는 유일한 단계 — 창업자가 env 로 올린 자리다 */
 export const AUTO_LANE_STAGE: CommentStage = 'bootstrap-auto'
 
 /**
- * 🔴 **새 글의 첫 댓글 시한(분).** 운영 정본(CURRENT-MILESTONE P0-B ①)의 수다.
- *    schedule 템플릿(`FIRST_COMMENT_MAX_MINUTES`)도 이 값을 쓴다 — 두 곳에 적지 않는다.
+ * 🔴 **첫 댓글을 재는 창(분)** — 「60분 안 첫 댓글」 목표 수다(운영 정본 CURRENT-MILESTONE P0-B ①).
+ *    단계 증거(`stage-evidence`) · 퍼널(`d100-loop-funnel`) · 슬롯 계약(`stage-ladder-generic`) ·
+ *    schedule 템플릿(`FIRST_COMMENT_MAX_MINUTES`)이 이 값으로 **잰다** — 두 곳에 적지 않는다.
+ * 🔴 **막는 값이 아니다** (2026-12-10). 첫 댓글을 받을 수 있는 기간은 대화 마감 `THREAD_DEADLINE_MS`(8시간)다 —
+ *    옛 판은 이 60분으로 발행 · 후보 · 예산 조회 · 시도 기억을 막아, 하루 상한이 저녁에 찬 날의 글이 영원히 댓글 0 으로 남았다.
  */
 export const AUTO_FIRST_COMMENT_WINDOW_MINUTES = 60
 export const AUTO_FIRST_COMMENT_WINDOW_MS = AUTO_FIRST_COMMENT_WINDOW_MINUTES * 60_000
@@ -92,15 +96,15 @@ export function judgeAutoLane(f: AutoLaneFacts): AutoLaneVerdict {
     blockers.push(`Queue 상태가 ${f.queueStatus} 다 — 무인 레인은 PENDING 만 발행한다`)
   }
 
-  // ① 60분 창
+  // ① 대화 마감(8시간) — 재는 60분(`AUTO_FIRST_COMMENT_WINDOW_MS`)이 아니다
   if (f.postPublishedAtMs === null || !Number.isFinite(f.postPublishedAtMs)) {
     blockers.push('글의 공개 시각을 읽지 못했다(fail-closed)')
   } else if (f.postPublishedAtMs > f.nowMs) {
     blockers.push('아직 공개되지 않은 글이다(공개 시각이 미래다)')
-  } else if (f.nowMs - f.postPublishedAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) {
+  } else if (f.nowMs - f.postPublishedAtMs > THREAD_DEADLINE_MS) {
     blockers.push(
       `공개된 지 ${Math.floor((f.nowMs - f.postPublishedAtMs) / 60_000)}분 — `
-      + `첫 댓글 시한 ${AUTO_FIRST_COMMENT_WINDOW_MINUTES}분을 넘겼다`,
+      + `대화 마감 ${THREAD_DEADLINE_MS / 3_600_000}시간을 넘겼다`,
     )
   }
 
@@ -137,7 +141,7 @@ export function judgeAutoLane(f: AutoLaneFacts): AutoLaneVerdict {
 /**
  * 🔴 **첫 댓글은 글을 읽을 시간이 지난 뒤에 단다** — 글마다 3~9분, 글 id 로 정해지는 값이다(같은 글은 언제 물어도 같다).
  *    발행 직후 깨움이 곧바로 댓글을 만들면 모든 글에 "올라온 그 분의 댓글"이 붙는다. 사람은 읽고 나서 쓴다.
- *    상한 9분은 60분 시한(`AUTO_FIRST_COMMENT_WINDOW_MINUTES`) 안에 정기 회차가 두 번 이상 더 남는 값이다.
+ *    상한 9분은 재는 60분(`AUTO_FIRST_COMMENT_WINDOW_MINUTES` · 하루 판정의 「60분 안 첫 댓글」) 안에 정기 회차가 두 번 이상 더 남는 값이다.
  *    🔴 이것은 생성 전 고르는 규칙이다. 발행 트랜잭션(`judgeAutoLane`)은 이 값을 보지 않는다.
  *    하루 판정의 첫 댓글 창은 이 상한에서 나온다(`ladder-table.ts` `firstCommentWindowMs` = 상한 + 처리 여유 1분) —
  *    상한을 바꾸면 판정 창이 같이 움직인다.
@@ -176,13 +180,13 @@ export type AutoLanePostFacts = {
 }
 
 /**
- * 🔴 **유료 호출 전에** 창 밖 · 아직 읽는 중인 글 · 이미 댓글이 있는 글 · 열린 후보가 있는 글을 뺀다.
+ * 🔴 **유료 호출 전에** 대화 마감(8시간)이 지난 글 · 아직 읽는 중인 글 · 이미 댓글이 있는 글 · 열린 후보가 있는 글을 뺀다.
  *    트랜잭션이 어차피 막을 글에 돈을 쓰지 않기 위해서다 — 막는 권한은 여전히 트랜잭션에 있다.
  */
 export function isAutoLaneCandidatePost(p: AutoLanePostFacts, nowMs: number): boolean {
   if (p.publishedAtMs === null || !Number.isFinite(p.publishedAtMs)) return false
   if (p.publishedAtMs > nowMs) return false
-  if (nowMs - p.publishedAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) return false
+  if (nowMs - p.publishedAtMs > THREAD_DEADLINE_MS) return false
   if (nowMs - p.publishedAtMs < firstCommentDelayMs(p.id)) return false
   if (p.personaComments >= AUTO_PERSONA_COMMENTS_PER_POST_MAX) return false
   return !p.hasOpenQueue
@@ -227,10 +231,27 @@ export const COMMENT_LOOP_BUDGET_ENV = {
  *      적재율 0.93(11-22 호출 182 → 댓글 170) — D30(11-22) 장부 하루 $0.32. D50(글 50편)은 `deriveCommentScale` 장부 기대값이
  *      평균 6 에서 $0.57~0.61 · 평균 7 에서 $0.66~0.72 다. 상한 근처에서는 진행 중 호출의 예약금이 먼저 잡혀 그만큼 일찍 막힌다.
  *      창업자 11-19 승인 D30 총비용 $3.00 안 — 공급 승인 천장 $1.80 + 댓글 $0.90 + 감사 $0.30 = $3.00.
- *    · `d50` $1.50 — 그날 결정이 D50 인 날만(창업자 11-24 승인 · 평균 7 + 뜨거운 글의 장부 기대 $0.66~0.96 위에 예약금 여유).
- *      D50 총비용 $5.00 안 — $1.80 + $1.50 + $0.30 = $3.60.
+ *    · `d50` $2.50 — 그날 결정이 D50 인 날만. 🔴 **하루 건수 상한(500)을 지운 뒤 두 댓글 레인의 유일한 하루 브레이크다**
+ *      (2026-12-10 · 창업자 「500 삭제 · 공격적으로」 · 메인 추천 막는 선 $2.5). 근거: 댓글 장부 실측 하루 $1.118(12-07) ·
+ *      $1.232(12-08) · $1.008(12-09) — 그날 500건(옛 건수 상한)이 건당 약 $0.0022 다. 정상 날의 2배라 정상 날은 닿지 않고
+ *      생성 폭주 같은 사고만 멈춘다(새 생성만 · 이미 적재된 후보 발행은 유료 호출이 없어 그대로 돈다).
+ *      옛 값 $1.50(11-24 승인)은 500 이 건수를 먼저 막던 때의 값이다. 운영 막는 선은 env 로 정한다(이 천장 이하로만).
+ *      공급 100(D100 단계)이 생기면 그 단계 칸($5)을 이 표에 더한다 — 지금 `RuntimeStage` 에는 d100 이 없다.
  */
-export const COMMENT_DAILY_USD_CAP = { base: 0.9, d50: 1.5 } as const
+export const COMMENT_DAILY_USD_CAP = { base: 0.9, d50: 2.5 } as const
+
+/**
+ * 🔴 **댓글 지출 알림 선(USD) — 막지 않는다** (2026-12-10). 넘으면 `ops:status` 댓글 줄에 한 줄 — 아침 보고가 옮겨 적는다.
+ *    큰 장애 알림이 아니다 — 막는 선(`COMMENT_DAILY_USD_CAP`)에 닿기 전에 사람이 원인을 볼 기회다.
+ *    정상 날 최대 $1.232(12-08) 위 · D50 막는 선 $2.50 아래.
+ */
+export const COMMENT_DAILY_USD_NOTICE = 1.8
+
+/** 🔴 알림 선을 넘은 날의 한 줄 — 넘지 않았거나 쓴 금액을 모르면 null(지어내지 않는다) */
+export function commentSpendNoticeOf(spentUsd: number | null): string | null {
+  if (spentUsd === null || !Number.isFinite(spentUsd) || spentUsd < COMMENT_DAILY_USD_NOTICE) return null
+  return `🟡 댓글 지출 $${spentUsd.toFixed(2)} ≥ 알림 선 $${COMMENT_DAILY_USD_NOTICE.toFixed(2)} — 막지 않음 · 원인 확인(아침 보고 한 줄)`
+}
 
 /**
  * 🔴 **그날 단계의 댓글 천장.** `d50` 이면 d50 칸, 그 밖(d1~d30 · 모름 = null)은 base — 🔴 null 을 내지 않는다.
@@ -244,7 +265,7 @@ export const commentDailyCapOf = (stage: RuntimeStage | null): number =>
 export const COMMENT_LOOP_DAILY_USD_DEFAULT = 0.2
 /**
  * **첫 댓글** 한 회차 유료 요청 상한 기본값. 추가 댓글은 자기 장부 회차와 자기 상한(profile)을 쓴다(`followupRunRequestCap`).
- * 근거(2026-11-25 · D50 첫 댓글 10분): 한 글 후보 한 벌(`BOOTSTRAP_SLOTS_PER_POST` 5) + 같은 회차 재시도 한 벌(5) = 10.
+ * 근거(2026-11-25 · D50 첫 댓글 10분): 한 글 후보 한 벌(`PLANNER_SLOTS_PER_POST` 5) + 같은 회차 재시도 한 벌(5) = 10.
  * 하루 지출은 이 값이 아니라 하루 상한(`commentDailyCapOf`)이 막는다.
  */
 export const COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT = 10

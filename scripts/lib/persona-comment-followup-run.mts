@@ -30,7 +30,7 @@ import {
 import { readStageEvidenceFacts } from '../../src/lib/stage-evidence-repo'
 import { kstDateString } from '../../src/lib/release-canary'
 import { decisionStageEnv } from '../../src/lib/scale-runtime'
-import { isAutoLaneCandidatePost } from '../../src/lib/persona-comment-auto-lane'
+import { AUTO_FIRST_COMMENT_WINDOW_MS, isAutoLaneCandidatePost } from '../../src/lib/persona-comment-auto-lane'
 import { OPEN_STATUSES } from '../../src/lib/persona-comment-queue'
 import { judgePostAuthor, type ModelSelection } from '../../src/lib/persona-comment-release'
 import type { ModelCanon } from '../../src/lib/persona-comment-provenance'
@@ -44,7 +44,7 @@ import { judgeRealMember } from '../../src/lib/real-member-gate'
 import { commentLifeBlocksOf, publishCandidateTx, type PublishTxResult } from '../../src/lib/persona-publish-tx'
 import { kstDayStart } from '../../src/lib/persona-cap'
 import { countManagedPostsToday } from '../../src/lib/persona-comment-bootstrap-source'
-import { firstCommentReserveOf, followupDailyCapOf } from '../../src/lib/persona-comment-bootstrap-budget'
+import { firstCommentReserveOf } from '../../src/lib/persona-comment-bootstrap-budget'
 import { tallyOf, type LedgerEntry } from '../../src/lib/llm-ledger'
 import { priceOf } from '../../src/lib/llm-pricing'
 import { COMMENT_CALL_SHAPE } from '../../src/lib/persona-comment-cost'
@@ -57,7 +57,7 @@ import {
   attemptKeyOf, attemptOutcomeOf, postPersonaKeyOf, type AttemptEntry,
 } from '../../src/lib/persona-comment-attempt-policy'
 import type { AttemptStore } from './persona-comment-attempt-store.mjs'
-import { checkCommentCandidate } from './persona-comment-candidate.mjs'
+import { checkCommentCandidate, nameMixNoteOf } from './persona-comment-candidate.mjs'
 import { judgeGateReport } from '../../src/lib/persona-comment-gate-report'
 import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore } from '../../src/lib/persona-cap-usage'
@@ -92,7 +92,7 @@ const DIGEST_CHARS = 600
 /** 추가 댓글 한 자리의 입력 글 칸을 만드는 사실 — 회차가 읽은 그대로 넘긴다 */
 export type FollowupPostInputFacts = {
   post: { id: string; title: string; content: string; boardType: string }
-  /** 이 글의 살아 있는 댓글(지운 것 제외) — 🔴 오래된 것부터 시각순(앞 댓글 발췌가 최근 6개를 고른다) */
+  /** 이 글의 살아 있는 댓글(지운 것 제외) — 🔴 오래된 것부터 시각순(앞 댓글 발췌가 이 순서 그대로 실린다) */
   liveComments: readonly Pick<FollowupCommentRow, 'id' | 'commentOrigin' | 'personaId'>[]
   /** 댓글 본문 — 답글 대상 · 앞 댓글 요약에 쓴다 */
   contentOf: ReadonlyMap<string, string>
@@ -138,13 +138,21 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
     id: post.id, title: post.title, bodyDigest: postContentToText(post.content).slice(0, DIGEST_CHARS), boardLabel: post.boardType,
     // 🔴 사진 사실은 본문 전체로 잰다(댓글 ③ · 첫 댓글 입력과 같은 함수)
     ...(hasPostPhoto(post.content) ? { hasPhoto: true as const } : {}),
-    // 🔴 앞 댓글 — 최근 6개까지 각 120자(첫 댓글과 같은 상수 · 댓글 ②)
-    existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => contentOf.get(c.id) ?? '')),
+    // 🔴 앞 댓글 — 전부 · 각 120자 · 글쓴이 답글은 전문(첫 댓글과 같은 함수 · 댓글 ② · 12-10)
+    existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => ({
+      text: contentOf.get(c.id) ?? '', byAuthor: c.personaId !== null && c.personaId === f.authorPersonaId,
+    }))),
     ...(replyToDigest === undefined ? {} : { replyToDigest }),
     ...(replyToWriter === undefined ? {} : { replyToWriter }),
     ...(seatGo.speaker.kind === 'author' ? { authorReply: true as const } : {}),
     threadSeat,
   }
+}
+
+/** 🔴 추가 댓글 결과 한 줄 — ⑥ 이 막았으면 건수(회원 N · Persona 호명 N)를 붙인다 · 이름 글자 0 · 관측만(12-10 D-1) */
+export const followupOutcomeLineOf = (o: Pick<PipelineOutcome, 'personaCode' | 'postId' | 'step' | 'reason' | 'plan'>): string => {
+  const note = nameMixNoteOf(o.plan?.gates ?? [])
+  return `   추가 ${o.personaCode} → 글 ${o.postId.slice(0, 8)} · ${o.step} — ${o.reason}${note === '' ? '' : ` · ${note}`}`
 }
 
 export type FollowupSweep = { seen: number; published: number; expired: number; errors: number; lines: string[] }
@@ -450,7 +458,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const postIds = posts.map((p) => p.id)
   const comments = postIds.length === 0 ? [] : await prisma.comment.findMany({
     where: { postId: { in: postIds } },
-    // 🔴 시각순 — 앞 댓글 발췌(최근 6개)와 앞 Persona 표지(최근 8개)가 "최근"을 이 순서로 센다(댓글 ②)
+    // 🔴 시각순 — 앞 댓글 발췌(전부 · 이 순서 그대로)와 앞 Persona 표지(최근 8개)가 이 순서를 쓴다(댓글 ②)
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: {
       id: true, postId: true, parentId: true, createdAt: true, isDeleted: true, authorId: true,
@@ -518,6 +526,9 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
 
   // ── 회차 판정 — 첫 댓글 대기 · 장부 · profile · 대화 감사 ──
   const pendingFirstComments = sourcePosts.filter((p) => {
+    // 🔴 양보는 **재는 60분** 안 글에만 — 첫 댓글을 **받는** 기간(대화 마감 8시간 · `isAutoLaneCandidatePost`)과 다르다.
+    //    8시간 양보면 첫 댓글이 막힌 글 하나가 추가 댓글을 8시간 굶긴다(12-10 메인 판정 · 변경 0)
+    if (p.publishAtMs === null || nowMs - p.publishAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) return false
     const personaComments = p.comments.filter((c) => c.origin === 'PERSONA' || c.personaCode !== null).length
     if (!isAutoLaneCandidatePost({ id: p.id, publishedAtMs: p.publishAtMs, personaComments, hasOpenQueue: false }, nowMs)) return false
     return judgePostAuthor({
@@ -535,18 +546,13 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const remainingUsd = tally === null || deps.ledger.capUsd === null ? null
     : Math.max(0, deps.ledger.capUsd - tally.settledUsd - tally.openReservedUsd)
   /**
-   * 🔴 **첫 댓글 몫 — 돈과 건수가 같은 수를 쓴다** (2026-12-08). 정의는 `firstCommentReserveOf` 하나다 —
+   * 🔴 **첫 댓글 돈 몫** (2026-12-08 · 12-10 건수 몫 삭제). 정의는 `firstCommentReserveOf` 하나다 —
    *    관리형 글 조회(`countManagedPostsToday`)는 첫 댓글 예산 · 발행 트랜잭션과 같은 함수다.
-   *    옛 판은 여기 인라인 식으로 돈 몫만 셌고(기다리는 글 = `isAutoLaneCandidatePost` → 읽는 중 3~9분 글이 빠졌다),
-   *    건수(하루 500)에는 몫을 떼지 않아 12-07 저녁 6편이 첫 댓글 0 이었다.
+   *    🔴 하루 건수 상한(500)이 없어져 공유 장부가 두 레인의 유일한 하루 브레이크다 — 이 몫이 저녁 글의 첫 댓글 돈을 남긴다.
    */
   const reserve = firstCommentReserveOf(await countManagedPostsToday(prisma, dayStart, now), deps.runtimeStage)
   if (reserve !== null) lines.push(reserve.detail)
   const firstReserveUsd = reserve === null || !Number.isFinite(perCall) ? null : reserve.reserve * perCall
-  // 🔴 발행 트랜잭션과 같은 셈 — 오늘(KST) PERSONA 댓글 전부(삭제 포함 · 삭제는 쓴 자리를 돌려주지 않는다)
-  const personaCommentsToday = await prisma.comment.count({
-    where: { commentOrigin: 'PERSONA', createdAt: { gte: dayStart } },
-  }).catch(() => null)
   const tick = judgeFollowupTick({
     switch: sw, commentStage: (deps.env.SORAN_PERSONA_COMMENT_STAGE ?? '').trim(), killSwitchOff: await (async () => {
       try {
@@ -557,7 +563,6 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     pendingFirstComments, profile: deps.profile, runtimeStage: deps.runtimeStage,
     followupsToday: fuRows.length, followupUsdToday, commentLedgerRemainingUsd: remainingUsd,
     firstCommentReserveUsd: firstReserveUsd, perCallReserveUsd: perCall, conversationAudit: deps.conversationAudit,
-    followupDailyCap: followupDailyCapOf(reserve), personaCommentsToday,
   })
   lines.push(`추가 댓글 회차 ${tick.detail}`)
   let allowed = tick.allowed
@@ -852,7 +857,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   for (const w of gen.warnings) lines.push(w)
   for (const l of gen.lines) lines.push(l)
   if (gen.stoppedReason !== null) lines.push(`생성 멈춤: ${gen.stoppedReason}`)
-  for (const o of gen.outcomes) lines.push(`   추가 ${o.personaCode} → 글 ${o.postId.slice(0, 8)} · ${o.step} — ${o.reason}`)
+  for (const o of gen.outcomes) lines.push(followupOutcomeLineOf(o))
   const sweepAfter = await sweepFollowupLane(prisma, now)
   return {
     outcome: 'RAN', reason: tick.detail, sweepBefore, sweepAfter, goPosts: ready.length,
