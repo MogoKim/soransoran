@@ -900,7 +900,7 @@ export type VerifyRunInput = {
   machineAfter: number
   /**
    * 🔴 **회차 동안 발행 러너가 옮긴 만료 전이 수** (2026-11-29 · 11-28 판정 F 함정 1) — 필수다.
-   *    발행 러너는 5분마다 `held` 만료 행을 EXPIRED 로 옮긴다. 그 행은 형식 행 수에서 빠진다 — 빼고 센다.
+   *    발행 러너는 10분마다 `held` 만료 행을 EXPIRED 로 옮긴다. 그 행은 형식 행 수에서 빠진다 — 빼고 센다.
    */
   expiredDuring: ExpiredDuringRun
 }

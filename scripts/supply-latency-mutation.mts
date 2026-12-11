@@ -50,9 +50,7 @@ const MUTATIONS: Mutation[] = [
     'return nowMinute < CYCLES[0]!.minute ? w.end - DAY_MINUTES : w.end', 'return w.end', 'parity'),
   M('지평 끝', '다음 창 첫 자리 1칸을 사지 않는다', STOCK,
     '...(nextWindowFirst === undefined ? [] : [nextWindowFirst])]', ']', 'parity'),
-  // (2026-12-07 Fable 판정 3) 되살렸다 — 23:50 바퀴의 자리는 전부 다음 날 00:10~ 라 23:50~23:59 의 지평에 내일 몫이 실제로 있다
-  //   (`supply-stock-parity-check` ②-b 23:52 · 23:57 사례). 이 변이가 잡히지 않으면 그 사례가 죽은 것이다.
-  M('지평 끝', '자정을 넘는 창의 내일 몫(23:50 바퀴 00:10~00:25)을 빼먹는다', STOCK,
+  M('지평 끝', '자정을 넘는 창의 내일 몫(00:10 · 01:00)을 빼먹는다', STOCK,
     'const crossing = tomorrow.filter((d) => minuteOf(d) < end)', 'const crossing: Date[] = []', 'parity'),
   // ② 6시간
   M('6시간', '수집 뒤 6시간 판정을 지운다', RELEASE,
