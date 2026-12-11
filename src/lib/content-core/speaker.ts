@@ -24,9 +24,7 @@
  *    ("우리 남편은…"). 비자기 경험 글이 맞다고 보면 **판독이 처음부터 그 자리를 골라야 한다.**
  *      · SELF + 자격 충족자 있음 → 그 사람으로 생성
  *      · SELF + 자격 충족자 없음 → **HOLD**
- *      · 처음부터 1인칭이 아닌 자리(QUESTION · REFLECTION) → **같은 자격 대조를 선호로** 쓴다(speaker-plan-v9). 판독이 적은
- *        "이 글을 쓸 법한 사람의 처지"(warrants)를 카드가 채우는 사람이 먼저이고, 없으면 순서상 첫 사람이다 — HOLD 는 늘지 않는다.
- *        1인칭 허가가 아니다 — 계획의 `warrants` 는 비운 채로 간다(초안 · 검수는 "원문이 부른 생활사 없음" 으로 읽는다)
+ *      · 처음부터 QUESTION/OBSERVATION/REFLECTION → 순서상 첫 사람으로 그 자리 생성
  *
  * 🔴 `근거 없음 = SELF_EXPERIENCE 허가` 경로는 어디에도 없다.
  */
@@ -72,11 +70,7 @@ export type SpeakerRelativeEntry = {
  *    정본 카드와 정확히 맞아야 허가한다(`family-specifics`). 앞판은 `children=있음` 만 대조해 자녀 1명 카드가 `아들 둘` 을 말했다.
  *    카드에 자녀 성별 칸이 없으므로 성별을 담은 근거로는 1인칭을 허가하지 않는다 → `requiredValueUnmet`.
  */
-/**
- * 🔴 **v9 (2026-12-06 · quality-v36 · REDESIGN-1206 §3-E)** — 1인칭이 아닌 자리도 같은 자격 대조를 **선호로** 쓴다
- *    (판독이 적은 처지를 카드가 채우는 사람이 먼저 · 없으면 순서상 첫 사람 · HOLD 0 증가). `OBSERVATION` 자리를 지웠다.
- */
-export const SPEAKER_PLAN_VERSION = 'speaker-plan-v9'
+export const SPEAKER_PLAN_VERSION = 'speaker-plan-v8'
 
 /**
  * 🔴 **아는 값만 통과시킨다** (2026-09-23). 카드에 적힐 수 있는 값을 **열거**한다 —
@@ -85,16 +79,13 @@ export const SPEAKER_PLAN_VERSION = 'speaker-plan-v9'
 const MARITAL_SINGLE: readonly string[] = ['미혼', '비혼', '이혼', '사별', '별거']
 const PARENT_CARE_YES: readonly string[] = ['간헐', '상시', '있음', '동거 간병']
 
-/**
- * 화자가 서는 자리
- * 🔴 (speaker-plan-v9 · quality-v36) `OBSERVATION`(곁에서 본 일)을 지웠다 — 내 일로도 남의 일로도 쓸 수 없는 자리였다
- *    (내 일로 말하면 1인칭 허가 없음 · 남의 일로 전하면 새 전달자). 판독이 이 이름을 적어 오면 `unknownStance` 다.
- */
-export const STANCES = ['SELF_EXPERIENCE', 'REFLECTION', 'QUESTION'] as const
+/** 화자가 서는 자리 */
+export const STANCES = ['SELF_EXPERIENCE', 'OBSERVATION', 'REFLECTION', 'QUESTION'] as const
 export type Stance = (typeof STANCES)[number]
 
 export const STANCE_LABEL: Readonly<Record<Stance, string>> = {
   SELF_EXPERIENCE: '내가 겪은 일로 쓴다',
+  OBSERVATION: '곁에서 본 일로 쓴다 — 내 일로 말하지 않는다',
   REFLECTION: '읽고 든 생각으로 쓴다 — 겪었다고 말하지 않는다',
   QUESTION: '궁금해서 묻는 글로 쓴다 — 겪었다고 말하지 않는다',
 }
@@ -109,10 +100,10 @@ export type PersonaLifeContract = Pick<PoolCard,
   | 'menopauseStatus' | 'parentCare' | 'personality' | 'noGoTopics' | 'noGoExpressions'>
 
 /**
- * 🔴 **이 원문에서 후보를 세우는 순서** (2026-09-21 · 2026-10-12 부터 코드가 쓴다)
+ * 🔴 **이 원문에서 후보를 보여 줄 순서** (2026-09-21)
  *
- *    판독은 Persona 를 보지 않는다(v7) — 이 순서는 provider 입력이 아니라 `decidePersona` 가 자격 · 선호를
- *    채운 사람 가운데 **누구를 먼저 고르는가**다. 맞는 사람이 없는 1인칭 아닌 자리는 이 순서의 첫 사람이 쓴다.
+ *    화자 계획 요청은 후보 목록을 **순서대로** 싣고, 모델은 앞쪽을 고르는 경향이 있다.
+ *    그래서 순서는 **실제 provider 입력의 일부**다.
  *
  * 🔴 **왜 원천마다 다른가.** 순서를 코드순으로 고정하면 늘 같은 사람이 먼저 와서
  *    한 Persona 에 쏠린다. 앞판은 그 쏠림을 `맡은 수(load)` 로 막았는데, 그것은
@@ -623,42 +614,28 @@ export function verifySelfWarrants(input: {
   if (input.selfBasis === 'noLifeFactNeeded') return { ok: true, warrants: [] }
   const verified: SpeakerWarrant[] = []
   for (const w of input.warrants) {
-    const unmet = cardUnmetBy(p, w, input.spans)
-    if (unmet !== null) return { ok: false, why: 'requiredValueUnmet', detail: unmet }
+    /**
+     * 🔴 **정본 카드가 이 값을 충족하는가.** 이것이 자격 판정의 전부다 —
+     *    모델이 카드를 옮겨 적었는지는 더 이상 묻지 않는다.
+     */
+    if (!hasFact(p, w.fact, w.requiredValue)) {
+      return { ok: false, why: 'requiredValueUnmet', detail: `${w.fact}=${w.requiredValue}` }
+    }
+    /**
+     * 🔴 (speaker-plan-v8) **근거 줄의 구체적 가족 사실이 이 카드와 정확히 맞는가.** `children=있음` 은 자녀가 있다는 것만 말한다 —
+     *    근거 줄이 `아들 둘` 이면 그 수 · 성별까지가 1인칭으로 옮겨질 사실이다. 카드가 보증하지 못하면 허가하지 않는다.
+     */
+    //     🔴 줄 전체는 **자녀 축** 근거일 때만 본다 — 배우자 근거 줄에 섞인 자녀 이야기로 1인칭을 막지 않는다(그것은 생성 뒤 게이트 몫)
+    const childAxis = w.fact === 'children' || w.fact === 'childAgeBand'
+    const familyText = childAxis ? evidenceLineOf(w.evidenceText, input.spans) : w.evidenceText
+    const family = familyMismatches(readFamilySpecifics(familyText), p)
+    if (family.length > 0) {
+      return { ok: false, why: 'requiredValueUnmet', detail: `${w.fact}: ${family.join(' · ')}` }
+    }
     // 🔴 통과한 것에만 **코드가 읽은** 카드 값을 찍는다
     verified.push({ ...w, verifiedCardValue: cardValueText(p, w.fact) })
   }
   return { ok: true, warrants: verified }
-}
-
-/**
- * 🔴 **이 카드가 근거 한 줄의 요구를 채우는가** — 채우면 `null`, 아니면 사람이 읽을 이유.
- *    1인칭 허가(`verifySelfWarrants`)와 1인칭이 아닌 자리의 선호(`decidePersona`)가 **같은 대조 하나**를 부른다.
- */
-function cardUnmetBy(p: PersonaLifeContract, w: ClaimedWarrant, spans: readonly EvidenceSpan[]): string | null {
-  /**
-   * 🔴 **정본 카드가 이 값을 충족하는가.** 이것이 자격 판정의 전부다 —
-   *    모델이 카드를 옮겨 적었는지는 더 이상 묻지 않는다.
-   */
-  if (!hasFact(p, w.fact, w.requiredValue)) return `${w.fact}=${w.requiredValue}`
-  /**
-   * 🔴 (speaker-plan-v8) **근거 줄의 구체적 가족 사실이 이 카드와 정확히 맞는가.** `children=있음` 은 자녀가 있다는 것만 말한다 —
-   *    근거 줄이 `아들 둘` 이면 그 수 · 성별까지가 1인칭으로 옮겨질 사실이다. 카드가 보증하지 못하면 허가하지 않는다.
-   */
-  //     🔴 줄 전체는 **자녀 축** 근거일 때만 본다 — 배우자 근거 줄에 섞인 자녀 이야기로 1인칭을 막지 않는다(그것은 생성 뒤 게이트 몫)
-  const childAxis = w.fact === 'children' || w.fact === 'childAgeBand'
-  const familyText = childAxis ? evidenceLineOf(w.evidenceText, spans) : w.evidenceText
-  const family = familyMismatches(readFamilySpecifics(familyText), p)
-  return family.length > 0 ? `${w.fact}: ${family.join(' · ')}` : null
-}
-
-/**
- * 🔴 **1인칭이 아닌 자리에서 쓸 수 있는 처지 한 줄인가** — 원문에 그 글자가 있는가만 본다.
- *    어긋난 줄은 **버린다**. 1인칭 허가가 아니므로 모양이 틀렸다고 HOLD 하지 않는다 — 선호가 비면 지금처럼 첫 사람이다.
- *    모르는 축 · 빈 값은 따로 거르지 않는다 — 카드 대조(`hasFact`)가 아무도 채우지 못하게 답한다.
- */
-function usableSituation(w: ClaimedWarrant, spans: readonly EvidenceSpan[]): boolean {
-  return w.evidenceText.trim() !== '' && foundInSpan(w.evidenceText, w.evidenceRef, spans)
 }
 
 /**
@@ -701,26 +678,15 @@ export function decidePersona(input: {
     }
   }
 
-  /**
-   * ── 🔴 (speaker-plan-v9) 처음부터 1인칭이 아닌 자리 — **같은 자격 대조를 선호로** 쓴다 ──
-   *    판독이 적은 "이 글을 쓸 법한 사람의 처지"(warrants)를 정본 카드가 채우는 사람이 먼저다(신생아 글은 영유아 자녀가 있는 사람).
-   *    채우는 사람이 없으면 앞판 그대로 순서상 첫 사람이다 — **HOLD 는 늘지 않는다.** 모양이 어긋난 처지 줄은 버린다.
-   *    🔴 1인칭 허가가 아니다 — 계획의 `warrants` 는 비운다(초안 · 검수에 "원문이 부른 생활사" 로 실리지 않는다).
-   */
+  // ── 처음부터 낮은 자리 — 1인칭이 아니므로 자격 근거가 필요 없다. 순서상 첫 사람이다 ──
   if (need.stance !== 'SELF_EXPERIENCE') {
-    const situation = need.warrants.filter((w) => usableSituation(w, input.spans))
-    const fits = situation.length === 0 ? []
-      : input.personas.filter((p) => situation.every((w) => cardUnmetBy(p, w, input.spans) === null))
-    const chosen = fits[0] ?? input.personas[0]!
+    const chosen = input.personas[0]!
     return {
       plan: withBase({
         decision: 'ok', personaCode: chosen.code, stance: need.stance, selfBasis: null, warrants: [],
-        universalReason: '',
-        reason: fits.length > 0 ? '1인칭이 아닌 자리로 썼다 — 원문의 처지가 맞는 사람'
-          : '1인칭이 아닌 자리로 썼다 — 처지가 맞는 사람이 없어 순서상 첫 사람',
-        rejection: null, ...base,
+        universalReason: '', reason: '1인칭이 아닌 자리로 썼다', rejection: null, ...base,
       }),
-      decision: decision(fits.length > 0 ? fits : input.personas, chosen.code),
+      decision: decision(input.personas, chosen.code),
     }
   }
 
@@ -747,9 +713,8 @@ export function decidePersona(input: {
   const eligible = input.personas.filter((p) => verifiedOf.has(p.code))
   if (eligible.length === 0) {
     /**
-     * 🔴 **허가하지 않으면 이번 계획으로는 만들지 않는다.** 코드가 그 자리를 낮춰 이어 만들지 않는다 —
-     *    그렇게 만든 글이 다시 자기 경험을 말했다. 다음 회차에 지난 실패를 보고 **판독이** 처음부터
-     *    낮은 자리를 고를 수는 있다(`replan-input` · `selfForbidden`) — 그것은 강등이 아니라 새 판독이다.
+     * 🔴 **허가하지 않으면 만들지 않는다.** 자리를 낮춰 생성하지 않는다 —
+     *    그렇게 만든 글이 다시 자기 경험을 말했다.
      */
     const want = need.warrants.map((w) => `${w.fact}=${w.requiredValue}`).join(' · ')
     return {
@@ -854,18 +819,57 @@ export function speakerRelativeAxisOf(input: {
     if (AGE_LIKE.test(clause) && clause.includes(input.text)
       && !OTHER_MARKERS.some((w) => clause.includes(w))) return 'age'
     /**
-     * 🔴 **관계·직업·지역·갱년기는 켜지 않는다** (2026-09-23 마스터 판정).
+     * 🔴 **관계·직업·지역·갱년기는 아직 켜지 않는다** (2026-09-23 마스터 판정).
      *
      *    걷어내기만 하고 **완전한 변환과 검증이 없으면 내용이 사라진다.**
      *    공통 타입(`SpeakerRelativeAxis`)은 두되, 미지원 축은 활성화하지 않는다.
-     *    (v36) 켤 때 쓰려고 남겨 둔 관계 낱말 판독(`relationAxisOf`)은 부르는 곳이 없어 지웠다 — 켤 때 그 판에서 다시 쓴다.
+     *    `relationAxisOf` 는 그 축들을 켤 때 쓸 자리로 남겨 둔다 — 지금은 부르지 않는다.
      */
+    void relationAxisOf
   }
   return null
 }
 
 /** 🔴 나이로 읽히는 모양 — `80퍼` · `3일` 과 갈린다 */
 const AGE_LIKE = /(?:^|[^0-9])([2-9][0-9])\s*(?:살|세|인데|이고|이라|예요|이에요|입니다|이면)/
+
+/**
+ * 🔴 **관계 낱말 → 화자 상대 축** (2026-09-23).
+ *
+ *    `남편`·`아들`·`시어머니` 는 **원문 화자의 가족**이다. 우리 화자의 가족이 아니다.
+ *    이것을 `protectedFacts` 로 지키면 프롬프트가 "이 말들은 **그대로** 씁니다" 라고
+ *    지시하고(`content-core-prompts.mts`), 이혼·무자녀 Persona 에게 남편·딸이 박힌다.
+ *    그다음은 양쪽 다 막히는 협공이다 —
+ *      · 원문 값을 쓰면 `lifeContradictions` → hold
+ *      · 우리 값을 쓰면 `protectedFactMissing` → 실패
+ *    그리고 그 hold 는 `terminal` 이라 **원천이 영구히 탄다**(`supply-workset.ts`).
+ */
+const RELATION_AXIS: ReadonlyArray<[SpeakerRelativeAxis, readonly string[]]> = [
+  ['maritalStatus', ['남편', '신랑', '애들아빠', '아이아빠', '아내', '와이프',
+    '시어머니', '시아버지', '시댁', '시누이', '장인', '장모', '처가', '며느리', '사위']],
+  ['children', ['아들', '딸', '애들', '아이들', '큰애', '작은애', '자식', '손주']],
+  ['parentCare', ['친정', '부모님']],
+]
+
+/**
+ * 🔴 **제3자의 것인가.** 관계 낱말 **바로 앞**에 남을 가리키는 말이 붙으면 그 사람 것이다
+ *    — "아는 분 남편" · "친구 아들". 그때는 원문 이야기의 일부이므로 지킨다.
+ */
+const THIRD_PARTY_OWNER = /(아는\s*[가-힣]{0,3}|친구|이웃|동료|옆집|주변\s*[가-힣]{0,3}|언니|오빠|형님|동서|올케)\s*$/
+
+function relationAxisOf(clause: string, text: string): SpeakerRelativeAxis | null {
+  for (const [axis, words] of RELATION_AXIS) {
+    for (const w of words) {
+      if (!text.includes(w)) continue
+      const at = clause.indexOf(text)
+      if (at < 0) continue
+      // 🔴 바로 앞 12자만 본다 — 문장 전체를 보면 멀리 있는 낱말에 끌려간다
+      if (THIRD_PARTY_OWNER.test(clause.slice(Math.max(0, at - 12), at))) return null
+      return axis
+    }
+  }
+  return null
+}
 
 /**
  * 🔴 **계획이 말한 값을 쓰되, 증거가 맞을 때만 쓴다.** 증거가 어긋난 주장은
