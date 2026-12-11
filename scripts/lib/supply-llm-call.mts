@@ -442,7 +442,7 @@ export type ProtectContext = {
 /**
  * 🔴 **회차 몫 실측의 입력 — 오늘 앞 `SCHEDULED_COST_LOOKBACK_DAYS` 일 장부** (2026-12-11).
  *
- *    `today` 는 `ledgerDateOf` 가 주는 KST 날짜다. 오늘 파일은 넣지 않는다(오늘 몫은 오늘 지출로 정하지 않는다).
+ *    `today` 는 세션 시작의 KST 날짜다(장부 파일 날짜와 같은 달력). 오늘 파일은 넣지 않는다(오늘 몫은 오늘 지출로 정하지 않는다).
  *    · 파일이 없거나 · 깨진 날은 표본이 아니다 — 0 을 넣지 않는다(`slotHistoryFrom`). 지난 장부 하나가 깨져도
  *      회차는 돈다(그날이 빠질 뿐이다). 어제 장부가 깨지면 회차 집계가 따로 `LEDGER_ERROR` 로 멈춘다.
  *    · 세션이 자정을 넘어도 다시 읽지 않는다 — 몫의 근거가 하루 늦을 뿐 금액 규칙은 같다.
@@ -663,7 +663,8 @@ export class SupplyLlmSession {
     this.protectAt = this.supply
       ? supplyProtectFromEnv(process.env)
       : cfg.protectAt ?? null
-    this.slotHistory = this.protectAt === null ? new Map() : slotHistoryOfLedger(this.io, this.dir, ledgerDateOf(this.createdAt))
+    // 🔴 세션 시작의 KST 날짜(`kstDateString` = 장부 날짜와 같은 달력) — 요청 장부 날짜는 `call()` 의 startedAt 으로 한 번만 정한다
+    this.slotHistory = this.protectAt === null ? new Map() : slotHistoryOfLedger(this.io, this.dir, kstDateString(this.createdAt))
     this.budgetEnv = this.supply
       ? budgetEnvProvenance(process.env, readEnvLocalText(cfg.envLocalPath ?? join(process.cwd(), '.env.local')))
       : null
