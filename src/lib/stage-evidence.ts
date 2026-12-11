@@ -28,11 +28,11 @@ import {
 import {
   otherPersonaTurnsExceed, PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX, PERSONA_COMMENTS_PER_POST_MAX, PERSONA_REPLY_CHAIN_MAX,
 } from './persona-target-rules'
-import { THREAD_DEADLINE_MS, threadSizeOf } from './persona-thread-target'
+import { THREAD_DEADLINE_MS, threadHotAt, threadMeanSizeAt } from './persona-thread-target'
 import { auditTarget } from './auto-ready-v2'
 import type { Health } from './ops-status'
 import { judgeSupplyCostEnvelope, usesSupplyCostEnvelope, type SupplyCostEvidence } from './supply-cost-envelope'
-import { LADDER_RULE, countFloorOf, ladderRowOf } from './ladder-table'
+import { LADDER_RULE, commentDepthFloorOf, countFloorOf, ladderRowOf } from './ladder-table'
 
 /**
  * 🔴 **무결성 코드** — 하나라도 있으면 그날 숫자를 믿을 수 없다. 비율로 풀지 않는다.
@@ -361,11 +361,10 @@ export type EvidencePost = {
   /** 발행 트랜잭션이 남긴 release 도장 상태(`releaseStampStatusOf`). Queue 가 없으면 `MISSING` */
   release: 'STAMPED_ELIGIBLE' | 'MISSING' | 'STALE'
   /**
-   * 🔴 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글의 PUBLISHED 큐 행 원천 증거) · 모르면 null.
-   *    이 글의 계획 크기(`threadSizeOf`)가 글당 댓글 통과선(계획 달성률)의 분모다 — 러너 · 발행 트랜잭션과 같은 판독이다.
-   *    기본값이 없다(모르는 글은 null → 계획 1 · 첫 댓글만)
+   * 뜨거운 글인가(`isHotThread` — 그 글의 PUBLISHED 큐 행 원천 증거). 🔴 재기만 한다(counts) — 판정 · 계획에 쓰지 않는다.
+   *    없으면 뜨겁지 않은 것으로 센다(근거 없는 승격 0)
    */
-  sourceComments: number | null
+  hot?: boolean
 }
 
 /** 단계 칸만 일반화한 사실 묶음 — 결정 칸은 `release` 를 문자열로 받는다 */
@@ -503,23 +502,27 @@ export function judgeEvidenceForTarget<S extends string>(
     if (n > 0 && !enough(firstClosed.length)) codes.add('TEXTURE_UNKNOWN')
     else if (n > 0 && below(firstOk, firstClosed.length * LADDER_RULE.firstCommentRatio)) codes.add('FIRST_COMMENT_SHORT')
 
-    // ② 글당 댓글(계획 달성률) · ③ 타인 3명 — 대화 마감이 지난 글
+    // ② 글당 댓글 · ③ 타인 3명 — 대화 마감이 지난 글
     const talkClosed = autoTargets.filter((p) => p.publishedAtMs + THREAD_DEADLINE_MS <= facts.readAtMs)
     counts.conversationClosed = talkClosed.length
+    // 🔴 뜨거운 글 — 재기만 한다(판정 코드 0 · 통과선 없음). 뜨거운 글 수(그날 자동 target) · 대화가 닫힌 뜨거운 글 중
+    //    그 줄의 뜨거운 크기 하한(`hot.sizeMin`)에 닿은 글 수. 글당 평균(②)은 이 글들을 포함한 그대로다
+    counts.hotPosts = autoTargets.filter((p) => p.hot === true).length
+    counts.hotReachedSizeMin = talkClosed.filter((p) => {
+      const line = p.hot === true ? threadHotAt(p.publishedAtMs) : null
+      return line !== null && counted(p).length >= line.sizeMin
+    }).length
     if (n > 0 && !enough(talkClosed.length)) codes.add('TEXTURE_UNKNOWN')
     else if (n > 0) {
       const total = talkClosed.reduce((sum, p) => sum + counted(p).length, 0)
-      // 🔴 계획 = 글마다 원천 댓글 수 그대로(`threadSizeOf`) — 러너가 세운 계획과 같은 판독 · 같은 식. 글마다 1 이상이라 0 이 아니다
-      const planned = talkClosed.reduce((sum, p) => sum + threadSizeOf(p.sourceComments), 0)
+      const targetMean = talkClosed.reduce((sum, p) => sum + threadMeanSizeAt(p.publishedAtMs), 0) / talkClosed.length
       const voices = talkClosed.filter((p) => new Set(counted(p)
         .map((c) => c.personaId).filter((id) => id !== null && id !== p.authorPersonaId)).size >= 3).length
       counts.personaComments = total
-      counts.commentPlanned = planned
       counts.commentDepthAvg = round2(total / talkClosed.length)
-      counts.commentAttainment = round2(total / planned)
+      counts.commentDepthFloor = round2(commentDepthFloorOf(targetMean))
       counts.threeVoicesPosts = voices
-      // 🔴 통과선 = 계획 달성률(Σ실제 ÷ Σ계획) ≥ `countRatio` — 새 숫자 0(수의 통과선과 같은 비율)
-      if (below(total / planned, LADDER_RULE.countRatio)) codes.add('COMMENT_DEPTH_SHORT')
+      if (below(total / talkClosed.length, commentDepthFloorOf(targetMean))) codes.add('COMMENT_DEPTH_SHORT')
       if (below(voices, talkClosed.length * row.threeVoicesRatio)) codes.add('THREE_VOICES_SHORT')
     }
 
@@ -575,7 +578,7 @@ export function evidenceReasonOf(v: StageEvidenceVerdict): string {
 
 /**
  * 사람이 읽는 하루 한 줄 — 수와 결 네 칸의 실제 값과 통과선. 판정에는 쓰지 않는다.
- * 예: `11-19 공개 28/30편(93%) · 첫 댓글 27/28 · 글당 댓글 5.6 · 계획 달성 94%(통과선 90%) · 타인 3명 64%(통과선 60%) · 수집→공개 2.4시간(재기만) → PASS`
+ * 예: `11-19 공개 28/30편(93%) · 첫 댓글 27/28 · 글당 댓글 5.6(통과선 5.4) · 타인 3명 64%(통과선 60%) · 수집→공개 2.4시간(재기만) → PASS`
  */
 export function evidencePlainLineOf(v: EvidenceVerdictFor<string>): string | null {
   const c = v.counts
@@ -586,8 +589,7 @@ export function evidencePlainLineOf(v: EvidenceVerdictFor<string>): string | nul
   const parts = [
     `공개 ${c.autoTargets}/${c.target}편(${pct(c.autoTargets, c.target)})`,
     `첫 댓글 ${c.firstCommentOk ?? 0}/${c.firstCommentClosed ?? 0}`,
-    c.commentAttainment === undefined ? '글당 댓글 모름'
-      : `글당 댓글 ${c.commentDepthAvg} · 계획 달성 ${Math.round(c.commentAttainment * 100)}%(통과선 ${Math.round(LADDER_RULE.countRatio * 100)}%)`,
+    c.commentDepthAvg === undefined ? '글당 댓글 모름' : `글당 댓글 ${c.commentDepthAvg}(통과선 ${c.commentDepthFloor})`,
     c.threeVoicesPosts === undefined ? '타인 3명 모름'
       : `타인 3명 ${pct(c.threeVoicesPosts, closed)}${row === null ? '' : `(통과선 ${Math.round(row.threeVoicesRatio * 100)}%)`}`,
     c.collectToPublishMedianH === undefined ? '수집→공개 모름'

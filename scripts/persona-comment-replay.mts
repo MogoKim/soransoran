@@ -48,7 +48,7 @@ import { priceOf } from '../src/lib/llm-pricing'
 import { COMMENT_CALL_SHAPE } from '../src/lib/persona-comment-cost'
 import { buildPromptFromInput, formForInput } from './lib/persona-comment-bridge'
 import { firstPostOrdinalOf, threadPlanOf } from '../src/lib/persona-thread-plan'
-import { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } from '../src/lib/persona-thread-source'
+import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from '../src/lib/persona-thread-hot'
 import { followupInputPostOf } from './lib/persona-comment-followup-run.mjs'
 import { gateInputOf, sourceTextsOf, type GateContext } from './lib/persona-comment-targets'
 import { loadMemberNames, loadPersonaDisplayNames } from './lib/persona-name-collision-sets.mjs'
@@ -308,8 +308,8 @@ async function replay(): Promise<void> {
       },
     })
     const pOf = new Map(posts.map((p) => [p.id, p]))
-    // 🔴 대화 계획(물음 답 자리 · 댓글 ②)은 회차와 같은 판독으로 세운다 — 원천 댓글 수 재료도 같은 조회 모양(읽기만)
-    const threadSourceOf = threadSourceByPost(await prisma.originalPostApprovalQueue.findMany({ where: threadSourceQueueWhereOf(postIds), select: THREAD_SOURCE_QUEUE_SELECT }))
+    // 🔴 대화 계획(물음 답 자리 · 댓글 ②)은 회차와 같은 판독으로 세운다 — 뜨거운 글 재료도 같은 조회 모양(읽기만)
+    const hotOf = hotSourceByPost(await prisma.originalPostApprovalQueue.findMany({ where: hotQueueWhereOf(postIds), select: HOT_QUEUE_SELECT }))
     const personaIds = [...new Set(targets.flatMap((t) => (t.personaId === null ? [] : [t.personaId])))]
     const personas = await prisma.persona.findMany({
       where: { id: { in: personaIds } },
@@ -370,7 +370,7 @@ async function replay(): Promise<void> {
         liveComments: liveComments.map((c) => ({ id: c.id, commentOrigin: String(c.commentOrigin), personaId: c.personaId })),
         contentOf, seat: { ordinal, target, speaker },
         persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: post.personaId, ownPostTitles,
-        firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(post.id, sourceCommentCountOf(threadSourceOf.get(post.id) ?? null))),
+        firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(post.id, publishedAtMs, isHotThread(hotOf.get(post.id) ?? null, publishedAtMs))),
       })
       const built = buildCommentInput({
         persona: {
