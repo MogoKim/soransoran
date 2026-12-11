@@ -53,7 +53,12 @@ const MUTATIONS: Mutation[] = [
   M('첫 댓글 비율 판정 제거', "else if (n > 0 && below(firstOk, firstClosed.length * LADDER_RULE.firstCommentRatio)) codes.add('FIRST_COMMENT_SHORT')", ''),
   M('창이 안 닫힌 글도 첫 댓글 분모에', 'autoTargets.filter((p) => p.publishedAtMs + LADDER_RULE.firstCommentWindowMs <= facts.readAtMs)', 'autoTargets.filter(() => true)', EV, POLICY),
   M('닫힌 글이 모자라도 모름으로 두지 않음', 'closed > 0 && closed >= n * LADDER_RULE.closedShareMin', 'closed >= 0', EV, POLICY),
-  M('글당 댓글 통과선 판정 제거', "if (below(total / talkClosed.length, commentDepthFloorOf(targetMean))) codes.add('COMMENT_DEPTH_SHORT')", '', EV, POLICY),
+  // 🔴 글당 댓글 통과선 = 계획 달성률(리듬 P1 · 12-11 — 옛 줄 「글당 평균 ≥ 목표 평균 × 비율」 겨냥을 재지정)
+  M('글당 댓글 통과선 판정 제거', "if (below(total / planned, LADDER_RULE.countRatio)) codes.add('COMMENT_DEPTH_SHORT')", '', EV, POLICY),
+  M('🔴 계획을 원천 수가 아니라 글 수 × 옛 평균으로(목표 평균 통과선 부활)', 'const planned = talkClosed.reduce((sum, p) => sum + threadSizeOf(p.sourceComments), 0)',
+    'const planned = talkClosed.length * 6', EV, POLICY),
+  M('🔴 통과선을 계획 달성률이 아니라 글당 평균으로', "if (below(total / planned, LADDER_RULE.countRatio)) codes.add('COMMENT_DEPTH_SHORT')",
+    "if (below(total / talkClosed.length, LADDER_RULE.countRatio)) codes.add('COMMENT_DEPTH_SHORT')", EV, POLICY),
   M('타인 3명 판정 제거', "if (below(voices, talkClosed.length * row.threeVoicesRatio)) codes.add('THREE_VOICES_SHORT')", '', EV, POLICY),
   M('타인 3명에 글쓴이를 넣음', '.map((c) => c.personaId).filter((id) => id !== null && id !== p.authorPersonaId)).size >= 3', '.map((c) => c.personaId).filter((id) => id !== null)).size >= 3', EV, POLICY),
   M('수집→공개가 꺼진 칸인데도 막음', 'if (LADDER_RULE.collectToPublish.gate && n > 0) {', 'if (n > 0) {'),
@@ -78,6 +83,11 @@ const MUTATIONS: Mutation[] = [
   // repo — 실제 DB 읽기가 새 분류기를 쓰는가 (격리 DB 가 있을 때만 잴 수 있다)
   M('repo 가 옛 분류기를 씀', 'const provenanceOf = (c: (typeof allPersonaComments)[number]) => personaCommentProvenanceOf({',
     'const provenanceOf = (c: (typeof allPersonaComments)[number]) => commentProvenanceOf({', REPO, DB),
+  // 🔴 repo 가 원천 댓글 수를 러너 · 트랜잭션과 같은 판독으로 넘기는가(리듬 P1) — 격리 DB 사실로만 잴 수 있다
+  M('🔴 repo 가 원천 댓글 수를 넘기지 않음(모름 → 계획 1)', 'sourceComments: sourceCommentCountOf(threadSourceOf.get(p.id) ?? null),', 'sourceComments: null,', REPO, DB),
+  // 🔴 PUBLISHED 거르기는 판정 사실로는 동치다(PUBLISHED 아닌 큐 행의 글은 decider unknown → 자동 대상 밖 → 원천 수를 안 쓴다).
+  //    그래서 DB 검사가 아니라 같은 조회 · 같은 판독 구조 검사(sameRead)로 잰다 — 격리 DB 없이도 늘 잰다
+  M('🔴 repo 가 PUBLISHED 아닌 큐 행의 원천 수도 읽음', "threadSourceByPost(queue.filter((q) => q.status === 'PUBLISHED'))", 'threadSourceByPost(queue)', REPO, 'scripts/persona-thread-source-check.mts'),
 ]
 
 const dir = mkdtempSync(join(tmpdir(), 'stage-ev-mut-'))

@@ -319,10 +319,10 @@ jobs:
           #    그리고 막는 줄 하나를 지우면 반드시 FAIL 하는지(변이 · 임시 디렉터리만). 새 step 이 아니다(무조건 step 상한 불변)
           npm run check:persona-followup
           npm run check:persona-followup-mutation
-          # 🔴 밤 4(2026-11-25) — 뜨거운 글 판독 · 계획 크기 12~20 · 옛 줄 소급 0 과 그 변이 · 댓글 하루 천장(그날 단계 · D50 $1.50 · 그 밖 $0.90)
-          #    변이. 새 step 이 아니다(무조건 step 상한 불변)
-          npm run check:persona-thread-hot
-          npm run check:persona-thread-hot-mutation
+          # 🔴 리듬 P1(2026-12-11) — 글당 댓글 수 = 원천 댓글 수(K=1 · 상한 20) · 세 소비처 같은 조회 · 같은 판독(옛 뜨거운 글 검사 자리)과
+          #    그 변이 · 댓글 하루 천장(그날 단계 · D50 $1.50 · 그 밖 $0.90) 변이. 새 step 이 아니다(무조건 step 상한 불변)
+          npm run check:persona-thread-source
+          npm run check:persona-thread-source-mutation
           npm run check:comment-daily-cap-mutation
           # 🔴 첫 댓글 몫(2026-12-08) — 하루 500 에서 첫 댓글 몫을 먼저 떼고 추가 댓글은 나머지만 · 12-07 하루 흉내와 그 변이
           #    (임시 디렉터리만 · worktree 변경 0). 새 step 이 아니다(무조건 step 상한 불변)

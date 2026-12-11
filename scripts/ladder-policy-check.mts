@@ -17,9 +17,9 @@ import {
 import { consecutivePassDays, openStageHeldBy, type LadderDay } from '../src/lib/stage-ladder'
 import { decideStage, openStageOf, validateForToday, type HealthSignal } from '../src/lib/stage-controller'
 import { judgeNextPreflight, preflightPlainLinesOf, type PreflightFacts, type PreflightVerdict } from '../src/lib/stage-ladder-generic'
-import { LADDER, LADDER_RULE, commentDepthFloorOf, countFloorOf, ladderRowOf } from '../src/lib/ladder-table'
+import { LADDER, LADDER_RULE, countFloorOf, ladderRowOf } from '../src/lib/ladder-table'
 import { FIRST_COMMENT_DELAY_MAX_MS } from '../src/lib/persona-comment-auto-lane'
-import { THREAD_DEADLINE_MS, threadMeanSizeAt } from '../src/lib/persona-thread-target'
+import { THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
 import { RUNNER_GRID } from './lib/stage-preflight-facts.mjs'
 
 let pass = 0
@@ -46,6 +46,8 @@ type PostShape = {
   provenance?: 'auto' | 'broken'
   followupBroken?: boolean
   manual?: boolean
+  /** 그 글 원천의 댓글 수(계획 크기) — 기본 6(기본 모양의 첫 댓글 1 + 추가 5 와 같다 · 계획을 다 채운 글) */
+  sourceComments?: number | null
 }
 
 /** 그날 08시부터 10분 간격으로 나간 자동 글. 기본 모양은 모든 결을 넉넉히 통과한다 */
@@ -70,7 +72,7 @@ function postsOf(kstDate: string, shapes: readonly PostShape[]): EvidencePost[] 
       postId: `${kstDate}-p${i}`, queueId: `${kstDate}-q${i}`, publishedAtMs,
       capturedAtMs: s.capturedBeforeMs === null ? null : publishedAtMs - (s.capturedBeforeMs ?? 90 * MIN),
       unattended: true, queueRows: 1, publishLogs: 1, authorPersonaId: `a${i}`, decider: 'auto',
-      personaComments: comments, release: 'STAMPED_ELIGIBLE',
+      personaComments: comments, release: 'STAMPED_ELIGIBLE', sourceComments: s.sourceComments === undefined ? 6 : s.sourceComments,
     }
   })
 }
@@ -108,7 +110,6 @@ check('수의 통과선은 목표 × countRatio 를 올림한 값이다 (부동�
   countFloorOf(30) === 27 && countFloorOf(50) === 45 && countFloorOf(20) === 18 && countFloorOf(1) === 1)
 check('첫 댓글 판정 창 = 댓글 러너 대기 상한 + 처리 여유 — 대기 상한보다 길다',
   WINDOW > FIRST_COMMENT_DELAY_MAX_MS && WINDOW - FIRST_COMMENT_DELAY_MAX_MS === MIN)
-check('글당 댓글 통과선 = 그날 글의 목표 평균 × countRatio', commentDepthFloorOf(threadMeanSizeAt(dayStart(D))) === threadMeanSizeAt(dayStart(D)) * LADDER_RULE.countRatio)
 check('표는 러너 단계 전부와 d100 을 한 줄씩 가진다 — 단계를 더하는 일은 한 줄이다',
   ['d1', 'd3', 'd5', 'd10', 'd20', 'd30', 'd50', 'd100'].every((s) => ladderRowOf(s) !== null) && LADDER.length === 8)
 
@@ -136,15 +137,25 @@ check('대기 상한을 다 채우고 30초 뒤 달린 댓글은 창 안이다 �
   judgeDay(D, 'd30', many(N30, { firstAfterMs: FIRST_COMMENT_DELAY_MAX_MS + 30_000 })).verdict === 'PASS')
 
 console.log('\n④ 결 ②③ 글당 댓글 · 타인 3명')
-const floor = commentDepthFloorOf(threadMeanSizeAt(dayStart(D)))
-// 글당 6건(첫 댓글 1 + 추가 5) 과 5건을 섞어 평균을 통과선 바로 위·아래로 만든다
+// 🔴 통과선 = 계획 달성률(Σ실제 ÷ Σ계획) ≥ countRatio — 계획은 글마다 원천 댓글 수(기본 6). 새 숫자 0(수와 같은 비율)
+const att = (v: StageEvidenceVerdict): number => v.counts.personaComments! / v.counts.commentPlanned!
+check('글당 댓글 계획 = Σ원천 댓글 수 · 다 채우면 달성률 1',
+  full.counts.commentPlanned === N30 * 6 && full.counts.commentAttainment === 1, JSON.stringify(full.counts))
+// 계획 6건 글 30편(계획 180) — 6건(첫 댓글 1 + 추가 5)과 5건을 섞어 달성률을 통과선(162/180) 바로 위·아래로 만든다
 const depthOf = (six: number, five: number): StageEvidenceVerdict =>
   judgeDay(D, 'd30', [...many(six), ...many(five, { followupVoices: [2, 3, 4, 5] })])
 const justOver = depthOf(13, 17)
 const justUnder = depthOf(11, 19)
-check('글당 평균이 통과선 이상 → PASS', justOver.counts.commentDepthAvg! >= floor && justOver.verdict === 'PASS', JSON.stringify(justOver.counts))
-check('글당 평균이 통과선 미만 → FAIL COMMENT_DEPTH_SHORT',
-  justUnder.counts.commentDepthAvg! < floor && justUnder.verdict === 'FAIL' && has(justUnder, 'COMMENT_DEPTH_SHORT'), JSON.stringify(justUnder.counts))
+check('계획 달성률이 통과선(countRatio) 이상 → PASS', att(justOver) >= LADDER_RULE.countRatio && justOver.verdict === 'PASS', JSON.stringify(justOver.counts))
+check('계획 달성률이 통과선 미만 → FAIL COMMENT_DEPTH_SHORT',
+  att(justUnder) < LADDER_RULE.countRatio && justUnder.verdict === 'FAIL' && has(justUnder, 'COMMENT_DEPTH_SHORT'), JSON.stringify(justUnder.counts))
+// 🔴 같은 댓글 수라도 계획이 크면 미달 — 원천이 큰 글을 덜 채운 날은 평균이 같아도 FAIL 이다
+const bigPlan = judgeDay(D, 'd30', many(N30, { sourceComments: 7 }))
+check('🔴 같은 댓글 6건이라도 계획(원천)이 7건이면 달성률 6/7 → FAIL COMMENT_DEPTH_SHORT(평균이 아니라 계획 대비)',
+  bigPlan.counts.commentDepthAvg === full.counts.commentDepthAvg && has(bigPlan, 'COMMENT_DEPTH_SHORT'), JSON.stringify(bigPlan.counts))
+const unknownSrc = judgeDay(D, 'd30', many(N30, { sourceComments: null, followupVoices: [] }))
+check('원천 수 모름(null) 글은 계획 1(첫 댓글만) — 첫 댓글만 달려도 달성률 1',
+  unknownSrc.counts.commentPlanned === N30 && unknownSrc.counts.commentAttainment === 1 && !has(unknownSrc, 'COMMENT_DEPTH_SHORT'), JSON.stringify(unknownSrc.counts))
 const ratio = ladderRowOf('d30')!.threeVoicesRatio
 const quiet: PostShape = { followupVoices: [2, 2, 2, 2, 2] } // 댓글 6건이지만 글쓴이 아닌 화자는 둘뿐
 const voicesOk = judgeDay(D, 'd30', [...many(Math.ceil(N30 * ratio)), ...many(N30 - Math.ceil(N30 * ratio), quiet)])
@@ -204,8 +215,8 @@ check('무결성 FAIL 은 사람이 읽는 줄에 이름으로 찍힌다', (evid
 
 console.log('\n⑧ 사람이 읽는 하루 한 줄')
 const line = evidencePlainLineOf(oneMiss) ?? ''
-check('수 · 첫 댓글 · 글당 댓글(통과선) · 타인 3명(통과선) · 수집→공개 · 판정이 한 줄에 있다',
-  line.startsWith('11-21 공개 30/30편(100%) · 첫 댓글 29/30 · 글당 댓글 5.97(통과선 5.4) · 타인 3명 100%(통과선 60%) · 수집→공개 1.5시간(재기만) → PASS'), line)
+check('수 · 첫 댓글 · 글당 댓글 · 계획 달성(통과선) · 타인 3명(통과선) · 수집→공개 · 판정이 한 줄에 있다',
+  line.startsWith('11-21 공개 30/30편(100%) · 첫 댓글 29/30 · 글당 댓글 5.97 · 계획 달성 99%(통과선 90%) · 타인 3명 100%(통과선 60%) · 수집→공개 1.5시간(재기만) → PASS'), line)
 
 // ─────────────────────────────────────────────────────────
 // 전이 — 올림 · 유지 · 브레이크
