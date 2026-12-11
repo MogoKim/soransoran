@@ -47,6 +47,10 @@ const {
 } = await import('../src/lib/persona-comment-auto-lane')
 const F = await import('../src/lib/persona-comment-followup')
 const { threadPlanOf } = await import('../src/lib/persona-thread-plan')
+const { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } = await import('../src/lib/persona-thread-source')
+const { fakeSourceEvidence } = await import('./lib/fake-source-evidence.mjs')
+const { SOURCE_EVIDENCE_KEY } = await import('../src/lib/source-slot-release')
+const { AUTO_DECIDER } = await import('../src/lib/auto-ready-v2')
 const {
   FOLLOWUP_LANE_ACTIVITY_DECIDED_BY, FOLLOWUP_LANE_DECIDED_BY, judgeConversationAudit, judgeEvidenceForTarget, personaCommentProvenanceOf,
 } = await import('../src/lib/stage-evidence')
@@ -136,6 +140,9 @@ async function wipe(): Promise<void> {
   await prisma.comment.deleteMany({})
   await prisma.personaApprovalQueue.deleteMany({})
   await prisma.personaActivityLog.deleteMany({})
+  // 🔴 큐 행이 글을 Restrict 로 가리킨다 — 글보다 먼저 지운다(원천 댓글 수가 사는 자리)
+  await prisma.originalPostApprovalQueue.deleteMany({})
+  await prisma.microSeedRawContent.deleteMany({})
   await prisma.post.deleteMany({})
   await prisma.persona.deleteMany({})
   await prisma.account.deleteMany({})
@@ -176,23 +183,24 @@ const kstDayStartMs = (nowMs: number): number => {
 const managedCreatedAtMs = (nowMs: number, minutesAgo: number): number =>
   Math.max(nowMs - minutesAgo * MIN, kstDayStartMs(nowMs) + 1)
 /**
- * 🔴 글 id 가 그 글의 대화 계획을 정한다(`threadPlanOf` — 운영과 같은 함수). 시나리오가 필요로 하는 모양의 계획이 나올 때까지
- *    id 를 바꿔 가며 **찾는다** — 계획을 손으로 만들지 않는다(실제가 못 하는 모양을 fixture 가 만들지 않게).
- *    기본: 계획 10건 · 2번 자리가 글쓴이 답글("첫 댓글 뒤 글쓴이 답글" 시나리오가 실행마다 같은 모양으로 돈다).
+ * 🔴 대화 계획 = 원천 댓글 수(크기) + 글 id(자리 종류 · 간격)(`threadPlanOf` — 운영과 같은 함수). 원천 댓글 수는 글마다
+ *    PUBLISHED 큐 행의 `gateResults.sourceEvidence` 에 싣는다 — 러너 · 발행 트랜잭션이 운영과 같은 조회로 읽는다.
+ *    시나리오가 필요로 하는 자리 모양이 나올 때까지 id 를 바꿔 가며 **찾는다** — 계획을 손으로 만들지 않는다.
+ *    기본: 원천 10 → 계획 10건 · 2번 자리가 글쓴이 답글("첫 댓글 뒤 글쓴이 답글" 시나리오가 실행마다 같은 모양으로 돈다).
  */
+const FU_SOURCE_COMMENTS = 10
 type PlanShape = (plan: ReturnType<typeof threadPlanOf>) => boolean
 const DEFAULT_SHAPE: PlanShape = (plan) => plan.size === 10 && plan.slots[0]?.kind === 'author'
-function planPostId(n: number, shape: PlanShape, publishedAtMs: number): string {
+function planPostId(n: number, shape: PlanShape, sourceComments: number | null): string {
   for (let k = 0; k < 2_000_000; k += 1) {
     const id = `fu-db-${n}-${k}`
-    // 🔴 계획은 공개 시각에 효력이 있던 줄로 센다 — 판정(`judgeFollowupPost`)과 같은 시각 · 이 검사의 글은 뜨겁지 않다(큐 행 없음)
-    if (shape(threadPlanOf(id, publishedAtMs, false))) return id
+    if (shape(threadPlanOf(id, sourceComments))) return id
   }
   throw new Error('원하는 모양의 대화 계획을 찾지 못했다 — 시나리오가 실제 계획이 낼 수 없는 모양을 요구한다')
 }
 /** n번째 자리(순번 n)의 종류 */
 const kindAt = (plan: ReturnType<typeof threadPlanOf>, ordinal: number): string | undefined => plan.slots[ordinal - 2]?.kind
-async function post(author: P, minutesAgo: number, shape: PlanShape = DEFAULT_SHAPE): Promise<string> {
+async function post(author: P, minutesAgo: number, shape: PlanShape = DEFAULT_SHAPE, sourceComments: number | null = FU_SOURCE_COMMENTS): Promise<string> {
   seq += 1
   const now = Date.now()
   const publishedAt = now - minutesAgo * MIN
@@ -202,7 +210,7 @@ async function post(author: P, minutesAgo: number, shape: PlanShape = DEFAULT_SH
   const createdAt = managedCreatedAtMs(now, minutesAgo)
   const p = await prisma.post.create({
     data: {
-      id: planPostId(seq, shape, publishedAt),
+      id: planPostId(seq, shape, sourceComments),
       boardType: 'FREE', title: `요즘 밤마다 잠이 안 와요 ${seq}`, status: 'PUBLISHED', source: 'SYSTEM',
       content: `새벽 세 시만 되면 눈이 떠져서 다시 잠들기가 어렵네요. 다들 이런 밤 어떻게 보내세요? (${seq})`,
       authorId: author.userId, personaId: author.id, publishAt: new Date(publishedAt),
@@ -210,7 +218,23 @@ async function post(author: P, minutesAgo: number, shape: PlanShape = DEFAULT_SH
     },
     select: { id: true },
   })
+  // 🔴 원글 레인이 남기는 PUBLISHED 큐 행 — 원천 댓글 수(목록 관측)가 사는 자리. 운영 글은 전부 이 행이 있다
+  const ev = fakeSourceEvidence(new Date(publishedAt), { id: `fu-src-${seq}`, responseComments: sourceComments })
+  const raw = await prisma.microSeedRawContent.create({
+    data: { origin: 'live', sourceSite: 'sheet:x', sourceUrl: `https://example.invalid/fu${seq}`, sourceArticleId: `FU${seq}`, sourceCapturedAt: new Date(publishedAt), rawTitle: 't', rawBody: 'b' },
+    select: { id: true },
+  })
+  await prisma.originalPostApprovalQueue.create({ data: {
+    sourceRawContentId: raw.id, status: 'PUBLISHED', draftTitle: 't', draftBody: 'b', gateVerdict: 'PASS',
+    gateResults: { holds: [], blocks: [], [SOURCE_EVIDENCE_KEY]: ev } as never,
+    promptVersion: 'p', model: 'm', decidedBy: AUTO_DECIDER, dedupKey: `fu-q-${seq}`, createdPostId: p.id,
+  } })
   return p.id
+}
+/** 🔴 운영 소비처와 같은 조회 · 같은 판독으로 그 글의 원천 댓글 수를 읽는다(반례 ④ — 세 소비처가 같은 크기) */
+async function sourceOfPost(postId: string): Promise<number | null> {
+  const rows = await prisma.originalPostApprovalQueue.findMany({ where: threadSourceQueueWhereOf([postId]), select: THREAD_SOURCE_QUEUE_SELECT })
+  return sourceCommentCountOf(threadSourceByPost(rows).get(postId) ?? null)
 }
 /** 🔴 무인 첫 댓글 레인이 남기는 세 행 그대로 — Comment · Queue(PUBLISHED · auto 표식) · ActivityLog(auto) */
 async function autoFirst(by: P, postId: string, minutesAgo: number, text = '저도 새벽에 깨면 다시 잠들기 힘들더라고요. 그럴 땐 뭐 하세요?'): Promise<string> {
@@ -435,6 +459,7 @@ async function main(): Promise<void> {
     const pub = await prisma.post.findUniqueOrThrow({ where: { id: pid }, select: { publishAt: true } })
     const evPost = async (relabel: boolean) => ({
       postId: pid, queueId: 'q-fx', publishedAtMs: pub.publishAt!.getTime(), unattended: true, queueRows: 1, publishLogs: 1,
+      sourceComments: await sourceOfPost(pid),
       authorPersonaId: a.id, decider: 'auto' as const, release: 'STAMPED_ELIGIBLE' as const,
       personaComments: await Promise.all(cs.map(async (c) => {
         const prov = await provOf(c.id)
@@ -575,7 +600,7 @@ async function main(): Promise<void> {
     // 🔴 질문이 계속 이어지는 대화 — 계획 크기까지 실제로 닿아야 "넘지 않는다"가 빈말이 아니다
     check(
       '🔴 Persona 댓글 정확히 10(이 글의 계획) · 넘지 않음 · 추가 9 · 대화 마감 안',
-      cs.length === threadPlanOf(pid, (await prisma.post.findUniqueOrThrow({ where: { id: pid }, select: { publishAt: true } })).publishAt!.getTime(), false).size
+      cs.length === threadPlanOf(pid, await sourceOfPost(pid)).size
       && cs.length === 10,
       `${cs.length} · queues=${JSON.stringify(queueRows)} · ${roundLines.join(' || ')}`,
     )
@@ -598,6 +623,62 @@ async function main(): Promise<void> {
     check('🔴 고아·다른 글·실회원 대상 답글 0 · 자기 댓글 답글 0', orphan === 0 && self === 0, `orphan=${orphan} self=${self}`)
     const keys = await prisma.personaApprovalQueue.findMany({ where: { targetPostId: pid, dedupKey: { startsWith: F.FOLLOWUP_KEY_PREFIX } }, select: { dedupKey: true } })
     check('🔴 추가 열쇠는 순번마다 하나', new Set(keys.map((k) => k.dedupKey)).size === keys.length)
+    followupOn(false)
+  }
+
+  console.log('\n④-b 🔴 배포 밤 열린 글(리듬 P1 반례 ⑤) — 옛 계획으로 이미 단 댓글이 새 계획보다 많아도 트랜잭션이 깨지지 않는다')
+  {
+    await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
+    const a = await persona('P01'); const b = await persona('P02')
+    for (let i = 3; i <= 12; i += 1) await persona(`P${String(i).padStart(2, '0')}`)
+    // 🔴 배포 전 큰 계획(원천 15)으로 대화가 열려 있던 글 — 공개 60분 전 · 대화 마감(8시간) 안
+    const BIG = 15
+    const SMALL = 2
+    const pid = await post(a, 60, () => true, BIG); await autoFirst(b, pid, 50)
+    const g = fakeGen()
+    for (let round = 0; round < 24 && (await personaRows(pid)).length < 3; round += 1) {
+      await phase(g.gen)
+      await ageAll(pid, 20)
+    }
+    const before = await personaRows(pid)
+    check('fixture 전제 — 옛 큰 계획으로 첫 댓글 + 추가 2 가 붙었다(Persona 3건)', before.length === 3, String(before.length))
+    // 🔴 같은 글의 원천 수가 새 식에서 작다(원천 2 → 계획 2) — 이미 단 3건은 그대로 둔다
+    const qRow = await prisma.originalPostApprovalQueue.findFirstOrThrow({ where: { createdPostId: pid }, select: { id: true, gateResults: true } })
+    const gate = qRow.gateResults as Record<string, unknown>
+    const ev = gate[SOURCE_EVIDENCE_KEY] as { response: Record<string, unknown> }
+    const reSource = async (n: number): Promise<void> => {
+      await prisma.originalPostApprovalQueue.update({ where: { id: qRow.id },
+        data: { gateResults: { ...gate, [SOURCE_EVIDENCE_KEY]: { ...ev, response: { ...ev.response, comments: n } } } as never } })
+    }
+    await reSource(SMALL)
+    check('🔴 세 소비처와 같은 판독 — 큐 행에서 다시 읽은 원천 수 2 · 계획 2', (await sourceOfPost(pid)) === SMALL
+      && threadPlanOf(pid, await sourceOfPost(pid)).size === SMALL)
+    const callsBefore = g.calls()
+    const r = await phase(g.gen)
+    const after = await personaRows(pid)
+    check('🔴 (가) 새 계획보다 많은 열린 글 → 추가 0(STOP) · provider 0 · 이미 단 댓글 지움 0 · 수가 회차 줄에 남는다',
+      after.length === before.length && after.every((c) => !c.isDeleted) && g.calls() === callsBefore
+      && r.lines.some((l) => l.includes('계획보다 Persona 댓글이 많은 열린 글 1편') && l.includes(`${before.length}/${SMALL}`)),
+      `${r.outcome} · ${r.lines.join(' / ')}`)
+    // 🔴 (나) 원천 수가 커진 글(원천 15 → 계획 15)은 추가 자리가 다시 생긴다 — 같은 판독으로 GO
+    await reSource(BIG)
+    await ageAll(pid, 20)
+    const r2 = await phase(g.gen)
+    const grown = await personaRows(pid)
+    check('🟢 (나) 새 계획이 크면 추가 자리 — 한 건 더 발행 · 계획 넘음 줄 없음',
+      grown.length === before.length + 1 && !r2.lines.some((l) => l.includes('계획보다 Persona 댓글이 많은')),
+      `${grown.length} · ${r2.lines.join(' / ')} · after=${r2.sweepAfter?.lines.join(' / ') ?? ''}`)
+    // 🔴 (다) 다시 작아진 원천(2) — 옛 계획으로 적재돼 기다리던 후보가 새 식에서 발행에 걸려도 트랜잭션은 던지지 않고 막는다
+    await reSource(SMALL)
+    const c = await persona('P13')
+    const pending = await injectFollowup(c, pid, stamp(pid, grown.length + 1, null), grown.length + 1)
+    let thrown: string | null = null
+    let res: Awaited<ReturnType<typeof publishCandidateTx>> | null = null
+    try { res = await publishCandidateTx(prisma, { id: pending, now: new Date(), followupLane: true }) } catch (e) { thrown = String(e) }
+    check('🔴 (다) 옛 계획 PENDING → 발행 트랜잭션이 던지지 않고 막는다 · Comment 0 추가',
+      thrown === null && res !== null && res.kind === 'blocked' && (await personaRows(pid)).length === grown.length
+      && res.blocks.some((x) => x.message.includes(`${grown.length}건`) && x.message.includes(`대화 계획 ${SMALL}건`)),
+      thrown ?? JSON.stringify(res))
     followupOn(false)
   }
 
@@ -694,10 +775,10 @@ async function main(): Promise<void> {
     check('🟢 기준선 — 같은 행을 정상 조건에서 내면 발행된다(위 반례가 다른 이유로 막힌 것이 아니다)', ok.kind === 'published' && (await live()) === 2, JSON.stringify(ok))
     // 🔴 실회원이 있는 위 글은 추가 1건이 정본 상한이다. 글쓴이 두 번째 답글의 원자성은
     //    실회원 없는 별도 글에서 실제 followup 출처 사슬을 만든 뒤 검증한다.
-    // 🔴 글쓴이 자리가 순번 2 · 4 · 6 이고 8 은 글쓴이 자리가 아닌 계획을 찾는다(글쓴이 자리 3개 = 크기 11 이상).
-    //    공개 60분 전 + 75분씩 다섯 번 늙혀도 대화 마감(8시간) 안이다
+    // 🔴 글쓴이 자리가 순번 2 · 4 · 6 이고 8 은 글쓴이 자리가 아닌 계획을 찾는다(글쓴이 자리 3개 = 크기 11 이상 →
+    //    원천 댓글 12 인 글 · 크기는 원천 수가 정한다). 공개 60분 전 + 75분씩 다섯 번 늙혀도 대화 마감(8시간) 안이다
     const dialogPid = await post(f, 60, (plan) => kindAt(plan, 2) === 'author' && kindAt(plan, 4) === 'author'
-      && kindAt(plan, 6) === 'author' && kindAt(plan, 8) !== undefined && kindAt(plan, 8) !== 'author')
+      && kindAt(plan, 6) === 'author' && kindAt(plan, 8) !== undefined && kindAt(plan, 8) !== 'author', 12)
     const dialogFirst = await autoFirst(b, dialogPid, 50)
     const authorQ1 = await injectFollowup(
       f,
