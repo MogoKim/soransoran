@@ -14,7 +14,7 @@
  * 🔴 **왜 이 값이 필요한가**
  *      voiceVariations null  → 매번 같은 톤. 헌법 §9-7 "같은 사람이 쓴 티" 의 직접 원인
  *      noGoExpressions 0종   → 금지 표현이 정의되지 않는다
- *      activityRhythm null   → 활동 시간대를 판정할 수 없다(추가 댓글의 새 사람 자리가 이 값을 읽는다 — `activeHoursOf`)
+ *      activityRhythm null   → 활동 시간대를 판정할 수 없다
  *    셋이 빈 채로 active 로 켜면, 켜는 것 자체는 안전해도 글이 서로 닮는다.
  *
  * 🔴 **이 스크립트가 하지 않는 것**
@@ -143,52 +143,6 @@ export function validateRhythm(r: ActivityRhythm): string | null {
     if (typeof v !== 'number' || Number.isNaN(v) || v < 0 || v > 1) return `${k} 는 0~1 이어야 한다: ${v}`
   }
   return null
-}
-
-/**
- * 🔴 **DB `Persona.activityRhythm`(Json) → activeHours.** 모양이 맞고 `validateRhythm` 을 통과한 값만 돌려준다.
- *    깨졌거나 비었으면 null — 소비처(추가 댓글 후보 · `persona-comment-followup-run`)는 null 을 「사실 없음 = 통과」로 쓴다.
- */
-export function activeHoursOf(json: unknown): [number, number][] | null {
-  if (json === null || typeof json !== 'object' || Array.isArray(json)) return null
-  const r = json as Record<string, unknown>
-  if (!Array.isArray(r.activeHours)) return null
-  const hours: [number, number][] = []
-  for (const x of r.activeHours) {
-    if (!Array.isArray(x) || x.length !== 2 || typeof x[0] !== 'number' || typeof x[1] !== 'number') return null
-    hours.push([x[0], x[1]])
-  }
-  if (typeof r.weekdayBias !== 'number' || typeof r.burstiness !== 'number') return null
-  return validateRhythm({ activeHours: hours, weekdayBias: r.weekdayBias, burstiness: r.burstiness }) === null ? hours : null
-}
-
-/** 🔴 「새벽 시작」 — 구간 시작 시각이 01~04 시인 구간(2판 §4 정의 · 23·00 시작은 넣지 않는다) */
-export const DAWN_START_HOURS: readonly number[] = [1, 2, 3, 4]
-
-/**
- * 🔴 **측정만 한다 — 막지 않는다.** activeHours 묶음의 두 수:
- *    ① 구간 시작이 01~04 시인 Persona 비율 ② 24칸(KST 시)마다 그 시에 활동하는 Persona 수(최솟값 · 그 시).
- *    넘거나 모자라도 다시 뽑지 않는다(기각 표본추출 = 규칙) — 원천이 그 모양이면 그 수가 답이다.
- */
-export function measureActiveHours(list: readonly (readonly (readonly [number, number])[])[]): {
-  total: number
-  dawnStartCount: number
-  dawnStartShare: number
-  perHour: number[]
-  minCount: number
-  minHour: number
-} {
-  const perHour = Array.from({ length: 24 }, () => 0)
-  let dawnStartCount = 0
-  for (const hours of list) {
-    if (hours.some(([a]) => DAWN_START_HOURS.includes(a))) dawnStartCount += 1
-    for (let h = 0; h < 24; h += 1) if (hours.some(([a, b]) => h >= a && h < b)) perHour[h]! += 1
-  }
-  const minCount = Math.min(...perHour)
-  return {
-    total: list.length, dawnStartCount, dawnStartShare: list.length === 0 ? 0 : dawnStartCount / list.length,
-    perHour, minCount, minHour: perHour.indexOf(minCount),
-  }
 }
 
 export function validateProfile(p: VoiceProfile): string | null {
