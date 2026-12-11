@@ -734,17 +734,6 @@ export type FollowupPersonaFacts = {
    *    발행 트랜잭션과 같은 `planCap` · 같은 셈법(활동 로그 + 열린 대기)으로 부르는 쪽이 만든다(`capBlocksForOneMore`).
    */
   capBlocked: string | null
-  /**
-   * 🔴 카드 `activityRhythm.activeHours` — `[시작시, 끝시)` KST 구간들(`validateRhythm` 을 통과한 값만).
-   *    카드가 없거나 깨졌으면 null — **사실 부재는 배제가 아니다**(null 은 활동 시간 필터를 통과한다).
-   */
-  activeHours: readonly (readonly [number, number])[] | null
-}
-
-/** 🔴 KST 시(0~23)가 `[시작, 끝)` 구간 하나라도 안인가 — 시는 `kstDayStart` 정본으로 잰다 */
-export function inActiveHoursKst(activeHours: readonly (readonly [number, number])[], nowMs: number): boolean {
-  const hour = Math.floor((nowMs - kstDayStart(new Date(nowMs)).getTime()) / 3_600_000)
-  return activeHours.some(([start, end]) => hour >= start && hour < end)
 }
 
 /**
@@ -752,16 +741,12 @@ export function inActiveHoursKst(activeHours: readonly (readonly [number, number
  *    (Persona · 글 · 글 × Persona) → 이번 회차 사용을 뺀다. 같은 회차에 같은 글에서 실패한 Persona 는 부르는 쪽이
  *    격리 집합(사본)에 먼저 더하므로 여기서 빠진다 — 따로 "시도함" 집합을 두지 않는다.
  *    순서 · 동률은 `pickFollowupPersona` 가 정한다(이 함수는 걸러내기만 한다).
- *    활동 시간은 여기서 빼지 않고 `activeNow` 로 적기만 한다 — 글쓴이 답글 자리는 활동 시간을 묻지 않으므로
- *    새 사람 자리(`pickFollowupPersona` 의 pool)에서만 거른다.
  */
 export function followupPersonaCandidates(i: {
   postId: string
   personas: readonly FollowupPersonaFacts[]
   isolation: FollowupIsolation
   usedPersonaIds: ReadonlySet<string>
-  /** 회차 시각 — 활동 시간(`activeNow`)을 이 시각의 KST 시로 잰다 */
-  nowMs: number
 }): FollowupPersonaCandidate[] {
   return i.personas.flatMap((p) => {
     if (p.personaId === null || !p.active || p.realMember || !p.profileComplete || !p.voiceCapable) return []
@@ -769,10 +754,7 @@ export function followupPersonaCandidates(i: {
     if (p.capBlocked !== null) return []
     if (i.usedPersonaIds.has(p.personaId)) return []
     if (followupIsolationReason(i.isolation, { postId: i.postId, personaCode: p.code }) !== null) return []
-    return [{
-      personaId: p.personaId, eligible: true, followupsToday: p.followupsToday,
-      activeNow: p.activeHours === null || inActiveHoursKst(p.activeHours, i.nowMs),
-    }]
+    return [{ personaId: p.personaId, eligible: true, followupsToday: p.followupsToday }]
   })
 }
 
@@ -786,12 +768,6 @@ export type FollowupPersonaCandidate = {
   eligible: boolean
   /** 오늘 이 Persona 의 추가 댓글 수. 모르면 null — 그 Persona 를 뺀다 */
   followupsToday: number | null
-  /**
-   * 🔴 지금(KST)이 이 Persona 의 활동 시간 안인가 — `false` 면 **새 사람 자리**(`speaker.kind === 'other'`)에 서지 않는다.
-   *    글쓴이 답글 · 지정된 사람의 자리는 묻지 않는다(그 글을 쓴 사람 · 그 대화에 있던 사람이다).
-   *    생략은 사실 없음(재생 도구 등)이라 통과다 — 운영 후보는 `followupPersonaCandidates` 가 늘 채운다.
-   */
-  activeNow?: boolean
 }
 
 /**
@@ -837,10 +813,9 @@ export function pickFollowupPersona(
   }
   const excluded = new Set(go.excludePersonaIds)
   const pool = candidates.filter((c) => c.eligible && !excluded.has(c.personaId)
-    && c.activeNow !== false
     && isCount(c.followupsToday) && c.followupsToday < perPersonaDailyMax)
   if (pool.length === 0) return { personaId: null, reason: '이을 수 있는 Persona 가 없다(반복·자기 글·하루 상한·자격)' }
-  // 🔴 자격이 같은 후보(지금 활동 시간 안) 사이의 동률 순서만 해시로 정한다 — 같은 (글, 순번)에는 같은 사람
+  // 🔴 자격이 같은 후보 사이의 동률 순서만 해시로 정한다 — 같은 (글, 순번)에는 같은 사람
   const ranked = [...pool].sort((a, b) =>
     unitOf('followup-persona', postId, String(go.ordinal), a.personaId)
     - unitOf('followup-persona', postId, String(go.ordinal), b.personaId))

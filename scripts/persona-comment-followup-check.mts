@@ -15,7 +15,6 @@
  *      그대로 쓰는가 · 대화 감사 FAIL/판독 불가 → 추가 댓글 0 · 첫 댓글 경로는 이 모듈을 보지 않는다
  *      깨진 출처로도 보지 않는다 · bootstrap-auto 상한 1 이 활성화 선행조건임을 실행으로 드러낸다
  *   ⑥ 본문 중복 · Queue 도장
- *   ⑫-2 활동 시간 — 새 사람 자리만 카드 activeHours(KST [시작, 끝))로 거른다 · null 통과 · 글쓴이 자리 무시 · 씨앗 불변
  *
  * 🔴 변이 시험(`persona-comment-followup-mutation.mts`)이 `FOLLOWUP_MODULE` 로 변이 모듈을 주입한다.
  */
@@ -28,7 +27,7 @@ import type * as FollowupModule from '../src/lib/persona-comment-followup'
 import { REAL_REACTION_SHARE, type ReactionType } from '../src/lib/persona-reaction-roles'
 import { runPaidCountOf } from '../src/lib/llm-ledger'
 import type { AttemptEntry } from '../src/lib/persona-comment-attempt-policy'
-import { PLAN_MIN_GAP_MS, planSlotAt, threadPlanOf, unitOf, type ThreadPlan } from '../src/lib/persona-thread-plan'
+import { PLAN_MIN_GAP_MS, planSlotAt, threadPlanOf, type ThreadPlan } from '../src/lib/persona-thread-plan'
 import {
   PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS, THREAD_SIZE_CAP, THREAD_SIZE_MIN, THREAD_TARGETS, threadMeanSizeAt,
 } from '../src/lib/persona-thread-target'
@@ -51,7 +50,6 @@ import { conversationAuditDatesOf, followupEligibleFor } from './lib/persona-com
 import { COMMENT_CONSUMER_BY, COMMENT_RUNNER_MAX_GAP_MINUTES, renderCommentRunnerPlist } from './lib/persona-comment-runner-template'
 import { DECISION_CONSUMERS } from '../src/lib/stage-decision-store'
 import { PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX, PERSONA_COMMENTS_PER_POST_MAX } from '../src/lib/persona-target-rules'
-import { activeHoursOf } from './persona-voice-profile.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const modulePath = process.env.FOLLOWUP_MODULE ?? join(here, '../src/lib/persona-comment-followup.ts')
@@ -1048,8 +1046,7 @@ const normalizeDiffers = (a: string, b: string): boolean => {
 
   // 후보 — 자격 · 격리 · 이번 회차 사용 · 이 글에서 시도함
   const facts = (code: string, o: Partial<Parameters<typeof M.followupPersonaCandidates>[0]['personas'][number]> = {}) => ({
-    code, personaId: `id-${code}`, active: true, realMember: false, profileComplete: true, voiceCapable: true, followupsToday: 0, capBlocked: null,
-    activeHours: null, ...o,
+    code, personaId: `id-${code}`, active: true, realMember: false, profileComplete: true, voiceCapable: true, followupsToday: 0, capBlocked: null, ...o,
   })
   const iso = M.emptyFollowupIsolation()
   M.addFollowupIsolation(iso, { postId: 'post-1', personaCode: 'pc-iso' }, 'FU_PERSONA_DAY')
@@ -1062,12 +1059,12 @@ const normalizeDiffers = (a: string, b: string): boolean => {
       facts('pc-noid', { personaId: null }), facts('pc-iso'), facts('pc-pair'), facts('pc-used'),
       facts('pc-cap', { capBlocked: '오늘 2건 발행 — dailyCap 2 초과' }),
     ],
-    isolation: iso, usedPersonaIds: new Set(['id-pc-used']), nowMs: T0,
+    isolation: iso, usedPersonaIds: new Set(['id-pc-used']),
   }).map((c) => c.personaId)
   check('⑫ 🔴 후보 — 실회원 · 비활성 · 프로필 · 말투 · 카드 상한 · 격리 · 쌍 · 이번 회차 사용을 전부 빼고 정상 Persona 만 남는다',
     cands.length === 1 && cands[0] === 'id-pc-ok', cands.join(','))
   const otherPost = M.followupPersonaCandidates({
-    postId: 'post-2', personas: [facts('pc-pair')], isolation: iso, usedPersonaIds: new Set(), nowMs: T0,
+    postId: 'post-2', personas: [facts('pc-pair')], isolation: iso, usedPersonaIds: new Set(),
   })
   check('⑫ 🔴 쌍 격리는 다른 글의 그 Persona 를 막지 않는다', otherPost.length === 1)
 
@@ -1090,81 +1087,6 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   }
   check('⑫ 호출 상한 — followupPlanCap(allowed) = allowed × 2 · 글당 회차 시도 2',
     M.followupPlanCap(0) === 0 && M.followupPlanCap(3) === 6 && M.FOLLOWUP_ATTEMPTS_PER_POST_PER_TICK === 2)
-}
-
-// ═════════ ⑫-2 활동 시간 — 새 사람 자리는 지금(KST)이 카드 activeHours 안인 사람만. 글쓴이 자리 · 사실 없음은 묻지 않는다 ═════════
-{
-  const at = T0 + 200 * MIN
-  const first: FxComment = { id: 'c1', atMin: 10, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }
-  const v = M.judgeFollowupPost(factsOf(FX_POST, { post: {}, comments: [first] }), at)
-  const g = v.verdict === 'GO' ? v : null
-  check('⑫-2 준비 — 글쓴이 답글 자리 GO(화자 pA)', g !== null && g.speaker.kind === 'author' && g.speaker.personaId === 'pA', v.reason)
-  if (g !== null) {
-    const goOther = { ...g, speaker: { kind: 'other' as const } }
-    const ord = String(goOther.ordinal)
-    // 🔴 03:10 KST = 전날 18:10 UTC — UTC 시로 재면 새벽 Persona 가 빠지고 낮 Persona 가 남는다
-    const DAWN = Date.parse('2026-10-13T03:10:00+09:00')
-    const fact = (personaId: string, activeHours: FollowupModule.FollowupPersonaFacts['activeHours']): FollowupModule.FollowupPersonaFacts => ({
-      code: `c-${personaId}`, personaId, active: true, realMember: false, profileComplete: true, voiceCapable: true,
-      followupsToday: 0, capBlocked: null, activeHours,
-    })
-    const candsAt = (nowMs: number, ps: FollowupModule.FollowupPersonaFacts[]) => M.followupPersonaCandidates({
-      postId: FX_POST, personas: ps, isolation: M.emptyFollowupIsolation(), usedPersonaIds: new Set(), nowMs,
-    })
-    // 🔴 씨앗 순서로는 낮 Persona 가 먼저인 이름을 고른다 — 필터가 없으면 낮 Persona 가 뽑혀 이 반례가 빨개진다
-    let k = 0
-    const rank = (id: string) => unitOf('followup-persona', FX_POST, ord, id)
-    while (!(rank(`pDay${k}`) < rank(`pDawn${k}`))) k += 1
-    const day = fact(`pDay${k}`, [[10, 13], [21, 23]])
-    const dawn = fact(`pDawn${k}`, [[2, 5]])
-    const c1 = candsAt(DAWN, [day, dawn])
-    const p1 = M.pickFollowupPersona(goOther, FX_POST, c1, 3)
-    check('⑫-2 🔴 ① 새벽 03시 — 활동 시간 밖(10~13·21~23) Persona 는 새 사람 자리 pool 에서 빠지고 안(02~05)인 Persona 가 뽑힌다',
-      c1.find((c) => c.personaId === day.personaId)?.activeNow === false && c1.find((c) => c.personaId === dawn.personaId)?.activeNow === true
-      && p1.personaId === dawn.personaId && rank(day.personaId!) < rank(dawn.personaId!), JSON.stringify({ p1, c1 }))
-    check('⑫-2 🔴 ① 시각 경계는 [시작, 끝) KST — 02:00 안 · 05:00 밖 · 12:30 낮 Persona 안',
-      M.inActiveHoursKst([[2, 5]], Date.parse('2026-10-13T02:00:00+09:00'))
-      && !M.inActiveHoursKst([[2, 5]], Date.parse('2026-10-13T05:00:00+09:00'))
-      && !M.inActiveHoursKst([[2, 5]], Date.parse('2026-10-13T01:59:59+09:00'))
-      && M.inActiveHoursKst([[10, 13], [21, 23]], Date.parse('2026-10-13T12:30:00+09:00'))
-      && M.pickFollowupPersona(goOther, FX_POST, candsAt(Date.parse('2026-10-13T12:30:00+09:00'), [day, dawn]), 3).personaId === day.personaId)
-    const p2 = M.pickFollowupPersona(goOther, FX_POST, candsAt(DAWN, [day, fact('pNoon', [[12, 14]])]), 3)
-    check('⑫-2 🔴 ② 전부 활동 시간 밖이면 고를 사람 없음 — 사유는 기존 문구 그대로',
-      p2.personaId === null && 'reason' in p2 && p2.reason.startsWith('이을 수 있는 Persona 가 없다'), JSON.stringify(p2))
-    const none = fact('pNone', null)
-    const c3 = candsAt(DAWN, [day, none])
-    check('⑫-2 🔴 ③ activeHours null(카드 없음 · 깨짐) 은 통과한다 — 사실 부재는 배제가 아니다',
-      c3.find((c) => c.personaId === 'pNone')?.activeNow === true && M.pickFollowupPersona(goOther, FX_POST, c3, 3).personaId === 'pNone',
-      JSON.stringify(c3))
-    check('⑫-2 🔴 ③ DB Json 판독 — 모양이 맞고 validateRhythm 을 통과한 값만 · 깨지면 null',
-      JSON.stringify(activeHoursOf({ activeHours: [[10, 13], [21, 23]], weekdayBias: 0.5, burstiness: 0.3 })) === '[[10,13],[21,23]]'
-      && activeHoursOf(null) === null && activeHoursOf('x') === null && activeHoursOf({ activeHours: 'x', weekdayBias: 0.5, burstiness: 0.3 }) === null
-      && activeHoursOf({ activeHours: [[9, 13], [12, 15]], weekdayBias: 0.5, burstiness: 0.3 }) === null
-      && activeHoursOf({ activeHours: [[22, 25]], weekdayBias: 0.5, burstiness: 0.3 }) === null
-      && activeHoursOf({ activeHours: [[10, 13]] }) === null)
-    // ④ 글쓴이 답글 자리 — 글쓴이(pA)가 활동 시간 밖이어도 선다(그 글을 쓴 사람이다)
-    const author = fact('pA', [[10, 13]])
-    const c4 = candsAt(DAWN, [author, dawn])
-    const seat = M.pickFollowupSeat({
-      go: g, postId: FX_POST, candidates: c4, perPersonaDailyMax: 3,
-      prepare: (seatGo, id) => ({ ok: true as const, value: `${seatGo.speaker.kind}:${id}` }),
-    })
-    check('⑫-2 🔴 ④ 글쓴이 답글 자리는 활동 시간을 묻지 않는다 — 03시 · 글쓴이 활동 시간 밖이어도 글쓴이가 선다',
-      c4.find((c) => c.personaId === 'pA')?.activeNow === false && M.pickFollowupPersona(g, FX_POST, c4, 3).personaId === 'pA'
-      && seat.ok && seat.value === 'author:pA', JSON.stringify(seat))
-    // ⑤ 씨앗 불변 — 같은 (글, 순번)은 같은 사람 · 후보 순서와 활동 시간 밖 후보의 있고 없음이 안쪽 순서를 바꾸지 않는다
-    const inside = [dawn, none, fact('pDawn2', [[1, 4], [20, 22]]), fact('pDawn3', [[0, 3]])]
-    const pick = (ps: FollowupModule.FollowupPersonaFacts[]) => M.pickFollowupPersona(goOther, FX_POST, candsAt(DAWN, ps), 3).personaId
-    const base = pick(inside)
-    check('⑫-2 🔴 ⑤ 같은 (글, 순번) 같은 사람 — 순서를 뒤집어도 · 밖 후보를 더해도 · 다시 불러도 같다',
-      base !== null && pick([...inside].reverse()) === base && pick([day, ...inside, fact('pNoon', [[12, 14]])]) === base && pick(inside) === base
-      && [...inside].sort((a, b) => rank(a.personaId!) - rank(b.personaId!))[0]!.personaId === base, String(base))
-  }
-  // 🔴 운영 소비자 연결 — 러너가 DB 행의 activityRhythm 을 이 사실로 넘기고 회차 시각으로 후보를 만든다(실행 확인은 persona:followup-db-check ⑬)
-  const runSrcAh = readFileSync(join(here, 'lib/persona-comment-followup-run.mts'), 'utf-8')
-  check('⑫-2 🔴 러너 연결 — select activityRhythm · activeHoursOf 판독 · 사실 칸 · 후보에 회차 nowMs',
-    runSrcAh.includes('select: { id: true, code: true, activityRhythm: true }') && runSrcAh.includes('activeHoursOf(p.activityRhythm)')
-    && runSrcAh.includes('activeHours: activeHoursByCode.get(pe.code) ?? null') && runSrcAh.includes('usedPersonaIds: ex.usedPersonaIds, nowMs })'))
 }
 
 // ═════════ ⑬ 한 후보의 실패가 글을 멈추지 않는다 — 자리 넘기기 · 글쓴이 재시도 · 닫힌 행 열쇠 ═════════
@@ -1213,7 +1135,7 @@ const normalizeDiffers = (a: string, b: string): boolean => {
       none.ok ? '' : none.reason)
   }
   // 글쓴이 사유 — 거르는 순서대로 실제 원인 하나
-  const author = { code: 'pc-a', personaId: 'id-a', active: true, realMember: false, profileComplete: true, voiceCapable: true, followupsToday: 0, capBlocked: null, activeHours: null }
+  const author = { code: 'pc-a', personaId: 'id-a', active: true, realMember: false, profileComplete: true, voiceCapable: true, followupsToday: 0, capBlocked: null }
   const iso = M.emptyFollowupIsolation()
   M.addFollowupIsolation(iso, { postId: 'post-1', personaCode: 'pc-a' }, 'FU_COMBO_DAY')
   const whyOf = (o: Partial<Parameters<typeof M.followupAuthorUnavailableReason>[0]>) => M.followupAuthorUnavailableReason({
