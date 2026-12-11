@@ -57,7 +57,7 @@ import {
   attemptKeyOf, attemptOutcomeOf, postPersonaKeyOf, type AttemptEntry,
 } from '../../src/lib/persona-comment-attempt-policy'
 import type { AttemptStore } from './persona-comment-attempt-store.mjs'
-import { checkCommentCandidate, nameMixNoteOf } from './persona-comment-candidate.mjs'
+import { checkCommentCandidate } from './persona-comment-candidate.mjs'
 import { judgeGateReport } from '../../src/lib/persona-comment-gate-report'
 import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore } from '../../src/lib/persona-cap-usage'
@@ -92,7 +92,7 @@ const DIGEST_CHARS = 600
 /** 추가 댓글 한 자리의 입력 글 칸을 만드는 사실 — 회차가 읽은 그대로 넘긴다 */
 export type FollowupPostInputFacts = {
   post: { id: string; title: string; content: string; boardType: string }
-  /** 이 글의 살아 있는 댓글(지운 것 제외) — 🔴 오래된 것부터 시각순(앞 댓글 발췌가 이 순서 그대로 실린다) */
+  /** 이 글의 살아 있는 댓글(지운 것 제외) — 🔴 오래된 것부터 시각순(앞 댓글 발췌가 최근 6개를 고른다) */
   liveComments: readonly Pick<FollowupCommentRow, 'id' | 'commentOrigin' | 'personaId'>[]
   /** 댓글 본문 — 답글 대상 · 앞 댓글 요약에 쓴다 */
   contentOf: ReadonlyMap<string, string>
@@ -138,21 +138,13 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
     id: post.id, title: post.title, bodyDigest: postContentToText(post.content).slice(0, DIGEST_CHARS), boardLabel: post.boardType,
     // 🔴 사진 사실은 본문 전체로 잰다(댓글 ③ · 첫 댓글 입력과 같은 함수)
     ...(hasPostPhoto(post.content) ? { hasPhoto: true as const } : {}),
-    // 🔴 앞 댓글 — 전부 · 각 120자 · 글쓴이 답글은 전문(첫 댓글과 같은 함수 · 댓글 ② · 12-10)
-    existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => ({
-      text: contentOf.get(c.id) ?? '', byAuthor: c.personaId !== null && c.personaId === f.authorPersonaId,
-    }))),
+    // 🔴 앞 댓글 — 최근 6개까지 각 120자(첫 댓글과 같은 상수 · 댓글 ②)
+    existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => contentOf.get(c.id) ?? '')),
     ...(replyToDigest === undefined ? {} : { replyToDigest }),
     ...(replyToWriter === undefined ? {} : { replyToWriter }),
     ...(seatGo.speaker.kind === 'author' ? { authorReply: true as const } : {}),
     threadSeat,
   }
-}
-
-/** 🔴 추가 댓글 결과 한 줄 — ⑥ 이 막았으면 건수(회원 N · Persona 호명 N)를 붙인다 · 이름 글자 0 · 관측만(12-10 D-1) */
-export const followupOutcomeLineOf = (o: Pick<PipelineOutcome, 'personaCode' | 'postId' | 'step' | 'reason' | 'plan'>): string => {
-  const note = nameMixNoteOf(o.plan?.gates ?? [])
-  return `   추가 ${o.personaCode} → 글 ${o.postId.slice(0, 8)} · ${o.step} — ${o.reason}${note === '' ? '' : ` · ${note}`}`
 }
 
 export type FollowupSweep = { seen: number; published: number; expired: number; errors: number; lines: string[] }
@@ -458,7 +450,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const postIds = posts.map((p) => p.id)
   const comments = postIds.length === 0 ? [] : await prisma.comment.findMany({
     where: { postId: { in: postIds } },
-    // 🔴 시각순 — 앞 댓글 발췌(전부 · 이 순서 그대로)와 앞 Persona 표지(최근 8개)가 이 순서를 쓴다(댓글 ②)
+    // 🔴 시각순 — 앞 댓글 발췌(최근 6개)와 앞 Persona 표지(최근 8개)가 "최근"을 이 순서로 센다(댓글 ②)
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: {
       id: true, postId: true, parentId: true, createdAt: true, isDeleted: true, authorId: true,
@@ -857,7 +849,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   for (const w of gen.warnings) lines.push(w)
   for (const l of gen.lines) lines.push(l)
   if (gen.stoppedReason !== null) lines.push(`생성 멈춤: ${gen.stoppedReason}`)
-  for (const o of gen.outcomes) lines.push(followupOutcomeLineOf(o))
+  for (const o of gen.outcomes) lines.push(`   추가 ${o.personaCode} → 글 ${o.postId.slice(0, 8)} · ${o.step} — ${o.reason}`)
   const sweepAfter = await sweepFollowupLane(prisma, now)
   return {
     outcome: 'RAN', reason: tick.detail, sweepBefore, sweepAfter, goPosts: ready.length,

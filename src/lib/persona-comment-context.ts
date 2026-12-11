@@ -4,8 +4,7 @@
  *   · 지금 시각 한 줄(`kstNowLine`) — 낮에 "애들 재우고" · "야식" 같은 밤말이 나오던 것(12-04 불금 글 4/248)은
  *     모델이 지금이 언제인지 몰라서였다. 시각은 부르는 쪽이 회차의 `now` 를 넘긴다(여기서 시계를 읽지 않는다).
  *   · 앞 댓글 발췌(`priorCommentDigestsOf`) — 60자 발췌만 넘기니 무슨 말이 오갔는지 몰라 같은 말을 되풀이했다.
- *     앞 댓글 **전부**를 각 120자(실제 댓글 중앙 약 50자라 대부분 전문)로 넘긴다. 글쓴이가 단 답글은 자르지 않는다.
- *     첫 댓글 · 추가 댓글이 이 함수 하나를 부른다. 글당 계획 상한(`THREAD_SIZE_CAP` 20)이라 전부 넣어도 작다(12-10).
+ *     최근 6개까지 각 120자(실제 댓글 중앙 약 50자라 대부분 전문)를 넘긴다. 첫 댓글 · 추가 댓글이 이 상수 하나를 쓴다.
  *   · 글이 묻는가(`asksQuestion`) — 묻는 글에 아무도 답하지 않던 것(11-26 · 27 읽기). 결정론 · 문장 끝만 본다.
  *
  * 🔴 막는 규칙이 아니다. 사실만 만든다 — 무엇을 말하라는 지시는 `scripts/lib/persona-prompt.ts` 가 정본이다.
@@ -13,21 +12,14 @@
 
 /** 앞 댓글 한 개의 발췌 길이 — 답글 대상 댓글(`FOLLOWUP_REPLY_DIGEST_CHARS`)과 같은 120자 */
 export const PRIOR_COMMENT_DIGEST_CHARS = 120
-
-/** 앞 댓글 한 개 — `byAuthor` 는 이 글을 쓴 Persona 가 단 댓글인가(글쓴이 답글) */
-export type PriorComment = { text: string; byAuthor: boolean }
+/** 넘기는 앞 댓글 수 — 최근 것부터 이만큼(오래된 것부터 자른다) */
+export const PRIOR_COMMENT_DIGEST_MAX = 6
 
 /**
- * 앞 댓글 발췌 — 🔴 부르는 쪽이 **오래된 것부터 시각순**으로 넘긴다. 전부 넘긴다(개수로 자르지 않는다).
- *    다른 사람 댓글은 각 `chars`(기본 120자)로 자르고, 🔴 글쓴이 답글은 전문 그대로 둔다 —
- *    글쓴이가 앞에서 한 말을 모르면 다음 답이 그 말을 되풀이하거나 어긋난다(12-09 판정 2).
- *    첫 댓글 materializer 와 추가 댓글 회차가 이 함수 하나를 부른다.
+ * 앞 댓글 발췌 — 🔴 부르는 쪽이 **오래된 것부터 시각순**으로 넘긴다. 최근 `PRIOR_COMMENT_DIGEST_MAX` 개만 남기고 각 120자로 자른다.
  */
-export function priorCommentDigestsOf(
-  commentsOldestFirst: readonly PriorComment[],
-  chars: number = PRIOR_COMMENT_DIGEST_CHARS,
-): string[] {
-  return commentsOldestFirst.map((c) => (c.byAuthor ? c.text : c.text.slice(0, chars)))
+export function priorCommentDigestsOf(textsOldestFirst: readonly string[]): string[] {
+  return textsOldestFirst.slice(-PRIOR_COMMENT_DIGEST_MAX).map((t) => t.slice(0, PRIOR_COMMENT_DIGEST_CHARS))
 }
 
 const KST_OFFSET_MS = 9 * 3_600_000

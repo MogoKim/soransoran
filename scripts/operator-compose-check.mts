@@ -397,28 +397,6 @@ console.log('\n══════ ⑦ 🔴 대화 맥락은 참고하되, 말투
     Math.max(0, ...digestsOf(m).map((d) => d.length))
   expect('🔴 발췌 길이 기준이 회원 댓글과 같다 (전문이 아니라 발췌다)', maxLen(longOp), 60)
   expect('🔴 회원 댓글과 정확히 같은 상한이다', maxLen(longOp), maxLen(longMember))
-
-  // ── ㉯-2 앞 댓글은 전부 · 글쓴이(이 글을 쓴 P02) 답글은 전문 (2026-12-10) ──
-  const byAuthor = await materializeTargets({
-    source: sourceFor([
-      ...memberOnly,
-      { origin: 'PERSONA', content: LONG, personaCode: 'P02' },
-      { origin: 'PERSONA', content: '나'.repeat(500), personaCode: 'P03' },
-    ]),
-    limit: 5, nowMs: NOW, windowMs: 7 * DAY, commentDigestChars: 60,
-  })
-  expect('🔴 대상이 실제로 만들어졌다(글쓴이 답글 절)', byAuthor.targets.length > 0, true)
-  expect('🔴 글쓴이 답글은 발췌 길이와 무관하게 전문이다', digestsOf(byAuthor).some((d) => d === LONG), true)
-  expect('🔴 다른 Persona 댓글은 같은 발췌 길이(60)다', digestsOf(byAuthor).some((d) => d === '나'.repeat(60)), true)
-  // 첫 댓글 예산은 회원 · Persona 댓글만 센다(회원 3건 이상이면 개입 0) — 운영 댓글은 세지 않아 9개 글도 대상이 된다
-  const many = await materializeTargets({
-    source: sourceFor(Array.from({ length: 9 }, (_, i) => ({
-      origin: i < 2 ? 'MEMBER' : 'OPERATOR', content: `${i < 2 ? '회원' : '운영'} 댓글 ${i + 1}`, personaCode: null,
-    }))),
-    limit: 5, nowMs: NOW, windowMs: 7 * DAY,
-  })
-  expect('🔴 앞 댓글 9개가 9개 전부 실린다(개수로 자르지 않는다)',
-    many.targets.length > 0 && many.targets.every((t) => t.target.input.post.existingCommentDigests.length === 9), true)
   expect('🔴 ① 유출 대조에도 함께 걸린다 — 베끼면 잡힌다',
     after.targets.every((t) => sourceTextsOf(t.target.input).some((x) => x.includes(OPERATOR_TEXT))), true)
 
