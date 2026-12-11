@@ -50,7 +50,7 @@ import { HEARTBEAT_INTERVAL_MINUTES, cycleLabel } from './cycle-schedule'
 export { HEARTBEAT_INTERVAL_MINUTES }
 
 /**
- * 🔴 **당일 운영 창 — 하루 전체(00:00 ~ 마지막 10분 틱 23:50)** (2026-11-23 · 11-19 승인 묶음 C).
+ * 🔴 **당일 운영 창 — 하루 전체(00:00 ~ 마지막 틱 23:55 · 격자 `HEARTBEAT_INTERVAL_MINUTES`)** (2026-11-23 · 11-19 승인 묶음 C).
  *    댓글 러너가 24시간 돌아 밤에 나간 글도 60분 안에 첫 댓글을 받는다 — 22시에 공개를 멈출 이유가 사라졌다.
  *    새벽 글은 새벽에 나간다(옛 판은 22:00~08:00 공개 0 이라 밤 바퀴 글이 아침에 나갔다).
  *
@@ -65,7 +65,8 @@ export const PUBLISH_WINDOW_END_MINUTE = 24 * 60 - HEARTBEAT_INTERVAL_MINUTES
  *
  *    backlog 가 3이어도 한 번에 3건을 쏟지 않는다. 같은 분에 세 편이 올라오면
  *    타임라인이 사람의 것으로 보이지 않는다 — 그것이 막으려는 바로 그 일이다.
- *    밀린 것은 **다음 run 이 이어서** 낸다. 예약은 하루 10번 오므로 창 안에서 따라잡는다.
+ *    밀린 것은 **다음 run 이 이어서** 낸다. D20 이상은 heartbeat 가 5분마다(하루 288번) 깨고 바퀴 몫이 창 틱 수 이하라
+ *    다음 틱들이 따라잡는다(2026-12-07 · 옛 문장 「예약은 하루 10번」 은 d10 손 표 시절 수).
  */
 export const PER_RUN_MAX = 1
 
@@ -193,7 +194,7 @@ export function judgeCatchUp(input: {
 
   const nowMinute = kstMinuteOfDay(t)
   /**
-   * 🔴 **창을 넘긴 backlog 는 버린다.** 마지막 틱(23:50) 뒤에는 오늘 몫을 메우지 않는다 —
+   * 🔴 **창을 넘긴 backlog 는 버린다.** 마지막 틱(23:55) 뒤에는 오늘 몫을 메우지 않는다 —
    *    밀린 몫을 자정 뒤로 끌고 가면 다음 날 하루 상한과 섞인다. 다음 날은 첫 슬롯부터 다시 센다.
    */
   if (nowMinute > PUBLISH_WINDOW_END_MINUTE) {

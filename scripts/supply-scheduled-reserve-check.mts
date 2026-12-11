@@ -71,7 +71,8 @@ const kst = (s: string): Date => new Date(`${s}+09:00`)
 const LABEL = { [LAUNCHD_LABEL_ENV]: SUPPLY_PROCESS_LAUNCHD_LABEL }
 
 // ── 회차 시각 — 🔴 전부 정본 시각표에서 계산한다 ──
-const SLOT_MIN = SUPPLY_RUN_SLOTS_KST.map((s) => s.hour * 60 + s.minute)
+// 🔴 달력일 순서로 정렬한다 — 시각표는 바퀴 순서라 23:50 바퀴의 00:05 회차가 배열 끝에 있다(장부 · 예산은 달력일로 센다)
+const SLOT_MIN = SUPPLY_RUN_SLOTS_KST.map((s) => s.hour * 60 + s.minute).sort((a, b) => a - b)
 const N = SLOT_MIN.length
 const WINDOW_MIN = SUPPLY_RUN_WINDOW_MS / 60_000
 const LAST = N - 1
@@ -545,11 +546,15 @@ const flatHistory = (usd: number, days: number, slots: readonly number[] = SLOT_
     `scale=${p.allocation.scale} sum=${sum} room=${roomOf(LABEL, now, [], CAP, heavy)}`)
 }
 {
-  // ③ 🔴 표본 부족(기준 미만)과 새 회차 시각(#964 의 00:05 처럼 이력 0) — 둘 다 미측정이다
-  const slots14: SlotKst[] = [{ hour: 0, minute: 5 }, ...SUPPLY_RUN_SLOTS_KST]
+  // ③ 🔴 표본 부족(기준 미만)과 새 회차 시각(#964 로 생긴 00:05 — 이력 0) — 둘 다 미측정이다
+  //    지금 시각표(14회차 · 00:05 포함)를 그대로 쓰고, 00:05 이력만 비운다 = #964 배포 첫 주의 모양
+  const slots14: readonly SlotKst[] = SUPPLY_RUN_SLOTS_KST
   const NEW = '00:05'
   const SHORT = hhmmOf(MID)
+  check('③ 전제 — 지금 시각표는 14회차이고 00:05 회차가 있다',
+    slots14.length === 14 && slots14.some((x) => x.hour === 0 && x.minute === 5), slots14.map((x) => `${x.hour}:${x.minute}`).join(' '))
   const h = flatHistory(0.01, SLOT_SHARE_MIN_SAMPLES)
+  h.delete(NEW) // 🔴 새 회차 시각 — 지난 7일 장부에 그 시각 회차가 없다
   h.set(SHORT, [0.01, 0.01]) // 🔴 숫자로 적는다 — 기준 상수에서 빼면 기준을 바꾼 변이를 못 잡는다
   const p = supplySpendProtectAt({ env: LABEL, now: atMin(D, 6), dailyUsd: CAP, slots: slots14, slotHistory: h })
   const byTime = new Map(p.allocation.slots.map((x) => [x.label.slice(11), x]))
