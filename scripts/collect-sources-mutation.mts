@@ -33,7 +33,7 @@ type Edit = { file: string; find: string; replace: string }
 const MUTATIONS: { name: string; check: string; edits: Edit[] }[] = [
   // ⑤ 출처 이름 불변식 — 지시서 덧붙임의 변이 셋
   { name: '출처 이름 — 가리기 단계 뺌(maskSensitive 가 이름을 바꾸지 않는다)', check: CHECK.sources,
-    edits: [{ file: F.mask, find: '  return replaceSourceNames(tidy\n', replace: '  return (tidy\n' }] },
+    edits: [{ file: F.mask, find: '  return replaceSourceNames(text\n', replace: '  return (text\n' }] },
   { name: '출처 이름 — recheck 줄 뺌(이름이 든 초안이 적재된다)', check: CHECK.sources,
     edits: [{ file: F.fill, find: '  if (trace.length > 0) bad.push(`${ORIGIN_TRACE}: 출처 흔적(${trace.join(\' · \')})`)\n', replace: '' }] },
   { name: '출처 이름 — 파생 대신 빈 목록', check: CHECK.sources,

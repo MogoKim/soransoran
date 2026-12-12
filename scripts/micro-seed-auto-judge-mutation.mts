@@ -8,7 +8,6 @@
  *   ① 진열 정보(주제 · 태그)가 깨졌다고 `null`(보류)을 돌려주는 변이 — 잡혀야 한다
  *   ② 위험 판정(decision · confidence · risks)이 깨졌는데 통과시키는 변이 — 잡혀야 한다
  *   ③ 게시판 경계(39/40 · 49/50 · 나이 미상) · 신뢰 경계 넷 · 적재 · 트랜잭션 순서 변이
- *   ④ (v6 · 12-06) 사진 물음 — 입력 사진 수 · 물음 · 보류 사유 · v5 옛 판 재고
  * 🔴 문법 · 로드 오류는 잡힌 변이로 세지 않는다 — 실패 판정 줄을 찍었을 때만 잡힘이다.
  * 🔴 worktree 를 고치지 않는다. `src` · `scripts` 를 OS 임시 디렉터리에 복사하고 나머지는 symlink 로 잇는다.
  * 🔴 먼저 변이 없는 사본이 각 검사에서 PASS 하는지 본다 — 기준선이 FAIL 이면 변이 시험은 아무것도 증명하지 않는다.
@@ -21,7 +20,6 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const JUDGE = 'src/lib/micro-seed-auto-judge.ts'
-const RUNNER = 'scripts/micro-seed-auto-judge.mts'
 const TAGS = 'src/lib/tags.ts'
 const PUB = 'src/lib/original-post-publish.ts'
 const TX = 'src/lib/original-post-publish-tx.ts'
@@ -77,27 +75,10 @@ const MUTATIONS: Mutation[] = [
   M('③ 태그 3개 상한이 풀림', TAGS, JUDGE_CHECK, '    if (out.length === MAX_POST_TAGS) break\n', ''),
   M('③ 트랜잭션이 태그를 쓰지 않음', TX, PUB_CHECK,
     "        await tx.postTag.createMany({ data: tagRows.map((t) => ({ postId: post.id, tagId: t.id, source: 'AUTO' as const })) })\n", ''),
-  // ── ④ v6 사진 물음 · v5 옛 판 재고 ──
-  M('④ v5 를 옛 판에서 뺌(v5 READY 재고 발행 0)', PUB, PUB_CHECK, "  'auto-judge-v4',\n  'auto-judge-v5',\n", "  'auto-judge-v4',\n"),
-  M('④ v5 를 진열 같은 옛 판에서 뺌(v5 뷰티 · 연예 재고가 LIFE 로 샘)', PUB, PUB_CHECK,
-    "export const SAME_DISPLAY_LEGACY_RULE_VERSIONS: readonly string[] = [\n  'auto-judge-v5',\n]", 'export const SAME_DISPLAY_LEGACY_RULE_VERSIONS: readonly string[] = []'),
-  M('④ 사진 물음 false 를 보류하지 않음', JUDGE, JUDGE_CHECK, '  if (!semantic.readsWithoutPhoto) {', '  if (semantic.readsWithoutPhoto === null) {'),
-  M('④ 사진 물음 false 를 버림(DROP)으로', JUDGE, JUDGE_CHECK,
-    "    return { ...base, decision: 'AUTO_HOLD', reasonCodes: ['visualDependent'] }", "    return { ...base, decision: 'AUTO_DROP', reasonCodes: ['visualDependent'] }"),
-  M('④ 사진 물음 답이 없으면 통과로 지어냄', JUDGE, JUDGE_CHECK,
-    "  if (typeof j.readsWithoutPhoto !== 'boolean') return null\n  const readsWithoutPhoto = j.readsWithoutPhoto", '  const readsWithoutPhoto = j.readsWithoutPhoto !== false'),
-  M('④ 판정 입력에서 사진 수를 뺌', RUNNER, JUDGE_CHECK, '    imageCount: t.imageCount ?? null,\n', ''),
-  M('④ 사진 수 모름을 0 으로 지어냄', JUDGE, JUDGE_CHECK,
-    '  return typeof raw === \'number\' && Number.isInteger(raw) && raw >= 0 ? raw : null', '  return typeof raw === \'number\' && Number.isInteger(raw) && raw >= 0 ? raw : 0'),
-  M('④ 상세 행의 사진 수를 판정 입력으로 옮기지 않음', JUDGE, JUDGE_CHECK, '    imageCount: imageCountOf(raw.imageCount),\n', ''),
-  M('④ 지시문에서 물음 줄을 뺌', RUNNER, JUDGE_CHECK,
-    "  '    물음은 하나다: 이 글은 사진 없이, 글만으로 우리 게시판의 글로 읽히는가. 읽히면 true, 아니면 false.',\n", ''),
-  M('④ 지시문에서 사진 물음의 참 예 줄을 뺌', RUNNER, JUDGE_CHECK,
-    "  '    예(true): 사진이 붙어 있었어도 글이 제 이야기를 다 하는 글(\"김장 40포기 했어요, 허리가 끊어질 것 같네요\"). 🔴 사진 수만으로 false 라 답하지 않는다.',\n", ''),
-  M('④ 가입인사 통과 줄 되살림', RUNNER, JUDGE_CHECK,
-    "  '    예: \"드라마 보다가 남편이랑 말다툼했어요\" (중심은 부부 사이)',\n",
-    "  '    예: \"드라마 보다가 남편이랑 말다툼했어요\" (중심은 부부 사이)',\n  '    🔴 가입인사 · 자기소개 · 등업 양식 글도 LIFE 다. 막지 않는다(AUTO_SEED).',\n"),
-  M('④ 캐시 열쇠에서 사진 수를 뺌', RUNNER, JUDGE_CHECK, "|img:${t.imageCount ?? 'null'}", ''),
+  // ── ④ 되돌림 — v6 READY 재고 ──
+  M('④ v6 을 옛 판에서 뺌(v6 READY 재고 발행 0)', PUB, PUB_CHECK, "  'auto-judge-v4',\n  'auto-judge-v6',\n", "  'auto-judge-v4',\n"),
+  M('④ v6 을 진열 같은 옛 판에서 뺌(v6 뷰티 · 연예 재고가 LIFE 로 샘)', PUB, PUB_CHECK,
+    "export const SAME_DISPLAY_LEGACY_RULE_VERSIONS: readonly string[] = [\n  'auto-judge-v6',\n]", 'export const SAME_DISPLAY_LEGACY_RULE_VERSIONS: readonly string[] = []'),
 ]
 
 /** 판정 FAIL 줄 — 판정 검사는 ❌ · 발행 검사는 `N PASS · M FAIL`(M ≥ 1) */
@@ -117,7 +98,7 @@ try {
   cpSync(join(root, 'src'), join(dir, 'src'), { recursive: true })
   cpSync(join(root, 'scripts'), join(dir, 'scripts'), { recursive: true })
 
-  console.log('\n══ 판정 v6 · 게시판 확정 · 태그 · 사진 물음 변이 시험 (worktree 변경 0 · 판정 FAIL 만 잡힘으로 센다) ══')
+  console.log('\n══ 판정 v5 · 게시판 확정 · 태그 변이 시험 (worktree 변경 0 · 판정 FAIL 만 잡힘으로 센다) ══')
   for (const c of [...new Set(MUTATIONS.map((m) => m.check))]) {
     const b = run(c)
     console.log(`  ${b.code === 0 ? '✅' : '🔴'} 기준선 ${c} — exit ${b.code} (${b.tail})`)

@@ -183,10 +183,6 @@ check('C6 CLI 는 장부 자리를 인자로 받지 않는다 — 계정 홈 한
   !/ledger-dir/.test(cli) && /const ledgerDir = canonicalProbeLedgerDir\(\)/.test(cli))
 const lib = readFileSync(join(ROOT, 'scripts/lib/regen-probe.mts'), 'utf-8')
 check('C7 실측 길은 provider 를 직접 부르지 않는다 — 장부 세션만(callProvider 0)', !/callProvider/.test(lib) && /new SupplyLlmSession\(/.test(lib))
-const draftRunner = readFileSync(join(ROOT, 'scripts/micro-seed-auto-draft.mts'), 'utf-8')
-check('C8 초안 입력의 제목 가림 kind 가 운영 러너와 같다 — 둘 다 maskSensitive(…, \'title\')',
-  /title:\s*maskSensitive\(m\.title, 'title'\),\s*maskedBody:\s*m\.bodyHead/.test(lib)
-  && /title:\s*maskSensitive\(meta\.title, 'title'\),\s*maskedBody:\s*meta\.bodyHead/.test(draftRunner))
 
 // ─────────────────────────────────────────────────────────
 console.log('\nD 가짜 provider — 원문 20편 전 판 · 새 판 · 나란히')

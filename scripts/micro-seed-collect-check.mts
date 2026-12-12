@@ -12,8 +12,8 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ARTICLE_URL, computeDedupKey, buildCollected } from './lib/micro-seed-82cook.mjs'
 import {
-  assessCandidate, selectionScore, stripTruncationTail,
-  DETAIL_ONLY_FLAGS, HIGH_ENGAGEMENT_MIN,
+  assessCandidate, selectionScore, stripTruncationTail, linkCharRatioOf,
+  DETAIL_ONLY_FLAGS, HIGH_ENGAGEMENT_MIN, LINK_HEAVY_RATIO,
 } from './lib/micro-seed-quality.mjs'
 
 // 실측에서 가져온 본문 조각. 원문 전체가 아니라 판정에 필요한 최소만 둔다.
@@ -79,21 +79,24 @@ const bad = (name: string, kind: string, detail: string) => {
   // 🔴 (quality-v30) 짧은 글은 감점하지 않는다 — 두 줄짜리 글도 게시판 글이다. 길이만 다른 두 원천은 점수가 같다
   const bodyOk = selectionScore(at(3, '가'.repeat(60))) === selectionScore(at(3, filler))
   const titleOk = selectionScore(at(3, filler, '가가')) === selectionScore(at(3, filler, '가'.repeat(30)))
-  // 🔴 (12-06 · REDESIGN-1206 §3-D) 링크 과다 · 인용 플래그는 지웠다 — 계산만 하고 어디서도 쓰이지 않았다
+  // 링크 비중 — URL 40자 / 전체 100자 = 40% 는 걸리고, 400자 중 40자 = 10% 는 안 걸린다
   const url = `https://example.com/${'a'.repeat(20)}`
-  const noLinkFlag = !(at(3, `${url}${'가'.repeat(100 - url.length)}`).flags as string[]).includes('linkHeavyBody')
+  const heavy = at(3, `${url}${'가'.repeat(100 - url.length)}`).flags.includes('linkHeavyBody')
+  const light = !at(3, `${url}${'가'.repeat(400 - url.length)}`).flags.includes('linkHeavyBody')
+  const ratioOk = Math.abs(linkCharRatioOf(`${url}${'가'.repeat(100 - url.length)}`) - 0.4) < 0.001
 
   // 🔴 위 검사들은 상수를 **참조**한다 — 상수를 바꾸면 검사도 같이 움직여 아무것도 못 잡는다.
   //    (역검증에서 실제로 뚫렸다: 임계값을 바꿔도 통과했다)
   //    그래서 1차값 자체를 리터럴로 못박는다. 재조정할 때 이 줄도 같이 고치게 되고,
   //    그 diff 가 "임계값을 언제 왜 바꿨는지" 의 기록이 된다.
-  const literals = HIGH_ENGAGEMENT_MIN === 5
-  if (engageOff && engageOn && bodyOk && titleOk && noLinkFlag && literals) {
+  const literals =
+    HIGH_ENGAGEMENT_MIN === 5 && LINK_HEAVY_RATIO === 0.3
+  if (engageOff && engageOn && bodyOk && titleOk && heavy && light && ratioOk && literals) {
     ok('임계값 경계 — 1차값', 'policy',
-      `댓글 ${HIGH_ENGAGEMENT_MIN} · 링크 과다 플래그 없음 · 짧은 본문·제목 감점 없음 (후보 50건 뒤 재조정)`)
+      `댓글 ${HIGH_ENGAGEMENT_MIN} · 링크 ${LINK_HEAVY_RATIO} · 짧은 본문·제목 감점 없음 (후보 50건 뒤 재조정)`)
   } else {
     bad('임계값 경계 — 1차값', 'policy',
-      `engage=${engageOff && engageOn} shortBodyNoPenalty=${bodyOk} shortTitleNoPenalty=${titleOk} noLinkFlag=${noLinkFlag} 1차값=${literals}`)
+      `engage=${engageOff && engageOn} shortBodyNoPenalty=${bodyOk} shortTitleNoPenalty=${titleOk} link=${heavy && light} ratio=${ratioOk} 1차값=${literals}`)
   }
 }
 
@@ -178,8 +181,7 @@ const bad = (name: string, kind: string, detail: string) => {
   const bodyKept = worst.rawBody.length > 0
   const titleKept = worst.originalTitle === '李의원 충격!!'
   const keyOk = worst.dedupKey === computeDedupKey('82cook', '999')
-  // 한자 · 낚시 · 댓글 0 — (12-06) 링크 과다 플래그는 지웠다
-  const manyFlags = worst.qualityFlags.length >= 3
+  const manyFlags = worst.qualityFlags.length >= 4
   const negative = selectionScore({ stage: 'detail', flags: worst.qualityFlags, signals: worst.qualitySignals }) < 0
   if (core && bodyKept && titleKept && keyOk && manyFlags && negative) {
     ok('플래그가 붙어도 산출물은 온전하다', 'guard', `${worst.qualityFlags.length}개 플래그 · 9필드 유지 · 점수만 음수`)
@@ -224,16 +226,16 @@ const bad = (name: string, kind: string, detail: string) => {
 {
   const a = assessCandidate({ originalTitle: '눈썹거상은 얼마정도 할까요?', sourceCommentCount: 7, rawBody: BODY_4232047 })
   const missing: string[] = []
-  for (const f of ['medicalOrAdLikely']) {
+  for (const f of ['medicalOrAdLikely', 'quotedOrMediaLikely']) {
     if (!a.flags.includes(f as never)) missing.push(f)
   }
   const medReason = (a.signals.matched.medicalOrAdLikely ?? []).some((x) => x === '피부과' || x === '얼마')
-  // 🔴 여전히 후보로 남는다 — 의료 신호로 순서만 내려간다
+  // 🔴 여전히 후보로 남는다 — 의료 · 전언 신호로 순서만 내려간다
   const kept = a.flags.length > 0
   if (!missing.length && medReason && kept) {
-    ok('본문 위험 — 4232047 유형', 'policy', `${selectionScore(a)}점`)
+    ok('본문 위험 2종 — 4232047 유형', 'policy', `${selectionScore(a)}점`)
   } else {
-    bad('본문 위험 — 4232047 유형', 'policy',
+    bad('본문 위험 3종 — 4232047 유형', 'policy',
       `missing=${missing.join(',')} med=${medReason} kept=${kept}`)
   }
 }
@@ -250,7 +252,7 @@ const bad = (name: string, kind: string, detail: string) => {
     originalTitle: '턱관절치과 다녀온후..저 망한 게 맞는것 같아요 82님들 도와주..',
     sourceCommentCount: 5, rawBody: BODY_4231985,
   })
-  const RISKY: string[] = ['medicalOrAdLikely']
+  const RISKY = ['medicalOrAdLikely', 'quotedOrMediaLikely']
   const goodClean = !good.flags.some((f) => RISKY.includes(f))
   const publishedClean = !published.flags.some((f) => RISKY.includes(f))
   const goodStrong = good.flags.includes('targetLikely') && good.flags.includes('personalExperienceLikely')
@@ -289,8 +291,8 @@ const bad = (name: string, kind: string, detail: string) => {
   const a = assessCandidate({ originalTitle: '창고형 약국에서파는 약', sourceCommentCount: 7, rawBody: BODY_4232041 })
   const hasTarget = a.flags.includes('targetLikely')
   const reason = (a.signals.matched.targetLikely ?? []).includes('약국')
-  // 🔴 (12-06) 전언 플래그는 지웠다 — 계산만 하고 쓰이지 않았다
-  const quoted = !(a.flags as string[]).includes('quotedOrMediaLikely')
+  // 전언체("가보진 않았는데")는 경험담과 분리해 표시된다
+  const quoted = a.flags.includes('quotedOrMediaLikely')
   const notPersonal = !a.flags.includes('personalExperienceLikely')
   // 새 어휘가 실제로 들어갔는지 (오탐 방지: 낱말 단위로 확인)
   const vocab = ['약국', '약값', '영양제', '비타민', '건강검진', '관절'].every((w) =>
@@ -309,6 +311,24 @@ const bad = (name: string, kind: string, detail: string) => {
   } else {
     bad('targetLikely 어휘 보강 — 4232041 유형', 'policy',
       `target=${hasTarget} reason=${reason} quoted=${quoted} notPersonal=${notPersonal} vocab=${vocab} sub=${noSubstring} works=${stillWorks}`)
+  }
+}
+
+// ── ㉚ 전언과 경험은 한 글에 같이 온다 ─────────────────
+//    🔴 어느 한쪽으로 뭉개면 판단이 흐려진다.
+//       4232047 은 "장영란이 …했다면서요"(전언)로 시작해 "저는 …싶어요"(경험)로 이어진다.
+//       둘 다 표시해야 사람이 "남 얘기로 시작하지만 본인 고민이구나" 를 알 수 있다.
+{
+  const a = assessCandidate({ originalTitle: '눈썹거상은 얼마정도 할까요?', sourceCommentCount: 7, rawBody: BODY_4232047 })
+  const bothShown = a.flags.includes('quotedOrMediaLikely') && a.flags.includes('personalExperienceLikely')
+  // `더라구요` 는 본인 경험에도 쓰인다 — 전언으로 읽으면 오탐이다
+  const noFalsePositive = !assessCandidate({
+    originalTitle: '어제 다녀왔어요', sourceCommentCount: 2, rawBody: '가봤더니 사람이 많더라구요. 저는 다음에 또 가려구요',
+  }).flags.includes('quotedOrMediaLikely')
+  if (bothShown && noFalsePositive) {
+    ok('전언과 경험은 분리해 표시한다', 'policy', '둘 다 표시 · `더라구요` 는 전언 아님')
+  } else {
+    bad('전언과 경험은 분리해 표시한다', 'policy', `both=${bothShown} noFP=${noFalsePositive}`)
   }
 }
 

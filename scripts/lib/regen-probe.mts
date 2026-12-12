@@ -566,8 +566,7 @@ export async function runProbe(i: RunProbeInput): Promise<ProbeResult> {
     const art = await runContentCore({
       artifactId: randomUUID().replace(/-/g, ''),
       sourceSite: m.site, sourceArticleId: s.ref.id,
-      // 🔴 운영 러너(`micro-seed-auto-draft.mts`)와 같은 제목 가림 — 말머리를 걷는다(`'title'`). 측정이 운영과 달리 재지 않는다
-      title: maskSensitive(m.title, 'title'), maskedBody: m.bodyHead,
+      title: maskSensitive(m.title), maskedBody: m.bodyHead,
       workingBody: s.workingBody,
       sourceMeta: gateSourceMetaOf(m),
       personas: voice.candidates, personaPoolSize: voice.candidates.length,

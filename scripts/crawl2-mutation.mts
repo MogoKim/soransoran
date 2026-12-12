@@ -53,10 +53,10 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   // ⑤ 인기글 없음
   { name: '인기글 — 수집기에 인기글 주소', edits: [{ file: F.lane, find: "/** 🔴 글 · 목록 대신 네이버 로그인 화면이 열렸다", replace: "export const POPULAR = 'popular'\n/** 🔴 글 · 목록 대신 네이버 로그인 화면이 열렸다" }] },
   // ⑥ A
-  { name: 'A — 사진 1+ · 30자 미만(imageOnly) 끔', edits: [{ file: F.safety, find: "  if (imageOnly || (hasPhoto && flags.includes('imageLikelyBody'))) {", replace: "  if ((hasPhoto && flags.includes('imageLikelyBody'))) {" }] },
-  { name: 'A — imageLikelyBody 를 사진 수와 무관하게(옛 규칙)', edits: [{ file: F.safety, find: "(hasPhoto && flags.includes('imageLikelyBody'))", replace: "flags.includes('imageLikelyBody')" }] },
-  { name: 'A — imageLikelyBody 를 아예 안 봄', edits: [{ file: F.safety, find: "  if (imageOnly || (hasPhoto && flags.includes('imageLikelyBody'))) {", replace: '  if (imageOnly) {' }] },
-  { name: 'A — 낱말 규칙 되살림(이 사진 · 이미지 · 글씨체)', edits: [{ file: F.safety, find: "  if (imageOnly || (hasPhoto && flags.includes('imageLikelyBody'))) {", replace: "  if (imageOnly || (hasPhoto && flags.includes('imageLikelyBody')) || /이 ?사진|이미지|글씨체/.test(`${title} ${body}`)) {" }] },
+  { name: 'A — 문턱 150 → 0', edits: [{ file: F.safety, find: 'export const VISUAL_SHORT_PHOTO_MAX_CHARS = 150', replace: 'export const VISUAL_SHORT_PHOTO_MAX_CHARS = 0' }] },
+  { name: 'A — 상수 끔', edits: [{ file: F.safety, find: 'export const VISUAL_SHORT_PHOTO_BRANCH = true', replace: 'export const VISUAL_SHORT_PHOTO_BRANCH = false' }] },
+  { name: 'A — 사진 0 에도 건다', edits: [{ file: F.safety, find: '  if ((input.imageCount ?? 0) < 1 || len === 0', replace: '  if (len === 0' }] },
+  { name: 'A — 「이게」 뒤 물음 아니어도 건다', edits: [{ file: F.safety, find: ' ?(뭐|뭔|무슨|어때|맞나|인가요)/', replace: '/' }] },
   // ⑦ 공지 줄
   { name: '공지 — 해시 이어 쓰기 끔', edits: [{ file: F.collector, find: '      try { writeJsonAtomic(noticeBookPath, noticeStrip.book) } catch (e) {', replace: '      try { void noticeBookPath } catch (e) {' }] },
   { name: '공지 — 배운 해시를 보지 않음', edits: [{ file: F.notice, find: '  const learnedHashes = new Set(kept.filter(learned).map((e) => e.hash))', replace: '  const learnedHashes = new Set<string>()' }] },
