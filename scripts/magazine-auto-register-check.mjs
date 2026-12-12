@@ -2139,7 +2139,13 @@ const watchBad = await AM.runWatch({
     readBaseSha: () => BASE,
     showFile: () => ART([{ slug: 'old-one', publishAt: '2026-09-20T10:30:00+09:00' }]),
     httpStatus: () => 200,
-    httpBody: () => '<p>목록이 비었다</p>',
+    httpBody: () => [
+      '<script>self.__next_f.push([1,"/magazine/old-one"])</script>',
+      '<!-- <a href="/magazine/old-one">기사</a> -->',
+      '<template><a href="/magazine/old-one">기사</a></template>',
+      '<a href="/magazine/old-one-followup">old-one</a>',
+      '<a href="https://example.com/magazine/old-one">다른 사이트</a>',
+    ].join(''),
   },
 })
 expect('🔴 목록에서 빠지면 감시가 잡는다', watchBad.blockedBy.map((b) => b.code), ['LIST_MISSING'])
@@ -3144,7 +3150,7 @@ const relationPolicyMutation = spawnSync(process.execPath, [join('scripts', 'mag
 expect('관계 수량 정책 변이가 전부 검출된다', relationPolicyMutation.status, 0)
 expect('관계 수량 정책 변이 10개를 실제 실행했다', /관계 수량 정책 변이: 10 pass, 0 fail \(변이 10\)/.test(relationPolicyMutation.stdout), true)
 
-for (const suite of ['magazine-release-check.mjs', 'magazine-release-mutation.mjs', 'magazine-vnext-produce-check.mjs', 'magazine-vnext-produce-mutation.mjs']) {
+for (const suite of ['magazine-release-check.mjs', 'magazine-release-mutation.mjs', 'magazine-vnext-produce-check.mjs', 'magazine-vnext-produce-mutation.mjs', 'magazine-producer-observe-check.mjs']) {
   const run = spawnSync(process.execPath, [join('scripts', suite)], { stdio: 'inherit' })
   expect(suite, run.status, 0)
 }

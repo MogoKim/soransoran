@@ -583,6 +583,24 @@ export async function runWatch({ deps }) {
     return { ok: false, blockedBy: [{ code: 'SOURCE_PARSE_FAILED', message: String(e?.message ?? e) }], checked: [] }
   }
   const listHtml = deps.httpBody(`${SITE}/magazine`)
+  const listLinks = new Set()
+  if (typeof listHtml === 'string') {
+    // 같은 주소가 Next 데이터와 주석에도 들어간다. 독자가 열 수 있는 링크만 센다.
+    const { default: parseHtml } = await import('sanitize-html')
+    parseHtml(listHtml, {
+      allowedTags: ['a'],
+      nonTextTags: ['script', 'style', 'textarea', 'option', 'template', 'noscript'],
+      transformTags: {
+        a(tagName, attribs) {
+          if (attribs.href && URL.canParse(attribs.href, `${SITE}/magazine`)) {
+            const link = new URL(attribs.href, `${SITE}/magazine`)
+            if (link.origin === SITE) listLinks.add(link.pathname)
+          }
+          return { tagName, attribs }
+        },
+      },
+    })
+  }
   const rows = articles
     .filter((a) => a.publishAt && Date.parse(a.publishAt) <= now())
     // 🔴 최근 것만 본다. 전수 조회는 매 회차 수십 번의 요청이 된다
@@ -602,7 +620,7 @@ export async function runWatch({ deps }) {
       //    빠진 값은 언제나 실패 쪽으로 떨어뜨린다.
       image: a.heroImage?.src ? deps.httpStatus(`${SITE}${a.heroImage.src}`) : null,
       heroSrc: a.heroImage?.src ?? null,
-      inList: typeof listHtml === 'string' && listHtml.includes(a.slug),
+      inList: listLinks.has(`/magazine/${a.slug}`),
     }))
   const v = judgeWatch({ rows, now: now() })
   for (const c of v.checked) log(`  ✅ ${c}`)
