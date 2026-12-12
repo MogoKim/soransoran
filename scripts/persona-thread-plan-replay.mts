@@ -71,8 +71,6 @@ function run(o: { passRate: number; dailyCount: number; runMax: number; perPerso
         comments: rows.get(p.id)!.filter((c) => c.createdAt.getTime() <= now), hasOpenQueue: false,
         // 재생 목록에는 원천 증거가 없다 — 뜨거운 글도 보통 글 계획으로 재생한다
         hot: false,
-        // 재생 목록에는 차단 기록이 없다
-        memberBlocks: new Map(),
       }, now)
       if (v.verdict === 'GO') ready.push({ postId: p.id, publishedAtMs: p.publishedAtMs, go: v })
     }

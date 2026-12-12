@@ -27,7 +27,6 @@ import {
   FOLLOWUP_LANE_ACTIVITY_DECIDED_BY, FOLLOWUP_LANE_DECIDED_BY, personaCommentProvenanceOf,
 } from './stage-evidence'
 import { decisionStageEnv } from './scale-runtime'
-import { readMemberBlockedPersonas } from './persona-member-block'
 import { OPEN_STATUSES } from './persona-comment-queue'
 import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from './persona-thread-hot'
 
@@ -174,7 +173,7 @@ export async function publishCandidateTx(
     autoLane?: boolean
     /**
      * 🔴 **추가 댓글 레인** (2026-11-04 정본 · 기본 OFF). 첫 댓글 뒤 선택적 추가 0~9건.
-     *    `autoLane`(대화 마감 8시간 · 글당 1건) 대신 `judgeFollowupPublish`(스위치 · profile · 도장 · 순번 · 대상 · 시간차 · 실회원 차단)를 본다.
+     *    `autoLane`(대화 마감 8시간 · 글당 1건) 대신 `judgeFollowupPublish`(스위치 · profile · 도장 · 순번 · 대상 · 시간차 · 실회원 우선)를 본다.
      *    기존 재검사는 **하나도 빠지지 않고** 그대로 돈다. 표식은 #707 정본(`FOLLOWUP_LANE_*`)이다 —
      *    단계 증거는 이 댓글을 첫 댓글로 세지 않는다. `autoLane` · `manual-admin` 과 함께 쓸 수 없다.
      */
@@ -422,8 +421,6 @@ export async function publishCandidateTx(
           tx.originalPostApprovalQueue.findMany({ where: hotQueueWhereOf([post.id]), select: HOT_QUEUE_SELECT }),
         ])
         const reported = new Set(reports.map((r) => r.commentId))
-        // 🔴 실회원이 차단한 Persona — 생성 판정(러너)과 같은 조회
-        const memberBlocks = await readMemberBlockedPersonas(tx, rows.flatMap((c) => c.commentOrigin === 'MEMBER' && c.authorId !== null ? [c.authorId] : []))
         const postPublishedAtMs = (post.publishAt ?? post.createdAt).getTime()
         const comments: FollowupCommentRow[] = rows.map((c) => ({
           ...c,
@@ -450,7 +447,7 @@ export async function publishCandidateTx(
           editDiff: row.editDiff,
           post: {
             postId: post.id, publishedAtMs: postPublishedAtMs, postStatus: post.status,
-            authorPersonaId: post.personaId, memberBlocks,
+            authorPersonaId: post.personaId,
             // 🔴 Persona 가 쓴 글만 관리형이다 — 실회원·운영자 글에는 잇지 않는다
             autoManagedPost: post.personaId !== null,
             comments, hasOpenQueue: false,
