@@ -40,6 +40,7 @@
  */
 
 import { judgeRealMember } from '../src/lib/real-member-gate'
+import { hourInActiveHours } from '../src/lib/persona-comment-followup'
 import { PrismaClient, type Prisma } from '@prisma/client'
 import { pathToFileURL } from 'node:url'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
@@ -182,7 +183,8 @@ export function measureActiveHours(list: readonly (readonly (readonly [number, n
   let dawnStartCount = 0
   for (const hours of list) {
     if (hours.some(([a]) => DAWN_START_HOURS.includes(a))) dawnStartCount += 1
-    for (let h = 0; h < 24; h += 1) if (hours.some(([a, b]) => h >= a && h < b)) perHour[h]! += 1
+    // 🔴 필터와 같은 판독 함수 하나(🟣 12-12 A7) — 측정이 다른 식으로 읽으면 자정 넘김 칸이 조용히 어긋난다
+    for (let h = 0; h < 24; h += 1) if (hourInActiveHours(hours, h)) perHour[h]! += 1
   }
   const minCount = Math.min(...perHour)
   return {

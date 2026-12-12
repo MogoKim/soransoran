@@ -106,6 +106,8 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 H1 예비 호출 무제한', from: 'return allowed * (1 + FOLLOWUP_SPARE_PER_SLOT)', to: 'return allowed * 100' },
   // ── 활동 시간(2026-12-11 리듬 P4) — 새 사람 자리는 카드 activeHours 안인 사람만 · null 통과 · 글쓴이 자리 무시 ──
   { name: '🔴 활동 시간 밖 사람도 새 사람 자리에 선다(필터 제거)', from: '    && c.activeNow !== false\n', to: '' },
+  { name: '🔴 판독이 끝 시를 포함([s,e])', from: 'return activeHours.some(([start, end]) => hour >= start && hour < end)', to: 'return activeHours.some(([start, end]) => hour >= start && hour <= end)' },
+  { name: '🔴 빈 pool 사유에서 「활동 시간」을 뺀다(A4)', from: '하루 상한·자격·활동 시간)', to: '하루 상한·자격)' },
   { name: '🔴 activeHours null 을 배제(사실 부재를 fail-closed 로)', from: 'activeNow: p.activeHours === null || inActiveHoursKst', to: 'activeNow: p.activeHours !== null && inActiveHoursKst' },
   { name: '🔴 활동 시간을 KST 대신 UTC 시로 잼', from: 'Math.floor((nowMs - kstDayStart(new Date(nowMs)).getTime()) / 3_600_000)', to: 'new Date(nowMs).getUTCHours()' },
   { name: '🔴 활동 시간 끝 시각 포함([시작, 끝])', from: 'hour >= start && hour < end', to: 'hour >= start && hour <= end' },

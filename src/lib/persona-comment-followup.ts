@@ -741,10 +741,20 @@ export type FollowupPersonaFacts = {
   activeHours: readonly (readonly [number, number])[] | null
 }
 
+/**
+ * 🔴 **활동 시간 판독 — 하나뿐인 정본** (🟣 2026-12-12 A7). 필터(`inActiveHoursKst`) · 측정(`measureActiveHours`) · 검사가 이 함수로 읽는다.
+ *    구간은 KST `[시작, 끝)` 시 · 정수 · 0 ≤ 시작 < 끝 ≤ 24 · 겹침 없음(`validateRhythm` 이 막는다).
+ *    자정을 넘는 구간은 `[s, 24]` + `[0, e]` 둘로 쪼개 적는다(`drawActiveHours`) — 그래서 판독은 넘김을 따로 셈하지 않는다.
+ *    예: 23시 시작 3시간 → `[[0, 2], [23, 24]]` → 23 · 00 · 01 시 안 · 02 시 밖.
+ */
+export function hourInActiveHours(activeHours: readonly (readonly [number, number])[], hour: number): boolean {
+  return activeHours.some(([start, end]) => hour >= start && hour < end)
+}
+
 /** 🔴 KST 시(0~23)가 `[시작, 끝)` 구간 하나라도 안인가 — 시는 `kstDayStart` 정본으로 잰다 */
 export function inActiveHoursKst(activeHours: readonly (readonly [number, number])[], nowMs: number): boolean {
   const hour = Math.floor((nowMs - kstDayStart(new Date(nowMs)).getTime()) / 3_600_000)
-  return activeHours.some(([start, end]) => hour >= start && hour < end)
+  return hourInActiveHours(activeHours, hour)
 }
 
 /**
@@ -839,7 +849,7 @@ export function pickFollowupPersona(
   const pool = candidates.filter((c) => c.eligible && !excluded.has(c.personaId)
     && c.activeNow !== false
     && isCount(c.followupsToday) && c.followupsToday < perPersonaDailyMax)
-  if (pool.length === 0) return { personaId: null, reason: '이을 수 있는 Persona 가 없다(반복·자기 글·하루 상한·자격)' }
+  if (pool.length === 0) return { personaId: null, reason: '이을 수 있는 Persona 가 없다(반복·자기 글·하루 상한·자격·활동 시간)' }
   // 🔴 자격이 같은 후보(지금 활동 시간 안) 사이의 동률 순서만 해시로 정한다 — 같은 (글, 순번)에는 같은 사람
   const ranked = [...pool].sort((a, b) =>
     unitOf('followup-persona', postId, String(go.ordinal), a.personaId)

@@ -51,7 +51,7 @@ import { conversationAuditDatesOf, followupEligibleFor } from './lib/persona-com
 import { COMMENT_CONSUMER_BY, COMMENT_RUNNER_MAX_GAP_MINUTES, renderCommentRunnerPlist } from './lib/persona-comment-runner-template'
 import { DECISION_CONSUMERS } from '../src/lib/stage-decision-store'
 import { PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX, PERSONA_COMMENTS_PER_POST_MAX } from '../src/lib/persona-target-rules'
-import { activeHoursOf } from './persona-voice-profile.mjs'
+import { activeHoursOf, measureActiveHours, validateRhythm } from './persona-voice-profile.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const modulePath = process.env.FOLLOWUP_MODULE ?? join(here, '../src/lib/persona-comment-followup.ts')
@@ -1129,8 +1129,21 @@ const normalizeDiffers = (a: string, b: string): boolean => {
       && M.inActiveHoursKst([[10, 13], [21, 23]], Date.parse('2026-10-13T12:30:00+09:00'))
       && M.pickFollowupPersona(goOther, FX_POST, candsAt(Date.parse('2026-10-13T12:30:00+09:00'), [day, dawn]), 3).personaId === day.personaId)
     const p2 = M.pickFollowupPersona(goOther, FX_POST, candsAt(DAWN, [day, fact('pNoon', [[12, 14]])]), 3)
-    check('⑫-2 🔴 ② 전부 활동 시간 밖이면 고를 사람 없음 — 사유는 기존 문구 그대로',
-      p2.personaId === null && 'reason' in p2 && p2.reason.startsWith('이을 수 있는 Persona 가 없다'), JSON.stringify(p2))
+    check('⑫-2 🔴 ② 전부 활동 시간 밖이면 고를 사람 없음 — 사유에 「활동 시간」(🟣 12-12 A4 · dry-run 이 빈 pool 건너뜀을 따로 센다)',
+      p2.personaId === null && 'reason' in p2 && p2.reason.startsWith('이을 수 있는 Persona 가 없다') && p2.reason.includes('활동 시간'), JSON.stringify(p2))
+    // 🔴 🟣 12-12 A7 반례 — 23시 시작 3시간 구간은 `[[0, 2], [23, 24]]` 로 적힌다. 00시 · 01시 pool 에 들어야 한다
+    const MIDNIGHT: [number, number][] = [[0, 2], [23, 24]]
+    const late = fact(`pLate${k}`, MIDNIGHT)
+    const atKst = (hhmm: string) => Date.parse(`2026-10-13T${hhmm}:00+09:00`)
+    check('⑫-2 🔴 ⑤ 자정 넘김(23시 시작 3h) — 23:30 · 00:30 · 01:30 안 · 02:00 밖 · 22:59 밖 · 그 Persona 가 00시 · 01시 pool 에서 뽑힌다',
+      M.inActiveHoursKst(MIDNIGHT, atKst('23:30')) && M.inActiveHoursKst(MIDNIGHT, atKst('00:30')) && M.inActiveHoursKst(MIDNIGHT, atKst('01:30'))
+      && !M.inActiveHoursKst(MIDNIGHT, atKst('02:00')) && !M.inActiveHoursKst(MIDNIGHT, atKst('22:59'))
+      && M.pickFollowupPersona(goOther, FX_POST, candsAt(atKst('00:30'), [day, late]), 3).personaId === late.personaId
+      && M.pickFollowupPersona(goOther, FX_POST, candsAt(atKst('01:30'), [day, late]), 3).personaId === late.personaId)
+    check('⑫-2 🔴 ⑤ 판독 함수는 하나 — 필터와 측정(24칸)이 같은 시를 센다(A7)',
+      [0, 1, 2, 22, 23].every((h) => M.hourInActiveHours(MIDNIGHT, h) === (measureActiveHours([MIDNIGHT]).perHour[h] === 1))
+      && measureActiveHours([MIDNIGHT]).perHour.reduce((a, b) => a + b, 0) === 3
+      && validateRhythm({ activeHours: MIDNIGHT, weekdayBias: 0.5, burstiness: 0.3 }) === null)
     const none = fact('pNone', null)
     const c3 = candsAt(DAWN, [day, none])
     check('⑫-2 🔴 ③ activeHours null(카드 없음 · 깨짐) 은 통과한다 — 사실 부재는 배제가 아니다',
