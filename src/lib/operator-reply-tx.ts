@@ -13,8 +13,8 @@
  *    저장 직전에 부모 행을 잠근다(`holdReplyTarget`). 차단 관계는 이번 계약에 넣지 않는다(viewerId=null).
  *    Serializable 이고, 직렬화 충돌(P2034)은 **정해진 횟수만** 다시 시도한다 — 회원 댓글(comment-write.ts)과 같은 모양.
  *
- * 🔴 운영 댓글은 실회원 반응 · 고객 구성 · Persona 집계의 입력이 아니다(commentOrigin=OPERATOR · operatorWriterId 축).
- *    대댓글은 원글의 운영 이름으로 달린다 — 글쓴이 답글이라 홈 · /best 순서(화면 인기)에도 세지 않는다. 읽을 때 세므로 맞출 기록이 없다.
+ * 🔴 운영 댓글은 /best W · 홈 인기 · 고객 구성 · Persona 집계의 입력이 아니다(commentOrigin=OPERATOR ·
+ *    operatorWriterId 축) — 그래서 syncBestEligibility 를 부르지 않는다. 최상위 운영 댓글과 같다.
  *
  * 🔴 이 파일은 고객 화면에서 import 되지 않는다. `reply-target.ts`(server-only)를 쓰므로
  *    스크립트에서는 `tsx --tsconfig tsconfig.ops.json` 으로 부른다.

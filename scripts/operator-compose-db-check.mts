@@ -45,7 +45,8 @@ import {
   updateOperatorCommentTx, updateOperatorPostTx,
 } from '../src/lib/operator-compose-tx'
 import { createOperatorReplyTx, OPERATOR_REPLY_MAX_ATTEMPTS, OPERATOR_REPLY_MESSAGE } from '../src/lib/operator-reply-tx'
-import { withCommenters, withRealMemberReactions } from '../src/lib/popularity-db'
+import { countRealReactions, syncBestEligibility } from '../src/lib/best-ranking-db'
+import { HOME_GUEST_COMMENT_WHERE, HOME_MEMBER_COMMENT_WHERE } from '../src/lib/popularity-db'
 import { MEMBER_COMMENT_WHERE } from '../src/lib/queries/customer-composition'
 import { OPERATOR_NAME_WRITER_WHERE, getComposeTargetPosts, getRecentWriterIds } from '../src/lib/queries/operator-compose'
 import { TARGET_COMMENT_SELECT, targetCommentCounts } from '../src/lib/persona-target-tx'
@@ -394,6 +395,7 @@ async function main(): Promise<void> {
     const c1 = (await prisma.comment.create({ data: { postId: target, authorId: m1, content: '저도 그래요', commentOrigin: 'MEMBER' }, select: { id: true } })).id
     const c2 = (await prisma.comment.create({ data: { postId: target, authorId: m2, content: '맞아요 정말', commentOrigin: 'MEMBER', parentId: c1 }, select: { id: true } })).id
     await prisma.comment.create({ data: { postId: target, content: '지나가다 남겨요', commentOrigin: 'GUEST', guestNickname: '손님' } })
+    await prisma.$transaction((tx) => syncBestEligibility(tx, target))
     const counts = async () => [await prisma.comment.count(), await prisma.operatorWriteLog.count()]
     let key = 0
     const reply = (postId: string, parentId: string, extra: Record<string, unknown> = {}, faults?: Parameters<typeof createOperatorReplyTx>[2]) => {
@@ -403,11 +405,13 @@ async function main(): Promise<void> {
 
     // F — 대댓글 전 집계
     const aggregate = async (postId: string) => {
-      const p = await prisma.post.findUniqueOrThrow({ where: { id: postId }, select: { id: true, comments: { where: { isDeleted: false }, select: TARGET_COMMENT_SELECT } } })
+      const p = await prisma.post.findUniqueOrThrow({ where: { id: postId }, select: { id: true, authorId: true, bestReactionWeight: true, bestSelection: { select: { firstEnteredAt: true } }, comments: { where: { isDeleted: false }, select: TARGET_COMMENT_SELECT } } })
       return {
-        // 화면 인기(홈 · /best 순서) — 대댓글은 원글의 운영 이름이라 글쓴이 답글이다(늘지 않는다)
-        commenters: (await withCommenters(prisma, [p]))[0].commenters,
-        realMemberReactions: (await withRealMemberReactions(prisma, [p]))[0].realMemberReactions,
+        realReactions: await countRealReactions(prisma, p),
+        W: p.bestReactionWeight,
+        best: p.bestSelection?.firstEnteredAt.toISOString() ?? null,
+        homeMember: await prisma.comment.count({ where: { postId, ...HOME_MEMBER_COMMENT_WHERE } }),
+        homeGuest: await prisma.comment.count({ where: { postId, ...HOME_GUEST_COMMENT_WHERE } }),
         composition: await prisma.comment.count({ where: { postId, ...MEMBER_COMMENT_WHERE } }),
         personaTarget: targetCommentCounts(p.comments),
         personaComments: await prisma.comment.count({ where: { postId, OR: [{ commentOrigin: 'PERSONA' }, { personaId: { not: null } }] } }),
@@ -527,9 +531,9 @@ async function main(): Promise<void> {
       [view.anomalies.length, replies.some((r) => r.isPostAuthor && r.name === '갱년기화끈이')], [0, true])
 
     // F — 집계 불변
-    // 화면 인기만 +1 — E 의 최상위 운영 댓글(다른 운영 이름 otherWriter)이 한 사람이다. 대댓글(원글 작성자 이름)은 글쓴이라 0
-    expect('🔴 F 대댓글 전후 — 화면 인기(대댓글 0 · E 의 다른 운영 이름 1) · 실회원 반응 · 고객 구성 · Persona 대상 회원 수 · Persona 댓글 수 그대로',
-      await aggregate(target), { ...before, commenters: before.commenters + 1 })
+    await prisma.$transaction((tx) => syncBestEligibility(tx, target))
+    expect('🔴 F 대댓글 전후 — 실반응 · W · 베스트 입성 · 홈 인기 · 고객 구성 · Persona 대상 회원 수 · Persona 댓글 수 전부 그대로',
+      await aggregate(target), before)
     const asset = await prisma.persona.findMany({ select: { comments: { select: { commentOrigin: true } } } })
     expect('F Persona 기억 · 말투 자산(Persona.comments)에 운영 댓글 0', asset.some((p) => p.comments.some((c) => c.commentOrigin === 'OPERATOR')), false)
   }

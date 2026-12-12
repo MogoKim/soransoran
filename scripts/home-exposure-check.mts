@@ -14,11 +14,11 @@
  *   ③ 자동 후보 **밖**의 글도 PIN 하면 맨 앞에 나온다 (pinnedPosts 로 넘어온 경우)
  *   ④ 그러나 discovery 조건을 못 지난 글은 어느 목록에도 없어 나가지 않는다
  *      — HIDDEN · Micro Seed · indexPromotionBlocked 가 새어 나가는 구멍을 막는다
- *   ⑤ HIDE 가 여러 건이어도 자리가 줄지 않는다 — 규칙 함수가 남은 자리를 자동 후보 순서대로 채운다
+ *   ⑤ HIDE 가 여러 건이어도 자리가 줄지 않는다 — 규칙 함수가 남은 자리를 자동 후보(rest)로 채운다
  *   ⑥ 만료된 예외는 무시된다
  *   ⑦ 오늘 자정 KST 가 UTC 로 맞게 저장된다
  *   ⑧ PIN 순서는 orderPinOverrides 하나 — 같은 position 도 행 순서와 무관하게 같은 결과
- *   ⑨ 자동 후보에 HIDE·PIN·중복 글이 섞여 와도 거르고 자리 수만큼만 싣는다
+ *   ⑨ fill 이 무엇을 돌려줘도 HIDE·PIN·중복·후보 밖·초과 글은 거른다
  *
  * 사용법: npm run check:home-exposure
  * 종료 코드: FAIL 이 있으면 1
@@ -234,10 +234,10 @@ expect(
   apply({ candidates: [post('a'), post('b'), post('c'), post('d')], overrides: [pin('d', 0)], take: 2, now: NOW }).length,
   2,
 )
-expect('take 0 이면 빈 결과', applyHomeExposure({ candidates: [post('a')], overrides: [], take: 0, now: NOW }), { posts: [], pinned: [] })
+expect('take 0 이면 빈 결과', applyHomeExposure({ candidates: [post('a')], overrides: [], take: 0, now: NOW }), { posts: [], pinned: [], rest: [], slots: 0 })
 expect('PIN 이 take 보다 많으면 take 에서 멈춘다(자동 자리 0)',
-  (({ posts, pinned }) => [ids(posts), ids(pinned)])(applyHomeExposure({ candidates: [post('a')], pinnedPosts: [post('x'), post('y'), post('z')], overrides: [pin('x', 0), pin('y', 1), pin('z', 2)], take: 2, now: NOW })),
-  [['x', 'y'], ['x', 'y']])
+  (({ posts, slots }) => [ids(posts), slots])(applyHomeExposure({ candidates: [post('a')], pinnedPosts: [post('x'), post('y'), post('z')], overrides: [pin('x', 0), pin('y', 1), pin('z', 2)], take: 2, now: NOW })),
+  [['x', 'y'], 0])
 
 console.log('\n══════ PIN 순서 — orderPinOverrides 하나')
 {
@@ -250,17 +250,20 @@ console.log('\n══════ PIN 순서 — orderPinOverrides 하나')
   expect('시각까지 같으면 행 id 오름차순', [orderPinOverrides(early, twin) < 0, orderPinOverrides(twin, early) > 0], [true, true])
 }
 
-console.log('\n══════ 자동 후보 — 섞여 와도 거른다')
+console.log('\n══════ fill — 결과를 믿지 않는다')
 {
+  const cands = ['a', 'b', 'c', 'd', 'e'].map(post)
   const r = applyHomeExposure({
-    candidates: [post('a'), post('z'), post('d'), post('d'), post('b'), post('c'), post('e')],
+    candidates: cands,
     pinnedPosts: [post('z')],
     overrides: [pin('z', 0), hide('a')],
     take: 4,
     now: NOW,
+    fill: () => [post('a'), post('outside'), post('z'), post('d'), post('d'), post('b'), post('c'), post('e')],
   })
-  expect('HIDE · PIN · 중복을 거르고 자동 후보 순서대로 자리 수(3)만큼', ids(r.posts), ['z', 'd', 'b', 'c'])
-  expect('pinned = 맨 앞에 선 고정 글', ids(r.pinned), ['z'])
+  expect('HIDE · 후보 밖 · PIN · 중복을 거르고 자리 수(3)만큼', ids(r.posts), ['z', 'd', 'b', 'c'])
+  expect('rest = HIDE·PIN 뺀 후보 · slots = take − PIN', [ids(r.rest), r.slots, ids(r.pinned)], [['b', 'c', 'd', 'e'], 3, ['z']])
+  expect('기본 fill = 자동 순서 앞에서부터', ids(apply({ candidates: cands, overrides: [hide('a')], take: 2, now: NOW })), ['b', 'c'])
 }
 
 console.log('\n══════ 시간 정책')

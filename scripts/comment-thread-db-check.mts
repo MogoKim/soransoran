@@ -3,8 +3,8 @@
  * 🔴 **댓글 대화 스레드 — 격리 Postgres 실행 검사**
  *
  * 실제 경로 그대로 돈다: 회원·비회원 action 이 부르는 `writeComment`(Serializable 한 트랜잭션:
- * 글 상태 → 답글 대상 → 중복 → 저장)와 게시글 상세가 부르는 `loadPostThreads`.
- * 가짜는 한 곳뿐이다 — "저장 뒤 실패" 를 만들려고 트랜잭션 안의 댓글 저장 직후 한 곳을 **던지게** 한다
+ * 글 상태 → 답글 대상 → 중복 → 저장 → /best 갱신)와 게시글 상세가 부르는 `loadPostThreads`.
+ * 가짜는 한 곳뿐이다 — "저장 뒤 실패" 를 만들려고 트랜잭션 안의 /best 갱신 한 곳을 **던지게** 한다
  * (실제로도 일어날 수 있는 일이다. 성공을 꾸며 내지 않는다).
  *
  * 🔴 운영 DB 에 붙지 않는다(sentinel · localhost · soran_test).
@@ -209,7 +209,7 @@ async function main() {
     )
   }
 
-  // ⑲ 실패하면 부분 데이터 0 — 댓글 행을 만든 직후 같은 트랜잭션이 던지면 댓글도 남지 않는다
+  // ⑲ 실패하면 부분 데이터 0 — 저장 뒤 /best 갱신이 던지면 댓글도 남지 않는다
   {
     const before = await count()
     const failing = new Proxy(prisma, {
@@ -219,6 +219,8 @@ async function main() {
           target.$transaction(async (tx) => {
             const txp = new Proxy(tx, {
               get(t, p, r) {
+                // syncBestEligibility 가 처음 읽는 모델에서 던진다 — 댓글 create 는 이미 끝난 뒤다
+                if (p === 'post' && (t as unknown as { __created?: boolean }).__created) throw new Error('fixture: /best 갱신 실패')
                 if (p === 'comment') {
                   const real: object = Reflect.get(t, p, r)
                   return new Proxy(real, {
@@ -226,9 +228,9 @@ async function main() {
                       const v = Reflect.get(ct, cp, cr)
                       if (cp !== 'create' || typeof v !== 'function') return v
                       return async (...args: unknown[]) => {
-                        // 실제로 행을 만든 뒤 던진다 — 트랜잭션이 되돌려야 남는 행이 0 이다
-                        await (v as (...a: unknown[]) => Promise<unknown>).apply(ct, args)
-                        throw new Error('fixture: 저장 직후 실패')
+                        const out = await (v as (...a: unknown[]) => Promise<unknown>).apply(ct, args)
+                        ;(t as unknown as { __created?: boolean }).__created = true
+                        return out
                       }
                     },
                   })
@@ -392,18 +394,19 @@ async function main() {
     const readP = new Promise<void>((r) => (readSeen = r))
     let resume!: () => void
     const resumeP = new Promise<void>((r) => (resume = r))
-    // 성공한 시도가 저장한 트랜잭션이 커밋됐는가
-    const txLog: { attempt: number; created: boolean; committed: boolean }[] = []
+    // 성공한 시도에서 저장과 /best 갱신이 같은 트랜잭션에 있었는가
+    const txLog: { attempt: number; created: boolean; bestAfterCreate: boolean; committed: boolean }[] = []
     const controlled = new Proxy(prisma, {
       get(target, prop, recv) {
         if (prop !== '$transaction') return Reflect.get(target, prop, recv)
         return async (fn: (tx: unknown) => Promise<unknown>, opts: unknown) => {
           const n = ++attempts
-          const rec = { attempt: n, created: false, committed: false }
+          const rec = { attempt: n, created: false, bestAfterCreate: false, committed: false }
           txLog.push(rec)
           const out = await target.$transaction(async (tx) => {
             const txp = new Proxy(tx, {
               get(t, p, r) {
+                if (p === 'post' && rec.created) rec.bestAfterCreate = true
                 if (p !== 'comment') return Reflect.get(t, p, r)
                 const real: object = Reflect.get(t, p, r)
                 return new Proxy(real, {
@@ -462,10 +465,10 @@ async function main() {
         after.updatedAt.getTime() > u0.getTime() &&
         replies.length === 1 && replies[0].parentId === tgt &&
         countAfter === countBefore + 1 &&
-        ok.length === 1 && ok[0].created,
+        ok.length === 1 && ok[0].created && ok[0].bestAfterCreate,
       `순서 [${order}] · 시도 ${attempts}회(커밋 ${ok.length}) · 대상 본문 ${after.content === '고쳐진 대상 — 새 본문' ? '새 본문 유지' : '되돌아감!'} · ` +
         `updatedAt ${after.updatedAt.getTime() === edited.updatedAt.getTime() ? '수정 시각 유지' : after.updatedAt.getTime() === u0.getTime() ? '과거로 되돌아감!' : '다른 값!'} · ` +
-        `답글 ${replies.length}개(parent=${replies[0]?.parentId === tgt ? '대상' : '다름'}) · 늘어난 댓글 ${countAfter - countBefore} · 성공 시도 저장 ${ok[0]?.created ? '같은 트랜잭션에서 커밋' : '확인 안 됨'}`,
+        `답글 ${replies.length}개(parent=${replies[0]?.parentId === tgt ? '대상' : '다름'}) · 늘어난 댓글 ${countAfter - countBefore} · 성공 시도에서 저장→/best ${ok[0]?.bestAfterCreate ? '같은 트랜잭션' : '확인 안 됨'}`,
     )
   }
 

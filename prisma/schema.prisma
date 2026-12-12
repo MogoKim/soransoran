@@ -370,13 +370,12 @@ model Post {
   updatedAt DateTime @updatedAt
 
   /// 🔴 DEPRECATED (best-v2) — 읽는 코드도 쓰는 코드도 없다. 새 글은 DB 기본값(삽입 시각)만 받는다.
-  /// best-v1 의 /best 순위 키("유효 시각" = 작성 시각 + 실반응 기여)였다. 지금 /best 는 홈과 같은 점수를
-  /// 7일 창에서 매긴다(src/lib/best-ranking.ts · 2026-12-12 D).
+  /// best-v1 의 /best 순위 키("유효 시각" = 작성 시각 + 실반응 기여)였다. best-v2 는 순위 키 없이
+  /// 입성 기준(W ≥ 2)과 최초 입성 시각으로만 목록을 만든다(src/lib/best-ranking.ts).
   /// 칼럼과 아래 bestRankScore 인덱스 삭제는 별도 migration 과제다 — 그때까지 다른 뜻으로 쓰지 않는다.
   bestRankScore      Float @default(dbgenerated("(EXTRACT(EPOCH FROM CURRENT_TIMESTAMP))::double precision"))
-  /// 🔴 DEPRECATED (2026-12-12 D) — 옛 /best 실반응 가중치 W. 값을 읽는 코드도 갱신하는 코드도 없다.
-  /// 남기는 이유는 하나다 — src/lib/post-row-lock.ts 가 이 칸에 +0 을 써서 Post 행을 잠근다.
-  /// 칼럼 삭제는 잠금 방법을 바꾸는 별도 migration 과제다.
+  /// /best 실반응 가중치 W — 자기 반응·Persona·운영·차단 회원을 뺀 값. W ≥ 2 가 되는 첫 순간 베스트에 입성한다.
+  /// 식과 기준은 src/lib/best-ranking.ts · 세는 조건은 src/lib/best-ranking-db.ts 가 정본이다.
   /// 🔴 0030 이 DB 에 적용되기 전에 이 schema 로 만든 client 가 돌면 post.create 가 깨진다(실측).
   ///    순서는 prisma/migrations/0030_best_ranking/APPLY.md 가 강제한다.
   bestReactionWeight Int   @default(0)
@@ -387,7 +386,7 @@ model Post {
   reports               Report[]
   /// 홈 노출 예외(고정·숨김). 🔴 Restrict — 예외가 걸린 글은 지워지지 않는다
   homeExposureOverrides HomeExposureOverride[]
-  /// 옛 베스트 입성 기록 역관계 — 칼럼 없음 · 2026-12-12 D 뒤 읽지도 쓰지도 않는다
+  /// 베스트 입성 기록 역관계 — 칼럼 없음
   bestSelection         BestSelection?
   /// 실제 고객 열람·목록 노출의 30일 중복 제거 원장. 공개 누적값은 viewCount 다.
   exposureEvents        PostExposureEvent[]
@@ -1702,10 +1701,8 @@ model PersonaGlobalSwitch {
   createdAt DateTime @default(now())
 }
 
-/// 🔴 DEPRECATED (2026-12-12 D) — 옛 베스트 입성 기록(best-v1 · best-v2). 읽는 코드도 쓰는 코드도 없다.
-/// /best 는 이 표를 보지 않고 홈과 같은 점수를 7일 창에서 매긴다(src/lib/best-ranking.ts).
-/// 표 삭제는 별도 migration 과제다 — 그때까지 다른 뜻으로 쓰지 않고, 남은 행을 다시 읽지 않는다.
-/// 아래는 기록이 쓰이던 때의 뜻이다.
+/// 베스트 입성 기록 — 실반응 가중치 W 가 **처음** 2 이상이 된 공개 글의 영구 기록(best-v2).
+/// /best 는 이 행을 최초 입성 최신순으로 12개씩 보여준다.
 ///
 /// 🔴 글당 한 행이다(postId 가 PK). 재진입·동시 진입에도 행이 늘지 않는다.
 /// 🔴 공감 취소·댓글 삭제·회원 차단으로 지우지 않는다. "그때 베스트였다" 는 사실은 바뀌지 않는다.
@@ -1717,13 +1714,13 @@ model BestSelection {
   /// 처음 입성한 순간. 추정하지 않는다 — 기록하는 트랜잭션의 시각이다. /best 의 정렬 키다.
   firstEnteredAt DateTime @default(now())
   /// 🔴 DEPRECATED (best-v2) — best-v1 에서 "그 순간의 bestRankScore" 였다.
-  /// best-v2 행은 0("해당 없음")을 넣었고 아무도 읽지 않는다.
+  /// best-v2 행은 0("해당 없음", best-ranking.ts BEST_V2_UNUSED_COLUMNS)을 넣고 아무도 읽지 않는다.
   /// NOT NULL 이라 값은 넣어야 한다. 칼럼 삭제는 별도 migration 과제다.
   scoreAtEntry   Float
   /// 🔴 DEPRECATED (best-v2) — best-v1 에서 "관측한 가장 높은 순위(1~12)" 였다. 갱신 코드는 지웠다.
   /// best-v2 행은 0("해당 없음")을 넣고 아무도 읽지 않는다. 칼럼 삭제는 별도 migration 과제다.
   peakRank       Int
-  /// 기록을 만든 정책 판. best-v1 · best-v2 행을 여기서 가른다
+  /// 기록을 만든 정책 판(best-ranking.ts BEST_POLICY_VERSION). best-v1 · best-v2 행을 여기서 가른다
   policyVersion  String
   /// 'event'(반응·노출 변경 순간) | 'backfill'(도입 시점 일괄 — 그 시각을 입성 시각으로 쓴다)
   recordedBy     String

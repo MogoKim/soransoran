@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import { holdReplyTarget, resolveReplyTarget } from '@/lib/reply-target'
 import { REPLY_TARGET_GONE } from '@/lib/comment-policy'
+import { syncBestEligibility } from '@/lib/best-ranking-db'
 import { POST_NOT_FOUND } from '@/lib/post-policy'
 
 /**
@@ -14,13 +15,13 @@ import { POST_NOT_FOUND } from '@/lib/post-policy'
  *   ① 글이 아직 공개 상태인가
  *   ② 답글이면 대상이 있고 · 같은 글이고 · 지워지지 않았고 · 차단한 회원이 아닌가 (reply-target.ts)
  *   ③ 방금 같은 사람이 같은 자리에 같은 말을 저장했는가 → 그렇다면 **새로 만들지 않고 그 댓글을 돌려준다**
- *   ④ 저장
+ *   ④ 저장 · /best 자격 갱신
  *
  * 🔴 ③ 은 연타·재전송 방어다. 화면의 연타 가드(useSubmitGuard)는 한 탭 안에서만 막는다 —
  *    느린 망에서 다시 보내기 · 두 탭 · 새로고침 재전송은 서버에서만 막을 수 있다.
  *    동시에 들어온 두 요청은 Serializable 이 한쪽을 충돌(P2034)로 돌려보내고,
  *    다시 시도한 쪽은 먼저 들어간 댓글을 찾아 **같은 id** 를 돌려준다.
- * 🔴 실패하면 아무것도 남지 않는다. 판정과 저장은 같은 트랜잭션이다.
+ * 🔴 실패하면 아무것도 남지 않는다. 댓글과 /best 갱신은 같은 트랜잭션이다.
  * 🔴 Persona · Operator 댓글은 이 함수를 쓰지 않는다. 그 경로는 최상위 댓글만 쓴다
  *    (persona-publish-tx.ts · operator-compose-tx.ts) — 이번 변경의 범위 밖이다.
  */
@@ -146,6 +147,8 @@ export async function writeComment(db: PrismaClient, input: CommentWriteInput): 
                 },
           select: { id: true },
         })
+        // /best 자격(W · 최초 입성)을 댓글과 같은 트랜잭션에 둔다 — 댓글만 남고 입성이 빠지는 일이 없다.
+        await syncBestEligibility(tx, postId)
         return { commentId: created.id, duplicate: false }
       }, SERIALIZABLE)
       return { ok: true, ...saved }
