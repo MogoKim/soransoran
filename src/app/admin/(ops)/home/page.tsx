@@ -3,7 +3,8 @@ import Link from 'next/link'
 import { requireAdmin } from '@/lib/admin'
 import { prisma } from '@/lib/prisma'
 import { getGuestHomePopularViews } from '@/lib/queries/posts'
-import { popularityScore, type BoardQuota, type BoardShortReason } from '@/lib/popularity'
+import { popularityScore } from '@/lib/popularity'
+import { withRealMemberReactions } from '@/lib/popularity-db'
 import { getAllMagazineArticles } from '@/lib/magazine'
 import { boardLabel, formatKst } from '@/lib/admin-format'
 import { COMMUNITY_BOARD_TYPES } from '@/lib/board-registry'
@@ -33,10 +34,13 @@ import {
  * 🔴 고정 번호는 홈과 같은 비교 함수(orderPinOverrides)로 매긴다 — 같은 결정을 두 곳에서 내리지 않는다.
  *
  * 🔴 홈은 모바일 · 데스크톱이 같은 한 줄이다(brand spec §14-3) — 게시판별 열 미리보기를 두지 않는다.
- *    게시판은 진단 줄(게시판마다 최소)로만 나눠 보인다. 게시판이 늘어도 이 화면에 조건문이 붙지 않는다.
+ *    게시판마다 최소는 없다 — 그래서 게시판별 진단 줄도 없다. 게시판이 늘어도 이 화면에 조건문이 붙지 않는다.
  *
- * 🔴 고정·숨김은 홈 첫 화면에만 걸린다. /best 는 입성 기록(queries/best.ts loadBestPage)을
- *    써서 이 예외를 타지 않는다. 운영자가 이것을 "글 내리기" 로 오해하면
+ * 🔴 숫자 둘을 가른다(2026-12-12 D). 「댓글 단 사람」은 화면 인기 — 점수가 쓰는 입력이다(Persona 포함).
+ *    「실회원 반응」은 성과 지표 — 순서에 쓰지 않고 여기서 보기만 한다(popularity-db.ts withRealMemberReactions).
+ *
+ * 🔴 고정·숨김은 홈 첫 화면에만 걸린다. /best 는 같은 점수를 자기 창(queries/best.ts loadBestPage)으로
+ *    매겨서 이 예외를 타지 않는다. 운영자가 이것을 "글 내리기" 로 오해하면
  *    지워야 할 글을 홈에서만 빼고 끝낸다 — 글을 내리는 것은 /admin/content 의 일이다.
  *
  * 화면은 네 구역이고 무게가 다르다.
@@ -56,24 +60,7 @@ const SOON_MINUTES = 30
 
 /** 데스크탑 열 폭. 머리줄과 각 줄이 같은 값을 써야 칸이 맞는다. */
 const PIN_COLS = 'lg:grid-cols-[5.5rem_minmax(0,1fr)_11rem_auto]'
-const HOME_COLS = 'lg:grid-cols-[2rem_minmax(0,1fr)_minmax(0,15rem)_auto]'
-
-/** 게시판 최소 부족 원인 — 배지 문구와 설명. 색만으로 말하지 않는다 */
-const BOARD_SHORT_LABEL: Record<BoardShortReason, { label: string; detail: (q: BoardQuota) => string }> = {
-  'fresh-short': {
-    label: '신선한 글 부족',
-    detail: (q) =>
-      `최근 ${q.freshHours / 24}일 안 글이 ${q.freshEligible}편뿐입니다. 그보다 오래된 글은 보장에 쓰지 않습니다(점수로 올라온 글은 그대로 둡니다).`,
-  },
-  'eligible-short': {
-    label: '노출 가능한 글 부족',
-    detail: (q) => `숨김을 뺀 홈 자격 글이 ${q.eligible}편입니다.`,
-  },
-  'slots-short': {
-    label: '자리 부족',
-    detail: (q) => `고정 뒤 남은 자동 자리가 ${q.slots}칸이고, 다른 게시판도 최소에 묶여 내줄 자리가 없습니다.`,
-  },
-}
+const HOME_COLS = 'lg:grid-cols-[2rem_minmax(0,1fr)_minmax(0,19rem)_auto]'
 
 function minutesLeft(expiresAt: Date | null, now: Date): number | null {
   if (!expiresAt) return null
@@ -127,8 +114,8 @@ export default async function AdminHomeExposurePage({
     return m !== null && m <= SOON_MINUTES
   }).length
 
-  const posts = views.mobile
-  const quotas = views.boardQuotas
+  // 🔴 실회원 반응은 이 화면에서만 붙인다 — 홈 편성은 이 숫자를 보지 않는다
+  const posts = await withRealMemberReactions(prisma, views.mobile)
   const pinnedIds = new Set(pinned.map((o) => o.post.id))
 
   const results = query
@@ -236,35 +223,9 @@ export default async function AdminHomeExposurePage({
       {/* ── 2) 지금 홈에 뜬 글 ──────────────────────────── */}
       <AdminSection
         title={`지금 홈에 뜬 글 ${posts.length}건`}
-        description="고정·숨김이 반영된 실제 결과입니다(비로그인 손님 기준 — 회원이 차단한 글은 그 회원에게만 빠집니다). 점수 = (실반응 + 1) / (경과시간h + 4)^0.8"
+        description="고정·숨김이 반영된 실제 결과입니다(비로그인 손님 기준 — 회원이 차단한 글은 그 회원에게만 빠집니다). 점수 = (댓글 단 사람 + 1) / (경과시간h + 4)^0.8 — 댓글 단 사람은 글쓴이를 빼고 Persona 를 포함합니다. 실회원 반응은 순서에 쓰지 않습니다."
         className="mt-10"
       >
-        {/* 🔴 게시판 최소가 모자라면 숨기지 않는다 — 원인을 보고 운영자가 판단한다. 채우는 버튼은 두지 않는다.
-            게시판마다 한 줄 — 줄 목록은 편성이 돌려준 진단(글 쓰는 게시판 순서)이다. */}
-        <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">
-          {quotas.map((quota) => (
-            <li key={quota.boardType} className="flex flex-col gap-1">
-              <p className="m-0 text-sm text-content-secondary">
-                {boardLabel(quota.boardType)} {quota.shown}/{quota.minimum} · 고정 {quota.pinned} · 최근 {quota.freshHours / 24}일 후보{' '}
-                {quota.freshEligible}편 · 노출 가능 {quota.eligible}편
-              </p>
-              {quota.deficit > 0
-                ? quota.reasons.map((r) => (
-                    <p key={r} className="m-0 flex flex-wrap items-center gap-2 text-sm text-content-secondary">
-                      <AdminBadge tone="warning">{BOARD_SHORT_LABEL[r].label}</AdminBadge>
-                      <span>{BOARD_SHORT_LABEL[r].detail(quota)}</span>
-                    </p>
-                  ))
-                : null}
-              {quota.allocationDefect ? (
-                <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-content-secondary">
-                  <AdminBadge tone="danger">배분 결함</AdminBadge>
-                  <span>{boardLabel(quota.boardType)} 최소 규칙이 지켜지지 않았습니다. 개발 확인이 필요합니다.</span>
-                </p>
-              ) : null}
-            </li>
-          ))}
-        </ul>
         {posts.length === 0 ? (
           <div className="mt-2">
             <AdminEmptyState>홈에 뜬 글이 없습니다.</AdminEmptyState>
@@ -276,7 +237,7 @@ export default async function AdminHomeExposurePage({
             >
               <span>#</span>
               <span>글</span>
-              <span>댓글 · 작성 · 점수</span>
+              <span>댓글 · 사람 · 실회원 · 작성 · 점수</span>
               <span className="text-right">고정 · 숨김</span>
             </div>
             <ul className="m-0 flex list-none flex-col p-0">
@@ -300,8 +261,8 @@ export default async function AdminHomeExposurePage({
                   </Link>
 
                   <span className="mt-1 block text-xs text-content-muted lg:mt-0">
-                    {/* 댓글은 화면에 보이는 개수, 실반응은 점수가 센 신호다(실회원 사람 수 + 비회원 상한 3). */}
-                    댓글 {post._count.comments} · 실반응 {post.realReactions} ·{' '}
+                    {/* 댓글 = 화면에 보이는 개수 · 사람 = 점수가 센 댓글 단 사람 수 · 실회원 = 성과 지표(순서에 안 씀) */}
+                    댓글 {post._count.comments} · 사람 {post.commenters} · 실회원 {post.realMemberReactions} ·{' '}
                     {formatKst(post.createdAt)} · {popularityScore(post, now).toFixed(3)}
                   </span>
 

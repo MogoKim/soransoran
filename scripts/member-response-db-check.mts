@@ -47,7 +47,6 @@ async function wipe(): Promise<void> {
   await prisma.homeExposureOverride.deleteMany({})
   await prisma.autoReadyAudit.deleteMany({})
   await prisma.originalPostApprovalQueue.deleteMany({})
-  await prisma.bestSelection.deleteMany({})
   await prisma.like.deleteMany({})
   await prisma.post.deleteMany({})
   await prisma.operatorWriter.deleteMany({})

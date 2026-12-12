@@ -11,28 +11,8 @@
 export const HOME_POPULAR_COUNT = 30
 
 /**
- * 섞은 한 줄의 **최종 목록**에서 글 쓰는 게시판(board-registry 의 WRITABLE_BOARD_TYPES)마다 보장하는 최소 자리.
- *
- * 🔴 고정(PIN)·숨김(HIDE)을 얹은 **뒤** 남은 자리에서 센다. 고정 글도 그 게시판의 수에 포함한다.
- * 🔴 숨김이 이긴다. 점수로 못 든 글을 끼워 넣을 때는 최근 글만 쓴다(HOME_POPULAR_FRESH_HOURS).
- *    노출 가능한 글이 모자라면 있는 만큼만 채운다.
- * 🔴 홈 화면의 표시 편성이다 — 발행 편수·게시판 분류·점수에 끼우는 quota 가 아니다(brand spec §14-3).
- * 스위치 꺼짐에서는 글 쓰는 게시판이 옛 둘이라 "두 게시판마다 최소 3" 이다.
- */
-export const HOME_POPULAR_MIN_PER_BOARD = 3
-
-/**
- * 점수로 못 든 글을 최소 자리에 **끼워 넣을 때** 쓰는 나이 상한(시간) — 작성 시각(createdAt) 경과 기준 · 경계 포함.
- *
- * 🔴 끼워 넣는 글에만 쓴다. 점수로 자연히 상위에 든 오래된 글과 고정 글은 빼지 않고 최소에 센다 —
- *    점수가 이미 나이로 깎는다(popularity.ts popularityScore). 한 달 된 글로 첫 화면을 채우지 않기 위한 상한이다.
- *    정본 문장: brand spec §14-3.
- */
-export const HOME_POPULAR_FRESH_HOURS = 14 * 24
-
-/**
  * 게시판 하나에서 점수 계산에 넣을 후보를 몇 건까지 가져올지(최신순).
- * 🔴 이 수가 사실상 "노출 가능" 의 정의 일부다 — 바꾸면 게시판 최소의 의미가 바뀐다.
+ * 🔴 이 수가 사실상 홈 후보 창이다 — 게시판마다 최신 이만큼 안에서 점수로 고른다.
  */
 export const HOME_POPULAR_CANDIDATES_PER_BOARD = 60
 

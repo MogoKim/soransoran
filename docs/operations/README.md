@@ -69,7 +69,7 @@
 | 오늘 단계는 누가 정하나 · 자동 일정 owner | canon §6 (`StageDecision` 하나 · launchd 하나) — 구현·배포 상태는 `CURRENT-MILESTONE.md` |
 | D100 운영 Mac 이전·되돌리기 | `ALWAYS-ON-HOST.md` — 정책을 정하지 않는 현재 실행 runbook |
 | 정치와 연예·방송·셀럽의 경계 | canon §7.1 — 정치 선동은 제외, 공개 인물 소재는 안전 gate 뒤 정상 경쟁 |
-| 홈·베스트에서 실회원과 Persona 반응을 어떻게 보나 | canon §7.2 — 실회원 우선, 합성 활동 별도 관측 |
+| 홈·베스트 순서와 실회원 반응을 어떻게 가르나 | canon §7.2 — 순서는 말을 건 사람 수(Persona 포함)의 화면 편성, 실회원 반응은 성과 지표로 따로 |
 | 현재 마일스톤과 완료 증거 | canon §8 |
 | 루프가 어디서 막히나(원문 게시 → 공개 지연 · 슬롯 채움 · 첫 댓글 · Persona 공백) | canon §9 측정 — 관측 화면 `npm run d100:readiness` ⓪ · `npm run ops:status` |
 | 어디까지 왔고 다음에 무엇을 하나 | `CURRENT-MILESTONE.md` |

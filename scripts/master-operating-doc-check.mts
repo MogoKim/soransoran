@@ -426,7 +426,7 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     d100Goal.includes('더해 보여 주는 값을 실제 값 원장에 쓰지 않는다')
     && d100Goal.includes('실제 값 원장·순위·North Star 지표·단계 증거에 섞기')
     && d100Goal.includes('같은 실시간 표시 만들기')
-    && d100Goal.includes('홈·베스트 순위를 올리지 않는다')])
+    && d100Goal.includes('공개 조회수로 홈·베스트 순위를 올리지 않는다')])
   out.push(['NORTH-STAR 가 Persona · 봇 · 운영자 활동을 North Star 에서 제외한다',
     northStar.includes('Persona · 봇 · 운영자 활동은 제외한다')])
   // ⑤-c 🔴 상대 링크 무결성 — 권위 문서 · 인덱스 · 목록
@@ -585,9 +585,14 @@ check('D100 목표가 첫 댓글 증명과 대화 계획의 대화량을 구분�
   && d100Goal.includes('계획의 숫자는 단계 PASS 기준이 아니다')
   && d100Goal.includes('계획보다 적게 달린 글을')
   && d100Goal.includes(`합계 \`1..${PERSONA_COMMENTS_PER_POST_MAX}\`건`))
-check('D100 목표가 실회원 우선 홈·베스트 계약을 적는다',
-  d100Goal.includes('홈·베스트는 실회원 반응을 우선한다')
-  && d100Goal.includes('Persona 댓글 수를 실회원 인기처럼 합산해 홈 순위를 올리지 않는다'))
+// 2026-12-12 D — 순서는 말을 건 사람 수(Persona 포함)의 화면 편성 · 실회원 반응은 성과 지표로 따로. 옛 「실회원 우선」 문장이 되살아나면 FAIL
+check('NORTH-STAR · D100 목표가 홈·베스트 순서(화면 편성)와 실회원 반응(성과)을 가른다',
+  northStar.includes('홈과 베스트의 순서는 그 글에 말을 건 사람 수(Persona 포함)와 현재성으로 정한다. 이것은 화면 편성이지 성과가 아니다')
+  && d100Goal.includes('홈·베스트 순서는 화면 편성이고, 실회원 반응은 따로 센다')
+  && d100Goal.includes('Persona 가 올린 인기는 North Star 와 단계 증거에서 실사용자 반응을 대신하지 않는다')
+  && d100Goal.includes('Persona 댓글 대상 우선순위는 홈 노출 · 인기를 입력으로 받지 않는다')
+  && !northStar.includes('홈과 베스트는 실회원의 반응과 현재성을 우선하고')
+  && !d100Goal.includes('홈·베스트는 실회원 반응을 우선한다'))
 check('D100 목표가 M0~M7을 날짜가 아니라 완료 증거로 정의한다',
   d100Goal.includes('마일스톤 — 날짜가 아니라 증거로 이동한다')
   && Array.from({ length: 8 }, (_, i) => `| M${i} |`).every((t) => d100Goal.includes(t)))
