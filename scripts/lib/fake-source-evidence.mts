@@ -18,10 +18,9 @@ const H = 3_600_000
 
 /**
  * 🔴 기준 시각 `at` 에서 **ageH 시간 전** 게시된 원문 · 반응 관측 · 원천 상대 표본 · 참여 동력이 있는 기록.
- *    기본 ageH=4.9 — 수집 = 게시 + 1.1h = 기준 − 3.8h.
- *    🔴 (2026-12-12 A) 게시 뒤 N(6h) 만료 — 기본 기록은 **기준 시각 뒤 1.1시간까지만** eligible 이다(그 뒤 자리는
- *       `SOURCE_TOO_OLD_AT_SLOT`). 옛 기본(게시 6h 전 · 수집 뒤 6h 만료)과 같은 자리 수를 덮는다.
- *       하루 여러 자리를 한 기록이 덮는 모양은 실제에 없다 — fixture 도 만들지 않는다.
+ *    기본 ageH=6 — 수집 = 게시 + 1.1h = 기준 − 4.9h.
+ *    🔴 (2026-11-25 밤 4) 수집 뒤 6시간 만료 — 기본 기록은 **기준 시각 뒤 1.1시간까지만** eligible 이다(그 뒤 자리는
+ *       `CAPTURED_TOO_OLD_AT_SLOT`). 하루 여러 자리를 한 기록이 덮는 모양은 이제 실제에 없다 — fixture 도 만들지 않는다.
  *       오래된 원문을 최근에 수집한 모양은 `capturedAt` 으로 준다(원문 나이 · 수집 나이를 따로 시험할 때).
  */
 export function fakeSourceEvidence(at: Date, opts: {
@@ -36,7 +35,7 @@ export function fakeSourceEvidence(at: Date, opts: {
    */
   capturedAt?: Date
 } = {}): SourceEvidenceRecord {
-  const ageH = opts.ageH ?? 4.9
+  const ageH = opts.ageH ?? 6
   const posted = opts.postedAt instanceof Date ? opts.postedAt : new Date(at.getTime() - ageH * H)
   const captured = opts.capturedAt ?? new Date(posted.getTime() + 1.1 * H)
   const listed = new Date(captured.getTime() - 0.1 * H)

@@ -6,11 +6,11 @@
  *
  * 정본: `docs/operations/2026-09-21-d100-goal-canon.md` §2.1(날짜 정밀도) · §2.3(원천 순위 하나).
  *   ① 날짜만 보이는 라벨을 00:00 으로 만들지 않는다 — 수집 행 · 목록 관측 · 증거 기록 모두
- *   ② 자격은 하루 구간의 **어린 끝**(min(그날 끝, 수집 시각))이 N(6h) 안인가로 본다(2026-12-12 A) — 기록 나이는 늙은 끝
+ *   ② 판정은 하루 구간 **전체**로 한다(fail-closed) — 늙은 끝 통과만 eligible · 사이는 unknown · 어린 끝도 늙으면 만료
  *   ③ 원천 상대 반응 — 정확 시각은 관측 나이 구간 판(기존) · 날짜만 알면 **같은 원천 · 같은 날짜 · 같은 목록 회차** 판
  *      (별도 method). 날짜 · 회차 · 원천 · 정밀도가 다르면 섞지 않는다 · 한 점 표본은 모름
  *   ④ 정확한 게시 시각의 판정 · 스냅샷은 앞판과 **같다**(무작위 대조)
- *   ⑤ 수집 상세 선별: hard exclusion 뒤 **실제 원문 시각 최신 순**(날짜만이면 구간 가운데) — 옛 점수가 신선도를 이기지 않는다(무작위 대조)
+ *   ⑤ 수집 상세 선별: hard exclusion 뒤 **실제 원문 시각 최신 순** — 옛 점수가 신선도를 이기지 않는다(무작위 대조)
  *   ⑥ 레몬테라스 1p 제외 · 2~6p · 회차 상세 jjong 20 + humor 1 · 하루 요청량 · 회차 불변
  *   ⑦ 출처·주제 선호 없음 — quota · 가중치 · 예약석이 없다
  *   ⑧ 배선 — 수집 행 → 얇은 행 → adapt → 공급 러너(`worksetRows`) → 생성 전 판정 · 적재기(`sourceEvidenceOf`)가 같은 구간을 싣는다
@@ -21,8 +21,7 @@ import { join } from 'node:path'
 
 import {
   buildSourceEvidence, compareReleaseRank, judgeSlotRelease, observationBucketOf, parseEvidence,
-  postedLowerBoundOf, postedSpanOf, postedWindowOfKstDay, rankSignalOf, relativePosition, sortBySourceRank, sourceStatsSnapshot,
-  ELIGIBILITY_WINDOW_MS, EXPIRING_REASONS, RELEASE_REASONS, SOURCE_STATS_METHOD,
+  postedLowerBoundOf, postedWindowOfKstDay, rankSignalOf, relativePosition, sortBySourceRank, sourceStatsSnapshot, EXPIRING_REASONS, SOURCE_STATS_METHOD,
   SOURCE_STATS_METHOD_DAY, SAME_DAY_RUN_BUCKET,
   type ListObservation, type SlotReleaseVerdict, type SourceEvidenceRecord, type SourceStatsSnapshot,
 } from '../src/lib/source-slot-release'
@@ -32,7 +31,7 @@ import { toDetailRecord, toRawDetailRecord } from '../src/lib/micro-seed-82cook-
 import { sourceEvidenceOf, type Candidate } from '../src/lib/micro-seed-supply-autofill'
 import { buildCollected, parsePostedLabel, postedDayOfLabel } from './lib/micro-seed-navercafe.mjs'
 import { planAutoFetch, type AutoFetchInput } from './lib/micro-seed-supply.mjs'
-import { ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, accountFallbackLaneOf, findSource, laneOf } from '../src/lib/collect-sources'
+import { ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, findSource } from '../src/lib/collect-sources'
 import { CYCLES } from '../src/lib/cycle-schedule'
 import { evidenceMaterialFor, postedOfListRow, readListObservations, type ListObservationIndex } from './lib/source-list-observations.mjs'
 import { worksetRows } from './supply-process.mjs'
@@ -116,36 +115,34 @@ console.log('\n② 판정은 하루 구간 전체로 — fail-closed')
   check('기록 모양 확인 통과', parseEvidence(ev).ok)
   check('🔴 기록에 00:00 시각이 없다', ev.postedAt === null && ev.postedWindow?.from === '2026-10-11T15:00:00.000Z')
 
-  // 🔴 (2026-12-12 A) 어제 날짜 라벨을 오늘 07:30 KST 에 봤다 — 어린 끝 = 그날 끝(오늘 00:00 KST = 10-12T15:00Z) · 이미 7.5h
-  const seen = judge(ev, captured, captured)
-  check('🔴 🔴 **어제 날짜 라벨을 07:30 에 봤다 → 어린 끝(오늘 00:00)에서 7.5h → SOURCE_TOO_OLD_AT_SLOT** (수집 시각으로 늘리지 않는다)',
-    seen.verdict === 'ineligible' && seen.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT' && seen.expires, `${seen.verdict} ${seen.reasons.join()}`)
-  // 같은 라벨을 05:00 KST 회차에 봤다 — 어린 끝은 여전히 그날 끝(수집이 그날 뒤라)
-  const dawnCap = new Date('2026-10-12T20:00:00.000Z') // KST 10-13 05:00
-  const dawn = dayEvidence('2026-10-12', new Date(dawnCap.getTime() - 60_000), dawnCap)
-  const dayEnd = Date.parse('2026-10-12T15:00:00.000Z')
-  const inWin = judge(dawn, new Date(dayEnd + 5.99 * H), dawnCap)
-  const atWin = judge(dawn, new Date(dayEnd + 6 * H), dawnCap)
-  check('🔴 🔴 **경계 — 그날 끝 + 5.99h 슬롯 eligible · + 6h SOURCE_TOO_OLD** (늙은 끝은 이미 29h 전이어도 막지 않는다 · unknown 아님)',
-    inWin.verdict === 'eligible' && inWin.reasons.length === 0 && atWin.verdict === 'ineligible' && atWin.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
-    `${inWin.verdict} ${inWin.reasons.join()} · ${atWin.verdict} ${atWin.reasons.join()}`)
-  check('🔴 rank 나이는 늙은 끝(그날 00:00 기준) — 신선도를 부풀리지 않는다', inWin.rank.ageAtSlotH === 29.99,
-    String(inWin.rank.ageAtSlotH))
-  check('🔴 구간 걸침 unknown 사유가 없어졌다 — 날짜만 아는 글도 eligible · ineligible 둘 중 하나로 닫힌다',
-    !(RELEASE_REASONS as readonly string[]).includes('POSTED_WITHIN_DAY_AT_SLOT') && !(EXPIRING_REASONS as readonly string[]).includes('POSTED_WITHIN_DAY_AT_SLOT'))
-  check('정책 값 — N = 6h', ELIGIBILITY_WINDOW_MS === 6 * H)
+  const early = judge(ev, new Date('2026-10-13T00:00:00.000Z'), captured)
+  check('늙은 끝도 72h 안 → eligible', early.verdict === 'eligible', early.reasons.join())
+  check('🔴 rank 나이는 늙은 끝(그날 00:00 기준) — 신선도를 부풀리지 않는다', early.rank.ageAtSlotH === 33,
+    String(early.rank.ageAtSlotH))
+
+  // 늙은 끝 72h = 10-14 15:00Z · 어린 끝 72h = 10-15 15:00Z(구간 끝 10-12T15:00Z 기준)
+  // 🔴 (2026-11-25 밤 4) 구간 판정만 보려면 수집이 그 자리의 6시간 안이어야 한다 — 같은 날짜 라벨을 그 자리 1시간 전 회차에서 다시 봤다
+  const midSlot = new Date('2026-10-15T00:00:00.000Z')
+  const midCaptured = new Date(midSlot.getTime() - 59 * 60_000)
+  const midEv = dayEvidence('2026-10-12', new Date(midSlot.getTime() - H), midCaptured)
+  const mid = judge(midEv, midSlot, midCaptured)
+  check('🔴 구간이 상한을 걸치면 unknown · POSTED_WITHIN_DAY_AT_SLOT', mid.verdict === 'unknown' && mid.reasons[0] === 'POSTED_WITHIN_DAY_AT_SLOT',
+    `${mid.verdict} ${mid.reasons.join()}`)
+  // 🔴 같은 구간이라도 수집 뒤 6시간이 지났으면 판정이 확정된다 — 날짜 구간의 unknown 보다 먼저다(손실 확정 · 수율을 부풀리지 않는다)
+  const midStale = judge(ev, midSlot, captured)
+  check('🔴 🔴 **수집 뒤 6시간이 지난 구간 걸침 → CAPTURED_TOO_OLD_AT_SLOT(ineligible) — unknown 으로 남기지 않는다**',
+    midStale.verdict === 'ineligible' && midStale.reasons[0] === 'CAPTURED_TOO_OLD_AT_SLOT', `${midStale.verdict} ${midStale.reasons.join()}`)
+  check('🔴 그 사유는 만료 사유다(시간이 지나도 known 이 되지 않는다)', mid.expires && EXPIRING_REASONS.includes('POSTED_WITHIN_DAY_AT_SLOT'))
+  const late = judge(ev, new Date('2026-10-15T15:00:00.000Z'), captured)
+  check('어린 끝도 72h 이상 → ineligible SOURCE_TOO_OLD_AT_SLOT', late.verdict === 'ineligible' && late.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${late.verdict} ${late.reasons.join()}`)
 
   // 🔴 어린 끝은 수집 시각에서 닫는다 — 오늘 날짜 라벨을 아침에 봤으면 구간은 [00:00, 수집]
   const todayCap = new Date('2026-10-12T21:00:00.000Z') // KST 10-13 06:00
   const today = dayEvidence('2026-10-13', new Date('2026-10-12T20:59:00.000Z'), todayCap)
-  const beforeEdge = judge(today, new Date(todayCap.getTime() + 5.99 * H), todayCap)
-  const atEdge = judge(today, new Date(todayCap.getTime() + 6 * H), todayCap)
-  check('🔴 🔴 **어린 끝 = min(다음 날 00:00, 수집 시각) — 오늘 라벨: 수집 뒤 5.99h eligible · 6h 만료** (그날 끝 15:00Z 까지 늘리지 않는다)',
-    beforeEdge.verdict === 'eligible' && atEdge.verdict === 'ineligible' && atEdge.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
-    `${beforeEdge.verdict} ${beforeEdge.reasons.join()} · ${atEdge.verdict} ${atEdge.reasons.join()}`)
-  check('🔴 날짜만 — 순서 점은 [00:00, 어린 끝] 가운데',
-    beforeEdge.rank.postedAtMs === (Date.parse('2026-10-12T15:00:00.000Z') + todayCap.getTime()) / 2
-    && inWin.rank.postedAtMs === (Date.parse('2026-10-11T15:00:00.000Z') + dayEnd) / 2, `${beforeEdge.rank.postedAtMs} · ${inWin.rank.postedAtMs}`)
+  const atEdge = judge(today, new Date(todayCap.getTime() + 72 * H), new Date(todayCap.getTime() + 72 * H))
+  check('🔴 어린 끝 = min(다음 날 00:00, 수집 시각) — 수집 뒤 72h 면 만료', atEdge.verdict === 'ineligible' && atEdge.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${atEdge.verdict} ${atEdge.reasons.join()}`)
 
   // 날짜가 수집보다 뒤 — 올라오기 전에 볼 수 없다
   const after = dayEvidence('2026-10-14', listed, captured)
@@ -210,7 +207,7 @@ console.log('\n③ 원천 상대 반응 — 정확 시각은 관측 나이 구�
   check('🔴 다른 날짜 · 회차 · 원천 · 정확 시각 · 자기 자신이 섞이지 않는다(섞이면 자리가 내려간다)', s1?.commentsPct === 0.6667, String(s1?.commentsPct))
   check('표본 없음 → n 0(모름)', snapOf(intruders)?.n === 0)
   const onePoint = snapOf([day('q1', w12, run1, 4), day('q2', w12, run1, 4)])
-  check('🔴 표본이 한 점이면 자리가 없다(백분위 null — 순위 관측값이 없다)', onePoint?.n === 2 && onePoint.commentsPct === null && onePoint.viewsPct === null, JSON.stringify(onePoint))
+  check('🔴 표본이 한 점이면 자리가 없다(RESPONSE_UNNORMALIZED 로 읽힌다)', onePoint?.n === 2 && onePoint.commentsPct === null && onePoint.viewsPct === null, JSON.stringify(onePoint))
   // 🔴 늙은 끝이 관측 때 이미 상한 밖 — 견줄 대상이 아니다
   const old = sourceStatsSnapshot({
     sourceKey: site, articleKey: `${site}::cand`, postedAt: null, postedWindow: postedWindowOfKstDay('2026-10-09'), observedAt: run1, comments: 5, views: 50,
@@ -233,28 +230,25 @@ console.log('\n③ 원천 상대 반응 — 정확 시각은 관측 나이 구�
   })
   check('🔴 정확 시각 판의 24~72h 표본에 날짜만 아는 줄(00:00 기준 31.5h)이 들어가지 않는다', ex72?.bucket === '24-72h' && ex72.n === 2, JSON.stringify(ex72))
 
-  // 판정 — 🔴 (2026-12-12 A) 반응은 자격이 아니다: 판이 정밀도와 맞지 않아도 자격 영향 0. 모양 손상만 EVIDENCE_INVALID 다
-  //    (오늘 날짜 라벨을 07:30 에 봤다 — 어린 끝 = 수집 시각 · 슬롯 09:00 은 N 안)
+  // 판정 — 판이 정밀도와 맞아야 한다
   const listed = new Date(run1)
   const captured = new Date('2026-10-12T22:31:00.000Z')
   const slot = new Date('2026-10-13T00:00:00.000Z')
-  const dayEv = dayEvidence('2026-10-13', listed, captured)
+  const dayEv = dayEvidence('2026-10-12', listed, captured)
   check('날짜 판 스냅샷 + 하루 구간 → eligible', judge(dayEv, slot, captured).verdict === 'eligible', judge(dayEv, slot, captured).reasons.join())
   const reasonOf = (patch: Partial<SourceStatsSnapshot>): string => {
     const ev = { ...dayEv, sourceStats: { ...dayEv.sourceStats!, ...patch } }
     const v = judge(ev, slot, captured)
     return `${v.verdict}:${v.reasons.join()}${v.issue === null ? '' : `@${v.issue}`}`
   }
-  check('🔴 날짜 원천에 정확 시각 판 스냅샷 → 자격 영향 0(eligible)',
-    reasonOf({ method: SOURCE_STATS_METHOD, bucket: '24-72h', postedDay: undefined, observedAt: undefined }) === 'eligible:',
-    reasonOf({ method: SOURCE_STATS_METHOD, bucket: '24-72h', postedDay: undefined, observedAt: undefined }))
-  check('🔴 다른 회차 표본 → 자격 영향 0(eligible)', reasonOf({ observedAt: run0 }) === 'eligible:', reasonOf({ observedAt: run0 }))
-  check('🔴 다른 날짜 표본 → 기록 손상(cross-day) — 모양 확인은 그대로', reasonOf({ postedDay: '2026-10-11' }) === 'unknown:EVIDENCE_INVALID@sourceStats.postedDay:cross-day',
-    reasonOf({ postedDay: '2026-10-11' }))
-  check('🔴 한 점 표본 → 자격 영향 0(eligible)', reasonOf({ commentsPct: null, viewsPct: null }) === 'eligible:', reasonOf({ commentsPct: null, viewsPct: null }))
-  const exactEv = { ...dayEv, postedAt: '2026-10-12T22:00:00.000Z', postedWindow: null }
+  check('🔴 날짜 원천에 정확 시각 판 스냅샷 → RESPONSE_UNNORMALIZED',
+    reasonOf({ method: SOURCE_STATS_METHOD, bucket: '24-72h', postedDay: undefined, observedAt: undefined }) === 'unknown:RESPONSE_UNNORMALIZED')
+  check('🔴 다른 회차 표본 → RESPONSE_UNNORMALIZED', reasonOf({ observedAt: run0 }) === 'unknown:RESPONSE_UNNORMALIZED', reasonOf({ observedAt: run0 }))
+  check('🔴 다른 날짜 표본 → 기록 손상(cross-day)', reasonOf({ postedDay: '2026-10-11' }) === 'unknown:EVIDENCE_INVALID@sourceStats.postedDay:cross-day')
+  check('🔴 한 점 표본 → RESPONSE_UNNORMALIZED', reasonOf({ commentsPct: null, viewsPct: null }) === 'unknown:RESPONSE_UNNORMALIZED')
+  const exactEv = { ...dayEv, postedAt: '2026-10-12T13:00:00.000Z', postedWindow: null }
   const ev2 = { ...exactEv, sourceStats: { ...dayEv.sourceStats! } }
-  check('🔴 정확 시각 원천에 날짜 판 스냅샷 → 자격 영향 0(eligible)', judge(ev2, slot, captured).verdict === 'eligible', judge(ev2, slot, captured).reasons.join())
+  check('🔴 정확 시각 원천에 날짜 판 스냅샷 → RESPONSE_UNNORMALIZED', judge(ev2, slot, captured).reasons[0] === 'RESPONSE_UNNORMALIZED', judge(ev2, slot, captured).reasons.join())
   const bad = (st: Record<string, unknown>): string | null => { const r = parseEvidence({ ...dayEv, sourceStats: { ...dayEv.sourceStats!, ...st } }); return r.ok ? null : r.issue }
   check('🔴 날짜 판 라벨이 관측 나이 구간이면 손상', bad({ bucket: '24-72h' }) === 'sourceStats.bucket:unknown')
   check('🔴 정확 시각 판에 날짜 칸이 붙으면 손상', bad({ method: SOURCE_STATS_METHOD, bucket: '24-72h' }) === 'sourceStats.method:day-fields')
@@ -311,15 +305,13 @@ console.log('\n④ 정확한 게시 시각의 판정은 앞판과 같다')
   const r = rng(7)
   let ok = 0
   const N = 500
-  const seen = { eligible: 0, SOURCE_TOO_OLD_AT_SLOT: 0 }
-  let captureWouldFlip = 0
+  const seen = { eligible: 0, SOURCE_TOO_OLD_AT_SLOT: 0, CAPTURED_TOO_OLD_AT_SLOT: 0 }
   for (let k = 0; k < N; k += 1) {
     const now = new Date(Date.UTC(2026, 9, 12, Math.floor(r() * 24)))
     // 🔴 목록 · 수집은 판정 시각보다 앞이다(fixture 가 실제보다 강하지 않게 — 미래 관측은 따로 막힌다)
-    //    수집은 목록 뒤 지금까지 아무 때나 — 수집 시각이 판정에 들어가면 대조가 갈린다
-    const posted = new Date(now.getTime() - (2 + r() * 6) * H)
+    const posted = new Date(now.getTime() - (2 + r() * 88) * H)
     const listed = new Date(posted.getTime() + r() * 2 * H)
-    const captured = new Date(listed.getTime() + 60_000 + r() * (now.getTime() - listed.getTime() - 60_000))
+    const captured = new Date(listed.getTime() + 60_000)
     const ev = buildSourceEvidence({
       postedAt: posted.toISOString(), listedAt: listed.toISOString(), capturedAt: captured.toISOString(),
       sourceSite: 's', sourceArticleId: String(k), response: { views: 3, comments: 1, observedAt: listed.toISOString() },
@@ -329,20 +321,20 @@ console.log('\n④ 정확한 게시 시각의 판정은 앞판과 같다')
       },
       participationDriver: 'x',
     })
-    const slot = new Date(now.getTime() + r() * 6 * H)
+    const slot = new Date(now.getTime() + r() * 40 * H)
     const v = judge(ev, slot, now)
-    // 🔴 (2026-12-12 A) 식: age = max(0, slot − posted) · `age < 6` 면 eligible, 아니면 SOURCE_TOO_OLD_AT_SLOT. 수집 시각은 식에 없다
+    // 앞판 식: age = max(0, slot − posted) · `age < 72` 면 다음 단계, 아니면 SOURCE_TOO_OLD_AT_SLOT
+    // 🔴 (2026-11-25 밤 4) 그 다음 단계에 수집 뒤 6시간이 붙었다: slot − captured ≥ 6h 면 CAPTURED_TOO_OLD_AT_SLOT
     const age = Math.max(0, slot.getTime() - posted.getTime()) / H
-    const expect = age >= 6 ? 'SOURCE_TOO_OLD_AT_SLOT' : 'eligible'
+    const captureAge = (slot.getTime() - captured.getTime()) / H
+    const expect = age >= 72 ? 'SOURCE_TOO_OLD_AT_SLOT' : captureAge >= 6 ? 'CAPTURED_TOO_OLD_AT_SLOT' : 'eligible'
     seen[expect] += 1
-    // 수집 시각으로 쟀다면 결과가 달랐을 벌 — 이 표본이 수집 시계를 실제로 가르는지
-    if ((((slot.getTime() - captured.getTime()) / H) < 6) !== (age < 6)) captureWouldFlip += 1
-    if (v.rank.ageAtSlotH === Math.round(age * 1000) / 1000 && v.rank.postedAtMs === posted.getTime()
+    if (v.rank.ageAtSlotH === Math.round(age * 1000) / 1000
       && (expect === 'eligible' ? v.verdict === 'eligible' : v.verdict === 'ineligible' && v.reasons[0] === expect)) ok += 1
   }
-  check(`🔴 정확한 시각 — 판정 · 나이 · 순서 점 · 사유가 게시 뒤 N(6h) 식과 같다 (무작위 ${N}벌)`, ok === N, `${ok}/${N}`)
-  check('🔴 무작위 표본이 두 갈래(eligible · N 밖)를 모두 지나고, 수집 시각으로 쟀다면 갈렸을 벌도 있다 — 빈 검사가 아니다',
-    seen.eligible > 0 && seen.SOURCE_TOO_OLD_AT_SLOT > 0 && captureWouldFlip > 0, `${JSON.stringify(seen)} flip=${captureWouldFlip}`)
+  check(`🔴 정확한 시각 — 판정 · 나이 · 사유가 앞판 식(72h) + 수집 뒤 6h 식과 같다 (무작위 ${N}벌)`, ok === N, `${ok}/${N}`)
+  check('🔴 무작위 표본이 세 갈래(eligible · 72h · 6h)를 모두 지난다 — 한 갈래도 빈 검사가 아니다',
+    seen.eligible > 0 && seen.SOURCE_TOO_OLD_AT_SLOT > 0 && seen.CAPTURED_TOO_OLD_AT_SLOT > 0, JSON.stringify(seen))
 }
 
 // ─────────────────────────────────────────────────────────
@@ -379,22 +371,19 @@ console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업
 // ─────────────────────────────────────────────────────────
 {
   const today = (hh: number): string => new Date(Date.UTC(2026, 9, 12, hh - 9 + 24)).toISOString()
-  /** 🔴 날짜만 아는 줄의 순서 점 — 수집 쪽(`listRowSpanOf`)과 같은 `postedSpanOf` 의 가운데(목록을 10-13 10 KST 에 봤다) */
-  const dayOrder = (day: string): string =>
-    new Date(postedSpanOf({ exactMs: null, window: postedWindowOfKstDay(day), seenAtMs: Date.parse(today(10)) })!.orderMs).toISOString()
   const p = planAutoFetch([
-    { sourceArticleId: '35080001', score: 40, flags: [], postedOrderAt: today(6) },        // 10-13 06 KST
-    { sourceArticleId: '35080500', score: 40, flags: [], postedOrderAt: today(9) },        // 10-13 09 KST (가장 최신)
-    { sourceArticleId: '35070000', score: 40, flags: [], postedOrderAt: dayOrder('2026-10-12') }, // 날짜만 10-12 → 10-12 12 KST
-    { sourceArticleId: '35060000', score: 55, flags: [], postedOrderAt: dayOrder('2026-10-11') }, // 날짜만 10-11 · 점수만 55
+    { sourceArticleId: '35080001', score: 40, flags: [], postedFrom: today(6) },        // 10-13 06 KST
+    { sourceArticleId: '35080500', score: 40, flags: [], postedFrom: today(9) },        // 10-13 09 KST (가장 최신)
+    { sourceArticleId: '35070000', score: 40, flags: [], postedFrom: postedWindowOfKstDay('2026-10-12')!.from }, // 날짜만 10-12
+    { sourceArticleId: '35060000', score: 55, flags: [], postedFrom: postedWindowOfKstDay('2026-10-11')!.from }, // 날짜만 10-11 · 점수만 55
   ], { max: 3 })
   check('🔴 가장 최신 글이 1순위 — 점수가 높아도 늙었으면 뒤', p.picked[0] === '35080500', p.picked.join())
   check('🔴 신선도 순서로 2위·3위 — 10-13 06시 → 날짜만 10-12', p.picked[1] === '35080001' && p.picked[2] === '35070000', p.picked.join())
   check('🔴 점수만 큰 오래된 글(score 55, 10-11)은 신선 글에 밀려 OVER_MAX',
     p.skipped.some((s) => s.sourceArticleId === '35060000' && s.reason === 'OVER_MAX'))
   const sameDay = planAutoFetch([
-    { sourceArticleId: '35070000', score: 40, flags: [], postedOrderAt: dayOrder('2026-10-12') },
-    { sourceArticleId: '35070900', score: 40, flags: [], postedOrderAt: dayOrder('2026-10-12') },
+    { sourceArticleId: '35070000', score: 40, flags: [], postedFrom: postedWindowOfKstDay('2026-10-12')!.from },
+    { sourceArticleId: '35070900', score: 40, flags: [], postedFrom: postedWindowOfKstDay('2026-10-12')!.from },
   ], { max: 1 })
   check('🔴 같은 게시 시각(effective tie) — 결정적 id lex 로 간다 (숫자 article id 를 time proxy 로 쓰지 않는다 · 2026-10-19)',
     sameDay.picked[0] === '35070000', sameDay.picked.join())
@@ -420,16 +409,16 @@ console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업
       score: [0, 8, 20, 40, 48, 55, 63][Math.floor(r() * 7)]!,
       flags: r() < 0.08 ? ['politicalTopicLikely'] : [],
       alreadyInVault: r() < 0.1,
-      postedOrderAt: r() < 0.2 ? null : new Date(Date.UTC(2026, 9, 10) + Math.floor(r() * 72) * H).toISOString(),
+      postedFrom: r() < 0.2 ? null : new Date(Date.UTC(2026, 9, 10) + Math.floor(r() * 72) * H).toISOString(),
     }))
     const max = 1 + Math.floor(r() * 12)
     const now = planAutoFetch(rows, { max })
     const admissible = planAutoFetch(rows, { max: Number.MAX_SAFE_INTEGER }).picked
     const byId = new Map(rows.map((x) => [x.sourceArticleId, x]))
     const legacy = [...admissible].sort((a, b) => byId.get(b)!.score - byId.get(a)!.score || a.localeCompare(b)).slice(0, max)
-    // 🔴 신선도 내림차순 성립 — 앞 글의 게시 순서 점(postedOrderAt)이 뒤 글보다 더 최근(또는 같음). null 은 뒤로 간다
+    // 🔴 신선도 내림차순 성립 — 앞 글의 게시 시각(postedFrom)이 뒤 글보다 더 최근(또는 같음). postedFrom null 은 뒤로 간다
     const ms = (id: string): number => {
-      const v = byId.get(id)!.postedOrderAt
+      const v = byId.get(id)!.postedFrom
       const t = typeof v === 'string' ? Date.parse(v) : Number.NaN
       return Number.isFinite(t) ? t : Number.NEGATIVE_INFINITY
     }
@@ -448,24 +437,23 @@ console.log('\n⑦ 원천 목록 — 쫑알 1쪽부터 · 유머 게시판 없�
   const wgang = findSource('wgang')!
   check('🔴 쫑알은 1쪽(가장 새 글)부터 읽는다', jjong.menuId === '23' && jjong.maxListPages >= 1)
   check('🔴 유머 게시판을 읽지 않는다', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56'))
-  check('wgang 전체글보기 · 50줄 쪽 상한 2 · 목록이 막힌 회차의 계정 창 대체 길 1쪽',
-    wgang.menuId === '0' && laneOf(wgang).maxListPages === 2 && accountFallbackLaneOf(wgang).maxListPages === 1 && accountFallbackLaneOf(wgang).menuId === '0')
+  check('wgang 전체글보기 · 50줄 쪽 상한 2 · newest(되돌림) 1쪽', wgang.menuId === '0' && wgang.maxListPages === 2 && wgang.newest.maxListPages === 1)
   check('🔴 카페 하루 상한 합이 계정 상한(300) 안 · 바퀴 14회(23:50 바퀴 · 2026-12-07)',
     COLLECT_SOURCES.reduce((n, c) => n + c.dailyRequests, 0) <= ACCOUNT_DAILY_REQUESTS && CYCLES.length === 14)
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑧ 게시 최신순 하나 (2026-12-12 A) — 가장 최근에 쓰인 글이 먼저다 · 수집 시각·나이·반응·출처·주제는 순서에 없다 · 본문을 열 글도 같은 순서')
+console.log('\n⑧ 수집 최신순 하나 (2026-11-18 창업자) — 가장 최근에 수집된 글이 먼저다 · 나이·반응·출처·주제는 공개 순서에 없다 · 본문을 열 글은 1~3h 시간당 댓글 순(12-04)')
 // ─────────────────────────────────────────────────────────
 {
-  const rank = (postedAtMs: number, commentsPct: number, ageAtSlotH: number) => ({ postedAtMs, commentsPct, viewsPct: 0.5, ageAtSlotH, velocity: null, tieBreak: '' })
+  const rank = (capturedAtMs: number, commentsPct: number, ageAtSlotH: number) => ({ capturedAtMs, commentsPct, viewsPct: 0.5, ageAtSlotH, velocity: null, tieBreak: '' })
   // 🔴 공급 묶음이 세우는 방식 그대로 — 판정 rank + 원천 열쇠를 정본 정렬에 넘긴다(`rankSignalOf(rank, key)` · 2026-12-12 M3)
   const supplyOrder = (xs: { r: ReturnType<typeof rank>; key: string }[]): string =>
     sortBySourceRank(xs, (x) => rankSignalOf(x.r, x.key)).map((x) => x.key).join()
-  check('🔴 더 늦게 게시된 글이 먼저다 — 반응이 더 낮고 기록 나이 칸이 더 커도(나이 칸은 순서에 안 쓴다)',
+  check('🔴 더 늦게 수집된 글이 먼저다 — 원문이 더 늙고 반응이 더 낮아도',
     supplyOrder([{ r: rank(1000, 0.9, 1), key: 'a' }, { r: rank(2000, 0.1, 40), key: 'b' }]) === 'b,a'
       && compareReleaseRank(rank(2000, 0.1, 70), rank(1000, 0.9, 1)) < 0)
-  check('🔴 게시 시각이 같으면 결정적 열쇠로 — 나이·반응·출처·주제 보너스 없음',
+  check('🔴 수집 시각이 같으면 결정적 열쇠로 — 나이·반응·출처·주제 보너스 없음',
     supplyOrder([{ r: rank(1000, 0.9, 5), key: 'b' }, { r: rank(1000, 0.1, 30), key: 'a' }]) === 'a,b')
   // 정적: 판정 정본 · 공급 순위 · 수집 동률 비교에 주제 · 출처 · 가중치가 들어 있지 않다
   const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
@@ -476,15 +464,18 @@ console.log('\n⑧ 게시 최신순 하나 (2026-12-12 A) — 가장 최근에 �
   const sr = workset.slice(workset.indexOf('const ranked = ', jitStart), workset.indexOf('const byRank = ', jitStart))
   check('🔴 공급 순위도 정본 정렬 + 열쇠 — 주제 · 출처 · 가중치 없음',
     /sortBySourceRank\(.*rankSignalOf\(c\.sk\.rank, c\.sk\.key\)\)/.test(sr) && !/menopause|wgang|WEIGHT|weight|quota|bonus/i.test(sr), sr)
-  // 🔴 (2026-12-12 A) 수집 순서는 하나 — 정본 정렬에 게시 순서 점 · 글 번호만. 시간당 댓글 순(`early-comments`)은 지웠다.
-  //    어디에도 점수 · 주제 · 출처 · 가중치 · 반응은 없다
+  // 🔴 12-04 창업자 승인(12-05 배포) — 수집 순서는 길마다 하나: `newest` 는 정본 정렬에 게시 시각 · 글 번호만,
+  //    `early-comments` 는 1~3h 글의 시간당 댓글 → 시간당 조회 → 게시 시각 → 글 번호. 어느 쪽에도 점수 · 주제 · 출처 · 가중치는 없다
   const supply = strip(readFileSync('scripts/lib/micro-seed-supply.mts', 'utf8'))
   const plan = supply.slice(supply.indexOf('export function planAutoFetch'))
   const order = plan.slice(plan.indexOf('const ordered = '), plan.indexOf('}))') + 3)
-  check('🔴 수집 순서는 정본 정렬(게시 순서 점 · 글 번호) 하나 — 점수·주제·출처·가중치·반응 없음',
-    /^const ordered = sortBySourceRank\(rows, \(r\) => \(\{ latestAtMs: postedMsOf\(r\), tieBreak: r\.sourceArticleId \}\)\)$/.test(order)
-      && !/score|flags|menopause|wgang|weight|quota|comment|view/i.test(order), order)
-  check('🔴 두 번째 수집 순서(시간당 댓글 비교)가 남아 있지 않다', !/compareEarlyComments|early-comments|commentCount|ageHours/.test(supply))
+  const early = supply.slice(supply.indexOf('export function compareEarlyComments'), supply.indexOf('export function planAutoFetch'))
+  check('🔴 수집 순서는 newest = 정본 정렬(게시 시각 · 글 번호) · early-comments = 시간당 댓글 비교 하나 — 점수·주제·출처·가중치 없음',
+    /^const ordered = opts\.order === 'early-comments'\s*\? \[\.\.\.rows\]\.sort\(compareEarlyComments\)\s*: sortBySourceRank\(/.test(order)
+      && !/score|flags|menopause|wgang|weight|quota/i.test(order), order)
+  check('🔴 early-comments 비교는 댓글 · 조회 · 나이 · 게시 시각 · 글 번호만 본다',
+    early.length > 0 && /commentCount/.test(early) && /viewCount/.test(early) && /ageHours/.test(early)
+      && !/score|flags|menopause|wgang|weight|quota|bonus|sourceSite|cafe/i.test(early), early.slice(0, 200))
 }
 
 // ─────────────────────────────────────────────────────────
@@ -544,12 +535,9 @@ console.log('\n⑨ 배선 — 수집 행 → 얇은 행 → adapt → 공급 러
       ev !== null && ev.postedAt === null && ev.postedWindow?.from === '2026-10-11T15:00:00.000Z'
         && ev.sourceStats?.method === SOURCE_STATS_METHOD_DAY && ev.sourceStats.n === 3 && ev.sourceStats.commentsPct === 0.5 && parseEvidence(ev).ok,
       JSON.stringify({ p: ev?.postedAt, w: ev?.postedWindow, b: ev?.sourceStats?.bucket }))
-    // 🔴 (2026-12-12 A) 어제 날짜 라벨을 07:30 에 봤다 — 자격은 어린 끝(오늘 00:00 KST)으로 N 밖 · 기록 나이는 늙은 끝
     const v = w === undefined ? null : preGenerationRelease(w, new Date('2026-10-13T01:50:00.000Z'), at)
-    check(`생성 전 판정이 구간으로 잰다 — 나이는 늙은 끝 34.833h · 자격은 어린 끝(10.833h ≥ N) → SOURCE_TOO_OLD · ${id}`,
-      v?.rank.ageAtSlotH === 34.833 && v.verdict === 'ineligible' && v.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT'
-        && v.rank.postedAtMs === (Date.parse('2026-10-11T15:00:00.000Z') + Date.parse('2026-10-12T15:00:00.000Z')) / 2,
-      JSON.stringify({ v: v?.verdict, r: v?.reasons, a: v?.rank.ageAtSlotH, p: v?.rank.postedAtMs }))
+    check(`생성 전 판정이 구간으로 나이를 잰다(늙은 끝 34.833h) · ${id}`, v?.rank.ageAtSlotH === 34.833 && v.verdict === 'eligible',
+      JSON.stringify({ v: v?.verdict, r: v?.reasons, a: v?.rank.ageAtSlotH }))
   }
   // 적재기 — 후보가 00:00 을 실어 와도 재료의 구간이 이긴다
   const m = evidenceMaterialFor(idx, { sourceKey: 'navercafe:remonterrace', articleId: '35080200', postedAt: '2026-10-11T15:00:00.000Z', listedAt: listed, at })

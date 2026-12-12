@@ -828,9 +828,8 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
     && blockedVerdict.verdict?.reasons.some((r) => r.includes(DRAFT_LIFE_REVIEW_UNREAD)) === true)
 
   /**
-   * ⑦ 적재 순서 = 원천 순위 정본(2026-11-28 밤 5-a) — 옛 정렬(원문 번호순)은 시각을 보지 않아, 번호가 작은
-   *    이월 후보가 앞에 서면 더 최근 후보가 `--up-to` 에 잘렸다.
-   *    🔴 (2026-12-12 A · 고르는 한 줄) 순서 열쇠는 게시 시각이다 — `timed()` 는 게시 = 수집 − 1h 로 둔다.
+   * ⑦ 적재 순서 = 원천 순위 정본(2026-11-28 밤 5-a) — 옛 정렬(원문 번호순)은 수집 시각을 보지 않아, 번호가 작은
+   *    이월 후보(먼저 수집)가 앞에 서면 이번 회차에 새로 수집된 후보가 `--up-to` 에 잘렸다.
    *    🔴 후보 행은 생성 봉투(`candidate-envelope`)가 실제로 적는 칸만 쓴다 — 원문 세 시각은 ISO 문자열 · 모르면 빈 문자열,
    *       사람 후보(`publish-candidates`)는 세 칸이 아예 없다(`ok()`).
    */
@@ -860,54 +859,53 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
     return { targets, take, cut: targets.filter((c) => !take.includes(c)) }
   }
 
-  // ① 늦게 게시된 후보가 먼저 — 원문 번호가 커도 작아도
+  // ① 늦게 수집된 후보가 먼저 — 원문 번호가 커도 작아도
   const a1 = timed('35000001', '2026-11-27T10:00:00.000Z')
   const b1 = timed('34000001', '2026-11-27T12:00:00.000Z')
   const c1 = timed('36000001', '2026-11-27T14:00:00.000Z')
-  check('🔴 ⑦-① 늦게 게시된 후보가 먼저 선다 — 번호가 더 작아도(34…) · 더 커도(36…)',
+  check('🔴 ⑦-① 늦게 수집된 후보가 먼저 선다 — 번호가 더 작아도(34…) · 더 커도(36…)',
     idsOf(fillOrderOf([a1, b1, c1])) === '36000001,34000001,35000001'
     && idsOf(fillOrderOf([c1, a1, b1])) === '36000001,34000001,35000001')
 
-  // ② --up-to 컷 — 이월(앞 회차 · 먼저 게시 · 작은 번호) 3건 + 이번 회차 새 후보 2건, 자리 2
+  // ② --up-to 컷 — 이월(앞 회차 수집 · 작은 번호) 3건 + 이번 회차 새 후보 2건, 자리 2
   const carry = [timed('35010001', '2026-11-27T09:10:00.000Z'), timed('35010002', '2026-11-27T09:12:00.000Z'),
     timed('35010003', '2026-11-27T09:15:00.000Z')]
   const fresh = [timed('35020001', '2026-11-27T13:30:00.000Z'), timed('35020002', '2026-11-27T13:32:00.000Z')]
   const cutPlan = planFill([...carry, ...fresh], 2)
-  check('🔴 ⑦-② `--up-to=2` 은 새로 게시된 2건을 싣고 먼저 게시된 이월 3건이 잘린다',
+  check('🔴 ⑦-② `--up-to=2` 은 새로 수집된 2건을 싣고 먼저 수집된 이월 3건이 잘린다',
     idsOf(cutPlan.take) === '35020002,35020001' && idsOf(cutPlan.cut) === '35010003,35010002,35010001')
 
-  // ③ 게시 시각을 모르면 언제나 뒤 — 빈 문자열(생성 봉투의 "모른다") · 깨진 값 · 칸 없음(사람 후보)
-  //    🔴 (2026-12-12 A) 깨진 값은 게시 칸에 둔다 — 순서 열쇠가 게시 시각이라 수집 칸만 깨면 아는 후보다
+  // ③ 수집 시각을 모르면 언제나 뒤 — 빈 문자열(생성 봉투의 "모른다") · 깨진 값 · 칸 없음(사람 후보)
   const blank = timed('30000001', '')
-  const broken = timed('30000002', '2026-11-27T23:00:00.000Z', { sourcePostedAt: '2026-11-27 22:00' })
+  const broken = timed('30000002', '2026-11-27T23:00:00.000Z', { sourceCapturedAt: '2026-11-27 23:00' })
   const noKey = human('30000003')
   const known = timed('39000001', '2026-11-26T01:00:00.000Z')
   const unk = fillOrderOf([blank, noKey, broken, known])
-  check('🔴 ⑦-③ 게시 시각을 아는 후보(하루 넘게 오래됐어도)가 먼저 · 모르는 셋은 뒤 · 그 셋도 열쇠로 결정적',
+  check('🔴 ⑦-③ 수집 시각을 아는 후보(하루 넘게 오래됐어도)가 먼저 · 모르는 셋은 뒤 · 그 셋도 열쇠로 결정적',
     idsOf(unk) === '39000001,30000001,30000002,30000003'
     && idsOf(fillOrderOf([broken, known, noKey, blank])) === idsOf(unk))
 
-  // ④ 게시 시각이 같으면(같은 분에 올라온 글) 파일 순서와 무관하게 같은 순서
+  // ④ 수집 시각이 같으면(목록 회차 시각을 수집 시각으로 쓰는 원천) 파일 순서와 무관하게 같은 순서
   const T = '2026-11-27T11:00:00.000Z'
   const same = [timed('20000009', T), timed('20000001', T), timed('20000005', T, { sourceSite: 'navercafe:wgang' }),
     timed('20000001', T, { title: '이야기 20000001 둘째' })]
   const perms = (xs: readonly Candidate[]): Candidate[][] => xs.length <= 1 ? [[...xs]]
     : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]))
   const orders = new Set(perms(same).map((p) => fillOrderOf(p).map((c) => `${sv(c.sourceSite)}/${sv(c.sourceArticleId)}/${sv(c.title)}`).join('|')))
-  check('🔴 ⑦-④ 게시 시각이 같으면 24가지 파일 순서가 전부 같은 결과 — 사이트 · 원문 id · 제목 코드 포인트 순',
+  check('🔴 ⑦-④ 수집 시각이 같으면 24가지 파일 순서가 전부 같은 결과 — 사이트 · 원문 id · 제목 코드 포인트 순',
     orders.size === 1 && [...orders][0] === [
       'navercafe:remonterrace/20000001/이야기 20000001', 'navercafe:remonterrace/20000001/이야기 20000001 둘째',
       'navercafe:remonterrace/20000009/이야기 20000009', 'navercafe:wgang/20000005/이야기 20000005',
     ].join('|'))
 
-  // ⑤ 「자동 READY 우선」 나눔은 그대로 — 각 묶음 안에서만 게시 시각 최신 먼저
+  // ⑤ 「자동 READY 우선」 나눔은 그대로 — 각 묶음 안에서만 수집 시각 최신 먼저
   const priOld = timed('35030001', '2026-11-27T08:00:00.000Z')
   const priNew = timed('35030002', '2026-11-27T12:00:00.000Z')
   const defNew = timed('35030003', '2026-11-27T15:00:00.000Z', { lifeReview: null })
   const defOld = timed('35030004', '2026-11-27T09:00:00.000Z', { lifeReview: null })
   const hum = human('35030005')
   const split = planFill([hum, defOld, priOld, defNew, priNew], 1)
-  check('🔴 ⑦-⑤ 자동 READY 우선 묶음이 앞(더 늦게 게시된 후순위보다도) · 묶음 안은 최신 먼저 · 사람 후보는 맨 뒤 · 컷은 앞에서',
+  check('🔴 ⑦-⑤ 자동 READY 우선 묶음이 앞(더 늦게 수집된 후순위보다도) · 묶음 안은 최신 먼저 · 사람 후보는 맨 뒤 · 컷은 앞에서',
     idsOf(split.targets) === '35030002,35030001,35030003,35030004,35030005' && idsOf(split.take) === '35030002')
   const runnerCode = readFileSync('scripts/micro-seed-supply-autofill.mts', 'utf-8')
     .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/[^\n]*$/gm, '')

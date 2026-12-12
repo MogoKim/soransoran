@@ -53,7 +53,7 @@ export const INTEGRITY_CODES = [
 ] as const
 /** 🔴 **양의 코드** — 비율이 통과선에 못 미쳤다. `TEXTURE_UNKNOWN` 은 창이 닫힌 글이 너무 적어 결을 잴 수 없다는 뜻이다 */
 export const QUANTITY_CODES = [
-  'PUBLISH_SHORT', 'FIRST_COMMENT_SHORT', 'COMMENT_DEPTH_SHORT', 'THREE_VOICES_SHORT', 'POST_LATENCY_SHORT',
+  'PUBLISH_SHORT', 'FIRST_COMMENT_SHORT', 'COMMENT_DEPTH_SHORT', 'THREE_VOICES_SHORT', 'COLLECT_LATENCY_SHORT',
   'TEXTURE_UNKNOWN',
 ] as const
 export const STAGE_EVIDENCE_CODES = [...INTEGRITY_CODES, ...QUANTITY_CODES] as const
@@ -335,10 +335,10 @@ export type EvidencePost = {
   postId: string
   /** 이 글을 만든 PUBLISHED Queue 행 — 없으면 null */
   queueId: string | null
-  /** 공개 시각(발행 기록 시각) — 첫 댓글 창·대화 마감·게시→공개의 기준 */
+  /** 공개 시각(발행 기록 시각) — 첫 댓글 창·대화 마감·수집→공개의 기준 */
   publishedAtMs: number
-  /** 원문의 정확한 게시 시각(큐의 원문 증거 `postedAt`) — 못 읽었거나 날짜만 알면 없다 */
-  postedAtMs?: number | null
+  /** 원천을 수집한 시각(큐의 원문 증거 `capturedAt`) — 못 읽었으면 없다 */
+  capturedAtMs?: number | null
   /** 무인 러너 표식이 있는 발행 기록인가 */
   unattended: boolean
   /** 이 글을 가리키는 Queue 행 수 — 1 이어야 한다 */
@@ -526,16 +526,16 @@ export function judgeEvidenceForTarget<S extends string>(
       if (below(voices, talkClosed.length * row.threeVoicesRatio)) codes.add('THREE_VOICES_SHORT')
     }
 
-    // ④ 게시→공개 — `gate` 가 꺼져 있는 동안은 재고 찍기만 한다
+    // ④ 수집→공개 — `gate` 가 꺼져 있는 동안은 재고 찍기만 한다
     const lags = autoTargets.flatMap((p) => (
-      p.postedAtMs === null || p.postedAtMs === undefined || p.postedAtMs > p.publishedAtMs
-        ? [] : [(p.publishedAtMs - p.postedAtMs) / 3_600_000]))
-    const lagKnown = lags.length > 0 && lags.length >= n * LADDER_RULE.postKnownShareMin
-    counts.postKnown = lags.length
-    if (lagKnown) counts.postToPublishMedianH = round2(medianOf(lags))
-    if (LADDER_RULE.postToPublish.gate && n > 0) {
+      p.capturedAtMs === null || p.capturedAtMs === undefined || p.capturedAtMs > p.publishedAtMs
+        ? [] : [(p.publishedAtMs - p.capturedAtMs) / 3_600_000]))
+    const lagKnown = lags.length > 0 && lags.length >= n * LADDER_RULE.collectKnownShareMin
+    counts.collectKnown = lags.length
+    if (lagKnown) counts.collectToPublishMedianH = round2(medianOf(lags))
+    if (LADDER_RULE.collectToPublish.gate && n > 0) {
       if (!lagKnown) codes.add('TEXTURE_UNKNOWN')
-      else if (medianOf(lags) > LADDER_RULE.postToPublish.medianMaxH) codes.add('POST_LATENCY_SHORT')
+      else if (medianOf(lags) > LADDER_RULE.collectToPublish.medianMaxH) codes.add('COLLECT_LATENCY_SHORT')
     }
   }
 
@@ -578,7 +578,7 @@ export function evidenceReasonOf(v: StageEvidenceVerdict): string {
 
 /**
  * 사람이 읽는 하루 한 줄 — 수와 결 네 칸의 실제 값과 통과선. 판정에는 쓰지 않는다.
- * 예: `11-19 공개 28/30편(93%) · 첫 댓글 27/28 · 글당 댓글 5.6(통과선 5.4) · 타인 3명 64%(통과선 60%) · 게시→공개 2.4시간(재기만) → PASS`
+ * 예: `11-19 공개 28/30편(93%) · 첫 댓글 27/28 · 글당 댓글 5.6(통과선 5.4) · 타인 3명 64%(통과선 60%) · 수집→공개 2.4시간(재기만) → PASS`
  */
 export function evidencePlainLineOf(v: EvidenceVerdictFor<string>): string | null {
   const c = v.counts
@@ -592,8 +592,8 @@ export function evidencePlainLineOf(v: EvidenceVerdictFor<string>): string | nul
     c.commentDepthAvg === undefined ? '글당 댓글 모름' : `글당 댓글 ${c.commentDepthAvg}(통과선 ${c.commentDepthFloor})`,
     c.threeVoicesPosts === undefined ? '타인 3명 모름'
       : `타인 3명 ${pct(c.threeVoicesPosts, closed)}${row === null ? '' : `(통과선 ${Math.round(row.threeVoicesRatio * 100)}%)`}`,
-    c.postToPublishMedianH === undefined ? '게시→공개 모름'
-      : `게시→공개 ${c.postToPublishMedianH}시간(${LADDER_RULE.postToPublish.gate ? `통과선 ${LADDER_RULE.postToPublish.medianMaxH}시간` : '재기만'})`,
+    c.collectToPublishMedianH === undefined ? '수집→공개 모름'
+      : `수집→공개 ${c.collectToPublishMedianH}시간(${LADDER_RULE.collectToPublish.gate ? `통과선 ${LADDER_RULE.collectToPublish.medianMaxH}시간` : '재기만'})`,
   ]
   const integrity = v.codes.filter((x) => (INTEGRITY_CODES as readonly string[]).includes(x))
   return `${v.kstDate.slice(5)} ${parts.join(' · ')} → ${v.verdict}${integrity.length > 0 ? ` (무결성 ${integrity.join(',')})` : ''}`

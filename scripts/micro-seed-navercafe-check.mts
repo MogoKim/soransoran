@@ -40,7 +40,7 @@ import { writeJsonlAtomic } from './lib/atomic-jsonl.mjs'
 import { isNaverCafeSource } from './lib/micro-seed-supply.mjs'
 import { assessCandidate } from './lib/micro-seed-quality.mjs'
 // 🔴 원천 · 시각 정본 — fixture 도 손으로 적은 표가 아니라 정본을 본다
-import { accountFallbackLaneOf, COLLECT_SLOTS, COLLECT_SOURCES, dailyRequestsOf, findSource, overheadPerCycle, sourceIdOf } from '../src/lib/collect-sources'
+import { COLLECT_SLOTS, COLLECT_SOURCES, dailyRequestsOf, findSource, overheadPerCycle, sourceIdOf } from '../src/lib/collect-sources'
 import {
   isTooOpen, judgeStorageStateShape, NAVER_SESSION_FILE,
   SESSION_DIR_MODE, SESSION_FILE_MODE,
@@ -821,12 +821,11 @@ console.log('\n㉑ 원천 목록 — 🔴 카페마다 한 줄 · 게시판 하�
   check('활성 카페는 레몬테라스 · 미즈넷 · 파우더룸 · 우아한 갱년기 넷', ids.join(',') === 'remonterrace,miznett,cosmania,wgang', ids.join(' · '))
   const j = findSource('remonterrace')!
   const w = findSource('wgang')!
-  // 🔴 12-05 수집 재설계 — 50줄 쪽 상한(레몬 6 · 나머지 2). 2026-12-12 A — 목록이 막힌 회차만 같은 게시판 계정 창 1쪽(`accountFallbackLaneOf`)
-  const jFallback = accountFallbackLaneOf(j)
-  check('🔴 쫑알쫑알 menuId=23 · 1쪽부터 읽는다(새벽 글을 새벽에) · 50줄 쪽 상한 6 · 막힌 회차 대체는 같은 게시판 1쪽', j.menuId === '23' && j.maxListPages === 6
-    && jFallback.menuId === '23' && jFallback.maxListPages === 1, JSON.stringify(jFallback))
-  check('🔴 유머 게시판(menuId=56)은 수집하지 않는다 — 대체 길도', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56' && String(accountFallbackLaneOf(c).menuId) !== '56'))
-  check('우갱 전체글보기 menuId=0 · 50줄 쪽 상한 2 · 대체 1쪽(하루 40)', w.menuId === '0' && w.maxListPages === 2 && accountFallbackLaneOf(w).maxListPages === 1 && w.dailyRequests === 40)
+  // 🔴 12-05 수집 재설계 — `early-comments` 는 50줄 쪽 상한(레몬 6 · 나머지 2) · `newest`(되돌림)는 옛 1쪽 그대로
+  check('🔴 쫑알쫑알 menuId=23 · 1쪽부터 읽는다(새벽 글을 새벽에) · 50줄 쪽 상한 6 · newest 는 1쪽', j.menuId === '23' && j.maxListPages === 6
+    && j.newest.menuId === '23' && j.newest.maxListPages === 1)
+  check('🔴 유머 게시판(menuId=56)은 수집하지 않는다', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56' && String(c.newest.menuId) !== '56'))
+  check('우갱 전체글보기 menuId=0 · 50줄 쪽 상한 2 · newest 1쪽(하루 40)', w.menuId === '0' && w.maxListPages === 2 && w.newest.maxListPages === 1 && w.dailyRequests === 40)
   check('URL 이 신형 menuId 경로다',
     boardListUrl(j, 3) === 'https://cafe.naver.com/f-e/cafes/10298136/menus/23?viewType=L&page=3', boardListUrl(j, 3))
   check('우갱 cafeNo 가 다르다', boardListUrl(w, 1).includes('29349320'))
@@ -1279,7 +1278,7 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
     COLLECTOR_CODE.includes('detailRequests += 1'))
   check('🟢 collector 가 회차 기록을 남긴다',
     COLLECTOR_CODE.includes('appendRunRecord(') && COLLECTOR_CODE.includes("finishRun('ok')"))
-  check('🔴 바퀴 몫의 근거(이 바퀴 후보 수 · 칸 이름 newSincePrevious)가 회차 기록에 남는다',
+  check('🔴 바퀴 몫의 근거(앞 바퀴 뒤 새 글)가 회차 기록에 남는다',
     /markRun\(\{ listRows: listRows\.length, skippedSeen, newSincePrevious: newCount \}\)/.test(COLLECTOR_CODE))
   check('🟢 collector 가 인증을 브라우저 앞에서 본다',
     COLLECTOR_CODE.includes('judgeAuthCookies('))
@@ -1954,18 +1953,16 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
   // collector 배선 — 🔴 실제 경로가 위 판정을 부르는가
   const homeAt = COLLECTOR_CODE.indexOf('await open(accountPage, CAFE_HOME_URL(CAFE_ID), GUARD_SOURCE)')
   // 🔴 COLLECTOR_CODE 는 주석을 지운 코드다 — 목록 단계의 첫 실제 줄을 기준점으로 쓴다
-  //    12-05: 회원 확인은 목록 단계(`runListPhase`) 안에서 불린다 — 로그인 없는 목록 뒤 · 막힌 회차의 계정 창 대체 목록 앞 · 본문 앞
+  //    12-05: 회원 확인은 목록 단계(`runListPhase`) 안에서 불린다 — `newest` 는 목록 앞 · `early-comments` 는 로그인 없는 목록 뒤 · 둘 다 본문 앞
   const listAt = COLLECTOR_CODE.indexOf('const phase = await runListPhase({')
   const firstDetailAt = COLLECTOR_CODE.indexOf('detailRequests += 1')
   const LANE_CODE = readFileSync('scripts/lib/navercafe-list-lane.mts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
-  const laneMemberAt = LANE_CODE.indexOf('await d.memberCheck()')
-  check('🔴 ② 회원 확인이 상세보다 먼저다 · 목록 단계에서 한 번 — 로그인 없는 목록 뒤 · 계정 창 대체 목록 앞 → 실패하면 상세 요청 0',
+  check('🔴 ② 회원 확인이 상세보다 먼저다(newest 는 목록보다도 먼저) → 실패하면 상세 요청 0',
     homeAt > 0 && listAt > homeAt && firstDetailAt > listAt
     && /if \(stop !== null\) throw new MembershipStop\(stop, membership\)/.test(COLLECTOR_CODE.slice(homeAt, listAt))
     && /const stop = membershipFailureCode\(membership\)/.test(COLLECTOR_CODE.slice(homeAt, listAt))
-    && (LANE_CODE.match(/await d\.memberCheck\(\)/g) ?? []).length === 1
-    && laneMemberAt > LANE_CODE.indexOf('anon = await readPages(d.listPage')
-    && laneMemberAt < LANE_CODE.indexOf('await readPages(d.accountPage'))
+    && /if \(d\.selection === 'newest'\) \{\s*await d\.memberCheck\(\)/.test(LANE_CODE)
+    && (LANE_CODE.match(/await d\.memberCheck\(\)/g) ?? []).length === 2)
   // ⑨ 홈 확인도 보호장치를 지난다 — raw goto 금지
   check('🔴 ⑨ 카페 홈 요청이 보호장치를 지나는 open() 안에 있다',
     /await open\(accountPage, CAFE_HOME_URL\(CAFE_ID\), GUARD_SOURCE\)/.test(COLLECTOR_CODE)
@@ -1975,9 +1972,9 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
     return at.length >= 1 && at.every((i) => COLLECTOR_CODE.slice(Math.max(0, i - 40), i).includes('goto: async (u) => (await '))
   })())
   check('🔴 ⑨ 매 회차 회원 확인 카페는 그 요청이 바퀴마다 남겨 두는 몫에 들어가고 · 하루 1번 카페는 들어가지 않는다',
-    // 🔴 12-05: 목록은 로그인 없는 창 장부라 계정 창 몫이 아니다(막힌 회차의 대체 목록 1쪽은 바퀴 몫 밖의 예외)
-    COLLECT_SOURCES.every((c) => overheadPerCycle(c) === (c.memberCheck === 'everyCycle' ? 1 : 0))
-      && COLLECT_SOURCES.some((c) => c.memberCheck === 'everyCycle') && COLLECT_SOURCES.some((c) => c.memberCheck === 'daily'))
+    // 🔴 12-05: 계정 창 몫에 목록이 들어가는 것은 `newest` 뿐이다 — `early-comments` 목록은 로그인 없는 창 장부다
+    COLLECT_SOURCES.every((c) => overheadPerCycle(c) === (c.memberCheck === 'everyCycle' ? 1 : 0) + (String(c.selection) === 'newest' ? c.newest.maxListPages : 0)
+      && overheadPerCycle(c, 'newest') === (c.memberCheck === 'everyCycle' ? 1 : 0) + c.newest.maxListPages))
   check('🔴 회원 확인 실패는 브라우저를 닫은 직후 끝낸다',
     /if \(membershipStop !== null\) \{\s*await endWithSessionFailure\(membershipStop\.code/.test(COLLECTOR_CODE))
   check('🔴 MembershipStop 외 예외는 다시 던진다(삼키지 않는다)',

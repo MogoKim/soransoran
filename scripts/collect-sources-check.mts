@@ -3,7 +3,7 @@
  *
  *   ① 하루 바퀴(14)를 어떻게 돌아도(최악 포함) 카페 하루 상한 · 계정 전체 상한을 넘지 않는다
  *   ② 몫은 새 글 수에 비례한다 — 새벽 바퀴는 작고, 마지막 바퀴는 남은 예산을 쓴다
- *   ③ 목록 줄의 게시 구간 · 후보 창(쓴 지 N 안 · 공개 쪽과 같은 함수) · 쪽 규칙(전부 창 안이면 다음 쪽)
+ *   ③ 목록은 쪽이 전부 새 글일 때만 다음 쪽 · 날짜만 아는 새 글은 앞 목록 시각이 하한
  *   ④ 보호장치가 계정 전체 상한을 본다 · 403 · 429 · 로그인 화면이 각자의 코드로 남는다
  *   ⑤ 상세 원장의 사유 칸 — 옛 줄은 사유 없음으로 읽힌다
  *   ⑥ 회원 확인 하루 1번(`daily`) — 둘째 회차 0 · 가입 화면이면 회차 멈춤 + 다음 회차 다시 확인
@@ -14,11 +14,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
-  accountFallbackLaneOf, ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, cycleDetailQuota, cyclesAfterMinute, detailCeilingPerDay, expectedLaterNew,
-  inCandidateWindow, laneOf, listRowSpanOf, MEMBER_CHECK_REQUESTS, memberChecksPerDay, overheadPerCycle, pickCandidateOf, readNextPage,
-  sourceIdOf, SOURCE_IDS, type CollectSourceRow, type ListRowTiming,
+  ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, cycleDetailQuota, cyclesAfterMinute, detailCeilingPerDay, expectedLaterNew,
+  COLLECT_SELECTIONS, isNewSince, laneOf, listMarkOf, MEMBER_CHECK_REQUESTS, memberChecksPerDay, overheadPerCycle, postedAfterOf, readNextPage,
+  sourceIdOf, SOURCE_IDS, type CollectSourceRow,
 } from '../src/lib/collect-sources'
-import { ELIGIBILITY_WINDOW_MS } from '../src/lib/source-slot-release'
 import {
   isMemberGateText, judgeCollectTerminal, needsMemberCheck, type MemberCheckRun,
 } from '../src/lib/naver-member-gate'
@@ -50,15 +49,14 @@ check('목록 주소가 원천 줄의 카페 번호 · 게시판을 쓴다',
 // ── ① 하루 상한 — 하루 바퀴(14) 시뮬레이션 ──
 type Sim = { used: number; accountUsed: number; quotas: number[]; minLeftAtStart: number }
 /**
- * 한 원천의 하루. 바퀴마다 회원 확인(필요할 때)을 먼저 쓰고 몫을 정한다 — 수집기와 같은 순서다.
- * 목록은 로그인 없는 창이라 이 장부에 들어가지 않는다(12-05). 목록이 막힌 회차(`fallbackAt`)만 계정 창 대체 목록 1쪽
- * (`accountFallbackLaneOf`)이 이 장부에 든다 — 바퀴 몫 밖의 예외라 보호장치가 하루 합으로 막는다(상한을 넘는 요청은 나가지 않는다).
+ * 한 원천의 하루. 바퀴마다 회원 확인(필요할 때) + 계정 창 목록(`pagesRead` · `newest` 만)을 먼저 쓰고 몫을 정한다 — 수집기와 같은 순서다.
+ * `early-comments` 의 목록은 로그인 없는 창이라 이 장부에 들어가지 않는다(12-05).
  * `extraBefore` 는 그 바퀴 전에 끼어든 요청(수동 실행 · 실패한 재시도)이다.
  */
 function simulate(s: CollectSourceRow, o: {
   newAt: (i: number) => number
   expected: (i: number) => number | null
-  fallbackAt?: (i: number) => boolean
+  pagesRead?: (i: number) => number
   extraBefore?: (i: number) => number
   accountLimit?: number
   otherAccountUsed?: number
@@ -76,12 +74,9 @@ function simulate(s: CollectSourceRow, o: {
     // 🔴 `daily` 카페의 회원 확인은 그날 첫 회차에만 — 바퀴 몫(`overheadPerCycle`) 밖이다
     const memberExtra = i === 0 ? memberChecksPerDay(s) : 0
     if (left < overheadPerCycle(s) + memberExtra + 1) { quotas.push(0); continue }
+    const lane = laneOf(s)
     used += memberExtra + (s.memberCheck === 'everyCycle' ? MEMBER_CHECK_REQUESTS : 0)
-    // 🔴 표의 길은 계정 장부에 목록을 쓰지 않는다(아래 검사) · 막힌 회차의 대체 목록은 보호장치를 지난다
-    if (o.fallbackAt?.(i) === true) {
-      const f = accountFallbackLaneOf(s)
-      used += Math.min(f.listOnAccount ? f.maxListPages : 0, Math.max(0, Math.min(s.dailyRequests, accountLimit - (o.otherAccountUsed ?? 0)) - used))
-    }
+      + (lane.listOnAccount ? Math.min(lane.maxListPages, o.pagesRead?.(i) ?? lane.maxListPages) : 0)
     const q = cycleDetailQuota({
       dailyLimit: s.dailyRequests, usedToday: used, accountLimit, accountUsedToday: (o.otherAccountUsed ?? 0) + used,
       cyclesAfter: cyclesAfterMinute(CYCLES[i]!.minute + 1), overheadPerCycle: overheadPerCycle(s),
@@ -93,29 +88,26 @@ function simulate(s: CollectSourceRow, o: {
   return { used, accountUsed: (o.otherAccountUsed ?? 0) + used, quotas, minLeftAtStart: minLeft }
 }
 
-check('🔴 표의 길은 목록을 계정 장부에 쓰지 않는다 — 바퀴 몫(`overheadPerCycle`)이 목록을 세지 않는 근거',
-  COLLECT_SOURCES.every((s) => !laneOf(s).listOnAccount && laneOf(s).listContext === 'anonymous'))
-for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
+for (const s of COLLECT_SOURCES.flatMap((row) => COLLECT_SELECTIONS.map((selection): CollectSourceRow => ({ ...row, selection })))) {
   const worst = [
     { name: '새 글이 늘 넘친다 · 어제 기록 없음', newAt: () => 999, expected: () => null },
     { name: '새 글이 넘치는데 "뒤에 새 글 없다" 고 믿는다', newAt: () => 999, expected: () => 0 },
     { name: '새 글이 넘치는데 뒤 예상이 터무니없이 크다', newAt: () => 999, expected: () => 1e9 },
     { name: '바퀴마다 끼어든 요청 5건', newAt: () => 999, expected: () => 0, extraBefore: () => 5 },
-    { name: '목록이 막혀 계정 창 대체 1쪽을 읽는 바퀴가 섞인다', newAt: (i: number) => (i % 2 === 0 ? 999 : 1), expected: () => null, fallbackAt: (i: number) => i % 3 === 0 },
-    { name: '모든 바퀴가 목록이 막혀 계정 창 대체 1쪽', newAt: () => 999, expected: () => 0, fallbackAt: () => true },
+    { name: '목록 쪽을 다 읽지 않은 바퀴가 섞인다', newAt: (i: number) => (i % 2 === 0 ? 999 : 1), expected: () => null, pagesRead: (i: number) => (i % 3) + 1 },
   ]
   for (const w of worst) {
     const r = simulate(s, w)
-    check(`🔴 [${s.id}] ${w.name} — 하루 ${r.used} ≤ 상한 ${s.dailyRequests}`, r.used <= s.dailyRequests, String(r.used))
+    check(`🔴 [${s.id} · ${s.selection}] ${w.name} — 하루 ${r.used} ≤ 상한 ${s.dailyRequests}`, r.used <= s.dailyRequests, String(r.used))
   }
   // 🔴 남은 바퀴의 목록 몫을 먼저 뗐으므로, 끼어든 요청이 없으면 마지막 바퀴까지 목록을 읽을 수 있다
   const greedy = simulate(s, { newAt: () => 999, expected: () => 0 })
-  check(`🔴 [${s.id}] 앞 바퀴가 몫을 다 써도 마지막 바퀴까지 목록을 읽고 하나는 열 예산이 남는다`,
+  check(`🔴 [${s.id} · ${s.selection}] 앞 바퀴가 몫을 다 써도 마지막 바퀴까지 목록을 읽고 하나는 열 예산이 남는다`,
     greedy.minLeftAtStart >= overheadPerCycle(s) + 1, String(greedy.minLeftAtStart))
-  check(`[${s.id}] 끼어든 요청이 없으면 상한을 거의 다 쓴다(놀리지 않는다)`, greedy.used >= s.dailyRequests - 1, String(greedy.used))
+  check(`[${s.id} · ${s.selection}] 끼어든 요청이 없으면 상한을 거의 다 쓴다(놀리지 않는다)`, greedy.used >= s.dailyRequests - 1, String(greedy.used))
   // 🔴 계정 전체 상한 — 다른 카페가 이미 많이 썼으면 이 카페 몫이 줄어든다
   const shared = simulate(s, { newAt: () => 999, expected: () => null, accountLimit: 200, otherAccountUsed: 120 })
-  check(`🔴 [${s.id}] 계정 전체 상한(200 · 다른 카페 120)을 넘지 않는다 — ${shared.accountUsed}`, shared.accountUsed <= 200, String(shared.accountUsed))
+  check(`🔴 [${s.id} · ${s.selection}] 계정 전체 상한(200 · 다른 카페 120)을 넘지 않는다 — ${shared.accountUsed}`, shared.accountUsed <= 200, String(shared.accountUsed))
 }
 
 // ── ② 새 글 비례 ──
@@ -148,42 +140,25 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
     expectedLaterNew([{ minute: 30, newSincePrevious: 7 }], 22 * 60 + 30) === 7)
 }
 
-// ── ③ 목록 줄의 게시 구간 · 후보 창 · 쪽 규칙 ──
+// ── ③ 목록 · 새 글 · 게시 시각 하한 ──
 {
-  const H = 3_600_000
-  const listed = Date.parse('2026-11-19T04:20:00.000Z') // 13:20 KST
-  const exactAt = (id: string, isoAt: string, extra: Partial<ListRowTiming> = {}): ListRowTiming =>
-    ({ sourceArticleId: id, sourcePostedAt: isoAt, sourcePostedDay: null, ...extra })
-  const dayOnly = (id: string, day: string): ListRowTiming => ({ sourceArticleId: id, sourcePostedAt: null, sourcePostedDay: day })
-  const sp = listRowSpanOf(exactAt('1', '2026-11-19T03:00:00.000Z'), listed)
-  check('정확한 시각 줄의 구간은 한 점이다', sp !== null && sp.oldestMs === sp.youngestMs && sp.orderMs === Date.parse('2026-11-19T03:00:00.000Z'))
-  const yd = listRowSpanOf(dayOnly('2', '2026-11-18'), listed)
-  check('🔴 어제 날짜만 줄 = [어제 00:00 KST, 오늘 00:00 KST] · 순서 점은 가운데',
-    yd !== null && yd.oldestMs === Date.parse('2026-11-17T15:00:00.000Z') && yd.youngestMs === Date.parse('2026-11-18T15:00:00.000Z')
-      && yd.orderMs === Date.parse('2026-11-18T03:00:00.000Z'), JSON.stringify(yd))
-  const td = listRowSpanOf(dayOnly('3', '2026-11-19'), listed)
-  check('🔴 오늘 날짜만 줄의 어린 끝은 목록을 본 시각에서 닫힌다(그날 끝이 아니다)',
-    td !== null && td.youngestMs === listed && td.orderMs === (Date.parse('2026-11-18T15:00:00.000Z') + listed) / 2, JSON.stringify(td))
-  check('시각 · 날짜를 모르거나 날짜가 달력에 없으면 구간이 없다',
-    listRowSpanOf({ sourceArticleId: '4', sourcePostedAt: null, sourcePostedDay: null }, listed) === null
-      && listRowSpanOf(dayOnly('5', '2026-11-31'), listed) === null && listRowSpanOf(exactAt('6', '어제 밤'), listed) === null)
-  const edge = new Date(listed - ELIGIBILITY_WINDOW_MS).toISOString()
-  const inside = new Date(listed - ELIGIBILITY_WINDOW_MS + 60_000).toISOString()
-  check('🔴 후보 창 끝은 열려 있다 — 쓴 지 정확히 N 은 밖 · 1분 젊으면 안', !inCandidateWindow(exactAt('7', edge), listed) && inCandidateWindow(exactAt('8', inside), listed))
-  check('고정 글은 창 안 시각이어도 후보 창 밖이다', !inCandidateWindow(exactAt('9', inside, { sourcePinned: true }), listed))
-  check('🔴 고르는 한 줄 — 창 안이어도 댓글 0 · 못 읽음은 후보 아님 · 댓글 1 이면 순서 점',
-    pickCandidateOf({ ...exactAt('10', inside), commentCount: 0 }, listed) === null
-      && pickCandidateOf({ ...exactAt('10', inside), commentCount: null }, listed) === null
-      && pickCandidateOf({ ...exactAt('10', inside), commentCount: 1 }, listed) === Date.parse(inside)
-      && pickCandidateOf({ ...exactAt('11', edge), commentCount: 50 }, listed) === null)
-  const page = (isos: string[]) => isos.map((t, i) => exactAt(String(100 + i), t))
-  const at = (h: number): string => new Date(listed - h * H).toISOString()
-  check('🔴 쪽의 일반 글이 전부 창 안이면 다음 쪽을 읽는다', readNextPage({ pageRows: page([at(0.5), at(5.9)]), page: 1, maxPages: 3, listedAtMs: listed }))
-  check('🔴 한 줄이라도 창 밖이면 멈춘다(앞 줄이 창 안이어도)', !readNextPage({ pageRows: page([at(0.5), at(6.1), at(1)]), page: 1, maxPages: 3, listedAtMs: listed }))
-  check('최대 쪽이면 멈춘다', !readNextPage({ pageRows: page([at(0.5)]), page: 3, maxPages: 3, listedAtMs: listed }))
-  check('빈 쪽이면 멈춘다', !readNextPage({ pageRows: [], page: 1, maxPages: 3, listedAtMs: listed }))
-  check('막힌 회차의 대체 길은 1쪽이라 다음 쪽을 읽지 않는다',
-    !readNextPage({ pageRows: page([at(0.5)]), page: 1, maxPages: accountFallbackLaneOf(COLLECT_SOURCES.find((s) => s.id === 'remonterrace')!).maxListPages, listedAtMs: listed }))
+  const mark = listMarkOf([{ sourceArticleId: '100' }, { sourceArticleId: '120' }, { sourceArticleId: '999', sourcePinned: true }], '2026-11-19T13:20:00.000Z')
+  check('표식은 고정 글을 빼고 가장 큰 번호다', mark?.maxArticleId === 120)
+  check('표식보다 큰 번호가 새 글이다', isNewSince({ sourceArticleId: '121' }, mark) && !isNewSince({ sourceArticleId: '120' }, mark))
+  check('고정 글은 새 글이 아니다', !isNewSince({ sourceArticleId: '500', sourcePinned: true }, mark))
+  check('표식이 없으면 새 글이라 말하지 않는다', !isNewSince({ sourceArticleId: '500' }, null))
+  // 🔴 `newest`(되돌림) 쪽 규칙 — 옛 동작 그대로. `early-comments` 쪽 규칙은 `crawl2-check` ① 이 본다
+  const page = (ids: string[]) => ids.map((i) => ({ sourceArticleId: i, sourcePostedAt: null, sourcePostedDay: null }))
+  const old = { selection: 'newest' as const, window: null }
+  check('🔴 쪽이 전부 새 글이면 다음 쪽을 읽는다', readNextPage({ ...old, pageRows: page(['130', '125']), mark, page: 1, maxPages: 3 }))
+  check('🔴 앞 바퀴가 본 글이 하나라도 있으면 멈춘다', !readNextPage({ ...old, pageRows: page(['130', '119']), mark, page: 1, maxPages: 3 }))
+  check('최대 쪽이면 멈춘다', !readNextPage({ ...old, pageRows: page(['130']), mark, page: 3, maxPages: 3 }))
+  check('첫 회차(표식 없음)는 최대 쪽까지 읽는다', readNextPage({ ...old, pageRows: page(['1']), mark: null, page: 1, maxPages: 3 }))
+  check('빈 쪽이면 멈춘다', !readNextPage({ ...old, pageRows: [], mark: null, page: 1, maxPages: 3 }))
+  check('newest 로 되돌리면 쫑알은 1쪽만 읽는다', !readNextPage({ ...old, pageRows: page(['999']), mark: null, page: 1, maxPages: laneOf(COLLECT_SOURCES.find((s) => s.id === 'remonterrace')!, 'newest').maxListPages }))
+  check('🔴 날짜만 아는 새 글 → 앞 목록을 읽은 시각이 하한', postedAfterOf({ sourceArticleId: '130', sourcePostedDay: '2026-11-19' }, mark) === '2026-11-19T13:20:00.000Z')
+  check('시각을 아는 글에는 하한을 붙이지 않는다', postedAfterOf({ sourceArticleId: '130', sourcePostedDay: null }, mark) === null)
+  check('앞 바퀴가 본 글에는 하한을 붙이지 않는다', postedAfterOf({ sourceArticleId: '110', sourcePostedDay: '2026-11-19' }, mark) === null)
 }
 
 // ── ④ 보호장치 · 차단 코드 ──

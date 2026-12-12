@@ -273,10 +273,8 @@ console.log('\n⑥ 🔴 상수를 건드리지 않았다')
   {
     const src = readFileSync('src/lib/source-slot-release.ts', 'utf-8')
     check('🔴 [SF] 옛 TTL 판정 파일이 없다', !existsSync('src/lib/supply-freshness.ts'))
-    check('🔴 [SF] 정본 판정이 게시 시각(어린 끝)으로 자격을 잰다 — 고르는 창 N 하나(2026-12-12 A)',
-      /export const ELIGIBILITY_WINDOW_MS = /.test(src)
-      && /withinEligibilityWindow\(span\.youngestMs, i\.slotAt\.getTime\(\)\)\) return out\('ineligible', 'SOURCE_TOO_OLD_AT_SLOT'\)/.test(src)
-      && /POSTED_MISSING/.test(src))
+    check('🔴 [SF] 정본 판정이 게시 시각으로 나이를 잰다 — 72h 상한 하나',
+      /SOURCE_AGE_LIMIT_HOURS = 72/.test(src) && /POSTED_MISSING/.test(src))
   }
 }
 

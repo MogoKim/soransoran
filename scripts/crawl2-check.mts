@@ -1,29 +1,28 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **수집 재설계 검사**(12-05 · 지시서 2판 §3 · 2026-12-12 A 「고르는 한 줄」) — 목록(로그인 없는 창 · 쪽 규칙 · 장부 분리) ·
- *    고르는 한 줄(댓글 ≥1 · 쓴 지 N 안 · 게시 최신 → 글 번호 · 본문은 고른 순서로) · 막힌 회차의 계정 창 1쪽 대체 ·
- *    A(사진 글은 수로만 · 12-06 판정 v6 뒤) · 공지 줄 해시.
+ * 🔴 **수집 재설계 검사**(12-05 · 지시서 2판 §3) — 주 레인(로그인 없는 목록 · 쪽 규칙 · 시간당 댓글 순 · 장부 분리) ·
+ *    A(사진 글은 수로만 · 12-06 판정 v6 뒤) · 공지 줄 해시 · 되돌림 한 칸.
  *    네트워크 0 · DB 0 · 운영 HOME 0 — 보호장치 장부는 임시 디렉터리(`setGuardRoot`)에만 쓴다. 가짜 browser · 가짜 page.
  *    변이 하네스: `scripts/crawl2-mutation.mts`.
  */
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
-  accountFallbackLaneOf, ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf, cyclesAfterMinute,
-  detailCeilingPerDay, expectedLaterNew, findSource, inCandidateWindow, laneOf, LIST_PAGE_SIZE, listDailyRequestsOf, listRowSpanOf,
-  listSourceIdOf, memberChecksPerDay, overheadPerCycle, pickCandidateOf, readNextPage, SOURCE_IDS, sourceIdOf,
-  type CollectLane, type CycleRunLite, type GuardSourceId, type ListRowTiming,
+  ACCOUNT_DAILY_REQUESTS, candidateWindowOf, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf, cyclesAfterMinute,
+  detailCeilingPerDay, EARLY_WINDOW_MAX_MS, earlyCandidateOf, expectedLaterNew, findSource, laneOf, listDailyRequestsOf,
+  listSourceIdOf, memberChecksPerDay, overheadPerCycle, readNextPage, SOURCE_IDS, sourceIdOf,
+  type CollectLane, type CollectSourceRow, type CycleRunLite, type GuardSourceId, type ListMark, type ListRowTiming,
 } from '../src/lib/collect-sources'
-import { ELIGIBILITY_WINDOW_MS, postedSpanOf, postedWindowOfKstDay } from '../src/lib/source-slot-release'
 import { CYCLES } from '../src/lib/cycle-schedule'
 import { canRequest, newGuardState, recordFailure } from '../src/lib/collect-guard'
 import { failureCodeOf } from '../src/lib/collect-run-record'
 import {
   accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, resetGuardRoot, setGuardRoot, settleRequest,
 } from './lib/collect-guard-store.mjs'
-import { planAutoFetch, type AutoFetchInput } from './lib/micro-seed-supply.mjs'
+import { compareEarlyComments, planAutoFetch, type AutoFetchInput } from './lib/micro-seed-supply.mjs'
 import { boardListUrl, isLoginWallUrl, parsePostedLabel, postedDayOfLabel, type NaverListItem } from './lib/micro-seed-navercafe.mjs'
 import { LoginWallStop, openLanePages, runListPhase, type LaneBrowser } from './lib/navercafe-list-lane.mjs'
 import { safetyFilter } from './lib/micro-seed-safety-filter.mjs'
@@ -43,11 +42,9 @@ const kst = (day: string, hm: string): Date => {
   const [h, mi] = hm.split(':').map(Number) as [number, number]
   return new Date(Date.UTC(y, mo - 1, d, h, mi) - 9 * H)
 }
-const iso = (ms: number | null): string => (ms === null ? 'null' : new Date(ms).toISOString())
 const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
 const COLLECTOR = strip(readFileSync('scripts/micro-seed-collect-navercafe.mts', 'utf8'))
 const LANE = strip(readFileSync('scripts/lib/navercafe-list-lane.mts', 'utf8'))
-const SUPPLY = strip(readFileSync('scripts/lib/micro-seed-supply.mts', 'utf8'))
 const remon = findSource('remonterrace')!
 const miz = findSource('miznett')!
 
@@ -56,132 +53,104 @@ const row = (id: string, label: string, listedAt: Date, extra: Partial<ListRowTi
   sourceArticleId: id, sourcePinned: false,
   sourcePostedAt: parsePostedLabel(label, listedAt), sourcePostedDay: postedDayOfLabel(label, listedAt), ...extra,
 })
-/** 시각 라벨을 못 읽은 줄 */
-const unknownRow = (id: string): ListRowTiming => ({ sourceArticleId: id, sourcePinned: false, sourcePostedAt: null, sourcePostedDay: null })
+const markAt = (maxArticleId: number, at: Date): ListMark => ({ maxArticleId, listedAt: at.toISOString() })
 
 // ─────────────────────────────────────────────────────────
-console.log('\n① 쪽 규칙 — 쪽의 일반 글이 전부 후보 창(지금 − N) 안이면 다음 쪽 · 한 줄이라도 밖이면 멈춤')
+console.log('\n① 쪽 규칙 — 가장 오래된 일반 글이 후보 창보다 오래되면 멈춘다 · 날짜만 아는 줄은 앞 바퀴 표식')
 // ─────────────────────────────────────────────────────────
 {
-  check('전제 — N = 6h(공개 쪽과 같은 상수 `ELIGIBILITY_WINDOW_MS`)', ELIGIBILITY_WINDOW_MS === 6 * H, String(ELIGIBILITY_WINDOW_MS / H))
   const day = '2026-12-05'
   const now = kst(day, '13:20')
-  const nextOf = (rows: ListRowTiming[], page = 1, max = 6, at: Date = now) =>
-    readNextPage({ pageRows: rows, page, maxPages: max, listedAtMs: at.getTime() })
-  check('🔴 전부 창 안(가장 오래된 글 07:30 · 5h50m) → 다음 쪽',
-    nextOf([row('1050', '13:10', now), row('1040', '10:00', now), row('1030', '07:30', now)]))
-  check('🔴 한 줄이라도 창 밖(가운데 07:00 · 6h20m) → 멈춤',
-    !nextOf([row('1050', '13:10', now), row('1030', '07:00', now), row('1060', '13:15', now)]))
-  check('🔴 쓴 지 정확히 N(07:20)은 창 밖 → 멈춤 · 1분 젊으면(07:21) 창 안 → 다음 쪽',
-    !nextOf([row('1030', '07:20', now)]) && nextOf([row('1031', '07:21', now)]))
-  check('고정 글은 쪽 판정에서 뺀다(오래된 공지가 있어도 다음 쪽)',
-    nextOf([row('9', '2020.01.01.', now, { sourcePinned: true }), row('1030', '11:30', now)]))
-  check('쪽 상한에 닿으면 멈춤 · 그 앞 쪽은 다음 쪽', !nextOf([row('1050', '13:10', now)], 6, 6) && nextOf([row('1050', '13:10', now)], 5, 6))
-  check('빈 쪽 · 고정 글뿐인 쪽 → 멈춤', !nextOf([]) && !nextOf([row('9', '13:00', now, { sourcePinned: true })]))
-  check('시각을 못 읽은 줄은 창 밖으로 본다 → 멈춤', !nextOf([row('1050', '13:10', now), unknownRow('1049')]))
-  // 날짜만 아는 줄 — 어린 끝 = min(그날 끝, 목록 시각)
+  const mark = markAt(1000, kst(day, '12:20'))
+  const w = candidateWindowOf(now, mark)
+  check('낮 바퀴 창 시작 = 앞 바퀴 − 1h (11:20)', w.fromMs === kst(day, '11:20').getTime(), new Date(w.fromMs).toISOString())
+  const nextOf = (rows: ListRowTiming[], page = 1, max = 6) =>
+    readNextPage({ pageRows: rows, mark, page, maxPages: max, selection: 'early-comments', window: w })
+  check('🔴 창 안(가장 오래된 글 11:30) → 다음 쪽', nextOf([row('1050', '13:10', now), row('1040', '12:00', now), row('1030', '11:30', now)]))
+  check('🔴 창 밖(가장 오래된 글 11:00) → 멈춤', !nextOf([row('1050', '13:10', now), row('1030', '11:00', now)]))
+  check('고정 글은 쪽 판정에서 뺀다', nextOf([row('9', '2020.01.01.', now, { sourcePinned: true }), row('1030', '11:30', now)]))
+  check('상한 도달 → 멈춤', !nextOf([row('1050', '13:10', now)], 6, 6))
+  check('빈 쪽 → 멈춤', !nextOf([]))
+  // 01:00 — 어제 글은 목록에 날짜만 나온다
   const at01 = kst(day, '01:00')
-  check('🔴 01:00 — 어제 날짜만 줄은 어린 끝(오늘 00:00)에서 1h → 창 안 → 다음 쪽', nextOf([row('5001', '2026.12.04.', at01)], 1, 6, at01))
-  const at0559 = kst(day, '05:59')
-  const at06 = kst(day, '06:00')
-  check('🔴 날짜만 줄의 경계 — 05:59 는 창 안 · 06:00(어린 끝에서 정확히 N)은 창 밖',
-    nextOf([row('5001', '2026.12.04.', at0559)], 1, 6, at0559) && !nextOf([row('5001', '2026.12.04.', at06)], 1, 6, at06))
-  check('후보 창은 공개 쪽 구간 함수(`postedSpanOf`)를 지난다 — 날짜만 줄의 구간이 같다',
-    JSON.stringify(listRowSpanOf(row('5001', '2026.12.04.', at01), at01.getTime()))
-      === JSON.stringify(postedSpanOf({ exactMs: null, window: postedWindowOfKstDay('2026-12-04'), seenAtMs: at01.getTime() })))
-  check('목록 단계가 쪽 규칙을 목록 시각으로 부른다',
-    /readNextPage\(\{ pageRows: read\.items\.map\(d\.timingOf\), page: p, maxPages: lane\.maxListPages, listedAtMs: d\.now\(\)\.getTime\(\) \}\)/.test(LANE))
+  const mark2220 = markAt(5000, kst('2026-12-04', '22:20'))
+  const w01 = candidateWindowOf(at01, mark2220)
+  const dateOnlyNew = row('5001', '2026.12.04.', at01)
+  check('날짜만 + 표식보다 새 글 → 다음 쪽', readNextPage({ pageRows: [dateOnlyNew], mark: mark2220, page: 1, maxPages: 6, selection: 'early-comments', window: w01 }))
+  check('날짜만 + 표식 이하 → 멈춤', !readNextPage({ pageRows: [row('4999', '2026.12.04.', at01)], mark: mark2220, page: 1, maxPages: 6, selection: 'early-comments', window: w01 }))
+  check('날짜만 + 표식 없음 → 멈춤', !readNextPage({ pageRows: [dateOnlyNew], mark: null, page: 1, maxPages: 6, selection: 'early-comments', window: candidateWindowOf(at01, null) }))
+  // 🆕 01:00 fixture — 전날 22:30 날짜만 줄 + 22:20 표식 → 후보 · 04:00 에 같은 줄(01:00 표식 뒤) → 후보 아님
+  const c01 = earlyCandidateOf(dateOnlyNew, w01)
+  check('🔴 01:00 — 전날 22:30 날짜만 줄(22:20 표식 뒤)이 후보에 든다', c01 !== null && c01.ageHours >= 1 && c01.ageHours <= 2.7,
+    JSON.stringify(c01))
+  const at04 = kst(day, '04:00')
+  const w04 = candidateWindowOf(at04, markAt(5100, kst(day, '01:00')))
+  check('🔴 04:00 — 같은 줄은 01:00 표식 이하라 후보가 아니다', earlyCandidateOf(row('5001', '2026.12.04.', at04), w04) === null)
+  // 창 상한 — 앞 목록이 이틀 전이어도 창은 가장 긴 바퀴 간격 + 1h(4h)
+  const stale = candidateWindowOf(now, markAt(10, kst('2026-12-03', '13:20')))
+  check('🔴 창 시작은 지금 − 4h 보다 이르지 않다(앞 목록이 오래돼도)', stale.fromMs >= now.getTime() - 4 * H && EARLY_WINDOW_MAX_MS === 4 * H,
+    `${(now.getTime() - stale.fromMs) / H}h`)
+  check('표식이 없으면 창은 쓴 지 3h', candidateWindowOf(now, null).fromMs === now.getTime() - 3 * H)
+  // newest 쪽 규칙은 옛 동작 그대로
+  check('newest — 쪽이 전부 새 글이면 다음 쪽 · 하나라도 본 글이면 멈춤(옛 규칙)',
+    readNextPage({ pageRows: [row('1050', '13:10', now), row('1001', '12:00', now)], mark, page: 1, maxPages: 3, selection: 'newest', window: null })
+    && !readNextPage({ pageRows: [row('1050', '13:10', now), row('999', '13:00', now)], mark, page: 1, maxPages: 3, selection: 'newest', window: null }))
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 글 아님 · 게시 최신 → 글 번호 · 본문은 고른 순서로')
+console.log('\n② 고르기 — 쓴 지 1h 이상 · 후보 창 안 · 시간당 댓글 순 · 본문은 역순으로')
 // ─────────────────────────────────────────────────────────
 {
   const day = '2026-12-05'
   const now = kst(day, '13:20')
-  const pick = (r: ListRowTiming, commentCount: number | null, at: Date = now): number | null =>
-    pickCandidateOf({ ...r, commentCount }, at.getTime())
-  check('🔴 댓글 0 은 후보가 아니다(창 안이어도)', pick(row('1100', '12:50', now), 0) === null)
-  check('🔴 댓글 수를 못 읽음(null)은 후보가 아니다', pick(row('1100', '12:50', now), null) === null)
-  check('🔴 댓글 1 · 쓴 지 30분 → 후보(최소 나이 없음) · 순서 점 = 게시 시각',
-    pick(row('1100', '12:50', now), 1) === kst(day, '12:50').getTime(), iso(pick(row('1100', '12:50', now), 1)))
-  check('🔴 쓴 지 정확히 N(07:20)은 후보가 아니다 · 1분 젊으면(07:21) 후보',
-    pick(row('900', '07:20', now), 5) === null && pick(row('901', '07:21', now), 5) === kst(day, '07:21').getTime())
-  check('🔴 고정 글은 후보가 아니다(댓글이 많아도) · 창 판정에서도 빠진다',
-    pick(row('1011', '11:50', now, { sourcePinned: true }), 30) === null && !inCandidateWindow(row('1011', '11:50', now, { sourcePinned: true }), now.getTime()))
-  check('시각을 못 읽은 줄은 후보가 아니다', pick(unknownRow('1012'), 9) === null)
-  // 날짜만 아는 줄
-  const at01 = kst(day, '01:00')
-  const d01 = pick(row('5001', '2026.12.04.', at01), 2, at01)
-  check('🔴 01:00 — 어제 날짜만 줄(댓글 2)은 후보 · 순서 점은 그날 구간 가운데(어제 12:00)', d01 === kst('2026-12-04', '12:00').getTime(), iso(d01))
-  const at0630 = kst(day, '06:30')
-  check('🔴 06:30 — 같은 줄은 어린 끝(00:00)에서 6.5h → 후보 아님', pick(row('5001', '2026.12.04.', at0630), 2, at0630) === null)
-  const sameDay = pick({ sourceArticleId: '5002', sourcePinned: false, sourcePostedAt: null, sourcePostedDay: day }, 1, at01)
-  check('🔴 어린 끝은 min(그날 끝, 목록 시각) — 오늘 날짜만 줄을 01:00 에 보면 순서 점은 00:30', sameDay === kst(day, '00:30').getTime(), iso(sameDay))
-  const exact = (id: string, d: string, hm: string): ListRowTiming =>
-    ({ sourceArticleId: id, sourcePinned: false, sourcePostedAt: kst(d, hm).toISOString(), sourcePostedDay: null })
-  const between = planAutoFetch([
-    { sourceArticleId: '7003', score: 0, flags: [], postedOrderAt: iso(listRowSpanOf(exact('7003', '2026-12-04', '11:00'), at01.getTime())!.orderMs) },
-    { sourceArticleId: '7002', score: 0, flags: [], postedOrderAt: iso(d01) },
-    { sourceArticleId: '7001', score: 0, flags: [], postedOrderAt: iso(listRowSpanOf(exact('7001', '2026-12-04', '13:00'), at01.getTime())!.orderMs) },
-  ], { max: 10 })
-  check('🔴 날짜만 줄은 구간 가운데로 정확한 시각 줄 사이에 선다(13:00 → 날짜만 → 11:00)', between.picked.join() === '7001,7002,7003', between.picked.join())
+  const w = candidateWindowOf(now, markAt(1000, kst(day, '12:20')))
+  check('🔴 쓴 지 0.5h 글은 후보가 아니다', earlyCandidateOf(row('1100', '12:50', now), w) === null)
+  check('🔴 낮 바퀴 3.5h 글(09:50)은 후보가 아니다', earlyCandidateOf(row('900', '09:50', now), w) === null)
+  const c = earlyCandidateOf(row('1010', '11:50', now), w)
+  check('낮 바퀴 1.5h 글은 후보 · 나이 1.5h', c !== null && Math.abs(c.ageHours - 1.5) < 1e-9, JSON.stringify(c))
+  const at04 = kst(day, '04:00')
+  const w04 = candidateWindowOf(at04, markAt(5100, kst(day, '01:00')))
+  const c04 = earlyCandidateOf(row('5101', '00:30', at04), w04)
+  check('🔴 04:00 바퀴 00:30 글(3.5h)은 후보', c04 !== null && Math.abs(c04.ageHours - 3.5) < 1e-9, JSON.stringify(c04))
+  check('고정 글은 후보가 아니다', earlyCandidateOf(row('1011', '11:50', now, { sourcePinned: true }), w) === null)
 
-  // 수집기와 같은 길 — 목록 줄 → pickCandidateOf → planAutoFetch(postedOrderAt) → picked 순서로 연다
-  const listed: { r: ListRowTiming; c: number | null }[] = [
-    { r: row('1200', '13:00', now), c: 0 }, // 댓글 0 → 빠짐
-    { r: row('1190', '12:40', now), c: null }, // 못 읽음 → 빠짐
-    { r: row('1180', '12:30', now), c: 1 },
-    { r: row('1170', '12:30', now), c: 7 }, // 같은 시각 → 글 번호
-    { r: row('1160', '09:00', now), c: 40 }, // 댓글이 많아도 시각 순서
-    { r: row('1150', '07:00', now), c: 99 }, // 창 밖
-    { r: row('1140', '12:10', now, { sourcePinned: true }), c: 9 }, // 고정 글
-  ]
-  const inputs: AutoFetchInput[] = listed.flatMap(({ r, c }) => {
-    const at = pick(r, c)
-    return at === null ? [] : [{ sourceArticleId: r.sourceArticleId, score: 0, flags: [], postedOrderAt: iso(at) }]
+  const r = (id: string, comments: number | null, views: number | null, ageHours: number, extra: Partial<AutoFetchInput> = {}): AutoFetchInput => ({
+    sourceArticleId: id, score: 0, flags: [], commentCount: comments, viewCount: views, ageHours,
+    postedFrom: new Date(now.getTime() - ageHours * H).toISOString(), ...extra,
   })
-  const plan = planAutoFetch(inputs, { max: 10 })
-  check('🔴 후보 = 댓글 ≥1 · N 안 · 고정 아님 · 순서 = 게시 최신 → 글 번호(댓글 수는 순서에 없다)', plan.picked.join() === '1170,1180,1160', plan.picked.join())
-  check('🔴 몫이 순위의 앞을 자른다', planAutoFetch(inputs, { max: 2 }).picked.join() === '1170,1180')
-  check('🔴 순서는 점수를 보지 않는다(점수 높은 옛 글이 뒤)',
-    planAutoFetch([
-      { sourceArticleId: '2001', score: 99, flags: [], postedOrderAt: kst(day, '10:00').toISOString() },
-      { sourceArticleId: '2002', score: 0, flags: [], postedOrderAt: kst(day, '11:00').toISOString() },
-    ], { max: 10 }).picked.join() === '2002,2001')
-  check('게시 시각을 모르는 줄은 맨 뒤',
-    planAutoFetch([
-      { sourceArticleId: '3001', score: 0, flags: [], postedOrderAt: null },
-      { sourceArticleId: '3002', score: 0, flags: [], postedOrderAt: kst(day, '08:00').toISOString() },
-    ], { max: 10 }).picked.join() === '3002,3001')
-  check('🔴 계획에 따로 여는 순서가 없다 — 본문은 picked 순서로 연다', Object.keys(plan).sort().join() === 'picked,skipped', Object.keys(plan).join())
-  check('🔴 순위는 공개 쪽과 같은 정렬 하나(`sortBySourceRank` · 게시 순서 점 → 글 번호) — 따로 비교 함수가 없다',
-    /const ordered = sortBySourceRank\(rows, \(r\) => \(\{ latestAtMs: postedMsOf\(r\), tieBreak: r\.sourceArticleId \}\)\)/.test(SUPPLY)
-      && !/\.sort\(/.test(SUPPLY) && !/compareEarlyComments|perHour|openOrder/.test(SUPPLY))
-  check('🔴 수집기가 본문을 고른 순서(plan.picked)로 연다 · 뒤집지 않는다',
-    /for \(const \[idx, id\] of plan\.picked\.entries\(\)\)/.test(COLLECTOR) && !/openOrder/.test(COLLECTOR)
-      && (() => {
-        // 고르기 ~ 본문 열기 사이에 순서를 바꾸는 손이 없다
-        const seg = COLLECTOR.slice(COLLECTOR.indexOf('const plan = planAutoFetch('), COLLECTOR.indexOf('detailRequests += 1'))
-        return seg.length > 0 && !/\.reverse\(\)|\.sort\(|toReversed|toSorted/.test(seg)
-      })())
-  check('🔴 수집기가 후보를 고르는 한 줄로 정한다 — 댓글을 못 읽은 줄은 null 로 넘긴다',
-    /const at = pickCandidateOf\(\{/.test(COLLECTOR)
-      && /commentCount: r\.sourceCommentCountRead \? r\.sourceCommentCount : null,\s*\}, listedAtMs\)/.test(COLLECTOR)
-      && /const listedAtMs = Date\.parse\(listedAtIso\)/.test(COLLECTOR)
-      && /const pool = eligible\.filter\(\(r\) => orderAt\.has\(r\.sourceArticleId\)\)/.test(COLLECTOR))
-  check('🔴 수집기가 순서 점을 planAutoFetch 에 넘기고 몫만 준다',
-    /postedOrderAt: new Date\(orderAt\.get\(r\.sourceArticleId\)!\)\.toISOString\(\)/.test(COLLECTOR) && /\{ max: q\.quota \}/.test(COLLECTOR)
-      && !/postedFrom|earlyCandidateOf|candidateWindowOf|isNewSince|postedAfterOf/.test(COLLECTOR))
+  const rows = [
+    r('a', 6, 100, 2), // 3/h
+    r('b', 4, 50, 1), // 4/h
+    r('c', 3, 90, 1), // 3/h · 조회 90/h
+    r('d', 6, 100, 2, { postedFrom: new Date(now.getTime() - 2 * H + 60_000).toISOString() }), // a 와 동점 · 1분 늦게 씀
+    r('e', null, 900, 1.5), // 댓글 못 읽음
+    r('f', 0, 10, 3),
+  ]
+  const plan = planAutoFetch(rows, { max: 10, order: 'early-comments' })
+  check('🔴 시간당 댓글 순 · 동점은 조회/h → 최신 · 댓글 미상은 뒤', plan.picked.join() === 'b,c,d,a,f,e', plan.picked.join())
+  check('🔴 여는 순서 = 고른 순위의 역순(가장 좋은 글을 마지막에)', plan.openOrder.join() === [...plan.picked].reverse().join(), plan.openOrder.join())
+  const cut = planAutoFetch(rows, { max: 2, order: 'early-comments' })
+  check('몫이 순위의 앞을 자른다 · 여는 순서는 그 둘의 역순', cut.picked.join() === 'b,c' && cut.openOrder.join() === 'c,b', `${cut.picked} / ${cut.openOrder}`)
+  check('비교는 점수를 보지 않는다', compareEarlyComments(r('x', 5, 0, 1, { score: 0 }), r('y', 1, 0, 1, { score: 99 })) < 0)
+  // 🔴 원천 순위 정본(발행 · 적재 · 재시도가 같이 쓴다)은 바이트 그대로
+  const rel = readFileSync('src/lib/source-slot-release.ts', 'utf8')
+  const at = rel.indexOf('export function sortBySourceRank')
+  let depth = 0
+  let end = rel.indexOf('{', rel.indexOf(')', at))
+  for (; end < rel.length; end += 1) { if (rel[end] === '{') depth += 1; else if (rel[end] === '}') { depth -= 1; if (depth === 0) break } }
+  const hash = createHash('sha256').update(rel.slice(at, end + 1)).digest('hex')
+  check('🔴 sortBySourceRank 는 바뀌지 않았다(origin/main 120fec32 의 함수 바이트)', hash === '40096be8b7121b55159d75dfdcea565c3061f1005d074bcbef1a1467e93a5d6e', hash)
+  check('수집기가 본문을 여는 순서는 openOrder 다', /for \(const \[idx, id\] of plan\.openOrder\.entries\(\)\)/.test(COLLECTOR))
+  check('수집기가 고르는 방식을 planAutoFetch 에 넘긴다', /\{ max: q\.quota, order: lane\.selection \}/.test(COLLECTOR))
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 어제 기록은 예약 · ok · 어제만')
+console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 어제 기록은 같은 고르는 방식만')
 // ─────────────────────────────────────────────────────────
 {
   const ceilings = COLLECT_SOURCES.map((s) => detailCeilingPerDay(s))
   const members = COLLECT_SOURCES.map((s) => CYCLES.length * overheadPerCycle(s) + memberChecksPerDay(s))
-  check('🔴 바퀴 몫에 목록이 없다(회원 확인만)', COLLECT_SOURCES.every((s) => overheadPerCycle(s) === (s.memberCheck === 'everyCycle' ? 1 : 0)))
+  check('🔴 early-comments 바퀴 몫에 목록이 없다(회원 확인만)', COLLECT_SOURCES.every((s) => overheadPerCycle(s) === (s.memberCheck === 'everyCycle' ? 1 : 0)))
   // (2026-12-07 23:50 바퀴) 바퀴마다 회원 확인하는 출처 B · C 가 하루 한 번씩 더 확인한다 — 계정 합 300 은 그대로 · 본문 272 → 270
   check('🔴 계정 본문 상한 270(출처 A 109 · B 66 · C 56 · D 39) + 회원 확인 30 = 300',
     ceilings.join() === '109,66,56,39' && members.reduce((a, b) => a + b, 0) === 30
@@ -196,7 +165,8 @@ console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 
   setGuardRoot(dir)
   try {
     const day = '2026-12-06'
-    const ok = async (): Promise<{ status: () => number }> => ({ status: () => 200 })
+    let listGotos = 0
+    const ok = async (): Promise<{ status: () => number }> => { listGotos += 0; return { status: () => 200 } }
     const perCafe = new Map<string, { list: number; body: number; member: number }>()
     // 회차마다 후보가 넘친다고 둔다(가장 바쁜 날) — 몫은 남은 예산이 자른다
     for (const [ci, c] of CYCLES.entries()) {
@@ -233,41 +203,48 @@ console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 
     rmSync(dir, { recursive: true, force: true })
   }
 
-  // 🔴 어제 기록 — 예약 · ok · 숫자 · 어제(KST)만. 옛 기록에 남은 `selection` 칸은 보지 않는다(파일에서 읽은 그대로의 모양)
+  // 🆕 어제 기록이 다른 고르는 방식이면 무시 — 바꾼 첫날 01:00 몫이 한 바퀴로 쏠리지 않는다
   const today01 = kst('2026-12-06', '01:00')
-  const yRec = (minute: number, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
-    trigger: 'schedule', status: 'ok', startedAt: new Date(kst('2026-12-05', '00:00').getTime() + minute * 60_000 + 60_000).toISOString(),
-    newSincePrevious: 15, ...extra,
-  })
-  const runs = JSON.parse(JSON.stringify([
-    ...CYCLES.map((c, i) => yRec(c.minute, { selection: i % 2 === 0 ? 'newest' : 'early-comments' })),
-    { ...yRec(CYCLES[3]!.minute), startedAt: new Date(today01.getTime() - 60_000).toISOString(), newSincePrevious: 500 }, // 오늘(00:59 KST)
-    yRec(CYCLES[4]!.minute, { trigger: 'manual', newSincePrevious: 500 }),
-    yRec(CYCLES[5]!.minute, { status: 'failed', newSincePrevious: 500 }),
-    yRec(CYCLES[6]!.minute, { newSincePrevious: null }),
-    { ...yRec(CYCLES[7]!.minute), startedAt: new Date(kst('2026-12-04', '12:00').getTime()).toISOString(), newSincePrevious: 500 }, // 그제
-  ])) as CycleRunLite[]
-  const hist = cycleHistoryOf(runs, today01)
-  check('🔴 어제 예약 · ok · 숫자 기록만 읽는다 — 오늘 · 그제 · 수동 · 실패 · 숫자 없음은 빠지고 옛 selection 칸은 거르지 않는다',
-    hist.length === CYCLES.length && hist.every((h) => h.newSincePrevious === 15), JSON.stringify(hist.map((h) => h.newSincePrevious)))
-  const later = expectedLaterNew(hist, 61)
-  check('어제 기록이 남은 바퀴 예상이 된다(01:00 뒤 13바퀴 × 15 = 195)', later === (CYCLES.length - 1) * 15, String(later))
+  const yesterdayNewest: CycleRunLite[] = CYCLES.map((c) => ({
+    trigger: 'schedule', status: 'ok', startedAt: new Date(kst('2026-12-05', '00:00').getTime() + c.minute * 60_000 + 60_000).toISOString(),
+    newSincePrevious: 15, // 옛 기록 — selection 칸 없음(= newest)
+  }))
+  const histEarly = cycleHistoryOf(yesterdayNewest, today01, 'early-comments')
+  const histNewest = cycleHistoryOf(yesterdayNewest, today01, 'newest')
+  check('옛 기록(selection 없음)은 newest 로 읽는다', histEarly.length === 0 && histNewest.length === CYCLES.length)
+  const budget = detailCeilingPerDay(remon)
   const first = cycleDetailQuota({
     dailyLimit: remon.dailyRequests, usedToday: 1, accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: 3,
-    cyclesAfter: cyclesAfterMinute(61), overheadPerCycle: overheadPerCycle(remon), newCount: 150, expectedLater: later,
+    cyclesAfter: cyclesAfterMinute(61), overheadPerCycle: overheadPerCycle(remon), newCount: 150,
+    expectedLater: expectedLaterNew(histEarly, 61),
   })
-  check('🔴 바꾼 첫날(어제는 옛 단위) 01:00 몫도 후보 수 · 남은 본문을 넘지 않고 0 이 아니다',
-    first.quota >= 1 && first.quota <= 150 && first.quota <= first.detailLeft && first.quota < detailCeilingPerDay(remon),
-    `${first.quota} / 남은 ${first.detailLeft} · ${first.reason}`)
-  check('🔴 수집기가 어제 기록을 고르는 방식 없이 읽는다 · 회차 기록에 selection 을 남기지 않는다',
-    /cycleHistoryOf\(collapseByRunId\(readRunRecords\(GUARD_SOURCE\)\), nowAt\)/.test(COLLECTOR)
-      && /markRun\(\{ listFallback: phase\.listFallback, listPages: phase\.pagesRead \}\)/.test(COLLECTOR)
-      && !/\bselection\b/.test(COLLECTOR)
-      && !/\bselection\b/.test(strip(readFileSync('src/lib/collect-run-record.ts', 'utf8'))))
+  check('🔴 바꾼 첫날 01:00 레몬 몫 ≤ 하루 본문 몫의 25%', first.quota <= budget * 0.25, `${first.quota} / ${budget}`)
+  // 되돌린 날 — 레몬 newest 하루 본문은 옛 값과 같다
+  const oldOverhead = 1 // origin/main: maxListPages 1 + daily 회원 확인(바퀴 몫 밖)
+  const oldCeiling = remon.dailyRequests - CYCLES.length * oldOverhead - 1
+  const simDay = (overhead: number): number => {
+    let used = 1
+    let bodies = 0
+    for (const c of CYCLES) {
+      used += overhead
+      const q = cycleDetailQuota({ dailyLimit: remon.dailyRequests, usedToday: used, accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: used,
+        cyclesAfter: cyclesAfterMinute(c.minute + 1), overheadPerCycle: overhead, newCount: 15, expectedLater: null }).quota
+      used += q
+      bodies += q
+    }
+    return bodies
+  }
+  check('🔴 되돌린 날(newest) 레몬 하루 본문 상한 · 모의가 옛 값과 같다',
+    detailCeilingPerDay(remon, 'newest') === oldCeiling && overheadPerCycle(remon, 'newest') === oldOverhead
+      && simDay(overheadPerCycle(remon, 'newest')) === simDay(oldOverhead),
+    `${detailCeilingPerDay(remon, 'newest')} vs ${oldCeiling}`)
+  check('수집기가 어제 기록을 그 회차의 고르는 방식으로 거른다',
+    /cycleHistoryOf\(collapseByRunId\(readRunRecords\(GUARD_SOURCE\)\), nowAt, lane\.selection\)/.test(COLLECTOR)
+      && /markRun\(\{ selection: lane\.selection, listFallback: phase\.listFallback/.test(COLLECTOR))
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n④ 로그인 없는 창 — storageState 0 · 두 창 · 차단기 묶음 · 목록 막힘이면 그 회차만 같은 게시판 계정 창 1쪽')
+console.log('\n④ 로그인 없는 창 — storageState 0 · 두 창 · 차단기 묶음 · 목록 막힘이면 그 회차만 newest')
 // ─────────────────────────────────────────────────────────
 type FakePage = { id: string; goto: (u: string) => Promise<{ status: () => number }>; url: () => string }
 const makeBrowser = () => {
@@ -283,11 +260,14 @@ const makeBrowser = () => {
 }
 {
   const e = makeBrowser()
-  const lp = await openLanePages(e.browser, { sessionPath: '/s.json' })
-  check('🔴 늘 창 둘 — 목록 창 context 에 storageState 가 없다 · 계정 창에는 있다',
+  const lp = await openLanePages(e.browser, { selection: 'early-comments', sessionPath: '/s.json' })
+  check('🔴 early — 목록 창 context 에 storageState 가 없다 · 계정 창에는 있다',
     e.contexts.length === 2 && e.contexts.filter((o) => 'storageState' in o).length === 1
       && e.contexts.some((o) => !('storageState' in o)), JSON.stringify(e.contexts))
   check('🔴 두 창이 같은 page 를 쓰지 않는다', lp.listPage !== lp.accountPage)
+  const n = makeBrowser()
+  const np = await openLanePages(n.browser, { selection: 'newest', sessionPath: '/s.json' })
+  check('newest — 계정 창 하나(옛 동작)', n.contexts.length === 1 && 'storageState' in n.contexts[0]! && np.listPage === np.accountPage)
   check('수집기 본문 · 회원 확인은 계정 창 · 계정 장부로 연다',
     /await open\(accountPage, ARTICLE_URL\(CAFE_ID, id\), GUARD_SOURCE\)/.test(COLLECTOR)
       && /await open\(accountPage, CAFE_HOME_URL\(CAFE_ID\), GUARD_SOURCE\)/.test(COLLECTOR)
@@ -296,7 +276,6 @@ const makeBrowser = () => {
   check('🔴 --list-probe 는 로그인 없는 창 목록만 — 계정 창 · 회원 확인 · 본문 · 파일 쓰기 0',
     probe.length > 0 && /openAnonymousPage\(browser\)/.test(probe) && /open\(page, url, LIST_GUARD_SOURCE\)/.test(probe)
       && !/openLanePages|storageState|sessionPath|ARTICLE_URL|CAFE_HOME_URL|\bGUARD_SOURCE\b|writeJsonl|appendRunRecord|appendDetailLedger|markRun/.test(probe.replace(/LIST_GUARD_SOURCE/g, 'L')))
-  check('🔴 --list-probe 는 정기 회차와 같은 고르는 한 줄로 센다', /pickCandidateOf\(/.test(probe) && /inCandidateWindow\(/.test(probe))
   check('🔴 --list-probe 실패는 알림 · 회차 기록 없이 exit 1 — 하루 한 번 알림 키를 확인 실행이 쓰지 않는다',
     !/notifySessionAlert|finishRun|fail\(/.test(probe) && (() => {
       // 바깥 catch(마지막 catch ~ finally) 가 던지지 않고 exit 1 로 끝내야 한다
@@ -308,13 +287,12 @@ const makeBrowser = () => {
       && COLLECTOR.indexOf('if (LIST_PROBE) {') < COLLECTOR.indexOf('const sv = judgeSession('))
 }
 
-/** 목록 단계 한 회차 — 실제 보호장치(임시 장부) · 가짜 page. 목록 줄은 전부 같은 게시 라벨이다 */
+/** 목록 단계 한 회차 — 실제 보호장치(임시 장부) · 가짜 page */
 async function phaseRun(o: {
+  selection: 'early-comments' | 'newest'
   listStatus?: number
   listUrlAfter?: string
   listItems?: number
-  /** 목록 줄의 게시 라벨 — 기본 13:00(13:20 에 본 목록 · 창 안) */
-  label?: string
   pre?: (now: Date) => Promise<void>
 }) {
   const now = kst('2026-12-06', '13:20')
@@ -329,15 +307,16 @@ async function phaseRun(o: {
   }
   const items = (n: number, lane: CollectLane): NaverListItem[] => Array.from({ length: n }, (_, i) => ({
     sourceArticleId: String(9000 - i), sourceUrl: 'u', originalTitle: 't', sourceCommentCount: 1, sourceCommentCountRead: true,
-    sourcePostedLabel: o.label ?? '13:00', sourceViewCount: 10, sourceBoardName: lane.boardLabel, sourcePinned: false, sourceMenuId: lane.menuId,
+    sourcePostedLabel: '13:00', sourceViewCount: 10, sourceBoardName: lane.boardLabel, sourcePinned: false, sourceMenuId: lane.menuId,
   }))
   let err: unknown = null
   let res: Awaited<ReturnType<typeof runListPhase<FakePage>>> | null = null
   try {
     res = await runListPhase<FakePage>({
-      cafe: miz, listPage, accountPage, navigate,
+      cafe: miz, selection: o.selection, listPage, accountPage, navigate,
       readList: async (page, _p, lane) => ({ items: page.id === 'list' ? items(o.listItems ?? 3, lane) : items(3, lane), probes: [] }),
       timingOf: (i) => ({ sourceArticleId: i.sourceArticleId, sourcePinned: i.sourcePinned, sourcePostedAt: parsePostedLabel(i.sourcePostedLabel, now), sourcePostedDay: null }),
+      markOf: () => markAt(8000, kst('2026-12-06', '12:20')),
       memberCheck: async () => { member += 1; await navigate(accountPage, 'https://cafe.naver.com/home', sourceIdOf(miz.id)) },
       now: () => now, pause: async () => {}, log: () => {}, timedOut: () => false,
     })
@@ -353,45 +332,35 @@ const openBreaker = async (source: GuardSourceId, now: Date): Promise<void> => {
   await settleRequest(source, now, { ok: false, cls: 'FORBIDDEN' })
 }
 {
-  check('전제 — 미즈넷 쪽 상한 2 · 게시판 771', miz.maxListPages === 2 && miz.menuId === '771')
-  const normal = await withGuard(() => phaseRun({}))
-  const listCalls = normal.calls.filter((c) => c.page === 'list')
-  check('🔴 목록은 list 창 · navercafe-list 장부 · size=50 · 표의 게시판 · 그 뒤 회원 확인(계정 창)',
-    normal.res !== null && normal.calls[0]!.page === 'list' && listCalls.every((c) => c.source === 'navercafe-list:miznett'
-      && c.url.endsWith(`&size=${LIST_PAGE_SIZE}`) && c.url.includes('/menus/771?'))
+  const normal = await withGuard(() => phaseRun({ selection: 'early-comments' }))
+  check('🔴 early — 목록은 list 창 · navercafe-list 장부 · size=50 · 그 뒤 회원 확인(계정 창)',
+    normal.res !== null && normal.calls[0]!.page === 'list' && normal.calls[0]!.source === 'navercafe-list:miznett'
+      && normal.calls[0]!.url.endsWith('&size=50') && normal.calls[0]!.url.includes('/menus/771?')
       && normal.calls.at(-1)!.page === 'account' && normal.calls.at(-1)!.source === 'navercafe:miznett' && normal.member === 1
-      && normal.res.lane.listContext === 'anonymous' && !normal.res.lane.listOnAccount && normal.res.listFallback === null,
+      && normal.res.lane.selection === 'early-comments' && normal.res.listFallback === null,
     JSON.stringify(normal.calls))
-  check('🔴 쪽이 전부 창 안이면 쪽 상한(2)까지 읽는다', normal.res?.pagesRead === 2 && listCalls.length === 2
-    && listCalls[1]!.url.includes('page=2&'), JSON.stringify(listCalls))
-  const stale = await withGuard(() => phaseRun({ label: '06:00' }))
-  check('🔴 쪽에 창 밖 글(06:00 · 7h20m)이 있으면 1쪽에서 멈춘다', stale.res?.pagesRead === 1
-    && stale.calls.filter((c) => c.page === 'list').length === 1, JSON.stringify(stale.calls))
-  const listOpen = await withGuard(() => phaseRun({ pre: (now) => openBreaker('navercafe-list:miznett', now) }))
+  const listOpen = await withGuard(() => phaseRun({ selection: 'early-comments', pre: (now) => openBreaker('navercafe-list:miznett', now) }))
   check('🔴 목록 차단기 열림 → 회원 확인 · 계정 요청 0(대체하지 않는다)',
     listOpen.err instanceof GuardedNavigationError && listOpen.err.phase === 'reserve' && listOpen.member === 0 && listOpen.calls.length === 0,
     `${String(listOpen.err)} · 호출 ${listOpen.calls.length}`)
-  const accOpen = await withGuard(() => phaseRun({ pre: (now) => openBreaker('navercafe:miznett', now) }))
+  const accOpen = await withGuard(() => phaseRun({ selection: 'early-comments', pre: (now) => openBreaker('navercafe:miznett', now) }))
   check('🔴 계정 차단기 열림 → 목록 요청 0', accOpen.err instanceof GuardedNavigationError && accOpen.calls.length === 0 && accOpen.member === 0,
     `${String(accOpen.err)} · 호출 ${accOpen.calls.length}`)
-  const wall = await withGuard(() => phaseRun({ listUrlAfter: 'https://nid.naver.com/nidlogin.login' }))
-  const wallAccountList = wall.calls.filter((c) => c.page === 'account' && c.url.includes('/menus/'))
-  check('🔴 목록 막힘(로그인 화면) → 그 회차만 같은 게시판(771)을 계정 창 · 계정 장부로 1쪽 + LIST_ANON_BLOCKED',
-    wall.err === null && wall.res?.listFallback === 'LIST_ANON_BLOCKED' && wall.res.lane.listContext === 'account' && wall.res.lane.listOnAccount
-      && wall.res.lane.menuId === '771' && wall.res.lane.maxListPages === 1 && wall.res.pagesRead === 1 && wall.member === 1
-      && wallAccountList.length === 1 && wallAccountList[0]!.source === 'navercafe:miznett'
-      && wallAccountList[0]!.url === `https://cafe.naver.com/f-e/cafes/${miz.cafeNo}/menus/771?viewType=L&page=1&size=${LIST_PAGE_SIZE}`,
+  const wall = await withGuard(() => phaseRun({ selection: 'early-comments', listUrlAfter: 'https://nid.naver.com/nidlogin.login' }))
+  check('🔴 목록 막힘(로그인 화면) → 그 회차 newest(계정 창 · 옛 게시판 0 · 1쪽) + LIST_ANON_BLOCKED',
+    wall.err === null && wall.res?.listFallback === 'LIST_ANON_BLOCKED' && wall.res.lane.selection === 'newest'
+      && wall.calls.filter((c) => c.page === 'account' && c.url.includes('/menus/0?viewType=L&page=1')).length === 1
+      && !wall.calls.some((c) => c.page === 'account' && c.url.includes('size=')),
     `${String(wall.err)} · ${JSON.stringify(wall.calls)}`)
-  check('🔴 대체 길은 쪽이 전부 창 안이어도 1쪽에서 멈춘다(계정 창 몫)', !wall.calls.some((c) => c.page === 'account' && c.url.includes('page=2')))
   check('🔴 LIST_ANON_BLOCKED 는 실패 코드가 아니다 — 세션 실패(LOGIN_WALL)로 기록 · 알림하지 않는다',
     /listFallback: phase\.listFallback/.test(COLLECTOR) && !/failureCodeOf\([^)]*LIST_ANON/.test(COLLECTOR)
       && failureCodeOf({ blockedBy: null, loginWall: false, message: 'LIST_ANON_BLOCKED' }) !== 'LOGIN_WALL'
       && /if \(e instanceof LoginWallStop\) return '로그인 화면'/.test(LANE))
-  const empty = await withGuard(() => phaseRun({ listItems: 0 }))
-  check('목록 막힘(빈 목록) → 계정 창 대체', empty.res?.listFallback === 'LIST_ANON_BLOCKED' && empty.res.items.length === 3 && empty.res.lane.listContext === 'account')
-  const once429 = await withGuard(() => phaseRun({ listStatus: 429 }))
-  check('429 한 번(차단기 아직 닫힘) → 계정 창 대체가 돈다', once429.res?.listFallback === 'LIST_ANON_BLOCKED' && once429.calls.some((c) => c.page === 'account' && c.url.includes('/menus/771?')))
-  const forbidden = await withGuard(() => phaseRun({ listStatus: 403 }))
+  const empty = await withGuard(() => phaseRun({ selection: 'early-comments', listItems: 0 }))
+  check('목록 막힘(빈 목록) → newest 대체', empty.res?.listFallback === 'LIST_ANON_BLOCKED' && empty.res.items.length === 3)
+  const once429 = await withGuard(() => phaseRun({ selection: 'early-comments', listStatus: 429 }))
+  check('429 한 번(차단기 아직 닫힘) → newest 대체가 돈다', once429.res?.listFallback === 'LIST_ANON_BLOCKED' && once429.calls.some((c) => c.page === 'account'))
+  const forbidden = await withGuard(() => phaseRun({ selection: 'early-comments', listStatus: 403 }))
   check('🔴 403(목록 차단기 열림) → 대체 요청도 보호장치가 막는다 · 계정 요청 0',
     forbidden.err instanceof GuardedNavigationError && forbidden.err.blockedBy === 'FORBIDDEN'
       && forbidden.calls.filter((c) => c.page === 'account').length === 0, `${String(forbidden.err)} · ${JSON.stringify(forbidden.calls)}`)
@@ -456,43 +425,52 @@ console.log('\n⑦ 공지 줄 — 공백 종류 맞추기 · 두 회차에서 �
     && /cafe-notice-lines-\$\{CAFE_ID\}\.json/.test(COLLECTOR))
 }
 
-
 // ─────────────────────────────────────────────────────────
-console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 길과 막힌 회차의 계정 창 1쪽 둘뿐 · 순위는 옛 최신순 결과 그대로')
+console.log('\n⑧ 되돌림 — selection: newest 면 목록 · 쪽 · 고르기 · 몫이 origin/main 과 같다')
 // ─────────────────────────────────────────────────────────
 {
-  check('🔴 카페 표에 고르는 방식(selection) · 되돌림(newest) 칸이 없다',
-    COLLECT_SOURCES.every((s) => !('selection' in s) && !('newest' in s)))
-  check('🔴 표의 길 = 로그인 없는 창 · 표의 게시판 · 50줄 쪽 · 쪽 상한', COLLECT_SOURCES.every((s) => {
+  const oldMenu: Record<string, string> = { remonterrace: '23', miznett: '0', cosmania: '3', wgang: '0' }
+  const back = COLLECT_SOURCES.map((s): CollectSourceRow => ({ ...s, selection: 'newest' }))
+  check('🔴 newest 목록 주소 = 옛 주소(옛 게시판 · size 없음)', back.every((s) => {
     const lane = laneOf(s)
     return boardListUrl({ cafeNo: s.cafeNo, menuId: lane.menuId, pageSize: lane.pageSize }, 1)
-      === `https://cafe.naver.com/f-e/cafes/${s.cafeNo}/menus/${s.menuId}?viewType=L&page=1&size=50`
-      && lane.maxListPages === s.maxListPages && lane.listContext === 'anonymous' && !lane.listOnAccount && lane.boardLabel === s.boardLabel
+      === `https://cafe.naver.com/f-e/cafes/${s.cafeNo}/menus/${oldMenu[s.id]}?viewType=L&page=1` && lane.maxListPages === 1
+      && lane.listContext === 'account' && lane.listOnAccount
   }))
-  check('🔴 대체 길 = 같은 게시판 · 계정 창 · 계정 장부 · 1쪽', COLLECT_SOURCES.every((s) => {
-    const f = accountFallbackLaneOf(s)
-    return f.menuId === s.menuId && f.boardLabel === s.boardLabel && f.pageSize === LIST_PAGE_SIZE
-      && f.maxListPages === 1 && f.listContext === 'account' && f.listOnAccount
-  }))
-  // origin/main 120fec32 의 planAutoFetch(newest)가 같은 입력에 낸 결과 — 고르는 한 줄의 순위(게시 최신 → 글 번호)와 같다
+  // (2026-12-07) 14바퀴 — 바퀴 하나가 계정 창 목록 · 회원 확인을 한 번 더 쓴다(13바퀴 때 96 · 54 · 44 · 26)
+  check('newest 몫 상한(14바퀴) = 95 · 52 · 42 · 25', back.map((s) => detailCeilingPerDay(s)).join() === '95,52,42,25', back.map((s) => detailCeilingPerDay(s)).join())
+  // origin/main 120fec32 의 planAutoFetch 가 같은 입력에 낸 결과(이 PR 을 만들 때 옛 코드로 뽑아 박았다)
   const rows: AutoFetchInput[] = [
-    { sourceArticleId: '5101', score: 40, flags: [], postedOrderAt: '2026-12-05T04:10:00.000Z' },
-    { sourceArticleId: '5100', score: 10, flags: [], postedOrderAt: '2026-12-05T03:40:00.000Z' },
-    { sourceArticleId: '5090', score: 55, flags: [], postedOrderAt: '2026-12-05T02:40:00.000Z' },
-    { sourceArticleId: '5080', score: 20, flags: ['hanjaLanguageFit'], postedOrderAt: '2026-12-05T02:00:00.000Z' },
-    { sourceArticleId: '5070', score: 20, flags: [], postedOrderAt: '2026-12-05T01:40:00.000Z', alreadyInVault: true },
-    { sourceArticleId: '5060', score: 63, flags: [], postedOrderAt: null },
-    { sourceArticleId: '5050', score: 8, flags: [], postedOrderAt: '2026-12-05T01:40:00.000Z' },
+    { sourceArticleId: '5101', score: 40, flags: [], postedFrom: '2026-12-05T04:10:00.000Z', commentCount: 1, viewCount: 30, ageHours: 0.5 },
+    { sourceArticleId: '5100', score: 10, flags: [], postedFrom: '2026-12-05T03:40:00.000Z', commentCount: 9, viewCount: 80, ageHours: 1 },
+    { sourceArticleId: '5090', score: 55, flags: [], postedFrom: '2026-12-05T02:40:00.000Z', commentCount: 4, viewCount: 120, ageHours: 2 },
+    { sourceArticleId: '5080', score: 20, flags: ['hanjaLanguageFit'], postedFrom: '2026-12-05T02:00:00.000Z', commentCount: 20, viewCount: 300, ageHours: 2.7 },
+    { sourceArticleId: '5070', score: 20, flags: [], postedFrom: '2026-12-05T01:40:00.000Z', commentCount: 12, viewCount: 90, ageHours: 3, alreadyInVault: true },
+    { sourceArticleId: '5060', score: 63, flags: [], postedFrom: null, commentCount: null, viewCount: null, ageHours: null },
+    { sourceArticleId: '5050', score: 8, flags: [], postedFrom: '2026-12-05T01:40:00.000Z', commentCount: 0, viewCount: 5, ageHours: 3 },
   ]
   const golden: Record<number, { picked: string; skipped: string }> = {
     1: { picked: '5101', skipped: '5100:OVER_MAX,5090:OVER_MAX,5080:SKIP_FLAG,5050:OVER_MAX,5070:ALREADY_IN_VAULT,5060:OVER_MAX' },
     3: { picked: '5101,5100,5090', skipped: '5080:SKIP_FLAG,5050:OVER_MAX,5070:ALREADY_IN_VAULT,5060:OVER_MAX' },
     10: { picked: '5101,5100,5090,5050,5060', skipped: '5080:SKIP_FLAG,5070:ALREADY_IN_VAULT' },
   }
-  check('🔴 고르기 · 건너뛰기 = origin/main 최신순 결과(몫 1 · 3 · 10)', [1, 3, 10].every((max) => {
-    const p = planAutoFetch(rows, { max })
+  check('🔴 newest 고르기 = origin/main 결과 · 여는 순서 = 고른 순서', [1, 3, 10].every((max) => {
+    const p = planAutoFetch(rows, { max, order: 'newest' })
+    const d = planAutoFetch(rows, { max })
     return p.picked.join() === golden[max]!.picked && p.skipped.map((x) => `${x.sourceArticleId}:${x.reason}`).join() === golden[max]!.skipped
-  }), [1, 3, 10].map((max) => planAutoFetch(rows, { max }).picked.join()).join(' / '))
+      && p.openOrder.join() === p.picked.join() && d.picked.join() === p.picked.join()
+  }))
+  const early = planAutoFetch(rows, { max: 3, order: 'early-comments' })
+  check('같은 입력에서 early-comments 는 다른 순서를 낸다(시간당 댓글 9 → 2 · 2 는 조회/h 같아 최신)', early.picked.join() === '5100,5101,5090', early.picked.join())
+  const nb = makeBrowser()
+  const back0 = laneOf(back[0]!)
+  const lp = await openLanePages(nb.browser, { selection: back0.selection, sessionPath: '/s.json' })
+  check('🔴 newest 는 로그인 없는 창을 쓰지 않는다', nb.contexts.every((o) => 'storageState' in o) && lp.listPage === lp.accountPage)
+  const n = await withGuard(() => phaseRun({ selection: 'newest' }))
+  check('🔴 newest 목록 단계 = 회원 확인 → 계정 창 목록(옛 게시판) · 목록 장부 0',
+    n.res?.lane.selection === 'newest' && n.calls[0]!.url === 'https://cafe.naver.com/home'
+      && n.calls.slice(1).every((c) => c.page === 'account' && c.source === 'navercafe:miznett' && c.url.includes('/menus/0?') && !c.url.includes('size='))
+      && !n.calls.some((c) => c.source === 'navercafe-list:miznett'), JSON.stringify(n.calls))
 }
 
 // ─────────────────────────────────────────────────────────
@@ -505,7 +483,8 @@ console.log('\n⑨ fixture 는 실측 꼴을 넘지 않는다 · 카페 표')
   const photoShare = listPage.filter((x) => x.photos > 0).length / listPage.length
   check('쪽당 줄 ≤ 50 · 레몬 댓글 중앙 ≈ 5 · 사진 비율 16~59%', listPage.length <= 50 && median === 5 && photoShare >= 0.16 && photoShare <= 0.59,
     `${listPage.length} · ${median} · ${photoShare}`)
-  check('카페 표 — 미즈넷은 수다♡일상(771)', miz.menuId === '771')
+  check('카페 표 — 넷 다 early-comments · 미즈넷 771(newest 는 0)', COLLECT_SOURCES.every((s) => s.selection === 'early-comments')
+    && miz.menuId === '771' && miz.newest.menuId === '0')
   check('카페 표 — 쪽 상한 레몬 6 · 나머지 2', COLLECT_SOURCES.map((s) => s.maxListPages).join() === '6,2,2,2')
 }
 
