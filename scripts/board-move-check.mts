@@ -99,8 +99,9 @@ console.log('\n■ 3. 트랜잭션 — 바꾸는 값은 boardType 하나 · 자�
     /readBoardMoveFacts\(tx, input\.postId\)/.test(tx) && /judgeBoardMove\(facts, input\.to\)/.test(tx))
   check('🔴 OperatorWriteLog · 오리지널 큐 · Persona 후보 · 자동 READY · 단계 결정을 쓰지 않는다',
     !/(operatorWriteLog|originalPostApprovalQueue|personaApprovalQueue|autoReadyAudit|stageDecision)\.(create|update|updateMany|upsert|delete|deleteMany)/.test(tx))
-  check('/best — 맞출 기록이 없다(2026-12-12 D · 읽을 때 센다) — 옛 입성 기록 쓰기 0',
-    !/syncBestEligibility|bestSelection|bestReactionWeight/.test(tx))
+  check('/best — syncBestEligibility(tx) 를 boardType 변경 뒤에 한 번',
+    (tx.match(/syncBestEligibility\(tx, input\.postId\)/g) ?? []).length === 1
+    && tx.indexOf('syncBestEligibility(tx') > tx.indexOf('tx.post.updateMany('))
   check('다시 시도하지 않는다(두 번 이동 방지)', !/for \(|while \(|retry|attempt/i.test(tx))
 }
 

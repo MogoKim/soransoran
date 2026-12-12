@@ -8,7 +8,7 @@
  *     매거진(지금 · 목표) · 이상한 값 · 같은 게시판 · 없는 글 · 숨김 · 삭제 · 화면이 본 게시판과 다름
  *   · 불변 — 제목 · 본문 · 작성자 · personaId · operatorWriterId · 댓글 · status · createdAt ·
  *     오리지널 큐 · Persona 후보 · 자동 READY 감사 · 단계 결정 · OperatorWriteLog
- *   · 댓글 — 대화선(parent) · 출처 그대로(/best 는 읽을 때 세므로 맞출 기록이 없다 · 2026-12-12 D)
+ *   · best-v2 — W 불변 · 입성 기록과 입성 시각 그대로
  *   · 동시성 — 같은 이동 두 번 · 반대 방향 동시 요청에서 성공은 한 번
  *   · 공용 Post 잠금(결정적 순서 · barrier) — 후보 writer 가 먼저 / 게시판 이동이 먼저 / 수동 대상 지정 ↔ 이동.
  *     어느 순서든 "옮겨진 글에 열린 후보" 상태 0 · 잠금은 updatedAt · 값을 바꾸지 않는다
@@ -23,6 +23,7 @@ import { lockPostRow } from '../src/lib/post-row-lock'
 import { createPendingCandidateLocked, type CandidateWriteResult } from '../src/lib/persona-candidate-write'
 import { setCandidateTargetTx, type SetTargetTxResult } from '../src/lib/persona-target-tx'
 import { OPEN_PERSONA_CANDIDATE_STATUSES } from '../src/lib/board-move'
+import { syncBestEligibility } from '../src/lib/best-ranking-db'
 import {
   GREETING_POST_VISIBILITY_FLAGS, MICRO_SEED_POST_VISIBILITY_FLAGS, OPERATOR_POST_VISIBILITY_FLAGS,
 } from '../src/lib/post-visibility'
@@ -63,13 +64,14 @@ async function post(authorId: string, data: Partial<Prisma.PostUncheckedCreateIn
   made.posts.push(p.id)
   return p.id
 }
-/** 다른 실회원 댓글 + 답글 — 댓글 단 실회원 2명 */
+/** 다른 실회원 댓글 + 답글 — 같은 트랜잭션에서 /best 를 맞춘다(댓글 단 실회원 2명 = W 4 → 입성) */
 async function thread(postId: string): Promise<void> {
   const a = await member('댓글')
   const b = await member('답글')
   await prisma.$transaction(async (tx) => {
     const root = await tx.comment.create({ data: { postId, authorId: a, content: '저도요', commentOrigin: 'MEMBER' }, select: { id: true } })
     await tx.comment.create({ data: { postId, authorId: b, content: '맞아요', commentOrigin: 'MEMBER', parentId: root.id } })
+    await syncBestEligibility(tx, postId)
   })
 }
 async function persona(): Promise<string> {
@@ -142,8 +144,9 @@ async function snap(postId: string) {
     where: { id: postId },
     select: {
       title: true, content: true, authorId: true, personaId: true, operatorWriterId: true, status: true,
-      createdAt: true, category: true, source: true,
+      createdAt: true, category: true, source: true, bestReactionWeight: true,
       comments: { select: { id: true, parentId: true, content: true, isDeleted: true, authorId: true, commentOrigin: true }, orderBy: { id: 'asc' } },
+      bestSelection: { select: { firstEnteredAt: true, recordedBy: true } },
     },
   })
   return {
@@ -173,13 +176,13 @@ async function main(): Promise<void> {
   console.log('\n══ 어드민 게시판 변경 — 격리 DB ══\n')
   const author = await member('작성자')
 
-  console.log('1. 성공 — 회원 글 양방향 · 불변')
+  console.log('1. 성공 — 회원 글 양방향 · 불변 · best-v2')
   const m = await post(author)
   await thread(m)
   const m0 = await snap(m)
-  expect('준비 — 실회원 댓글 + 답글 2', m0.post?.comments.length, 2)
+  expect('준비 — 댓글 단 실회원 2명으로 W 4 · 입성 기록 있음', [m0.post?.bestReactionWeight, m0.post?.bestSelection !== null], [4, true])
   expect('회원 글 FREE → MENOPAUSE', short(await move(m, 'FREE', 'MENOPAUSE')), 'ok')
-  expect('게시판만 MENOPAUSE · 나머지 전부 그대로(댓글 parent · 큐 · 후보 · 감사 · 로그)', [(await board(m))?.boardType, await snap(m)], ['MENOPAUSE', m0])
+  expect('게시판만 MENOPAUSE · 나머지 전부 그대로(댓글 parent · W · 입성 시각 · 큐 · 후보 · 감사 · 로그)', [(await board(m))?.boardType, await snap(m)], ['MENOPAUSE', m0])
   expect('회원 글 MENOPAUSE → FREE', short(await move(m, 'MENOPAUSE', 'FREE')), 'ok')
   expect('되돌린 뒤에도 전부 그대로', [(await board(m))?.boardType, await snap(m)], ['FREE', m0])
 
@@ -350,6 +353,7 @@ async function main(): Promise<void> {
 
 async function cleanup(): Promise<void> {
   const posts = made.posts
+  await prisma.bestSelection.deleteMany({ where: { postId: { in: posts } } })
   await prisma.comment.deleteMany({ where: { postId: { in: posts } } })
   await prisma.personaApprovalQueue.deleteMany({ where: { OR: [{ id: { in: made.candidates } }, { personaId: { in: made.personas } }, { targetPostId: { in: posts } }] } })
   await prisma.originalPostApprovalQueue.deleteMany({ where: { id: { in: made.queues } } })

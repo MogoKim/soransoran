@@ -18,6 +18,7 @@ import {
   COMMENT_TOO_LONG,
 } from '@/lib/comment-policy'
 import { POST_NOT_FOUND } from '@/lib/post-policy'
+import { syncBestEligibility } from '@/lib/best-ranking-db'
 import {
   GUEST_NICKNAME_MIN,
   GUEST_NICKNAME_MAX,
@@ -202,7 +203,11 @@ export async function deleteGuestComment(
   if (!verified.ok) return { error: verified.error }
 
   // 🔴 지우지 않는다. 소란소란의 댓글 삭제는 언제나 isDeleted=true 다.
-  await prisma.comment.update({ where: { id: commentId }, data: { isDeleted: true }, select: { id: true } })
+  //    /best W 는 같은 트랜잭션에서 다시 센다. 이미 남은 입성 기록은 지우지 않는다.
+  await prisma.$transaction(async (tx) => {
+    await tx.comment.update({ where: { id: commentId }, data: { isDeleted: true }, select: { id: true } })
+    await syncBestEligibility(tx, verified.comment.postId)
+  })
 
   revalidateBoardPost(boardSlug, verified.comment.postId)
   return { ok: true }

@@ -88,7 +88,7 @@ const POST_LIST_SELECT = {
  * 🔴 조회수는 목록 정렬까지다.
  *    사람이 스스로 고른 정렬과, 서비스가 대표로 골라 첫 화면에 내미는 순서는 다른 문제다.
  *    비정규화 카운터(조회수)는 표시와 목록 정렬에만 쓰고 승격·추천 점수의 입력에서는 뺀다.
- *    홈 인기와 /best 의 점수(popularity.ts)는 조회수를 모른다 (정본 C-4).
+ *    홈 인기 점수(popularity.ts)와 /best 입성 기준(best-ranking.ts)은 조회수를 모른다 (정본 C-4).
  *
  * 🔴 정렬 축(`BOARD_SORTS` · `BoardSort` · `parseBoardSort`)은 `@/lib/list-query` 에 있다.
  *    페이지 이동 UI 가 client 인데 정렬 타입을 알아야 한다. 이 파일은 `prisma` 와 `auth` 를
