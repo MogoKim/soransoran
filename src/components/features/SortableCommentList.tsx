@@ -7,8 +7,7 @@ type Sort = 'oldest' | 'likes'
 
 export type SortableCommentItem = {
   id: string
-  /** 보이는 공감 — 화면에 그린 숫자와 같은 값(CommentSection 이 계산). 공감순은 이 값으로 선다 */
-  shownLikes: number
+  likeCount: number
   /** 서버가 이미 그려 놓은 댓글 한 줄. 여기서는 순서만 바꾼다. */
   node: ReactNode
 }
@@ -37,7 +36,7 @@ export default function SortableCommentList({
   const sorted = useMemo(() => {
     if (sort === 'oldest') return items
     // sort 는 안정 정렬이라 공감 수가 같으면 등록순이 그대로 남는다
-    return [...items].sort((a, b) => b.shownLikes - a.shownLikes)
+    return [...items].sort((a, b) => b.likeCount - a.likeCount)
   }, [items, sort])
 
   return (
