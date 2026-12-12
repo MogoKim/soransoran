@@ -6,7 +6,7 @@
  *    배우 · 가수 · 방송인 · 드라마 · 예능은 공인 이름이라는 이유로 막지 않는다(명예훼손 · 사생활 · 괴롭힘은 별도 hard gate).
  *
  *    🔴 **옛 혼합 플래그는 새로 만들지 않는다.** 이 계약 이전에 수집돼 저장된 행만 갖고 있고, 그 행은 정치와 연예를 가를 근거가
- *       없으므로 **정치로 읽는다(fail-closed)**. 그 행은 원문 나이 한도(72h)로 공급 대상에서 저절로 사라진다 — 구제하지 않는다.
+ *       없으므로 **정치로 읽는다(fail-closed)**. 그 행은 고르는 창 N(게시 뒤)으로 공급 대상에서 저절로 사라진다 — 구제하지 않는다.
  */
 export const POLITICAL_FIGURE_FLAG = 'politicalFigure'
 export const POLITICAL_FIGURE_MENTION_FLAG = 'politicalFigureMention'

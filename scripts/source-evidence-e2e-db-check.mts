@@ -96,7 +96,7 @@ const { LAST_SLOT_SCHEDULED_ENV } = await import('./lib/fake-scheduled-slot-env.
 const { classifyDetail } = await import('./lib/micro-seed-detail-classify.mjs')
 const { maskSensitive, BODY_HEAD_CHARS } = await import('./lib/micro-seed-raw-originality.mjs')
 const { thinRowFromCollected } = await import('../src/lib/micro-seed-navercafe-thin')
-const { SOURCE_EVIDENCE_KEY, RELEASE_STAMP_KEY, RELEASE_CONTRACT, releaseStampStatusOf, publishEventAtOf, parseEvidence } = await import('../src/lib/source-slot-release')
+const { SOURCE_EVIDENCE_KEY, RELEASE_STAMP_KEY, RELEASE_CONTRACT, releaseStampStatusOf, publishEventAtOf, parseEvidence, ELIGIBILITY_WINDOW_MS } = await import('../src/lib/source-slot-release')
 const { MACHINE_PROMPT_VERSION, MACHINE_MODEL, MACHINE_SITE_PREFIX, MACHINE_PROFILE } = await import('../src/lib/micro-seed-supply-autofill')
 const { HUMAN_DECIDER, AUTO_DECIDER } = await import('../src/lib/auto-ready-v2')
 const { EVIDENCE_REVIEW_KEY, EVIDENCE_REVIEW_CONTRACT, bindingOf, digestOf: evDigest } = await import('../src/lib/auto-ready-evidence')
@@ -334,7 +334,7 @@ async function world(label: string, supplyEnv: Record<string, string> = {}): Pro
   dump(`supply-${label.slice(0, 1)}`, sup.out)
   /**
    * 🔴 (2026-11-25 밤 4) 지평 = 지금 창 끝 + 다음 창 첫 자리 — 한 회차는 지평 두 칸만큼(적재 상한 2)만 적재하고 나머지 후보는
-   *    상한 컷으로 남긴다. 1분 뒤 같은 바퀴의 다음 회차가 그 파일을 이월로 적재한다(수집 뒤 6시간 · 회차 id 6시간 안) —
+   *    상한 컷으로 남긴다. 1분 뒤 같은 바퀴의 다음 회차가 그 파일을 이월로 적재한다(게시 뒤 N(6h) · 회차 id 6시간 안) —
    *    시나리오들이 견줄 후보(3위 이상)가 생긴다. 검사가 읽는 공급 출력은 첫 회차 것이다.
    */
   const sup2 = runSupply(new Date(SUPPLY_AT.getTime() + 60_000), supplyEnv)
@@ -406,7 +406,7 @@ async function main(): Promise<void> {
     check('🔴 네이버 증거 — 반응은 네이버 목록 관측(07:00) · 표본은 같은 카페 다른 글', ncs.every((r) => (evOf(r)?.response as Record<string, unknown>)?.observedAt === iso(LIST_NC)
       && (evOf(r)?.sourceStats as Record<string, unknown>)?.sourceKey === 'navercafe:wgang'))
     const expected = rankAt(rows, PUBLISH_AT)
-    check('발행 시각에 적재 행 전부 eligible(원천 나이 < 72h · 반응 · 동력)', expected.length === rows.length, `${expected.length}/${rows.length}`)
+    check('발행 시각에 적재 행 전부 eligible(게시 뒤 N(6h) 안 · 동력)', expected.length === rows.length, `${expected.length}/${rows.length}`)
 
     const pub = await runPublish(PUBLISH_AT)
     dump('pub-1', pub.out)
@@ -432,15 +432,15 @@ async function main(): Promise<void> {
     const order = rankAt(await generated(), PUBLISH_AT)
     const first = order[0]!
     /**
-     * 🔴 계획 시각에는 전부 원문 나이 72h 미만이다. 가장 최신 행이 72h − 20ms이고 나머지는
-     *    1ms씩 더 오래됐다. 트랜잭션 시각(주입 시각 + 실제 경과)에는 전부 72h 이상이다.
+     * 🔴 (2026-12-12 A) 계획 시각에는 전부 게시 뒤 N(6h) 미만이다. 가장 최신 행이 N − 20ms이고 나머지는
+     *    1ms씩 더 오래됐다. 트랜잭션 시각(주입 시각 + 실제 경과)에는 전부 N 이상이다.
      *    신선도 1순위에서는 가장 최신 행이 만료되면 그보다 오래된 행으로 슬롯을 채울 수 없다.
      */
     for (let i = 0; i < order.length; i += 1) {
       const row = order[i]!
-      const posted = new Date(PUBLISH_AT.getTime() - 72 * H + 20 - i)
-      // 🔴 (2026-11-25 밤 4) 오래된 원문을 발행 1시간 전에 수집했다 — 수집 뒤 6시간이 아니라 원문 72h 가 막는 것을 잰다.
-      //    수집 시각도 1ms씩 더 이르게 둬서 수집 최신순(정본 순서)이 그대로다
+      const posted = new Date(PUBLISH_AT.getTime() - ELIGIBILITY_WINDOW_MS + 20 - i)
+      // 🔴 (2026-12-12 A) 게시 6h 가까운 원문을 발행 1시간 전에 수집했다 — 수집 시계라면 eligible 이었을 행을 게시 뒤 N 이 막는 것을 잰다.
+      //    순서는 게시 최신순이다 — 게시 시각이 1ms씩 더 이르니 순서가 그대로다(수집 시각도 1ms씩 더 이르다)
       const after1 = iso(new Date(PUBLISH_AT.getTime() - H - i))
       await patchGate(row.id, (g) => {
         const e = g[SOURCE_EVIDENCE_KEY] as Record<string, unknown>
@@ -474,7 +474,7 @@ async function main(): Promise<void> {
 
   // ── ③ 전원 탈락 → SLOT_UNFILLED ──
   {
-    const { sup } = await world('③ 전원 탈락 — 슬롯 시각에 모든 원천이 72h 를 넘었다 → SLOT_UNFILLED')
+    const { sup } = await world('③ 전원 탈락 — 슬롯 시각에 모든 원천이 게시 뒤 N(6h) 을 넘었다 → SLOT_UNFILLED')
     check('공급 러너 정상 종료', sup.code === 0)
     const late = K('2026-10-04T09:31:00')
     const pub = await runPublish(late)

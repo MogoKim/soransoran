@@ -297,8 +297,10 @@ try {
   check('편수 3 · 자동 target 3 · 첫 댓글 3 · 감사 기대 ceil(3×20%)=1 · 표본 1', base.counts.published === 3 && base.counts.autoTargets === 3
     && base.counts.firstCommentOk === 3 && base.counts.auditExpected === 1
     && base.counts.auditSampled === 1, JSON.stringify(base.counts))
-  check(`🟢 결 — 글당 댓글 ${depthAvgOf(D)}(그 글 공개 시각의 통과선 ${base.counts.commentDepthFloor} 에 닿는 수) · 타인 3명 3편 · 수집 시각을 큐 행에서 읽었다`,
-    base.counts.commentDepthAvg === depthAvgOf(D) && base.counts.threeVoicesPosts === 3 && base.counts.collectKnown === 3, JSON.stringify(base.counts))
+  // 🔴 (2026-12-12 A) 게시→공개는 큐 행 증거의 정확한 게시 시각에서 잰다 — fixture 는 게시 = 공개 − 4.9h · 수집 = 공개 − 3.8h
+  check(`🟢 결 — 글당 댓글 ${depthAvgOf(D)}(그 글 공개 시각의 통과선 ${base.counts.commentDepthFloor} 에 닿는 수) · 타인 3명 3편 · 게시 시각을 큐 행에서 읽었다(게시→공개 4.9h · 수집 시각이 아니다)`,
+    base.counts.commentDepthAvg === depthAvgOf(D) && base.counts.threeVoicesPosts === 3 && base.counts.postKnown === 3
+    && base.counts.postToPublishMedianH === 4.9, JSON.stringify(base.counts))
   check('fixture 전제 — 글당 댓글 수가 그 줄의 크기 상한 · 글당 구조 상한(`THREAD_SIZE_CAP`) 안이다(실제 러너보다 강하지 않다)',
     SLOTS.every((t) => passingDepthAt(t) <= threadSizeMaxOf(threadMeanSizeAt(t.getTime())) && passingDepthAt(t) <= THREAD_SIZE_CAP),
     SLOTS.map((t) => `${passingDepthAt(t)}/${threadSizeMaxOf(threadMeanSizeAt(t.getTime()))}/${THREAD_SIZE_CAP}`).join(' '))
@@ -882,9 +884,9 @@ try {
       JSON.stringify(passRun.out?.evidence?.counts))
     check('🟢 🔴 **전날 판정 PASS — launchd 유무와 무관하다(러너 건강은 판정의 입력이 아니다)**',
       passRun.out?.evidence?.verdict === 'PASS', JSON.stringify(passRun.out?.evidence))
-    check(`🟢 실제 행에서 결 네 칸이 계산된다 — 첫 댓글 3/3 · 글당 댓글 ${depthAvgOf(D)} · 타인 3명 3편 · 수집→공개 중앙값`,
+    check(`🟢 실제 행에서 결 네 칸이 계산된다 — 첫 댓글 3/3 · 글당 댓글 ${depthAvgOf(D)} · 타인 3명 3편 · 게시→공개 중앙값 4.9h`,
       passRun.out?.evidence?.counts.firstCommentOk === 3 && passRun.out.evidence.counts.commentDepthAvg === depthAvgOf(D)
-      && passRun.out.evidence.counts.threeVoicesPosts === 3 && passRun.out.evidence.counts.collectToPublishMedianH !== undefined,
+      && passRun.out.evidence.counts.threeVoicesPosts === 3 && passRun.out.evidence.counts.postToPublishMedianH === 4.9,
       JSON.stringify(passRun.out?.evidence?.counts))
     check('🔴 하루 통과로는 올리지 않는다 — 연속 1 · 공개 d3', passRun.out?.result.passDays === 1 && passRun.out.result.decision.release === 'd3'
       && passRun.out.result.decision.state !== 'TRIAL', show(passRun.out))
@@ -981,7 +983,7 @@ try {
       const previewOne = spawnSync(process.execPath, [...process.execArgv, 'scripts/stage-controller.mts', `--evidence-date=${D}`], {
         encoding: 'utf-8', env: { ...process.env, HOME }, timeout: 300_000,
       })
-      check('🟢 미리보기 — 사람이 읽는 줄(▸ 공개 · 첫 댓글 · 글당 댓글 · 타인 3명 · 수집→공개)이 찍힌다',
+      check('🟢 미리보기 — 사람이 읽는 줄(▸ 공개 · 첫 댓글 · 글당 댓글 · 타인 3명 · 게시→공개)이 찍힌다',
         previewOne.status === 0 && /▸ \d\d-\d\d 공개 0\/20편/.test(previewOne.stdout ?? '') && (previewOne.stdout ?? '').includes('read-only · DB write 0'),
         `${previewOne.status} ${(previewOne.stdout ?? '').slice(-300)}`)
       check('🔴 🔴 **미리보기는 결정 행을 쓰지 않는다 — 실행 전후 StageDecision 행 수가 같다**',

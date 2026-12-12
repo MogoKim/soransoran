@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **수집 재설계 변이 하네스**(12-05 · 지시서 2판 §3) — 방어 하나를 지운 판마다 `crawl2-check` 가 FAIL 해야 한다.
+ * 🔴 **수집 재설계 변이 하네스**(12-05 · 지시서 2판 §3 · 2026-12-12 A 고르는 한 줄) — 방어 하나를 지운 판마다 `crawl2-check` 가 FAIL 해야 한다.
  *    살아남는 변이는 죽은 방어다. 지점을 못 찾은 변이(무효)도 실패다 — 겨냥 문자열이 0곳이면 그 방어는 아무도 지키지 않는다.
  *    파일을 제자리에서 바꾸므로 🔴 이 하네스가 도는 동안 같은 worktree 에서 다른 검사를 돌리지 않는다. 끝나면 원본 해시를 복원 · 확인한다.
  */
@@ -24,32 +24,45 @@ const F = {
 const CHECK = 'scripts/crawl2-check.mts'
 type Edit = { file: string; find: string; replace: string }
 const MUTATIONS: { name: string; edits: Edit[] }[] = [
-  // ① 쪽 규칙
-  { name: '쪽 — 창을 앞 바퀴 − 30h 로(창 → 30h)', edits: [{ file: F.table, find: 'export const EARLY_MARK_OVERLAP_MS = H_MS', replace: 'export const EARLY_MARK_OVERLAP_MS = 30 * H_MS' }] },
-  { name: '쪽 — 창 상한 4h → 30h', edits: [{ file: F.table, find: 'export const EARLY_WINDOW_MAX_MS = maxCycleGapMinutes() * 60_000 + EARLY_MARK_OVERLAP_MS', replace: 'export const EARLY_WINDOW_MAX_MS = 30 * H_MS' }] },
-  { name: '쪽 — early 도 옛 「전부 새 글이면 다음 쪽」', edits: [{ file: F.table, find: '    return input.window !== null && rows.every((r) => notOlderThanWindow(r, input.window!))', replace: '    return input.mark !== null && rows.every((r) => isNewSince(r, input.mark))' }] },
-  { name: '쪽 — 날짜만 아는 줄을 표식 없이 창 안으로', edits: [{ file: F.table, find: '  if (r.sourcePostedDay !== null) return isNewSince(r, w.mark)', replace: '  if (r.sourcePostedDay !== null) return true' }] },
-  // ② 고르기
-  { name: '고르기 — 최신순 복귀', edits: [{ file: F.supply, find: "  const ordered = opts.order === 'early-comments'", replace: '  const ordered = false' }] },
-  { name: '고르기 — 여는 순서 정순', edits: [{ file: F.supply, find: "openOrder: opts.order === 'early-comments' ? [...picked].reverse() : [...picked]", replace: 'openOrder: [...picked]' }] },
-  { name: '고르기 — 쓴 지 1h 하한 끔', edits: [{ file: F.table, find: '    if (age < EARLY_MIN_AGE_MS || posted < w.fromMs) return null', replace: '    if (posted < w.fromMs) return null' }] },
-  { name: '고르기 — 댓글 미상을 0 으로(뒤로 보내지 않음)', edits: [{ file: F.supply, find: '  if ((ca === null) !== (cb === null)) return ca === null ? 1 : -1\n', replace: '' }] },
+  // ① 후보 창 · 쪽 규칙(2026-12-12 A — 「지금 − N」 하나)
+  { name: '창 — N 비교를 지운다(시각만 알면 창 안)', edits: [{ file: F.table, find: '  return span !== null && withinEligibilityWindow(span.youngestMs, listedAtMs)', replace: '  return span !== null' }] },
+  { name: '창 — 날짜만 줄을 이른 끝(그날 00:00)으로 잰다', edits: [{ file: F.table, find: 'withinEligibilityWindow(span.youngestMs, listedAtMs)', replace: 'withinEligibilityWindow(span.oldestMs, listedAtMs)' }] },
+  { name: '창 — 끝을 닫는다(쓴 지 정확히 N 도 안)', edits: [{ file: F.table, find: 'withinEligibilityWindow(span.youngestMs, listedAtMs)', replace: 'listedAtMs - span.youngestMs <= 6 * 3_600_000' }] },
+  { name: '창 — 날짜만 줄의 구간을 버린다', edits: [{ file: F.table, find: '    window: r.sourcePostedDay === null ? null : postedWindowOfKstDay(r.sourcePostedDay),', replace: '    window: null,' }] },
+  { name: '창 — 날짜만 줄의 어린 끝을 목록 시각에서 닫지 않는다', edits: [{ file: F.table, find: '    seenAtMs: listedAtMs,', replace: '    seenAtMs: Number.POSITIVE_INFINITY,' }] },
+  { name: '창 — 고정 글을 창 안으로', edits: [{ file: F.table, find: '  if (r.sourcePinned === true) return false\n', replace: '' }] },
+  { name: '쪽 — 한 줄이라도 창 안이면 다음 쪽(every → some)', edits: [{ file: F.table, find: '  return rows.every((r) => inCandidateWindow(r, input.listedAtMs))', replace: '  return rows.some((r) => inCandidateWindow(r, input.listedAtMs))' }] },
+  { name: '쪽 — 고정 글도 쪽 판정에 넣는다', edits: [{ file: F.table, find: '  const rows = input.pageRows.filter((r) => r.sourcePinned !== true)', replace: '  const rows = input.pageRows' }] },
+  { name: '쪽 — 쪽 상한을 보지 않는다', edits: [{ file: F.table, find: '  if (input.page >= input.maxPages) return false\n', replace: '' }] },
+  { name: '쪽 — 목록 단계가 쪽 규칙을 부르지 않는다(늘 1쪽)', edits: [{ file: F.lane, find: '      if (!readNextPage({ pageRows: read.items.map(d.timingOf), page: p, maxPages: lane.maxListPages, listedAtMs: d.now().getTime() })) break', replace: '      break' }] },
+  // ② 고르는 한 줄
+  { name: '고르기 — 댓글 0 도 후보', edits: [{ file: F.table, find: '!(r.commentCount >= 1)', replace: '!(r.commentCount >= 0)' }] },
+  { name: '고르기 — 댓글 못 읽음(null)을 후보로', edits: [{ file: F.table, find: 'if (r.commentCount === null || !(r.commentCount >= 1)', replace: 'if (r.commentCount !== null && !(r.commentCount >= 1)' }] },
+  { name: '고르기 — 순서 점을 구간 가운데가 아니라 어린 끝으로', edits: [{ file: F.table, find: '  return listRowSpanOf(r, listedAtMs)!.orderMs', replace: '  return listRowSpanOf(r, listedAtMs)!.youngestMs' }] },
+  { name: '고르기 — 점수 순으로', edits: [{ file: F.supply, find: '  const ordered = sortBySourceRank(rows, (r) => ({ latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId }))', replace: '  const ordered = [...rows].sort((a, b) => b.score - a.score)' }] },
+  { name: '고르기 — 게시 시각을 보지 않는다(글 번호만)', edits: [{ file: F.supply, find: 'latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId', replace: 'latestAtMs: null, tieBreak: r.sourceArticleId' }] },
+  { name: '고르기 — 수집기가 본문을 역순으로 연다', edits: [{ file: F.collector, find: 'for (const [idx, id] of plan.picked.entries())', replace: 'for (const [idx, id] of [...plan.picked].reverse().entries())' }] },
+  { name: '고르기 — 수집기가 못 읽은 댓글 수를 그대로 넘긴다(0 으로 읽힘)', edits: [{ file: F.collector, find: 'commentCount: r.sourceCommentCountRead ? r.sourceCommentCount : null,', replace: 'commentCount: r.sourceCommentCount,' }] },
   { name: '확인 실행 — 실패를 수집기 catch(알림)로 던진다', edits: [{ file: F.collector, find: "    process.exitCode = 1\n  } finally {\n    await browser.close().catch(() => {})", replace: "    throw e\n  } finally {\n    await browser.close().catch(() => {})" }] },
-  { name: '고르기 — 수집기가 순위 순서로 본문을 연다', edits: [{ file: F.collector, find: 'for (const [idx, id] of plan.openOrder.entries())', replace: 'for (const [idx, id] of plan.picked.entries())' }] },
   // ③ 몫
-  { name: '몫 — 목록을 계정에 다시 셈', edits: [{ file: F.table, find: '  return (lane.listOnAccount ? lane.maxListPages : 0) + ', replace: '  return lane.maxListPages + ' }] },
+  { name: '몫 — 목록을 계정에 다시 셈', edits: [{ file: F.table, find: "  return s.memberCheck === 'everyCycle' ? MEMBER_CHECK_REQUESTS : 0\n}", replace: "  return (s.memberCheck === 'everyCycle' ? MEMBER_CHECK_REQUESTS : 0) + (s as { maxListPages: number }).maxListPages\n}" }] },
   { name: '몫 — 목록 장부를 계정 합에 넣음', edits: [{ file: F.store, find: '  for (const id of SOURCE_IDS) {', replace: "  for (const id of [...SOURCE_IDS, ...SOURCE_IDS.map((x) => x.replace('navercafe:', 'navercafe-list:'))] as SourceId[]) {" }] },
-  { name: '몫 — 어제 기록 selection 거름 끔', edits: [{ file: F.table, find: "      && (r.selection ?? 'newest') === selection && day(new Date(r.startedAt)) === yesterday)", replace: '      && day(new Date(r.startedAt)) === yesterday)' }] },
-  { name: '몫 — 수집기가 회차 기록에 selection 을 남기지 않는다', edits: [{ file: F.collector, find: 'markRun({ selection: lane.selection, listFallback: phase.listFallback, listPages: phase.pagesRead })', replace: 'markRun({ listFallback: phase.listFallback, listPages: phase.pagesRead })' }] },
-  // ④ 로그인 없는 창
+  { name: '몫 — 어제 기록 날짜 거름 끔', edits: [{ file: F.table, find: '      && day(new Date(r.startedAt)) === yesterday)', replace: ')' }] },
+  { name: '몫 — 수집기가 회차 기록에 고르는 방식을 다시 남긴다', edits: [{ file: F.collector, find: 'markRun({ listFallback: phase.listFallback, listPages: phase.pagesRead })', replace: "markRun({ selection: 'early-comments', listFallback: phase.listFallback, listPages: phase.pagesRead })" }] },
+  // ④ 로그인 없는 창 · 막힌 회차 대체
   { name: '창 — 목록을 계정 창으로', edits: [{ file: F.lane, find: '  return { listPage: await openAnonymousPage(browser), accountPage }', replace: '  return { listPage: accountPage, accountPage }' }] },
   { name: '창 — 로그인 없는 창에 세션을 넘김', edits: [{ file: F.lane, find: "  const anon = await browser.newContext({ locale: 'ko-KR' })", replace: "  const anon = await browser.newContext({ storageState: 'session.json', locale: 'ko-KR' })" }] },
   { name: '창 — 차단기 묶음 끔', edits: [{ file: F.guard, find: "export const SHARED_BREAKERS: readonly FailureClass[] = ['FORBIDDEN', 'RATE_LIMIT']", replace: 'export const SHARED_BREAKERS: readonly FailureClass[] = []' }] },
   { name: '창 — 다른 창 상태를 넘기지 않음', edits: [{ file: F.store, find: '      sibling,\n', replace: '' }] },
   { name: '창 — 목록 막힘 대체 끔', edits: [{ file: F.lane, find: '    blocked = anonymousBlockOf(e)', replace: '    blocked = null' }] },
   { name: '창 — 보내기 전 거절(열린 차단기)도 대체', edits: [{ file: F.lane, find: "e.phase === 'response' && (e.blockedBy === 'FORBIDDEN'", replace: "(e.blockedBy === 'FORBIDDEN'" }] },
-  { name: '창 — 목록 장부를 계정 장부로', edits: [{ file: F.lane, find: '    anon = await readPages(d.listPage, early, listSourceIdOf(d.cafe.id), mark, window)', replace: '    anon = await readPages(d.listPage, early, sourceIdOf(d.cafe.id), mark, window)' }] },
+  { name: '창 — 목록 장부를 계정 장부로', edits: [{ file: F.lane, find: '    anon = await readPages(d.listPage, lane, listSourceIdOf(d.cafe.id))', replace: '    anon = await readPages(d.listPage, lane, sourceIdOf(d.cafe.id))' }] },
   { name: '창 — 목록 창이 계정 합을 본다(계정 300 이면 목록도 막힘)', edits: [{ file: F.store, find: '      ...(isSourceId(source) ? { accountUsedToday: accountUsedToday(now, { [source]: state }) } : {}),', replace: '      accountUsedToday: accountUsedToday(now, { [source]: state }),' }] },
+  { name: '표의 길 — 목록을 계정 창 · 계정 장부로', edits: [{ file: F.table, find: "    pageSize: LIST_PAGE_SIZE, listContext: 'anonymous', listOnAccount: false,", replace: "    pageSize: LIST_PAGE_SIZE, listContext: 'account', listOnAccount: true," }] },
+  { name: '표의 길 — 50줄 쪽을 옛 15줄로', edits: [{ file: F.table, find: 'export const LIST_PAGE_SIZE = 50', replace: 'export const LIST_PAGE_SIZE = 15' }] },
+  { name: '대체 — 쪽 상한을 표 그대로(여러 쪽)', edits: [{ file: F.table, find: "  return { ...laneOf(s), maxListPages: 1, listContext: 'account', listOnAccount: true }", replace: "  return { ...laneOf(s), listContext: 'account', listOnAccount: true }" }] },
+  { name: '대체 — 옛 전체글 게시판(0)으로', edits: [{ file: F.table, find: "  return { ...laneOf(s), maxListPages: 1, listContext: 'account', listOnAccount: true }", replace: "  return { ...laneOf(s), menuId: '0', maxListPages: 1, listContext: 'account', listOnAccount: true }" }] },
+  { name: '대체 — 막힌 로그인 없는 창으로 다시 읽는다', edits: [{ file: F.lane, find: '  const r = await readPages(d.accountPage, fallback, sourceIdOf(d.cafe.id))', replace: '  const r = await readPages(d.listPage, fallback, listSourceIdOf(d.cafe.id))' }] },
   // ⑤ 인기글 없음
   { name: '인기글 — 수집기에 인기글 주소', edits: [{ file: F.lane, find: "/** 🔴 글 · 목록 대신 네이버 로그인 화면이 열렸다", replace: "export const POPULAR = 'popular'\n/** 🔴 글 · 목록 대신 네이버 로그인 화면이 열렸다" }] },
   // ⑥ A
@@ -64,10 +77,6 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '공지 — 공백 종류 맞추기 끔', edits: [{ file: F.notice, find: ".replace(/\\s+/g, ' ').trim()", replace: '.trim()' }] },
   { name: '공지 — 30일 지움 끔', edits: [{ file: F.notice, find: '  const kept = (book ?? emptyNoticeBook()).entries.filter((e) => ctx.now.getTime() - Date.parse(e.lastSeen) <= ttlMs)', replace: '  const kept = (book ?? emptyNoticeBook()).entries' }] },
   { name: '공지 — 장부에 줄 글자를 남김', edits: [{ file: F.notice, find: '    if (e === undefined) { byHash.set(h, { hash: h, runs: [ctx.runId], firstSeen: nowIso, lastSeen: nowIso }); continue }', replace: '    if (e === undefined) { byHash.set(h, { hash: h, runs: [ctx.runId], firstSeen: nowIso, lastSeen: nowIso, line: key } as NoticeHashEntry); continue }' }] },
-  // ⑧ 되돌림
-  { name: '되돌림 — newest 에서 로그인 없는 창 사용', edits: [{ file: F.lane, find: "  if (input.selection === 'newest') return { listPage: accountPage, accountPage }\n", replace: '' }] },
-  { name: '되돌림 — newest 주소에 size=50', edits: [{ file: F.table, find: "      pageSize: null, listContext: 'account', listOnAccount: true,", replace: "      pageSize: EARLY_LIST_PAGE_SIZE, listContext: 'account', listOnAccount: true," }] },
-  { name: '되돌림 — newest 도 회원 확인을 목록 뒤로', edits: [{ file: F.lane, find: "  if (d.selection === 'newest') {\n    await d.memberCheck()\n    const mark = d.markOf(newest)\n", replace: "  if (d.selection === 'newest') {\n    const mark = d.markOf(newest)\n" }] },
 ]
 
 const sha = (f: string): string => createHash('sha256').update(readFileSync(join(ROOT, f))).digest('hex')

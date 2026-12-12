@@ -8,8 +8,8 @@
  * 🔴 **지키는 것**
  *   · 쓰는 것은 수집기의 `masked`(공지 줄 걷기 → `maskSensitive`) 하나다. 출처 카페 이름 · 연락처는 이미 바뀌었다.
  *   · 얇은 행이 된 글만 쓴다. 얇은 행 · `violatesStorage` · `FORBIDDEN_COLUMNS` 는 그대로다 — 이 파일은 그 계약 밖의 별도 폴더다.
- *   · 수명은 새 숫자가 아니라 **이미 있는 한도**다 — 수집 뒤 6시간이 지나면 그 글은 어차피 공개 자격을 잃는다
- *     (`CAPTURED_TOO_OLD_AT_SLOT` · `CAPTURE_AGE_LIMIT_HOURS`). 같은 상수를 읽는다.
+ *   · 수명은 **원문 보관 약속**(12-04 결정 5 · 수집 뒤 6시간)이다 — 공개 자격(게시 뒤 N · `ELIGIBILITY_WINDOW_MS`)과
+ *     다른 약속이라 상수를 나눠 쓰지 않는다(2026-12-12 A). 실효 상한은 min(게시 + N, 수집 + 6h)다.
  *   · 없거나 깨지거나 한도를 넘기면 `null` — 부르는 쪽은 지금 길(저장된 머리)로 간다. 막는 규칙이 아니다.
  *   · 실패는 로그 한 줄 — 수집 · 공급 회차를 막지 않는다(부르는 쪽이 `try` 로 감싼다).
  */
@@ -18,7 +18,6 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 
-import { CAPTURE_AGE_LIMIT_HOURS } from '../../src/lib/source-slot-release'
 import { WORKING_SOURCE_CHARS } from '../../src/lib/content-core/evidence'
 
 /** 🔴 작업 묶음 예산의 정본은 `evidence.ts` 다 — 여기서 다시 적지 않는다 */
@@ -27,8 +26,8 @@ export { WORKING_SOURCE_CHARS }
 /** 🔴 한 행 본문의 폭주 상한 — 넘으면 여기서 자른다(묶음이 1,500 을 넘는 글을 머리+꼬리로 자른다 · 원문 p99 1,232자) */
 export const WORKING_SOURCE_ROW_MAX_CHARS = 5000
 
-/** 🔴 수집 뒤 수명 — 정본 한도(`CAPTURE_AGE_LIMIT_HOURS`)를 그대로 읽는다 */
-export const WORKING_SOURCE_TTL_MS = CAPTURE_AGE_LIMIT_HOURS * 3600_000
+/** 🔴 수집 뒤 수명 6시간 — 원문 보관 약속(12-04 결정 5)이다. 공개 자격 한도가 아니다 */
+export const WORKING_SOURCE_TTL_MS = 6 * 3600_000
 
 export const WORKING_SOURCE_DIR_NAME = 'working-source'
 const DEFAULT_DATA_DIR = '.microseed-data'

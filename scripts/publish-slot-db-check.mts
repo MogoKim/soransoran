@@ -57,19 +57,19 @@ const envOf = (stage: string): Record<string, string> => markedStageEnv({ SORAN_
 
 let seq = 0
 /**
- * 🔴 원문 증거 기준 시각 — 그 절의 첫 발행 무렵(보통 그날 08:00). 수집은 1시간 앞 · 게시는 6시간 앞이라
- *    기준 −1h ~ +5h 의 발행에서 eligible 이다(수집 뒤 6시간).
- *    🔴 (2026-11-25 밤 4) 옛 기준(그 절의 KST 자정 · 수집 = 게시 + 1.1h)은 수집 뒤 6시간 만료로 아침 발행에서 전부 만료다 —
- *       발행을 재는 절은 그 발행 시각 가까이에서 수집한 원천을 쓴다. 다음 날 발행하는 후보는 그날 기준으로 따로 만든다.
- *    `evidence: 'old'` 는 기준보다 80시간 앞 게시(슬롯에서 72h 초과 · 수집은 같은 1시간 앞) ·
- *    `'captureOld'` 는 게시 8시간 · 수집 7시간 앞(원문은 72h 안 · 수집 뒤 6시간 초과) · `'none'` 은 증거 칸 없음.
+ * 🔴 원문 증거 기준 시각 — 그 절의 첫 발행 무렵(보통 그날 08:00). 수집은 1시간 앞 · 게시는 1.2시간 앞이라
+ *    기준 −1h ~ +4.8h 의 발행에서 eligible 이다(게시 뒤 N(6h) · 2026-12-12 A).
+ *    🔴 (2026-11-25 밤 4) 옛 기준(그 절의 KST 자정 · 수집 = 게시 + 1.1h)은 아침 발행에서 전부 만료다 —
+ *       발행을 재는 절은 그 발행 시각 가까이에 쓰인 원천을 쓴다. 다음 날 발행하는 후보는 그날 기준으로 따로 만든다.
+ *    `evidence: 'old'` 는 기준보다 80시간 앞 게시(슬롯에서 N 초과 · 수집은 같은 1시간 앞) ·
+ *    `'postOld'` 는 게시 6.5시간 · 수집 1시간 앞(수집은 최근이어도 게시 뒤 N 초과 · 초안 = 수집 + 0.9h 라 판정 시각보다 미래가 아니다) · `'none'` 은 증거 칸 없음.
  */
 let evidenceAt = K('2026-10-01T08:00:00')
 async function wipe(): Promise<void> {
   await prisma.$executeRawUnsafe('TRUNCATE TABLE "AutoReadyAudit","PersonaActivityLog","OriginalPostApprovalQueue","MicroSeedRawContent","Post","Persona","User" CASCADE')
 }
 /** 발행 가능한 사람 결정 후보 한 건 — Persona 도 각자 */
-async function cand(evidence: 'fresh' | 'old' | 'captureOld' | 'none' = 'fresh'): Promise<string> {
+async function cand(evidence: 'fresh' | 'old' | 'postOld' | 'none' = 'fresh'): Promise<string> {
   seq += 1
   const u = await prisma.user.create({ data: { nickname: `슬롯${seq}` }, select: { id: true } })
   const p = await prisma.persona.create({ data: { code: `S${String(seq).padStart(3, '0')}`, userId: u.id, status: 'active' }, select: { id: true } })
@@ -84,8 +84,8 @@ async function cand(evidence: 'fresh' | 'old' | 'captureOld' | 'none' = 'fresh')
         holds: [], blocks: [],
         ...(evidence === 'none' ? {} : fakeEvidenceGate(evidenceAt, {
           id: `slot-${seq}`,
-          ...(evidence === 'old' ? { ageH: 80 } : evidence === 'captureOld' ? { ageH: 8 } : {}),
-          capturedAt: new Date(evidenceAt.getTime() - (evidence === 'captureOld' ? 7 : 1) * 3_600_000),
+          ageH: evidence === 'old' ? 80 : evidence === 'postOld' ? 6.5 : 1.2,
+          capturedAt: new Date(evidenceAt.getTime() - 3_600_000),
         })),
       } as never, promptVersion: 'p', model: 'm', decidedBy: 'founder',
       dedupKey: `slot-${seq}`, matchedPersonaId: p.id, matchedAt: new Date(),
@@ -361,16 +361,16 @@ async function main(): Promise<void> {
       again.kind === 'blocked' && after.status === 'EXPIRED' && after.updatedAt.getTime() === before.updatedAt.getTime() && (await posts()) === 1,
       JSON.stringify(again))
 
-    // 🔴 (2026-11-25 밤 4) 수집 뒤 6시간 — 원문은 72h 안이어도 수집 7시간 지난 사람 승인 행은 트랜잭션이 EXPIRED 로 옮긴다
-    //    (창업자 결정 11-24 ② · 이 파일의 후보는 전부 `founder` 결정 행이다)
+    // 🔴 (2026-12-12 A) 게시 뒤 N — 수집은 1시간 10분 전이어도 게시 6h40m 지난 사람 승인 행은 트랜잭션이 EXPIRED 로 옮긴다
+    //    (창업자 결정 11-24 ② · 이 파일의 후보는 전부 `founder` 결정 행이다 · 옛 수집 시계였다면 eligible 이었다)
     await wipe()
     evidenceAt = K('2026-10-20T08:00:00')
-    const capOld = await cand('captureOld')
-    const rCap = await scheduled(capOld, K('2026-10-20T08:10:00'), 'd10', envOf('d10'))
-    const qCap = await prisma.originalPostApprovalQueue.findUniqueOrThrow({ where: { id: capOld }, select: { status: true, createdPostId: true, declineReason: true, decidedBy: true } })
-    check('🔴 🔴 **사람 승인 행 · 게시 8h · 수집 7h 전 → expired(CAPTURED_TOO_OLD_AT_SLOT) · Queue EXPIRED · Post 0**',
-      rCap.kind === 'expired' && rCap.reasons.includes('CAPTURED_TOO_OLD_AT_SLOT') && qCap.status === 'EXPIRED' && qCap.createdPostId === null
-      && qCap.decidedBy === 'founder' && (qCap.declineReason ?? '').startsWith('RELEASE_EXPIRED:CAPTURED_TOO_OLD_AT_SLOT') && (await posts()) === 0,
+    const postOld = await cand('postOld')
+    const rCap = await scheduled(postOld, K('2026-10-20T08:10:00'), 'd10', envOf('d10'))
+    const qCap = await prisma.originalPostApprovalQueue.findUniqueOrThrow({ where: { id: postOld }, select: { status: true, createdPostId: true, declineReason: true, decidedBy: true } })
+    check('🔴 🔴 **사람 승인 행 · 게시 6.67h · 수집 1.17h 전 → expired(SOURCE_TOO_OLD_AT_SLOT) · Queue EXPIRED · Post 0**',
+      rCap.kind === 'expired' && rCap.reasons.includes('SOURCE_TOO_OLD_AT_SLOT') && qCap.status === 'EXPIRED' && qCap.createdPostId === null
+      && qCap.decidedBy === 'founder' && (qCap.declineReason ?? '').startsWith('RELEASE_EXPIRED:SOURCE_TOO_OLD_AT_SLOT') && (await posts()) === 0,
       `${JSON.stringify(rCap)} ${qCap.status} ${qCap.declineReason}`)
 
     // 경합 — 같은 만료 대상을 두 러너가 동시에 — 전환은 한 번 · Post 0

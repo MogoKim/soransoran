@@ -745,7 +745,7 @@ function factsOfDay(d: StageDecision, mode: DayMode): StageEvidenceFacts | null 
       personaId: `c-${i}-${k}`, createdAtMs: t + (k + 1) * 20 * 60_000, topLevel: true, provenance: 'followup' as const,
     }))
     return {
-      postId, queueId: `q-${d.kstDate}-${i}`, publishedAtMs: t, capturedAtMs: t - 90 * 60_000,
+      postId, queueId: `q-${d.kstDate}-${i}`, publishedAtMs: t, postedAtMs: t - 90 * 60_000,
       unattended: mode !== 'manualRun', queueRows: 1, publishLogs: 1, authorPersonaId: `a-${i}`,
       decider: human ? 'human' : 'auto', release: 'STAMPED_ELIGIBLE' as const,
       personaComments: [...first, ...followups],

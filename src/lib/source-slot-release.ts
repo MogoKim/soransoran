@@ -17,22 +17,19 @@
  *    ② 원문 시각 — 게시 시각만 믿는다. 없음 · 손상 · 미래 · 수집보다 늦음 → **unknown**(fail-closed).
  *       수집 시각 · 초안 시각 · 목록 시각으로 **대신하지 않는다**(A1 §6: 네이버 `sourceListedAt` 은 회차 시작 시각 하나라
  *       수집 시각과 같은 뜻이다 — 게시 시각의 대용이 될 수 없다).
- *    ③ 슬롯 시점 나이(시간) — `slotAt − postedAt`. 상한은 **기존 hot 72h 하나**. 이벤트·키워드·상시 분기 없음
+ *    ③ 고르는 창 N — 예정 슬롯에서 **게시 시각의 어린 끝**이 N 안인가(`withinEligibilityWindow` · 2026-12-12 A 「고르는 한 줄」).
+ *       수집(목록 후보)도 같은 함수 · 같은 N 으로 고른다. 이벤트 · 키워드 · 상시 분기 없음
  *       🔴 (2026-10-13 Batch D1 · canon §2.1) 날짜만 아는 게시 시각은 00:00 으로 만들지 않는다 — 그날 구간
- *       (`postedWindow`)을 그대로 받아 **구간 전체**로 판정한다. 가장 늙은 끝도 상한 안 → 통과 · 가장 어린 끝도
- *       상한 밖 → `SOURCE_TOO_OLD_AT_SLOT` · 그 사이 → `POSTED_WITHIN_DAY_AT_SLOT`(unknown). 기록하는 나이는 늙은 끝이다.
+ *       (`postedWindow`)을 그대로 받는다(`postedSpanOf`). 자격은 **어린 끝**(min(그날 끝, 수집 시각))으로 잰다 —
+ *       모르면 막지 않고 순서에서 뒤에 세운다. 기록하는 나이는 늙은 끝이다.
  *       🔴 (Lane B) 기록은 **모든 중첩 칸**을 먼저 확인한다(`parseEvidence`) — 손상은 예외가 아니라
  *       `EVIDENCE_INVALID` + 손상 위치(`issue`)다. 게시 · 수집 코드 다음에 중첩 시각의 순서 · 미래를 본다.
- *       🔴 (2026-11-25 밤 4) 원문 나이 다음에 **수집 뒤 시간**(`slotAt − capturedAt`)을 본다 — 6시간 이상이면
- *       `CAPTURED_TOO_OLD_AT_SLOT`(ineligible · 만료 사유). 날짜 구간의 unknown(`POSTED_WITHIN_DAY_AT_SLOT`)보다 먼저다.
- *    ④ 반응 증거 — 수집 때 관측이 없으면 unknown. 있으면 **같은 원천 · 같은 관측 나이 구간** 안 백분위로만 비교한다
- *       (원천 규모가 raw 수를 부풀리지 못하게). velocity 는 실제 반복 관측 2개 이상일 때만.
- *       🔴 (Lane B) 백분위는 **후보 자신을 뺀** 표본에 서로 다른 값이 둘 이상일 때만 선다(`relativePosition`) —
- *       표본 0 · 1 · 한 점 분포는 정규화 신뢰도가 없다 → unknown. 새 최소 수 · 최소 조회수는 없다
+ *    ④ 반응 증거 — **자격이 아니다**(2026-12-12 A · 댓글 ≥1 은 수집 때 이미 봤다). 같은 원천 · 같은 관측 나이 구간
+ *       백분위와 velocity 를 순위의 관측값으로만 옮긴다 — 모르면 보통 글이다.
  *    ⑤ 참여 동력 — 판정기가 낸 `communityAngle` 이 없으면 unknown (새 가중치 없음 · 존재만 본다)
  *    ⑥ Persona 배정 — 기존 판정(`judgeAutoAssignment` · `planBatch`)의 결과를 입력으로 받는다. 불가 → ineligible
  *
- * 🔴 **순서는 수집 시각 최신순 하나다**(`compareReleaseRank` · 2026-11-18). 게시 시각은 72시간 자격 판정에만 쓴다.
+ * 🔴 **순서는 게시 시각 최신순 하나다**(`compareReleaseRank` · 2026-12-12 A). 날짜만 알면 구간 가운데로 선다.
  * 🔴 **순수 함수다.** DB · 파일 · env · 시각 조회 0 — 시각은 인자로 받는다.
  * 🔴 원문 URL · 닉네임 · 본문을 싣지 않는다 — 시각 · 수 · 해시 · 판정기 요약 한 줄뿐이다.
  */
@@ -50,35 +47,18 @@ export const SOURCE_EVIDENCE_VERSION = 'source-evidence-v1'
 export const RELEASE_STAMP_KEY = 'release'
 export const RELEASE_CONTRACT = 'source-slot-v1'
 
-/**
- * 🔴 **원문 나이 상한 72시간 — 기존 hot 경계 그대로다.**
- *    옛 판정 `floor(경과일) ≤ TTL_DAYS.hot(2)` 는 정확히 `경과시간 < 72h` 이다. 숫자를 새로 만들지 않았다.
- *    바뀐 것은 기준 시각(초안 시각 → 원문 게시 시각)과 비교 시점(지금 → 예정 슬롯)뿐이다.
- *    🔴 현재성/상시 분기(7일 · 28일)는 지웠다 — 이벤트 · 키워드로 나이를 늘리지 않는다.
- */
-export const SOURCE_AGE_LIMIT_HOURS = 72
-
-/**
- * 🔴 **수집 뒤 6시간 만료** (2026-11-19 창업자 확정 · 2026-11-25 밤 4) — 예정 슬롯에서 **수집 시각**으로부터
- *    6시간 이상 지났으면 그 원천은 나가지 않는다. 글은 수집된 시간대 안에 나간다(새벽 글은 새벽에).
- *    · 72시간(원문이 올라온 시각에서 잰다)과 다른 축이다 — 6시간은 우리가 그 글을 본 시각에서 잰다.
- *    · 사람 승인 행에도 똑같이 걸린다(창업자 결정 11-24 ②) — 발행 트랜잭션이 만나면 EXPIRED 로 옮긴다.
- *    🔴 값은 여기 하나다 — 큐 읽기 범위(`loadPublishableStock`) · 회차 사이 이월 기한(`CARRY_OVER_LOOKBACK_MS`)이 이 값을 쓴다.
- *       이월 기한은 회차 id 시각으로 잰다(수집 시각보다 늦다) — 같은 6시간이지만 시계가 다르다(판정은 이 축이 한다).
- */
-export const CAPTURE_AGE_LIMIT_HOURS = 6
-
 const HOUR_MS = 3_600_000
 
 /**
- * 🔴 **자격 시계 — 하나다** (2026-12-12 M2 · 행동 0). 공개 자격의 시간 한도를 재는 자리는 전부 이 둘을 지난다 —
- *    슬롯 판정(`judgeSlotRelease`) · 이월 셈(`carryLoadableAt`) · 이월 기한(`CARRY_OVER_LOOKBACK_MS`) ·
- *    큐 읽기 범위(`queueReadFromOf`). 시계 시각은 수집 시각이다(이월 기한은 회차 id 시각 — 수집보다 늦으니 넓은 쪽이다).
- *    🔴 한도를 바꾸는 일은 이 한 자리다 — 부르는 쪽이 숫자를 다시 적지 않는다.
+ * 🔴 **N — 고르는 창 하나** (2026-12-12 A 「고르는 한 줄」 · 창업자 승인). 원문이 쓰인 지 N 안인 글만 고르고 · 낸다.
+ *    수집(목록 후보 · `micro-seed-collect-navercafe`) · 슬롯 판정(`judgeSlotRelease`) · 이월 셈(`carryLoadableAt`) ·
+ *    이월 기한(`CARRY_OVER_LOOKBACK_MS`) · 큐 읽기 범위(`queueReadFromOf`)가 이 값 하나를 `withinEligibilityWindow` 로 읽는다.
+ *    시계 시각은 게시 시각의 어린 끝이다(`postedSpanOf`). 🔴 한도를 바꾸는 일은 이 한 자리다 — 부르는 쪽이 숫자를 다시 적지 않는다.
+ *    TODO(메인): N₀ = 12-06~12 게시→공개 p95
  */
-export const ELIGIBILITY_WINDOW_MS = CAPTURE_AGE_LIMIT_HOURS * HOUR_MS
+export const ELIGIBILITY_WINDOW_MS = 6 * HOUR_MS
 
-/** 🔴 시계 시각 `clockMs` 의 원천이 `atMs` 에 아직 자격 시계 안인가 — 끝은 열려 있다(한도 정각은 밖) */
+/** 🔴 시계 시각 `clockMs`(게시 시각의 어린 끝)의 원천이 `atMs` 에 아직 N 안인가 — 끝은 열려 있다(한도 정각은 밖) */
 export function withinEligibilityWindow(clockMs: number, atMs: number): boolean {
   return atMs - clockMs < ELIGIBILITY_WINDOW_MS
 }
@@ -90,12 +70,18 @@ export function withinEligibilityWindow(clockMs: number, atMs: number): boolean 
 export const SOURCE_CLOCK_SKEW_MS = 10 * 60_000
 
 /**
+ * 🔴 **반응 비교 모집단의 끝(시간)** — 관측 나이 구간의 마지막 경계이고 표본 창의 길이다. **자격 한도가 아니다**(자격은 N).
+ *    기록에 남은 구간 라벨(`24-72h`)이 이 값으로 만들어졌다 — 바꾸면 옛 기록이 `sourceStats.bucket:unknown` 이 된다.
+ */
+export const OBSERVATION_HORIZON_HOURS = 72
+
+/**
  * 🔴 **관측 나이 구간(시간) — 반응을 같은 나이끼리만 비교한다.**
  *    근거: A1 §3 실측 — 조회수 중앙값이 관측 나이 <3h · 3–6h · 6–12h 사이에서 2.6~3배 달라졌다
- *    (원천 사이 차이보다 컸다). 같은 구간을 그대로 쓰고, 그 뒤를 12–24h · 24–72h(나이 상한)로 닫는다.
+ *    (원천 사이 차이보다 컸다). 같은 구간을 그대로 쓰고, 그 뒤를 12–24h · 24–72h 로 닫는다.
  *    🔴 가중치가 아니다 — 비교 모집단을 나누는 경계일 뿐이다.
  */
-export const OBSERVATION_AGE_EDGES_H: readonly number[] = [3, 6, 12, 24, SOURCE_AGE_LIMIT_HOURS]
+export const OBSERVATION_AGE_EDGES_H: readonly number[] = [3, 6, 12, 24, OBSERVATION_HORIZON_HOURS]
 
 // ─────────────────────────────────────────────────────────
 // 🔴 원문 증거 기록 (source-evidence-v1) — 스키마 변경 없이 `gateResults` 에 산다
@@ -115,7 +101,7 @@ export type SourceResponse = {
 export type SourceObservation = { observedAt: string; views: number | null; comments: number | null }
 
 /**
- * 🔴 **정규화 방법 판** — 스냅샷이 이 판이 아니면 판정은 `RESPONSE_UNNORMALIZED` 로 읽는다.
+ * 🔴 **정규화 방법 판** — 스냅샷이 이 판이 아니면 그 백분위는 믿지 않는다(반응은 자격이 아니다 · 순위 관측값일 뿐이다).
  *    `leave-one-out-spread-v1` (2026-09-30 Lane B): 앞판(판 표시 없음)은 **후보 자신을 비교 표본에 넣었고**
  *    표본이 자기 1건 · 전부 같은 값이어도 백분위 0.5 를 냈다 — 비교할 것이 없는데 "중간" 이라고 말했다(재현).
  *    이제 ① 자기 자신을 빼고 ② 남은 표본에 서로 다른 값이 둘 이상일 때만 백분위를 낸다(`relativePosition`).
@@ -129,7 +115,7 @@ export const SOURCE_STATS_METHOD = 'leave-one-out-spread-v1'
  *    **같은 원천 · 같은 KST 게시 날짜 · 같은 목록 관측 회차(observedAt)** 의 날짜만 아는 글끼리만 견준다 —
  *    같은 회차에 같은 날짜 라벨로 보였다는 것은 "관측 나이 구간이 정확히 같다" 는 뜻이다(시각을 지어내지 않는다).
  *    후보 자신 제외 · 서로 다른 값 2개 이상(`relativePosition`)은 정확 시각 판과 같다.
- *    🔴 정확 시각 원천의 스냅샷이 이 판이면 · 날짜 원천의 스냅샷이 정확 시각 판이면 판정은 RESPONSE_UNNORMALIZED 다.
+ *    🔴 정확 시각 원천의 스냅샷이 이 판이면 · 날짜 원천의 스냅샷이 정확 시각 판이면 그 백분위는 믿지 않는다.
  */
 export const SOURCE_STATS_METHOD_DAY = 'same-day-same-run-leave-one-out-v1'
 /** 🔴 날짜 단위 판의 `bucket` 라벨 — 관측 나이 구간이 아니다(구간 라벨과 섞이지 않게 따로 둔다) */
@@ -377,7 +363,7 @@ export function kstDayOfWindow(w: unknown): string | null {
  *    ② 날짜만 아는 게시 시각(`SOURCE_STATS_METHOD_DAY` · 2026-10-13 마스터 결정) — 비교 모집단 = 같은 원천 ·
  *       **같은 KST 게시 날짜 · 같은 목록 관측 회차**(관측 시각이 같다)의 날짜만 아는 줄. 다른 날짜 · 다른 회차 ·
  *       다른 원천 · 정확 시각 줄을 섞지 않는다. 원시 수를 원천 사이에서 견주지 않는다.
- *    두 판 모두 후보 자신을 빼고, 서로 다른 값이 둘 미만이면 자리를 말하지 않는다(→ RESPONSE_UNNORMALIZED).
+ *    두 판 모두 후보 자신을 빼고, 서로 다른 값이 둘 미만이면 자리를 말하지 않는다(백분위 null).
  *    관측 나이를 모르면(게시 시각 · 날짜 모름 · 상한 밖) null.
  */
 export function sourceStatsSnapshot(input: {
@@ -395,7 +381,7 @@ export function sourceStatsSnapshot(input: {
   if (!(observed instanceof Date)) return null
   const posted = strictIso(input.postedAt)
   const toMs = input.at.getTime()
-  const fromMs = toMs - SOURCE_AGE_LIMIT_HOURS * HOUR_MS
+  const fromMs = toMs - OBSERVATION_HORIZON_HOURS * HOUR_MS
   const inWindow = (ms: number): boolean => ms >= fromMs && ms <= toMs
   const position = (rows: readonly ListObservation[]) => ({
     n: rows.length,
@@ -637,8 +623,7 @@ export const RELEASE_REASONS = [
   'EVIDENCE_MISSING', 'EVIDENCE_INVALID',
   'POSTED_MISSING', 'POSTED_CORRUPT', 'CAPTURED_MISSING', 'CAPTURED_CORRUPT',
   'CAPTURED_IN_FUTURE', 'POSTED_AFTER_CAPTURE', 'POSTED_IN_FUTURE',
-  'SOURCE_TOO_OLD_AT_SLOT', 'CAPTURED_TOO_OLD_AT_SLOT', 'POSTED_WITHIN_DAY_AT_SLOT',
-  'RESPONSE_UNOBSERVED', 'RESPONSE_UNNORMALIZED',
+  'SOURCE_TOO_OLD_AT_SLOT',
   'DRIVER_UNKNOWN',
   'NO_PERSONA_AT_SLOT',
 ] as const
@@ -655,11 +640,7 @@ export const RELEASE_REASON_LABEL: Readonly<Record<ReleaseReason, string>> = {
   CAPTURED_IN_FUTURE: '원문 수집 시각이 판정 시각보다 미래다',
   POSTED_AFTER_CAPTURE: '게시 시각이 수집 시각보다 늦다 — 올라오기 전에 볼 수 없다',
   POSTED_IN_FUTURE: '게시 시각이 판정 시각보다 미래다',
-  SOURCE_TOO_OLD_AT_SLOT: `예정 슬롯에서 원문 나이가 ${SOURCE_AGE_LIMIT_HOURS}시간 이상이다`,
-  CAPTURED_TOO_OLD_AT_SLOT: `예정 슬롯에서 수집 뒤 ${CAPTURE_AGE_LIMIT_HOURS}시간 이상 지났다 — 수집된 시간대를 넘긴 글은 내지 않는다`,
-  POSTED_WITHIN_DAY_AT_SLOT: `게시 날짜만 안다 — 예정 슬롯에서 그날 안의 어느 시각이냐에 따라 ${SOURCE_AGE_LIMIT_HOURS}시간 안팎이 갈린다(fail-closed)`,
-  RESPONSE_UNOBSERVED: '수집 때 관측한 반응이 없다',
-  RESPONSE_UNNORMALIZED: '같은 원천 · 같은 관측 나이의 비교 표본이 없거나 한 점이다(자기 제외 서로 다른 값 2개 미만 · 옛 정규화 판) — raw 수로 비교하지 않는다',
+  SOURCE_TOO_OLD_AT_SLOT: `예정 슬롯에서 원문이 쓰인 지 ${ELIGIBILITY_WINDOW_MS / HOUR_MS}시간 이상이다(날짜만 알면 어린 끝 기준)`,
   DRIVER_UNKNOWN: '참여 동력(판정기 communityAngle)이 없다',
   NO_PERSONA_AT_SLOT: '그 슬롯에 배정할 Persona 가 없다(기존 배정 판정)',
 }
@@ -669,19 +650,19 @@ export const EXPIRING_REASONS: readonly ReleaseReason[] = [
   'EVIDENCE_MISSING', 'EVIDENCE_INVALID',
   'POSTED_MISSING', 'POSTED_CORRUPT', 'CAPTURED_MISSING', 'CAPTURED_CORRUPT',
   'CAPTURED_IN_FUTURE', 'POSTED_AFTER_CAPTURE', 'POSTED_IN_FUTURE',
-  'SOURCE_TOO_OLD_AT_SLOT', 'CAPTURED_TOO_OLD_AT_SLOT', 'POSTED_WITHIN_DAY_AT_SLOT', 'RESPONSE_UNOBSERVED', 'RESPONSE_UNNORMALIZED', 'DRIVER_UNKNOWN',
+  'SOURCE_TOO_OLD_AT_SLOT', 'DRIVER_UNKNOWN',
 ]
 
 export type ReleaseVerdictKind = 'eligible' | 'ineligible' | 'unknown'
 
 /**
- * 🔴 순위 성분은 **수집 시각 하나**다(`capturedAtMs` → `tieBreak`). 비교는 `compareReleaseRank` 하나다.
+ * 🔴 순위 성분은 **게시 시각 하나**다(`postedAtMs` → `tieBreak` · 2026-12-12 A). 비교는 `compareReleaseRank` 하나다.
  *    나머지 칸은 판정이 읽은 관측값이다 — 묶음 · 관측 기록이 그대로 옮겨 적고, 순서에는 쓰지 않는다.
  */
 export type ReleaseRank = {
-  /** 수집 시각(ms) — 늦게 수집된 것이 먼저. 모르면 언제나 뒤다 */
-  capturedAtMs: number | null
-  /** 예정 슬롯에서의 원문 나이(시간) — 72시간 자격 판정의 값. 날짜만 알면 늙은 끝(그날 00:00 기준) */
+  /** 게시 시각(ms)의 순서 점(`postedSpanOf` 의 `orderMs`) — 늦게 쓰인 것이 먼저. 날짜만 알면 구간 가운데 · 모르면 언제나 뒤다 */
+  postedAtMs: number | null
+  /** 예정 슬롯에서의 원문 나이(시간) — 관측값. 날짜만 알면 늙은 끝(그날 00:00 기준) */
   ageAtSlotH: number | null
   /** 같은 원천 · 같은 관측 나이 안 댓글 백분위 */
   commentsPct: number | null
@@ -742,7 +723,7 @@ export type SlotReleaseVerdict = {
  * 🔴 **정본 판정.** 공급 묶음 · 발행 계획 · 발행 트랜잭션 · 단계 증거 · 관제가 이 함수 하나를 부른다.
  */
 export function judgeSlotRelease(i: SlotReleaseInput): SlotReleaseVerdict {
-  const rank: ReleaseRank = { capturedAtMs: null, commentsPct: null, viewsPct: null, ageAtSlotH: null, velocity: null, tieBreak: i.tieBreak }
+  const rank: ReleaseRank = { postedAtMs: null, commentsPct: null, viewsPct: null, ageAtSlotH: null, velocity: null, tieBreak: i.tieBreak }
   const pending: ('driver' | 'assignment')[] = []
   let evidenceVersion: string | null = null
   const out = (verdict: ReleaseVerdictKind, reason: ReleaseReason | null, issue: string | null = null): SlotReleaseVerdict => ({
@@ -772,40 +753,23 @@ export function judgeSlotRelease(i: SlotReleaseInput): SlotReleaseVerdict {
   if (captured === null) return out('unknown', 'CAPTURED_MISSING')
   if (captured === 'corrupt') return out('unknown', 'CAPTURED_CORRUPT')
   if (captured.getTime() - i.now.getTime() > SOURCE_CLOCK_SKEW_MS) return out('unknown', 'CAPTURED_IN_FUTURE')
-  rank.capturedAtMs = captured.getTime()
   if (oldest.getTime() - captured.getTime() > SOURCE_CLOCK_SKEW_MS) return out('unknown', 'POSTED_AFTER_CAPTURE')
   if (oldest.getTime() - i.now.getTime() > SOURCE_CLOCK_SKEW_MS) return out('unknown', 'POSTED_IN_FUTURE')
   // 🔴 수집보다 늦게 올라올 수는 없다 — 날짜 구간의 어린 끝은 수집 시각에서 닫는다(목록 시각으로 메우지 않는다)
-  const youngest = exact instanceof Date ? exact : new Date(Math.min(Date.parse(window!.to), captured.getTime()))
+  const span = postedSpanOf({ exactMs: exact instanceof Date ? exact.getTime() : null, window, seenAtMs: captured.getTime() })!
+  rank.postedAtMs = span.orderMs
   // 🔴 중첩 시각(목록 · 반응 · 반복 관측 · 표본 창)의 순서 · 미래 — 게시 · 수집 고유 코드 다음이다
   const timeIssue = evidenceTimeIssue(ev, i.now)
   if (timeIssue !== null) return out('unknown', 'EVIDENCE_INVALID', timeIssue)
 
-  // ③ 슬롯 시점 나이 — 시간 단위 · floor 없음. 🔴 구간이면 양 끝을 다 본다(fail-closed)
-  const ageAtSlotH = Math.max(0, i.slotAt.getTime() - oldest.getTime()) / HOUR_MS
-  const youngestAgeH = Math.max(0, i.slotAt.getTime() - youngest.getTime()) / HOUR_MS
-  rank.ageAtSlotH = sourceAgeHoursAt(oldest.getTime(), i.slotAt.getTime())
-  if (!(youngestAgeH < SOURCE_AGE_LIMIT_HOURS)) return out('ineligible', 'SOURCE_TOO_OLD_AT_SLOT')
-  // 🔴 수집 뒤 6시간 — 수집 시각은 한 점이다. 슬롯이 늦을수록 커지므로 시간이 풀지 않는다(구간의 unknown 보다 먼저 본다)
-  if (!withinEligibilityWindow(captured.getTime(), i.slotAt.getTime())) return out('ineligible', 'CAPTURED_TOO_OLD_AT_SLOT')
-  if (!(ageAtSlotH < SOURCE_AGE_LIMIT_HOURS)) return out('unknown', 'POSTED_WITHIN_DAY_AT_SLOT')
+  // ③ 고르는 창 N — 게시 시각의 어린 끝으로 잰다(수집과 같은 함수). 슬롯이 늦을수록 커지므로 시간이 풀지 않는다
+  rank.ageAtSlotH = sourceAgeHoursAt(span.oldestMs, i.slotAt.getTime())
+  if (!withinEligibilityWindow(span.youngestMs, i.slotAt.getTime())) return out('ineligible', 'SOURCE_TOO_OLD_AT_SLOT')
 
-  // ④ 반응 증거 — 관측이 없으면 모른다 · 원천 상대로만 비교한다
-  const resp = ev.response
-  if (resp === null || (resp.comments === null && resp.views === null)) return out('unknown', 'RESPONSE_UNOBSERVED')
-  const stats = ev.sourceStats
-  rank.commentsPct = stats?.commentsPct ?? null
-  rank.viewsPct = stats?.viewsPct ?? null
+  // ④ 반응 — 🔴 자격이 아니다(댓글 ≥1 은 수집 때 봤다). 순위의 관측값으로만 옮긴다
+  rank.commentsPct = ev.sourceStats?.commentsPct ?? null
+  rank.viewsPct = ev.sourceStats?.viewsPct ?? null
   rank.velocity = velocityOf(ev.observations)
-  // 🔴 지금 정규화 판이 아닌 스냅샷은 자기 포함 · 한 점 표본의 0.5 를 담았을 수 있다 — 믿지 않는다.
-  //    🔴 판은 게시 시각의 정밀도가 정한다 — 정확 시각 원천은 관측 나이 구간 판 · 날짜만 아는 원천은 같은 날짜 · 같은 회차 판.
-  //       날짜 판은 반응을 본 그 회차(`response.observedAt`)의 표본이어야 한다 — 다른 회차 표본으로 견주지 않는다
-  const expectedMethod = exact instanceof Date ? SOURCE_STATS_METHOD : SOURCE_STATS_METHOD_DAY
-  if (stats === null || stats.method !== expectedMethod || stats.n === 0
-    || (expectedMethod === SOURCE_STATS_METHOD_DAY && (stats.observedAt !== resp.observedAt || stats.postedDay !== kstDayOfWindow(window)))
-    || (stats.commentsPct === null && stats.viewsPct === null)) {
-    return out('unknown', 'RESPONSE_UNNORMALIZED')
-  }
 
   // ⑤ 참여 동력
   if (i.driver === 'pending') pending.push('driver')
@@ -837,57 +801,84 @@ const desc = (a: number | null, b: number | null): number =>
   (a === null && b === null ? 0 : a === null ? 1 : b === null ? -1 : b - a)
 
 /**
- * 🔴 **`sourceAge`(시간)** — 기준 시각 − 원문 게시 시각의 이른 끝(`postedLowerBoundOf`). 72시간 자격 판정의 값이다.
- *    0.001h 반올림 · 음수 없음. 순서에는 쓰지 않는다(canon §2.3).
+ * 🔴 **`sourceAge`(시간)** — 기준 시각 − 원문 게시 시각의 이른 끝(`postedLowerBoundOf`). 관측값이다 —
+ *    자격은 어린 끝이 N 안인가(`withinEligibilityWindow`)로 본다. 0.001h 반올림 · 음수 없음. 순서에는 쓰지 않는다(canon §2.3).
  */
 export function sourceAgeHoursAt(postedLowerBoundMs: number, atMs: number): number {
   return Math.round((Math.max(0, atMs - postedLowerBoundMs) / HOUR_MS) * 1000) / 1000
 }
 
 /**
- * 🔴 **원천 순위의 유일한 정본 비교** (canon §2.3 · 2026-11-18 창업자 결정) — 가장 최근에 수집된 글이 먼저다.
- *    수집 시각 ↓ → 결정적 열쇠(코드 포인트). 모르는 수집 시각은 언제나 뒤다. 게시 시각 · 반응은 순서에 들어오지 않는다.
+ * 🔴 **게시 구간 — 고르는 한 줄의 재료 하나** (2026-12-12 A). 정확한 시각이면 한 점, 날짜만 알면
+ *    [그날 00:00 KST, min(다음 날 00:00, 본 시각)] — 본 시각보다 늦게 올라올 수는 없다(지어내지 않는다).
+ *    · 자격(`withinEligibilityWindow`)은 **어린 끝**(`youngestMs`)으로 잰다 — 모르면 막지 않는다
+ *    · 순서(`sortBySourceRank`)는 **가운데**(`orderMs`)로 선다 — 정확한 시각 글 사이에 구간 가운데로 선다
+ *    수집(목록 줄 · 본 시각 = 목록 시각)과 공개(증거 기록 · 본 시각 = 수집 시각)가 이 함수 하나를 지난다.
+ *    정확한 시각도 구간도 없으면 null — 모른다.
+ */
+export type PostedSpan = { oldestMs: number; youngestMs: number; orderMs: number }
+
+export function postedSpanOf(p: { exactMs: number | null; window: PostedWindow | null; seenAtMs: number }): PostedSpan | null {
+  if (p.exactMs !== null && Number.isFinite(p.exactMs)) return { oldestMs: p.exactMs, youngestMs: p.exactMs, orderMs: p.exactMs }
+  if (p.window === null) return null
+  const from = Date.parse(p.window.from)
+  const youngest = Math.max(from, Math.min(Date.parse(p.window.to), p.seenAtMs))
+  if (!Number.isFinite(from) || !Number.isFinite(youngest)) return null
+  return { oldestMs: from, youngestMs: youngest, orderMs: from + (youngest - from) / 2 }
+}
+
+/**
+ * 🔴 **원천 순위의 유일한 정본 비교** (canon §2.3 · 2026-12-12 A) — 가장 최근에 쓰인 글이 먼저다.
+ *    게시 시각의 순서 점 ↓ → 결정적 열쇠(코드 포인트). 모르는 게시 시각은 언제나 뒤다. 수집 시각 · 반응은 순서에 들어오지 않는다.
  *    🔴 열쇠는 `localeCompare` 가 아니다 — 실행 locale 이 순서를 바꾸면 결정적이지 않다.
  */
 export function compareReleaseRank(a: ReleaseRank, b: ReleaseRank): number {
-  return desc(a.capturedAtMs, b.capturedAtMs)
+  return desc(a.postedAtMs, b.postedAtMs)
     || (a.tieBreak < b.tieBreak ? -1 : a.tieBreak > b.tieBreak ? 1 : 0)
 }
 
-/** 🔴 판정 슬롯이 없는 자리(수집 목록 · 발행 후보 줄)의 순위 입력 — 최신이 먼저 서는 시각 하나와 결정적 열쇠 */
+/** 🔴 판정 슬롯이 없는 자리(수집 목록 · 발행 후보 줄 · 이월 파일)의 순위 입력 — 게시 시각의 순서 점 하나와 결정적 열쇠 */
 export type SourceRankSignal = {
-  /** 발행 후보 줄은 수집 시각 · 수집 전 목록은 게시 시각의 이른 끝(ms). 모르면 null — 언제나 뒤다 */
+  /** 게시 시각의 순서 점(ms · `postedSpanOf` 의 `orderMs`). 모르면 null — 언제나 뒤다 */
   latestAtMs: number | null
   tieBreak: string
 }
 
 /**
- * 🔴 큐 행 `gateResults` 의 순위 입력 — 판정과 **같은 판독기**(`readSourceEvidence`)로 수집 시각을 읽는다.
+ * 🔴 큐 행 `gateResults` 의 순위 입력 — 판정과 **같은 판독기**(`readSourceEvidence`) · 같은 구간(`postedSpanOf`)으로 읽는다.
  *    못 읽으면 모름이다. 느슨한 파싱으로 known 을 만들지 않는다.
  */
 export function sourceRankSignalOf(gateResults: unknown, tieBreak: string): SourceRankSignal {
   const read = readSourceEvidence(gateResults)
-  const captured = read.ok ? strictIso(read.record.capturedAt) : null
-  return { latestAtMs: captured instanceof Date ? captured.getTime() : null, tieBreak }
+  if (!read.ok) return { latestAtMs: null, tieBreak }
+  const exact = strictIso(read.record.postedAt)
+  if (exact === 'corrupt') return { latestAtMs: null, tieBreak }
+  const captured = strictIso(read.record.capturedAt)
+  const span = postedSpanOf({
+    exactMs: exact instanceof Date ? exact.getTime() : null,
+    window: exact === null ? postedWindowOf(read.record.postedWindow ?? null) : null,
+    seenAtMs: captured instanceof Date ? captured.getTime() : Number.POSITIVE_INFINITY,
+  })
+  return { latestAtMs: span === null ? null : span.orderMs, tieBreak }
 }
 
 /**
- * 🔴 **판정 순위 → 정렬 입력** (2026-12-12 M3 · 행동 0) — 판정을 거친 자리(공급 묶음 · 발행 계획 · 관측)가
+ * 🔴 **판정 순위 → 정렬 입력** (2026-12-12 M3) — 판정을 거친 자리(공급 묶음 · 발행 계획 · 관측)가
  *    `sortBySourceRank` 에 넘기는 값은 이것 하나로 만든다. 순서의 시각 성분을 고르는 자리가 여기 하나다.
  *    `tieBreak` 를 주면 판정의 열쇠 대신 그 열쇠로 가른다(공급 묶음은 원천 열쇠).
  */
 export function rankSignalOf(rank: ReleaseRank, tieBreak: string = rank.tieBreak): SourceRankSignal {
-  return { latestAtMs: rank.capturedAtMs, tieBreak }
+  return { latestAtMs: rank.postedAtMs, tieBreak }
 }
 
 /**
- * 🔴 **정본 정렬 — 원천 순서로 줄을 세우는 자리는 전부 이것을 부른다**(2026-12-12 M3).
- *    `compareReleaseRank` 로 세운다(최신 먼저 → 결정적 열쇠). 입력을 바꾸지 않는다.
+ * 🔴 **정본 정렬 — 원천 순서로 줄을 세우는 자리는 전부 이것을 부른다**(2026-12-12 M3 · 수집 목록도 · A).
+ *    `compareReleaseRank` 로 세운다(게시 최신 먼저 → 결정적 열쇠). 입력을 바꾸지 않는다.
  */
 export function sortBySourceRank<T>(rows: readonly T[], signalOf: (row: T) => SourceRankSignal): T[] {
   const ranked = rows.map((row) => {
     const s = signalOf(row)
-    return { row, rank: { capturedAtMs: s.latestAtMs, ageAtSlotH: null, commentsPct: null, viewsPct: null, velocity: null, tieBreak: s.tieBreak } satisfies ReleaseRank }
+    return { row, rank: { postedAtMs: s.latestAtMs, ageAtSlotH: null, commentsPct: null, viewsPct: null, velocity: null, tieBreak: s.tieBreak } satisfies ReleaseRank }
   })
   return ranked.sort((a, b) => compareReleaseRank(a.rank, b.rank)).map((x) => x.row)
 }

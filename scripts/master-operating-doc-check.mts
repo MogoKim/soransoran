@@ -317,18 +317,23 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     d100Goal.includes('### 11.1 📜 전환기 호환 — 대체됐지만 코드에 남은 경로 (정책 아님)')
     && sectionIn(d100Goal, '### 11.1 📜 전환기 호환', '\n### ').includes('`stage-active-recovery-v2`')
     && sectionIn(d100Goal, '### 11.1 📜 전환기 호환', '\n### ').includes('해당 코드를 지우는 변경에서 이 절의 항목도 함께 지운다')])
-  out.push(['canon §2.3 이 순서를 수집 시각 최신순 하나로 정의하고 sourceAge 는 72시간 자격 판정에만 남긴다 · 나이 bucket·quota 금지',
-    goalLive.includes('**순서는 수집 시각 최신순 하나다**')
-    && goalLive.includes('**가장 최근에 수집된 글이 가장 먼저 나간다**')
-    && goalLive.includes('**`sourceAge` = 예정 공개 시각 − 원문 게시 시각**')
-    && goalLive.includes('**72시간 자격 판정에만** 쓴다')
-    && !goalLive.includes('`sourceAge` 오름차순 한 줄로 세운다')
+  // 🔴 2026-12-12 A 고르는 한 줄 — 순서는 게시 시각 최신순 · 자격은 게시 뒤 N 하나. 옛 두 축(72시간 · 수집 뒤 6시간)과
+  //    수집 시각 최신순 · 시간당 댓글 순이 현재 문장으로 돌아오면 실패한다
+  out.push(['canon §2.3 이 고르는 한 줄(댓글 ≥1 · 게시 최신순 · 게시 뒤 N)을 적고 옛 두 자격 축 · 수집 시각 순서를 현재 문장으로 두지 않는다 · 나이 bucket·quota 금지',
+    goalLive.includes('**고르는 한 줄**')
+    && goalLive.includes('**원천에서 댓글이 1개 이상 달린 글 가운데, 가장 최근에 쓰인 글부터,')
+    && goalLive.includes('**순서는 게시 시각 최신순 하나다**')
+    && goalLive.includes('**자격 = 예정 공개 시각 − 원문 게시 시각 < N** 하나다')
+    && goalLive.includes('**게시 뒤 N 이 지난 원문은 자격 밖이다**')
     && goalLive.includes('runtime bucket·quota·예약석을 만들지 않는다')
-    && goalLive.includes('72시간이 지난 원문은 자격 밖이다(hard exclusion)')
-    && goalLive.includes('24h 는 관측·조사 목표이지 자격 문턱이 아니다')])
+    && !goalLive.includes('**순서는 수집 시각 최신순 하나다**')
+    && !goalLive.includes('**72시간 자격 판정에만** 쓴다')
+    && !goalLive.includes('72시간이 지난 원문은 자격 밖이다(hard exclusion)')
+    && !goalLive.includes('시간당 댓글 →')
+    && !goalLive.includes('`sourceAge` 오름차순 한 줄로 세운다')])
   out.push(['canon §2.3 이 원천 순위 하나를 창업자 순서 그대로 적는다',
-    d100Goal.includes('hard safety/truth -> 발행 자격 gate (품질·독창성·반응 관측 등 §2.2) -> 수집 시각 최신순 -> 결정적 tie')
-    && d100Goal.includes('게시 시각·반응 백분위·velocity 는 순서에 들어오지 않는다')
+    d100Goal.includes('hard safety/truth -> 발행 자격 gate (품질·독창성·게시 뒤 N 등 §2.2) -> 게시 시각 최신순 -> 결정적 tie')
+    && d100Goal.includes('수집 시각 · 반응 백분위 · velocity · 시간당 댓글은 순서에 들어오지 않는다')
     && d100Goal.includes('출처별 우대 없음')
     && d100Goal.includes('주제형 숫자 보너스 없음')
     && d100Goal.includes('수집은 job 하나가 바퀴마다 원천 목록을 차례로 돈다')

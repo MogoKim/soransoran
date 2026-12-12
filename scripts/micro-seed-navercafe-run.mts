@@ -26,9 +26,9 @@ console.log(`  바퀴     하루 ${CYCLES.length}회 — ${CYCLES.map((c) => cyc
 console.log(`  계정     하루 요청 상한 ${ACCOUNT_DAILY_REQUESTS}건(모든 카페 합)`)
 for (const s of COLLECT_SOURCES) {
   const lane = laneOf(s)
-  console.log(`  ${s.id.padEnd(13)} ${s.label} · ${lane.boardLabel} · ${lane.selection} · 목록 최대 ${lane.maxListPages}쪽`
-    + ` · 계정 하루 ${s.dailyRequests}건(바퀴당 회원 확인${lane.listOnAccount ? '·목록' : ''} 최대 ${overheadPerCycle(s)} · 본문 상한 ${detailCeilingPerDay(s)}/day)`
-    + `${lane.listOnAccount ? '' : ` · 로그인 없는 창 목록 하루 ${listDailyRequestsOf(s)}건`}`)
+  console.log(`  ${s.id.padEnd(13)} ${s.label} · ${lane.boardLabel} · 목록 최대 ${lane.maxListPages}쪽`
+    + ` · 계정 하루 ${s.dailyRequests}건(바퀴당 회원 확인 최대 ${overheadPerCycle(s)} · 본문 상한 ${detailCeilingPerDay(s)}/day)`
+    + ` · 로그인 없는 창 목록 하루 ${listDailyRequestsOf(s)}건`)
 }
 
 if (!LIVE) {
