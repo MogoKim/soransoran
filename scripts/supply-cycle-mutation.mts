@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/supply-cycle-mutation.mts
  *
- *   공급 지연 상수 · 회차 파생 · 예산 배분 · 비용 표본 · 원자적 쓰기 · 결정 예약의 막는 줄을 하나씩 바꾸면
+ *   공급 지연 상수 · 회차 파생 · 예산 배분(7일 실측 몫) · 비용 표본 · 원자적 쓰기 · 결정 예약의 막는 줄을 하나씩 바꾸면
  *   `supply-cycle-check` 가 반드시 FAIL 해야 한다. 한 변이라도 살아남으면 exit 1.
  *
  * 🔴 worktree 를 고치지 않는다. `src` · `scripts` 를 OS 임시 디렉터리에 복사하고 나머지는 symlink 로 잇는다.
@@ -50,8 +50,12 @@ const MUTATIONS: Mutation[] = [
     'const STAGE_CONTROLLER_OFFSETS: readonly number[] = [0, 20, 40, FINAL_DECISION_OFFSET_MINUTES, FINAL_DECISION_OFFSET_MINUTES + 3]',
     'const STAGE_CONTROLLER_OFFSETS: readonly number[] = [0, FINAL_DECISION_OFFSET_MINUTES, FINAL_DECISION_OFFSET_MINUTES + 3]', LOOP_CHECK),
   M('최종 판정을 첫 공급 회차의 유료 창 안으로 당긴다', LOOP, 'const FINAL_DECISION_OFFSET_MINUTES = 55', 'const FINAL_DECISION_OFFSET_MINUTES = 5', LOOP_CHECK),
-  // 예산 — 남은 예산 ÷ 남은 회차
-  M('회차가 남은 예산 전부를 자기 몫으로 본다', RESERVE, 'const shareUsd = k === 0 ? 0 : basisUsd / k', 'const shareUsd = basisUsd'),
+  // 예산 — 남은 회차의 몫 = 그 회차 시각의 7일 실측
+  M('측정 회차 몫에 여유 배수를 곱하지 않는다', RESERVE, ') * SLOT_SHARE_HEADROOM', ')'),
+  M('몫 합이 남은 예산을 넘어도 비례 축소하지 않는다', RESERVE, 'const scale = rawSum > basisUsd ? basisUsd / rawSum : 1', 'const scale = 1'),
+  M('미측정 회차 몫이 균등 몫이 아니라 0 이다', RESERVE, 'measuredShares.map((m) => m ?? equalShare)', 'measuredShares.map((m) => m ?? 0)'),
+  M('표본 하루로도 측정 회차다', RESERVE, 'export const SLOT_SHARE_MIN_SAMPLES = 3', 'export const SLOT_SHARE_MIN_SAMPLES = 1'),
+  M('요청이 전부 막혀 쓴 것이 0 인 날을 표본에 넣는다', RESERVE, 'if (Number.isFinite(usd) && usd > 0) out.set', 'if (Number.isFinite(usd)) out.set'),
   M('끝난 회차 · 손 실행이 쓴 금액을 남은 예산에서 빼지 않는다', RESERVE, 'const basisUsd = Math.max(0, cap - (used - pendingSpent))', 'const basisUsd = cap'),
   M('정기 회차가 자기 몫까지 남긴다', RESERVE, '    .filter((s) => s.label !== input.ownSlot)\n', ''),
   M('손 실행이 남은 회차 몫을 남기지 않는다', RESERVE, '    .reduce((sum, s) => sum + s.claimUsd, 0)\n  return { basisUsd,', '    .reduce((sum, s) => sum + (input.ownSlot === null ? 0 : s.claimUsd), 0)\n  return { basisUsd,'),

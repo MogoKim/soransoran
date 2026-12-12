@@ -7,7 +7,8 @@
  *   ② 그 시각에 뜬 회차를 러너가 정기 회차로 판정한다 · 회차 창은 겹치지 않고 자정을 넘지 않는다
  *   ③ 그날 결정(controller · 02:50)이 직전 공급 회차를 기다렸다가 판정할 예약을 갖고 있다 ·
  *      결정 전 새벽 자리의 감사가 한 번 다시 돈 뒤에 결정한다
- *   ④ 예산은 남은 예산 ÷ 남은 회차다 — 회차 수가 바뀌어도 식이 그대로다
+ *   ④ 예산 — 남은 회차의 몫은 그 회차 시각의 7일 실측(평균 × 배수 · 표본 부족은 균등 몫 · 합이 넘치면 비례 축소)이다.
+ *      이력이 없으면 남은 예산 ÷ 남은 회차다 — 회차 수가 바뀌어도 식이 그대로다
  *   ⑤ 새 시각표로 하루를 정상 운영한 장부는 비용 증거가 모름(COST_UNKNOWN)이 아니다 ·
  *      시각표를 바꾸기 전날의 장부도 그대로 읽힌다 · 손 실행 · 다른 회차 표식은 여전히 모름으로 닫힌다
  *   ⑥ 수집기가 쓰는 중인 파일은 공급의 입력으로 잡히지 않는다
@@ -30,7 +31,8 @@ import { planPending, hasWork } from '../src/lib/supply-process'
 import { budgetWindowShadowOf, supplyRunIdOf } from '../src/lib/supply-run-token'
 import { SUPPLY_RUNS_PER_DAY, SUPPLY_RUN_SLOTS_KST, SUPPLY_RUN_WINDOW_MS, type SupplyRunSlot } from '../src/lib/supply-schedule-contract'
 import {
-  LAUNCHD_LABEL_ENV, SUPPLY_PROCESS_LAUNCHD_LABEL, supplyRunKindOf, supplySpendProtectAt,
+  LAUNCHD_LABEL_ENV, SLOT_SHARE_HEADROOM, SLOT_SHARE_MIN_SAMPLES, SUPPLY_PROCESS_LAUNCHD_LABEL, slotHistoryFrom,
+  supplyRunKindOf, supplySpendProtectAt,
 } from '../src/lib/supply-scheduled-reserve'
 import { partialPathOf, writeJsonlAtomic } from './lib/atomic-jsonl.mjs'
 import { ledgerPathOf } from './lib/llm-ledger-store.mjs'
@@ -159,7 +161,7 @@ console.log('\n③ 그날 결정은 직전 공급 회차를 기다렸다가 판�
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n④ 예산 — 남은 예산 ÷ 남은 회차')
+console.log('\n④ 예산 — 남은 회차의 몫 = 그 회차 시각의 7일 실측(이력이 없으면 남은 예산 ÷ 남은 회차)')
 // ─────────────────────────────────────────────────────────
 function entry(o: Partial<LedgerEntry>): LedgerEntry {
   return {
@@ -233,7 +235,45 @@ function entry(o: Partial<LedgerEntry>): LedgerEntry {
     const p = protectAt(2 * 60 + 1, LABEL, [], five)
     check('회차가 5회인 시각표에서는 첫 몫이 천장 ÷ 5 다(회차 수를 코드에 적지 않았다)', p.kind === 'scheduled' && near(roomOf(p, []), CAP / 5))
   }
-  check('사람이 읽는 한 줄에 남은 예산 · 남은 회차 · 회차 몫이 있다', /남은 예산 \$[\d.]+ ÷ 남은 회차 \d+개 = 회차 몫 \$[\d.]+/.test(first.protect.reason), first.protect.reason)
+  check('사람이 읽는 한 줄에 남은 예산 · 남은 회차(실측 · 미측정) · 이 회차 몫이 있다',
+    /남은 예산 \$[\d.]+ · 남은 회차 \d+개\(7일 실측 \d+ · 미측정 \d+[^)]*\) · 이 회차 몫 \$[\d.]+/.test(first.protect.reason), first.protect.reason)
+
+  // ── 7일 실측 몫 — 막는 줄마다 하나(변이 시험이 겨냥한다) ──
+  const hhmm = (m: number): string => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const histOf = (usd: number, days: number, mins: readonly number[] = SLOT_MIN): Map<string, number[]> =>
+    new Map(mins.map((m) => [hhmm(m), Array.from({ length: days }, () => usd)]))
+  const withHist = (minute: number, env: Record<string, string>, h: Map<string, number[]>) =>
+    supplySpendProtectAt({ env, now: at(DAY, minute), todayEntries: [], dailyUsd: CAP, ceilingUsd: CAP, slotHistory: h })
+  {
+    // 측정 몫 = 평균 × 배수 — 첫 회차의 여력 = 천장 − 뒤 회차들의 측정 몫
+    const p = withHist(SLOT_DAY[0]! + 1, LABEL, histOf(0.05, SLOT_SHARE_MIN_SAMPLES))
+    const own = p.allocation.slots.find((x) => x.label === p.slot)
+    check('측정 회차 몫 = 그 시각 회차의 지난 날 평균 × 배수 · 첫 회차 여력 = 천장 − 뒤 회차 측정 몫 합',
+      own?.measured === true && near(own.shareUsd, 0.05 * SLOT_SHARE_HEADROOM) && SLOT_SHARE_HEADROOM > 1
+      && near(roomOf(p, []), CAP - (N - 1) * 0.05 * SLOT_SHARE_HEADROOM), `share=${own?.shareUsd} room=${roomOf(p, [])}`)
+  }
+  {
+    // 몫 합 > 남은 예산 → 비례 축소 — 첫 회차 여력이 음수가 아니라 자기 몫이다
+    const p = withHist(SLOT_DAY[0]! + 1, LABEL, histOf(CAP, SLOT_SHARE_MIN_SAMPLES))
+    check('몫 합이 남은 예산을 넘으면 비례로 줄인다 — 첫 회차 여력 = 천장 ÷ 회차 수(음수가 아니다)',
+      p.allocation.scale < 1 && near(roomOf(p, []), CAP / N), `scale=${p.allocation.scale} room=${roomOf(p, [])}`)
+  }
+  {
+    // 표본 부족 → 미측정 · 미측정 몫은 남은 예산 ÷ 남은 회차
+    const h = histOf(0.05, SLOT_SHARE_MIN_SAMPLES)
+    // 🔴 표본 수는 숫자로 적는다 — 기준 상수에서 빼면 기준을 바꾼 변이를 못 잡는다
+    h.set(hhmm(SLOT_DAY[0]!), [0.05, 0.05])
+    const p = withHist(SLOT_DAY[0]! + 1, LABEL, h)
+    const own = p.allocation.slots.find((x) => x.label === p.slot)
+    check(`표본 2일 회차는 미측정(기준 ${SLOT_SHARE_MIN_SAMPLES}일) — 몫 = 천장 ÷ 회차 수 · 여력 = 천장 − 뒤 회차 측정 몫 합`,
+      own?.measured === false && near(own.shareUsd, CAP / N) && near(roomOf(p, []), CAP - (N - 1) * 0.05 * SLOT_SHARE_HEADROOM),
+      `share=${own?.shareUsd} room=${roomOf(p, [])}`)
+  }
+  {
+    // 이력 — 요청이 전부 막혀 쓴 것이 0 인 날은 표본이 아니다
+    const blockedOnly = [entry({ attemptId: 'b1', status: 'blocked', settledUsd: null, reservedUsd: null, runKind: 'scheduled', runSlot: `${DAY} ${hhmm(SLOT_DAY[0]!)}` })]
+    check('이력 — 요청이 전부 막힌 날(지출 0)은 표본에 넣지 않는다', slotHistoryFrom([blockedOnly]).size === 0)
+  }
 }
 
 // ─────────────────────────────────────────────────────────

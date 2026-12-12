@@ -470,7 +470,7 @@ console.log('\n③-b 🔴 🔴 회차 상한 정합 — 묶음 20 · judge 20 ·
     /**
      * 🔴 **하루 예산을 다 쓰면 뒤 회차는 막힌다** — 장부가 fail-closed 로 막는 것을 값으로 본다.
      *    같은 사용액이라도 env 하루 예산이 더 크면(0.50) 다음 요청이 들어간다.
-     *    회차 사이 배분(남은 예산 ÷ 남은 회차)은 `supply-cycle-check` 가 본다.
+     *    회차 사이 배분(회차 시각의 7일 실측 몫)은 `supply-cycle-check` · `supply:reserve-check` 가 본다.
      */
     const limits = (daily: number) => ({ dailyUsd: daily, runRequestCap: SUPPLY_JUDGE_REQUESTS_PER_RUN, headroomMultiplier: 1.2 })
     const t = (settled: number): DayTally => ({
