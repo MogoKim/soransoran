@@ -32,7 +32,7 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
          readFollowupContext   그날 단계(consumer 결정 env · decisionStageEnv) · 승인 profile 파일 · 대화 감사(judgeConversationAudit)
          sweepFollowupLane     남은 추가 댓글 PENDING 먼저(복구 · provider 0)
          judgeFollowupTick     스위치 · 단계 · kill switch · 첫 댓글 대기 양보 · profile · 대화 감사 · 장부(첫 댓글 몫 선차감)
-         judgeFollowupPost     출처 · 첫 댓글 · 계획 크기 · 실회원 우선 · 대화 마감 · 계획의 다음 자리(followupSeatsOf) · 시간차
+         judgeFollowupPost     출처 · 첫 댓글 · Persona 에게 온 실사용자 말에 답할 자리(peopleSeatsOf) · 계획 크기 · 대화 마감 · 계획의 다음 자리(followupSeatsOf) · 시간차
          orderFollowupGo → pickFollowupSeat(자리·사람 넘기기 · 생활사·No-Go 사전 확인) → buildCommentInput(replyToDigest · threadSeat)
          runEnqueuePipeline    댓글 관문 정본(②·④ 는 2026-11-19 삭제) · 장부 단계 commentFollowupGen · judgeFollowupText(중복·같은 도입)
          PENDING 적재          dedupKey comment-followup:<글>:<순번> · editDiff.followupStamp
@@ -53,11 +53,11 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
 | # | 정책 | 코드 |
 |---|---|---|
 | 1 | 첫 댓글 1개 계약·provenance 유지 | 자동 출처(`auto`) 첫 댓글이 없는 글 `STOP` · 60분 안 첫 댓글 대기 글이 있으면 회차 0건 · 표식·분류는 #707 정본(`FOLLOWUP_LANE_*` · `personaCommentProvenanceOf`) · 대화 감사 FAIL·판독 불가 → 추가 0(첫 댓글은 계속) |
-| 2 | 추가는 구조 상한 − 1 까지 | `FOLLOWUP_EXTRA_PER_POST_MAX = PERSONA_COMMENTS_PER_POST_MAX − 1` |
+| 2 | 글당 Persona 댓글은 구조 상한까지 | 계획 크기가 구조 상한(`FOLLOWUP_TOTAL_PER_POST_MAX = PERSONA_COMMENTS_PER_POST_MAX`)보다 크지 않아 계획이 먼저 막는다 · 실사용자에게 답할 자리도 같은 상한 |
 | 3 | 모든 글을 상한으로 채우지 않음 | 수량은 **글의 대화 계획**이 정한다(`src/lib/persona-thread-plan.ts` — 글 id 와 공개 시각의 목표 평균으로 크기를 뽑는다). 자리마다 종류(글에 답 · 글쓴이 답글 · 다른 사람 답글) · 모양 · 간격이 정해진다(길이는 꼴이 정한다 — §4-2). 한 댓글에는 답이 하나만 달린다 |
 | 4 | 글쓴이 아닌 사람 두 번까지 · 글쓴이 제한 답글 | 글쓴이 아닌 Persona 는 그 글에 2회까지(`PERSONA_OTHER_TURNS_PER_POST_MAX`) — 두 번째는 자기 댓글에 달린 답에 답글로만. 글쓴이는 최상위 댓글 0, 서로 다른 유효 대상에 답글로 최대 3회. 정규화 일치 / bigram Jaccard ≥0.5 / 같은 도입 6자 |
-| 5 | 실회원 우선 · 추가량 축소 | 실회원 1~2건 → 추가 ≤1 · 3건 이상 → 0 · 마지막 말이 실회원이면 0 · 실회원 댓글에는 답하지 않음 |
-| 6 | 시간차 · 마감 | 직전 Persona 댓글에서 계획이 정한 간격(마감에서 역산 · 큰 대화일수록 짧다 · 최소 10분) · 발행 재검사는 최소 10분 · 한 회차 한 글 1건 · 회차 전체는 profile `runMax` · 같은 회차 같은 Persona 한 글 · 대화 마감(공개 뒤 8시간 · `THREAD_DEADLINE_MS`) 뒤 새 자리 0 |
+| 5 | 실회원 대화(2026-12-12 · C-1) | Persona 에게 온 말(부모가 Persona 댓글인 실회원·비회원 댓글)에만 말을 들은 그 Persona 가 답한다(`peopleSeatsOf`) · 마감은 그 댓글 시각에서 8시간 · 실회원끼리 이어진 답글에는 끼지 않음 · 그 회원이 차단한 Persona 는 답하지 않음(`readMemberBlockedPersonas`) · 정체를 묻는 말에는 답하지 않음(프롬프트 `IDENTITY_QUESTION_LINE`) · 실회원 댓글 수로 추가를 줄이거나 끊지 않음 · 답할 자리가 선 글이 회차 순서 먼저 |
+| 6 | 시간차 · 마감 | 직전 Persona 댓글에서 계획이 정한 간격(마감에서 역산 · 큰 대화일수록 짧다 · 최소 10분) · 발행 재검사는 최소 10분 · 한 회차 한 글 1건 · 회차 전체는 profile `runMax` · 같은 회차 같은 Persona 한 글 · 대화 마감(공개 뒤 8시간 · `THREAD_DEADLINE_MS`) 뒤 계획의 새 자리 0 · 실사용자에게 답할 자리는 그 댓글 시각에서 8시간 |
 | 7 | 한 후보의 실패가 글을 멈추지 않음 | 계획이 정한 자리가 지금 설 수 없으면 새 사람이 대신한다 — 글에 새 댓글 → 남의 댓글에 답글(`pickFollowupSeat`). 글쓴이 자리는 계획이 준 자리에서 글쓴이만 선다 |
 | 8 | 글당 Persona 구조 상한 · 사슬 최대 6 | `PERSONA_COMMENTS_PER_POST_MAX` · `PERSONA_REPLY_CHAIN_MAX` · 트랜잭션 `recheckBeforePublish` 도 그대로 본다 |
 | 9 | 비용 · 상한 · kill switch · 멱등 · 복구 | §3 · §4 |
@@ -175,7 +175,7 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
 | `npm run check:persona-followup-mutation` | 같은 step | 구조 상한·글쓴이 예외·한 사람 두 번 상한·profile·비용·증거를 지우거나 넓히면 잡히는지 확인 |
 | `npm run check:persona-followup-reselect` | 같은 step | H1 러너 결정 시험 — 실패 Persona 반복 0 · 같은 회차 대체 성공 · 글 실패가 다른 Persona·글을 막지 않음 · KST 자정 해제 · 일시 실패 오격리 0 · 모든 후보 실패 · 호출·비용 상한 · 결과 기록 IO 실패 · 첫 댓글 lane 규칙 불변(첫 댓글 저장소를 받으면 호출 0) · 실회원 Persona 선택 0 |
 | `npm run check:persona-followup-reselect-mutation` | 같은 step | 러너 사본에 재선정·격리·상한·중단 분기 14개를 하나씩 깨서 위 시험이 잡는지 확인 |
-| `npm run persona:followup-db-check` | 격리 Postgres step | 실제 consumer e2e · OFF 무변화 · 첫 댓글 회귀 · 정상 답글 · 총량 상한 · 글쓴이 두 번째 답글 · 한 사람 세 번째 말 차단 · 실회원 우선 · 중복·동시 · 복구 · 장부 · 단계 증거 분리 |
+| `npm run persona:followup-db-check` | 격리 Postgres step | 실제 consumer e2e · OFF 무변화 · 첫 댓글 회귀 · 정상 답글 · 총량 상한 · 글쓴이 두 번째 답글 · 한 사람 세 번째 말 차단 · 실회원 대화(답 · 차단 · 실회원끼리) · 중복·동시 · 복구 · 장부 · 단계 증거 분리 |
 
 새 step 은 없다(무조건 step 상한 불변 — `check:workflow-budget`).
 계획 분포를 글 id 표본으로 다시 세어 보는 읽기 전용 도구는 `scripts/persona-thread-plan-replay.mts` 다.

@@ -190,7 +190,7 @@
       }
     },
     {
-      "name": "실회원 댓글 1건 → 추가 상한 1 (이미 1건 이었으면 STOP)",
+      "name": "실회원 댓글 1건 · 추가 1건 → 실회원 수로 줄이지 않는다 GO (C-1 · 2026-12-12)",
       "nowMin": 400,
       "post": {},
       "comments": [
@@ -217,12 +217,12 @@
         }
       ],
       "expect": {
-        "verdict": "STOP",
-        "reasonIncludes": "실회원 1건"
+        "verdict": "GO",
+        "ordinal": 3
       }
     },
     {
-      "name": "실회원 댓글 1건 · 추가 0건 → 1건까지는 GO (실회원 댓글에는 답하지 않는다)",
+      "name": "실회원 댓글(최상위) 1건 · 추가 0건 → GO (Persona 에게 오지 않은 실회원 댓글에는 답하지 않는다)",
       "nowMin": 400,
       "post": {},
       "comments": [
@@ -248,7 +248,7 @@
       }
     },
     {
-      "name": "마지막 말이 실회원 → Persona 가 끼어들지 않는다 STOP",
+      "name": "Persona 댓글에 단 실회원 답 → 말을 들은 그 Persona 가 답한다 GO (C-1 · 2026-12-12)",
       "nowMin": 400,
       "post": {},
       "comments": [
@@ -268,12 +268,14 @@
         }
       ],
       "expect": {
-        "verdict": "STOP",
-        "reasonIncludes": "실회원"
+        "verdict": "GO",
+        "targetKind": "reply",
+        "targetId": "m1",
+        "reasonIncludes": "실사용자에게 답"
       }
     },
     {
-      "name": "실회원 댓글 3건 → 추가 0 STOP",
+      "name": "실회원 댓글 3건 → 실회원 수로 끊지 않는다 GO (C-1 · 2026-12-12)",
       "nowMin": 400,
       "post": {},
       "comments": [
@@ -303,8 +305,8 @@
         }
       ],
       "expect": {
-        "verdict": "STOP",
-        "reasonIncludes": "상한 0"
+        "verdict": "GO",
+        "ordinal": 2
       }
     },
     {

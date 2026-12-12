@@ -312,7 +312,7 @@ console.log('\n⑦ 추가 댓글 모양 — 반박은 실제 몫(7/879)만큼 ·
     P.threadPlanOf(postId, null, false).slots.filter((s) => s.kind === 'post' && s.shape === 'rebuttal').map((s) => ({ postId, s })))[0]
   const facts = (postId: string) => ({
     postId, publishedAtMs: null, postStatus: 'PUBLISHED', authorPersonaId: 'pAuthor', autoManagedPost: true,
-    comments: [], hasOpenQueue: false, hot: false,
+    comments: [], hasOpenQueue: false, hot: false, memberBlocks: new Map(),
   })
   check('fixture — 반박 모양의 "글에 답" 자리를 찾았다', reb !== undefined)
   if (reb !== undefined) {
