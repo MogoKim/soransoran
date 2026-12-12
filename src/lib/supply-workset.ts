@@ -1598,7 +1598,7 @@ export type WorksetRead =
        */
       sourceKeys: ReadonlySet<string> | null
       /**
-       * 🔴 같은 열쇠를 **파일에 쓴 순서 그대로** — 공급이 정본 순위(`compareSupplyRank`)로 쓴 순서다.
+       * 🔴 같은 열쇠를 **파일에 쓴 순서 그대로** — 공급이 정본 순위(`sortBySourceRank`)로 쓴 순서다.
        *    판정 · 생성은 `orderByWorksetRank` 로 이 순서를 지킨다. 옛 판(v1)이면 `null` — 순위를 지어내지 않는다
        */
       rankedKeys: readonly string[] | null
