@@ -601,19 +601,33 @@ async function main(): Promise<void> {
     followupOn(false)
   }
 
-  console.log('\n⑤ 실회원 우선 — 1~2건이면 추가 1 · 마지막 말이 실회원이면 0 · 3건이면 0')
+  console.log('\n⑤ 실회원 대화(C-1 · 2026-12-12) — Persona 에게 온 말에 그 Persona 가 답한다 · 차단 · 실회원끼리 · 실회원 수로 줄이지 않는다')
   {
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const a = await persona('P01'); const b = await persona('P02')
     for (let i = 3; i <= 6; i += 1) await persona(`P0${i}`)
-    const one = await post(a, 120); await member(one, 110); await autoFirst(b, one, 100)
+    // Persona 첫 댓글에 단 실회원 답 → 그 Persona(b)가 답한다
+    const asked = await post(a, 120); const askedFirst = await autoFirst(b, asked, 100); const toB = await member(asked, 50, askedFirst)
+    // 같은 모양 · 그 회원이 b 를 차단했다 → b 는 그 회원에게 답하지 않는다
+    const blocked = await post(a, 120); const blockedFirst = await autoFirst(b, blocked, 100); const toBlocked = await member(blocked, 50, blockedFirst)
+    const blocker = (await prisma.comment.findUniqueOrThrow({ where: { id: toBlocked }, select: { authorId: true } })).authorId!
+    await prisma.userBlock.create({ data: { blockerId: blocker, blockedUserId: b.userId } })
+    // 실회원끼리 답글 사슬 → Persona 가 답글로 끼지 않는다
+    const chain = await post(a, 120); await autoFirst(b, chain, 100); const m1 = await member(chain, 60); const m2 = await member(chain, 50, m1)
+    // 마지막 말이 실회원(최상위) · 실회원 1건 — 더는 멈추거나 1건으로 줄이지 않는다
     const last = await post(a, 120); await autoFirst(b, last, 100); await member(last, 50)
+    // 실회원 3건 — 판정은 끊지 않는다. 🔴 발행 트랜잭션의 「실회원 3건 이상」 사본(queue recheck)은 C-2 에서 지운다 → 그때까지 0
     const three = await post(a, 120); await member(three, 115); await member(three, 114); await member(three, 113); await autoFirst(b, three, 100)
     const g = fakeGen()
-    for (let round = 0; round < 3; round += 1) { await phase(g.gen); for (const p of [one, last, three]) await ageAll(p, 75) }
-    check('🔴 실회원 1건 글 — 추가 ≤ 1', (await personaRows(one)).length <= 2 && (await personaRows(one)).length >= 2, `${(await personaRows(one)).length}`)
-    check('🔴 마지막 말이 실회원 — 추가 0', (await personaRows(last)).length === 1)
-    check('🔴 실회원 3건 — 추가 0', (await personaRows(three)).length === 1)
+    for (let round = 0; round < 3; round += 1) { await phase(g.gen); for (const p of [asked, blocked, chain, last, three]) await ageAll(p, 75) }
+    const answers = (await personaRows(asked)).filter((x) => x.parentId === toB)
+    check('🔴 Persona 댓글에 단 실회원 답 → 말을 들은 그 Persona 가 답했다(한 번)', answers.length === 1 && answers[0]!.personaId === b.id,
+      JSON.stringify(answers.map((x) => x.personaId === b.id ? 'b' : 'other')))
+    check('🔴 차단한 Persona 는 그 회원에게 답하지 않는다', !(await personaRows(blocked)).some((x) => x.parentId === toBlocked))
+    const chainRows = await personaRows(chain)
+    check('🔴 실회원 ↔ 실회원 사슬에는 답글로 끼지 않는다', !chainRows.some((x) => x.parentId === m1 || x.parentId === m2))
+    check('🔴 마지막 말이 실회원이어도 추가 댓글이 이어진다(멈춤 지움)', (await personaRows(last)).length >= 2, `${(await personaRows(last)).length}`)
+    check('🔴 실회원 3건 글 — 발행 트랜잭션 사본이 남아 추가 0(C-2 에서 지운다)', (await personaRows(three)).length === 1, `${(await personaRows(three)).length}`)
     followupOn(false)
   }
 
@@ -621,7 +635,7 @@ async function main(): Promise<void> {
   {
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const a = await persona('P01'); const b = await persona('P02'); const c = await persona('P03'); const d = await persona('P04'); const e = await persona('P05'); const f = await persona('P06')
-    // 🔴 실회원 댓글은 첫 댓글보다 **앞에** 둔다 — 뒤에 두면 모든 반례가 "마지막 말 실회원" 하나로 막혀 의도한 사유를 못 본다
+    // 🔴 실회원 최상위 댓글 — Persona 에게 온 말이 아니라서 답할 자리가 아니다
     // 🔴 지운 댓글이 순번 2를 먹으므로 기준선(글쓴이 답글)은 순번 3이다 — 순번 3이 글쓴이 자리인 계획을 찾는다.
     //    글쓴이는 계획이 준 자리에서만 선다(대신 서지 않는다). 순번 2·3 이 둘 다 글쓴이인 계획은 없다("세 번째 댓글 안에 글에 답")
     const pid = await post(a, 200, (plan) => kindAt(plan, 3) === 'author'); const mem = await member(pid, 190); const first = await autoFirst(b, pid, 180)
@@ -634,7 +648,7 @@ async function main(): Promise<void> {
     }
     const cases: [string, string, () => Promise<string>][] = [
       ['🔴 다른 글의 댓글에 답글(고아)', '자리가 아니다', () => injectFollowup(c, pid, stamp(pid, 2, otherFirst), 2)],
-      ['🔴 실회원 댓글에 답글', '자리가 아니다', () => injectFollowup(c, pid, stamp(pid, 2, mem), 2)],
+      ['🔴 Persona 에게 오지 않은 실회원 댓글(최상위)에 답글', '자리가 아니다', () => injectFollowup(c, pid, stamp(pid, 2, mem), 2)],
       // 🔴 글쓴이는 다른 Persona 댓글에 답글로만 말한다 — 최상위(글 hook) 자리는 여전히 자기 글이다
       ['🔴 글쓴 Persona 의 최상위 추가 댓글(자기 글)', '이미 썼거나 글쓴이', () => injectFollowup(a, pid, stamp(pid, 2, null), 2)],
       ['🔴 그 댓글을 쓴 본인이 자기 댓글에 답글(이미 단 Persona)', '이미 썼거나 글쓴이', () => injectFollowup(b, pid, stamp(pid, 2, first), 2)],
@@ -692,8 +706,7 @@ async function main(): Promise<void> {
     check('🔴 추가 댓글 행을 첫 댓글 레인으로 내면 무인 레인 규칙이 막는다', d5.kind === 'blocked' && (await live()) === 1, JSON.stringify(d5))
     const ok = await publishCandidateTx(prisma, { id: q3, now: new Date(), followupLane: true })
     check('🟢 기준선 — 같은 행을 정상 조건에서 내면 발행된다(위 반례가 다른 이유로 막힌 것이 아니다)', ok.kind === 'published' && (await live()) === 2, JSON.stringify(ok))
-    // 🔴 실회원이 있는 위 글은 추가 1건이 정본 상한이다. 글쓴이 두 번째 답글의 원자성은
-    //    실회원 없는 별도 글에서 실제 followup 출처 사슬을 만든 뒤 검증한다.
+    // 🔴 글쓴이 두 번째 답글의 원자성은 실회원 없는 별도 글에서 실제 followup 출처 사슬을 만든 뒤 검증한다.
     // 🔴 글쓴이 자리가 순번 2 · 4 · 6 이고 8 은 글쓴이 자리가 아닌 계획을 찾는다(글쓴이 자리 3개 = 크기 11 이상).
     //    공개 60분 전 + 75분씩 다섯 번 늙혀도 대화 마감(8시간) 안이다
     const dialogPid = await post(f, 60, (plan) => kindAt(plan, 2) === 'author' && kindAt(plan, 4) === 'author'

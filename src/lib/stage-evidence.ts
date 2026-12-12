@@ -275,7 +275,12 @@ export function judgeConversationAudit(posts: readonly EvidencePost[]): Conversa
     for (const c of fu) {
       if (c.parentId === null) continue
       const parent = byId.get(c.parentId)
-      if (parent === undefined || parent.commentOrigin !== 'PERSONA' || parent.createdAtMs > c.createdAtMs
+      // 🔴 답글 대상 — Persona 댓글, 또는 Persona 에게 온 실사용자 말(부모가 그 답하는 Persona 의 댓글 · C-1 `peopleSeatsOf`)
+      const grand = parent === undefined || parent.parentId === null ? undefined : byId.get(parent.parentId)
+      const toPersona = parent !== undefined && (parent.commentOrigin === 'PERSONA'
+        || ((parent.commentOrigin === 'MEMBER' || parent.commentOrigin === 'GUEST')
+          && grand !== undefined && grand.commentOrigin === 'PERSONA' && grand.personaId !== null && grand.personaId === c.personaId))
+      if (parent === undefined || !toPersona || parent.createdAtMs > c.createdAtMs
         || (parent.reportedAtMs !== null && parent.reportedAtMs <= c.createdAtMs)) {
         invalidTargets += 1
         codes.add('FOLLOWUP_TARGET_INVALID')

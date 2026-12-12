@@ -63,6 +63,7 @@ import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore } from '../../src/lib/persona-cap-usage'
 import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from '../../src/lib/persona-thread-hot'
 import { createPendingCandidateLocked } from '../../src/lib/persona-candidate-write'
+import { readMemberBlockedPersonas } from '../../src/lib/persona-member-block'
 import { hasPostPhoto } from '../../src/lib/post-content-format'
 import { postContentToText } from '../../src/lib/post-text'
 
@@ -450,7 +451,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const lines: string[] = []
   const sweepBefore = await sweepFollowupLane(prisma, now)
 
-  // ── 사실 — 대화 마감 안의 Persona 글 ──
+  // ── 사실 — 대화 마감 안의 Persona 글 · 마감 안에 Persona 에게 실사용자의 말이 온 Persona 글(답 자리 마감은 그 댓글 시각에서) ──
   const since = new Date(nowMs - FOLLOWUP_POST_AGE_MAX_MS)
   const dayStart = kstDayStart(now)
   const sourcePosts = await deps.source.posts()
@@ -458,7 +459,13 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const posts = await prisma.post.findMany({
     where: {
       status: 'PUBLISHED', personaId: { not: null },
-      OR: [{ publishAt: { gte: since, lte: now } }, { publishAt: null, createdAt: { gte: since, lte: now } }],
+      OR: [
+        { publishAt: { gte: since, lte: now } }, { publishAt: null, createdAt: { gte: since, lte: now } },
+        { comments: { some: {
+          commentOrigin: { in: ['MEMBER', 'GUEST'] }, isDeleted: false, createdAt: { gte: since, lte: now },
+          parent: { is: { commentOrigin: 'PERSONA' } },
+        } } },
+      ],
     },
     select: { id: true, personaId: true, publishAt: true, createdAt: true, status: true, title: true, content: true },
   })
@@ -497,6 +504,8 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const reported = new Set(reports.map((r) => r.commentId))
   const openPosts = new Set(openRows.map((r) => r.targetPostId))
   const contentOf = new Map(comments.map((c) => [c.id, c.content]))
+  // 🔴 실회원이 차단한 Persona — 발행 트랜잭션과 같은 조회(`readMemberBlockedPersonas`)
+  const memberBlocks = await readMemberBlockedPersonas(prisma, comments.flatMap((c) => c.commentOrigin === 'MEMBER' && c.authorId !== null ? [c.authorId] : []))
   const factsOf = (p: (typeof posts)[number]): FollowupPostFacts => {
     const src = srcById.get(p.id)
     const author = src === undefined ? null : judgePostAuthor({
@@ -521,7 +530,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     const publishedAtMs = (p.publishAt ?? p.createdAt).getTime()
     return {
       postId: p.id, publishedAtMs, postStatus: p.status,
-      authorPersonaId: p.personaId,
+      authorPersonaId: p.personaId, memberBlocks,
       // 🔴 외부로 보낼 수 있는 Persona 글만 — 실회원 · 외부 원문 · 운영자 · 불명은 잇지 않는다
       autoManagedPost: author === null ? null : author.externalSendAllowed,
       comments: rows,
