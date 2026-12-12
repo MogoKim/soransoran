@@ -3,10 +3,13 @@
  * 정본: NORTH-STAR 「보이는 생동감」(2026-11-18 창업자 결정) · 설계 4판 2절 F · 9절.
  *
  * 🔴 순수 함수다. DB 에 쓰지 않는다 — `viewCount` · `likeCount` 는 언제나 실제 값이고, 이 파일은 화면에 그릴 값만 만든다.
- * 🔴 부르는 곳은 화면뿐이다(글 카드 · 목록 한 줄 · 글 상세 · 댓글 · 운영 콘솔 상세의 나란히 보기).
- *    순위 · 조회순 정렬 · North Star · 단계 판정 · 구조화 데이터 · sitemap · RSS · 운영 판정은 이 파일을 읽지 않는다.
+ * 🔴 부르는 곳은 화면뿐이다(글 카드 · 목록 한 줄 · 글 상세 · 댓글 영역 · 운영 콘솔 상세의 나란히 보기).
+ *    글 순위 · 조회순 정렬 · North Star · 단계 판정 · 구조화 데이터 · sitemap · RSS · 운영 판정은 이 파일을 읽지 않는다.
  *    광고 · 제휴에 내는 숫자도 실제 값이다. `check:display-counts` 가 허용된 화면 밖의 import 를 막는다.
- * 🔴 켜는 조건은 전환 스위치 하나다(`PIVOT_IA` · board-registry). 꺼짐이면 실제 값을 그대로 돌려준다.
+ * 🔴 화면 안의 댓글 공감순 · 「많이 공감한 댓글」 문턱은 보이는 숫자와 **같은 값**으로 선다(CommentSection 이 한 번 계산해 나눠 준다).
+ *    숫자와 순서가 어긋나면 그것이 먼저 가짜로 보인다(NORTH-STAR 「보이는 생동감」 · 2026-12-12 D9).
+ * 🔴 늘 켜져 있다(아래 `LIVE_SWITCH` 상수). 전환 스위치(`PIVOT_IA`)와 떼어 두었다 — 스위치를 청소할 때 같이 꺼지지 않게.
+ *    끄는 때는 `OFF_AT` 하나다.
  *
  * 식(숫자는 아래 설정 한 곳):
  *   그릇   = 글 번호 해시로 정해지는 크기 — 중앙값 BOWL_MEDIAN · 범위 BOWL_MIN ~ BOWL_MAX
@@ -14,7 +17,9 @@
  *   더한 조회 = max(그릇 × 차오름, 공개 댓글 수 × 글마다 VIEWS_PER_COMMENT)
  *   보이는 조회 = max(실제 조회 + 그릇 × 차오름, 공개 댓글 수 × 글마다 VIEWS_PER_COMMENT)
  *   보이는 공감 = 실제 공감 + 더한 조회 × 글마다 LIKE_RATIO
- *   댓글 공감 = 실제 + 댓글마다 0 ~ COMMENT_LIKES_MAX × 댓글 나이의 차오름
+ *   댓글 공감 = 실제 + 댓글마다 정해지는 몫 × 댓글 나이의 차오름(1 에서 멈춤)
+ *     몫 = min(COMMENT_LIKES_CAP, ⌊(1 − u)^(−1/COMMENT_LIKES_TAIL_ALPHA)⌋ − 1) · u = 댓글 번호 해시
+ *       → P(몫 ≥ k) = (k + 1)^(−α) — 대부분 0 · 몇 개만 크고 · 꼬리가 길다(이산 파레토)
  *
  * 🔴 값은 시간이 가도 · 댓글이 늘어도 · 실제 값이 올라도 줄지 않는다.
  *    그래서 공감에 더하는 몫은 "보이는 조회 − 실제 조회"가 아니라 실제와 무관한 "더한 조회"로 잰다 —
@@ -22,8 +27,6 @@
  * 🔴 OFF_AT(끄는 때 · 회원 약 1만 명): 그 뒤에 쓴 글 · 댓글은 더하는 값 0 · 그 전 것은 OFF_AT 시점 값에서 멈춘다.
  *    댓글 하한은 지금의 공개 댓글 수를 읽는다 — 댓글은 실제 반응이라 끈 뒤에도 실제로 달린 만큼만 오른다.
  */
-import { PIVOT_IA } from '@/lib/board-registry'
-
 export const DISPLAY_COUNTS_SETTINGS = {
   /** 글 그릇 — 다 찼을 때 더해지는 조회의 중앙값과 범위 */
   BOWL_MEDIAN: 180,
@@ -40,8 +43,13 @@ export const DISPLAY_COUNTS_SETTINGS = {
   /** 댓글 하나당 조회 하한(글마다 정수) */
   VIEWS_PER_COMMENT_MIN: 12,
   VIEWS_PER_COMMENT_MAX: 30,
-  /** 댓글에 더할 공감의 최대(댓글마다 0 ~ 이 값) */
-  COMMENT_LIKES_MAX: 5,
+  /**
+   * 댓글 공감 몫의 꼬리 — P(몫 ≥ k) = (k + 1)^(−α). 1.5 이면 0 이 약 65% · 3 이상 약 12% · 10 이상 약 2.7%.
+   * 🔴 원천 값이 아니다. 자리만 잡은 값이다 — 원천 댓글 공감 분포(`VoiceCommentSignal.likeCount`)로 메인이 바꿀 자리.
+   */
+  COMMENT_LIKES_TAIL_ALPHA: 1.5,
+  /** 댓글 공감 몫의 상한 — 꼬리가 한 댓글에서 터지지 않게. 위와 같이 원천 최댓값 분위로 바꿀 자리 */
+  COMMENT_LIKES_CAP: 60,
 } as const
 
 /** 끄는 때 — 아직 없음. 정하면 `new Date('YYYY-MM-DDTHH:mm:ss+09:00')` 한 줄로 넣는다 */
@@ -49,8 +57,8 @@ export const OFF_AT: Date | null = null
 
 export type DisplayCountsSwitch = { on: boolean; offAt: Date | null }
 
-/** 화면이 쓰는 기본 스위치 — 전환 스위치와 같이 켜진다(따로 두지 않는다) */
-const LIVE_SWITCH: DisplayCountsSwitch = { on: PIVOT_IA, offAt: OFF_AT }
+/** 화면이 쓰는 스위치 — 늘 켬 · 끄는 때는 OFF_AT 하나. 🔴 전환 스위치(PIVOT_IA)를 다시 읽지 않는다 */
+const LIVE_SWITCH: DisplayCountsSwitch = { on: true, offAt: OFF_AT }
 
 export type PostCountsInput = {
   id: string
@@ -127,8 +135,11 @@ export function computeDisplayCommentLikes(
 ): number {
   if (!sw.on || bornAfterOff(createdAt, sw.offAt)) return realLikes
   const s = DISPLAY_COUNTS_SETTINGS
-  const cap = Math.floor(unit(id, 'comment-like') * (s.COMMENT_LIKES_MAX + 1))
-  // 꼬리를 빼고 1 에서 멈춘다 — 댓글 공감은 0 ~ COMMENT_LIKES_MAX 를 넘지 않는다
+  const cap = Math.min(
+    s.COMMENT_LIKES_CAP,
+    Math.floor(Math.pow(1 - unit(id, 'comment-like'), -1 / s.COMMENT_LIKES_TAIL_ALPHA)) - 1,
+  )
+  // 차오름의 꼬리를 빼고 1 에서 멈춘다 — 댓글 공감 몫은 댓글마다 정해진 cap 을 넘지 않는다
   return realLikes + Math.floor(cap * Math.min(1, fillAt(createdAt, now, sw.offAt)))
 }
 
