@@ -50,24 +50,14 @@ export default function CommentSection({
   const liveRoots = threads.map((t) => t.root).filter((c) => c.state === 'live')
   const sortableCount = liveRoots.length
 
-  /* 🔴 보이는 공감 — 여기서 한 번 계산한다. 공감순 정렬 · 「많이 공감한 댓글」 문턱과 순서 · 그 숫자 · 각 댓글의 공감 버튼이
-        모두 이 값을 읽는다. 숫자와 순서가 어긋나면(보이는 5 가 보이는 0 아래) 그것이 먼저 가짜로 보인다.
-        지운·차단 자리는 공감을 그리지 않으므로 0 이다. */
   const now = new Date()
-  const shownLikes = new Map<string, number>()
-  for (const thread of threads) {
-    for (const c of [thread.root, ...thread.replies]) {
-      if (c.state === 'live') shownLikes.set(c.id, displayCommentLikes(c.id, c.createdAt, c.likeCount, now))
-    }
-  }
-  const shown = (id: string) => shownLikes.get(id) ?? 0
 
   /* 답글과 지운·차단 자리는 넣지 않는다 — 앞뒤 없는 대답과 본문 없는 자리는 보여줄 것이 없다. */
   const popular =
     totalCount >= POPULAR_COMMENT_MIN_COMMENTS
       ? [...liveRoots]
-          .filter((c) => shown(c.id) >= POPULAR_COMMENT_MIN_LIKES)
-          .sort((a, b) => shown(b.id) - shown(a.id))
+          .filter((c) => c.likeCount >= POPULAR_COMMENT_MIN_LIKES)
+          .sort((a, b) => b.likeCount - a.likeCount)
           .slice(0, POPULAR_COMMENT_TAKE)
       : []
 
@@ -75,8 +65,8 @@ export default function CommentSection({
     <section className="mt-8">
       <h2 className="m-0 border-b-2 border-subtle pb-3 text-lg font-bold text-content-primary">
         {/* 🔴 0 은 감춘다(창업자 11-24). 댓글 수는 실제 값이다.
-              "많이 공감한 댓글" 은 보이는 공감(shownLikes) POPULAR_COMMENT_MIN_LIKES(3) 이상을 그 값의 순서로 고르고
-              같은 값을 그린다 — 아래 목록의 공감 버튼 · 공감순과 같은 숫자다 */}
+              "많이 공감한 댓글" 은 실제 공감 POPULAR_COMMENT_MIN_LIKES(3) 이상만 고르고(고르기 · 순서는 실제 값),
+              그리는 숫자만 보이는 값(display-counts)이다 — 아래 목록의 공감 버튼과 같은 숫자여야 한다 */}
         댓글{totalCount > 0 ? <> <span className="text-brand-ink">{totalCount}</span></> : null}
       </h2>
 
@@ -97,7 +87,7 @@ export default function CommentSection({
                     </span>
                   ) : null}
                   <span aria-hidden>·</span>
-                  <span>공감 {shown(comment.id)}</span>
+                  <span>공감 {displayCommentLikes(comment.id, comment.createdAt, comment.likeCount, now)}</span>
                 </div>
                 {/* 전문은 아래 목록에 그대로 있다 — 여기서는 두 줄까지만 보여준다 */}
                 <p className="mt-1 line-clamp-2 break-keep leading-[1.7] text-content-primary [overflow-wrap:anywhere]">
@@ -125,8 +115,8 @@ export default function CommentSection({
               listClassName={LIST_CLASS}
               items={threads.map((thread) => ({
                 id: thread.root.id,
-                // 공감순은 원댓글의 보이는 공감으로 스레드째 옮긴다 — 답글만 따로 떠오르지 않는다
-                shownLikes: shown(thread.root.id),
+                // 공감순은 원댓글 공감으로 스레드째 옮긴다 — 답글만 따로 떠오르지 않는다
+                likeCount: thread.root.likeCount,
                 node: (
                   <CommentThread
                     thread={thread}
@@ -135,7 +125,6 @@ export default function CommentSection({
                     currentUserId={currentUserId}
                     isLoggedIn={isLoggedIn}
                     likedCommentIds={likedCommentIds}
-                    shownLikes={shownLikes}
                   />
                 ),
               }))}
