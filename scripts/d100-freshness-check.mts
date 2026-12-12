@@ -21,11 +21,11 @@ import { join } from 'node:path'
 
 import {
   buildSourceEvidence, compareReleaseRank, judgeSlotRelease, observationBucketOf, parseEvidence,
-  postedLowerBoundOf, postedWindowOfKstDay, relativePosition, sourceStatsSnapshot, EXPIRING_REASONS, SOURCE_STATS_METHOD,
+  postedLowerBoundOf, postedWindowOfKstDay, rankSignalOf, relativePosition, sortBySourceRank, sourceStatsSnapshot, EXPIRING_REASONS, SOURCE_STATS_METHOD,
   SOURCE_STATS_METHOD_DAY, SAME_DAY_RUN_BUCKET,
   type ListObservation, type SlotReleaseVerdict, type SourceEvidenceRecord, type SourceStatsSnapshot,
 } from '../src/lib/source-slot-release'
-import { compareSupplyRank, preGenerationRelease, type SupplyRankKey } from '../src/lib/supply-workset'
+import { preGenerationRelease } from '../src/lib/supply-workset'
 import { thinRowFromCollected } from '../src/lib/micro-seed-navercafe-thin'
 import { toDetailRecord, toRawDetailRecord } from '../src/lib/micro-seed-82cook-thin-adapt'
 import { sourceEvidenceOf, type Candidate } from '../src/lib/micro-seed-supply-autofill'
@@ -447,21 +447,23 @@ console.log('\n⑧ 수집 최신순 하나 (2026-11-18 창업자) — 가장 최
 // ─────────────────────────────────────────────────────────
 {
   const rank = (capturedAtMs: number, commentsPct: number, ageAtSlotH: number) => ({ capturedAtMs, commentsPct, viewsPct: 0.5, ageAtSlotH, velocity: null, tieBreak: '' })
-  const k = (r: ReturnType<typeof rank>, key: string): SupplyRankKey => ({ rank: r, key })
+  // 🔴 공급 묶음이 세우는 방식 그대로 — 판정 rank + 원천 열쇠를 정본 정렬에 넘긴다(`rankSignalOf(rank, key)` · 2026-12-12 M3)
+  const supplyOrder = (xs: { r: ReturnType<typeof rank>; key: string }[]): string =>
+    sortBySourceRank(xs, (x) => rankSignalOf(x.r, x.key)).map((x) => x.key).join()
   check('🔴 더 늦게 수집된 글이 먼저다 — 원문이 더 늙고 반응이 더 낮아도',
-    compareSupplyRank(k(rank(2000, 0.1, 40), 'b'), k(rank(1000, 0.9, 1), 'a')) < 0
+    supplyOrder([{ r: rank(1000, 0.9, 1), key: 'a' }, { r: rank(2000, 0.1, 40), key: 'b' }]) === 'b,a'
       && compareReleaseRank(rank(2000, 0.1, 70), rank(1000, 0.9, 1)) < 0)
   check('🔴 수집 시각이 같으면 결정적 열쇠로 — 나이·반응·출처·주제 보너스 없음',
-    compareSupplyRank(k(rank(1000, 0.1, 30), 'a'), k(rank(1000, 0.9, 5), 'b')) < 0
-      && compareSupplyRank(k(rank(1000, 0.9, 5), 'b'), k(rank(1000, 0.1, 30), 'a')) > 0)
+    supplyOrder([{ r: rank(1000, 0.9, 5), key: 'b' }, { r: rank(1000, 0.1, 30), key: 'a' }]) === 'a,b')
   // 정적: 판정 정본 · 공급 순위 · 수집 동률 비교에 주제 · 출처 · 가중치가 들어 있지 않다
   const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
   const release = strip(readFileSync('src/lib/source-slot-release.ts', 'utf8'))
   check('🔴 판정 정본에 갱년기 · wgang · 가중치 · quota 가 없다', !/menopause|wgang|WEIGHT|weight|quota/i.test(release))
   const workset = strip(readFileSync('src/lib/supply-workset.ts', 'utf8'))
-  const sr = workset.slice(workset.indexOf('export function compareSupplyRank'), workset.indexOf('export function orderByWorksetRank'))
-  check('🔴 공급 순위도 compareReleaseRank + 열쇠 — 주제 · 출처 · 가중치 없음',
-    sr.length > 0 && !/menopause|wgang|WEIGHT|weight|quota|bonus/i.test(sr))
+  const jitStart = workset.indexOf('function selectJitWorkset')
+  const sr = workset.slice(workset.indexOf('const ranked = ', jitStart), workset.indexOf('const byRank = ', jitStart))
+  check('🔴 공급 순위도 정본 정렬 + 열쇠 — 주제 · 출처 · 가중치 없음',
+    /sortBySourceRank\(.*rankSignalOf\(c\.sk\.rank, c\.sk\.key\)\)/.test(sr) && !/menopause|wgang|WEIGHT|weight|quota|bonus/i.test(sr), sr)
   // 🔴 12-04 창업자 승인(12-05 배포) — 수집 순서는 길마다 하나: `newest` 는 정본 정렬에 게시 시각 · 글 번호만,
   //    `early-comments` 는 1~3h 글의 시간당 댓글 → 시간당 조회 → 게시 시각 → 글 번호. 어느 쪽에도 점수 · 주제 · 출처 · 가중치는 없다
   const supply = strip(readFileSync('scripts/lib/micro-seed-supply.mts', 'utf8'))
