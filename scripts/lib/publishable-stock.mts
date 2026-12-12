@@ -26,7 +26,7 @@ import { authoritativeGate } from '../../src/lib/auto-ready-repo'
 import { prepareCandidates } from '../../src/lib/supply-candidates'
 import { judgeVoiceMatch, voiceOfGateResults } from '../../src/lib/original-post-voice-match'
 import {
-  judgeSlotRelease, matchOpportunitiesToSlots, CAPTURE_AGE_LIMIT_HOURS, SOURCE_CLOCK_SKEW_MS,
+  judgeSlotRelease, matchOpportunitiesToSlots, ELIGIBILITY_WINDOW_MS, SOURCE_CLOCK_SKEW_MS,
   type ReleaseReason, type SlotOpportunity,
 } from '../../src/lib/source-slot-release'
 import { CYCLES, cycleIndexAt, cyclePublishWindow } from '../../src/lib/cycle-schedule'
@@ -135,11 +135,11 @@ const kstDayStart = (now: Date): Date => {
   return new Date(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) - 9 * 3600_000)
 }
 
-const HOUR_MS = 3_600_000
 const DAY_MS = 86_400_000
 
 /**
  * 🔴 **큐 읽기 범위 — 수집 뒤 6시간 + 시계 오차** (2026-11-25 밤 4 · 11-19 승인 "큐 읽기 범위").
+ *    한도는 자격 시계 하나(`ELIGIBILITY_WINDOW_MS`)를 읽는다(2026-12-12 M2).
  *    큐 행은 원천을 수집한 뒤에 생긴다(`createdAt` ≥ 수집 시각 − 시계 오차). 그래서 이보다 먼저 생긴 행은
  *    어느 슬롯(지금 이후)에서도 수집 뒤 6시간을 넘겼다(`CAPTURED_TOO_OLD_AT_SLOT`) — 읽지 않는다.
  *    판정을 새로 하지 않는다: 읽힌 행은 전부 그대로 정본 `judgeSlotRelease` 를 지난다(6시간 안에 생겼어도 수집이
@@ -148,7 +148,7 @@ const DAY_MS = 86_400_000
  *    🔴 되돌릴 때(이 범위를 지울 때) 6~72시간 된 APPROVED 행이 다시 읽힌다 — 되돌리기 전에 그 수를 센다.
  */
 export const queueReadFromOf = (now: Date): Date =>
-  new Date(now.getTime() - CAPTURE_AGE_LIMIT_HOURS * HOUR_MS - SOURCE_CLOCK_SKEW_MS)
+  new Date(now.getTime() - ELIGIBILITY_WINDOW_MS - SOURCE_CLOCK_SKEW_MS)
 
 /**
  * 🔴 **발행 이력 읽기 범위 — 8일** (2026-11-25 밤 4). 소비자는 `availablePersonasAt`(주간 상한 7일 · 최소 간격) 하나다.

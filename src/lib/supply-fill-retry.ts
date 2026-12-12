@@ -23,7 +23,7 @@
  */
 
 import { qualityContractMismatch, type Envelope, type SkipCode } from './micro-seed-supply-autofill'
-import { CAPTURE_AGE_LIMIT_HOURS, sortBySourceRank } from './source-slot-release'
+import { CAPTURE_AGE_LIMIT_HOURS, ELIGIBILITY_WINDOW_MS, sortBySourceRank, withinEligibilityWindow } from './source-slot-release'
 
 // ─────────────────────────────────────────────────────────
 // ① 회차 안 재시도
@@ -220,9 +220,10 @@ export function parseFillReport(out: string): FillReport | null {
  * 🔴 **이월 기한 = 수집 뒤 6시간**(`CAPTURE_AGE_LIMIT_HOURS` · 2026-11-25 밤 4) — 값 둘(옛 24시간 · 만료 6시간)을 하나로 했다.
  *    그보다 오래된 회차 파일의 원천은 슬롯 판정이 이미 만료로 본다(`CAPTURED_TOO_OLD_AT_SLOT`) — 얹어도 나가지 않는다.
  *    🔴 시계가 다르다: 이 기한은 **회차 id 시각**(공급 회차 시작)으로 재고, 만료는 **수집 시각**으로 잰다.
+ *    🔴 값은 자격 시계(`ELIGIBILITY_WINDOW_MS`) 하나를 그대로 읽는다(2026-12-12 M2).
  *       수집이 회차보다 먼저라 5.9시간 된 회차 파일의 원천은 이미 만료일 수 있다 — 적재해도 판정이 막는다(이월이 살리지 않는다).
  */
-export const CARRY_OVER_LOOKBACK_MS = CAPTURE_AGE_LIMIT_HOURS * 3_600_000
+export const CARRY_OVER_LOOKBACK_MS = ELIGIBILITY_WINDOW_MS
 /** 🔴 한 회차가 이월로 얹는 파일 수 상한 */
 export const CARRY_OVER_MAX_FILES = 3
 
@@ -326,14 +327,14 @@ export type CarryPick = {
 
 /**
  * 🔴 **이월 후보 중 `atMs` 에 아직 나갈 수 있는 수** — `cut` 이하이고, `atMs` 에 수집 뒤
- *    `CAPTURE_AGE_LIMIT_HOURS` 안인 원천만 센다. 발행 러너의 `CAPTURED_TOO_OLD_AT_SLOT`(`slotAt − capturedAt < 6h`)과
- *    같은 식이다. 수집 시각이 지금보다 뒤거나 모르면 세지 않는다. 보고가 없으면(`cut` null) 0 — 모르면 덜 사지 않는다.
+ *    `CAPTURE_AGE_LIMIT_HOURS` 안인 원천만 센다. 발행 러너의 `CAPTURED_TOO_OLD_AT_SLOT` 과 같은 함수
+ *    (`withinEligibilityWindow`)다. 수집 시각이 지금보다 뒤거나 모르면 세지 않는다. 보고가 없으면(`cut` null) 0 — 모르면 덜 사지 않는다.
  */
 export function carryLoadableAt(pick: Pick<CarryPick, 'cut' | 'sources'>, nowMs: number, atMs: number): number {
   if (pick.cut === null) return 0
   const fresh = pick.sources.filter((x) => {
     const t = isoMs(x.capturedAt)
-    return t !== null && t <= nowMs && atMs - t < CAPTURE_AGE_LIMIT_HOURS * 3_600_000
+    return t !== null && t <= nowMs && withinEligibilityWindow(t, atMs)
   }).length
   return Math.max(0, Math.min(pick.cut, fresh))
 }

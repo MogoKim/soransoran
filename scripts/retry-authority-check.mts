@@ -320,14 +320,14 @@ console.log('\n③-b 화자 묶음 열쇠 — 단일 형식 · 읽는 쪽 fail-c
   check('🔴 generation-failure 머리말이 계약 그대로다 — 같은 입력 재생성 금지 · transient/speakerBound 만 근거 지문당 딱 한 번',
     gfHead.includes('같은 입력으로 원천을 다시 생성하지 않는다') && gfHead.includes('`speakerBound`') && gfHead.includes('딱 한 번')
     && !gfHead.includes('답을 받은 실패는 재시도 대상이 아니다'))
-  // 🔴 attemptedOutcomes 주석이 실제 선택 순서(lane 먼저 → lane 안 compareReleaseRank)를 적는다(supply-workset.ts)
+  // 🔴 attemptedOutcomes 주석이 실제 선택 순서(lane 먼저 → lane 안 정본 정렬 sortBySourceRank)를 적는다(supply-workset.ts)
   const wsText = readFileSync('src/lib/supply-workset.ts', 'utf-8')
   const attemptedDoc = wsText.slice(wsText.lastIndexOf('/**', wsText.indexOf('export function attemptedOutcomes')), wsText.indexOf('export function attemptedOutcomes'))
-  check('🔴 attemptedOutcomes 주석 — lane 먼저 · 각 lane 안에서만 compareReleaseRank · 대기 시간은 정렬 열쇠 아님',
-    attemptedDoc.includes('lane 먼저') && attemptedDoc.includes('각 lane 안에서만') && attemptedDoc.includes('compareReleaseRank'))
+  check('🔴 attemptedOutcomes 주석 — lane 먼저 · 각 lane 안에서만 정본 정렬(sortBySourceRank) · 대기 시간은 정렬 열쇠 아님',
+    attemptedDoc.includes('lane 먼저') && attemptedDoc.includes('각 lane 안에서만') && attemptedDoc.includes('sortBySourceRank'))
   // 🔴 실제 구현도 그 순서다 — fresh 묶음 뒤 retry 묶음, 각 묶음은 정본 순위 정렬 결과를 그대로 나눈 것
   check('🔴 선택 구현 — 정본 순위로 정렬한 뒤 fresh lane 을 retry lane 앞에 세운다',
-    wsText.includes(".sort((a, b) => compareSupplyRank(a.sk, b.sk))")
+    wsText.includes("sortBySourceRank(pool.filter((c) => laneOf(c) !== 'excluded'), (c) => rankSignalOf(c.sk.rank, c.sk.key))")
     && wsText.includes("const byRank = [...ranked.filter((c) => laneOf(c) === 'fresh'), ...ranked.filter((c) => laneOf(c) === 'retry')]"))
   // 🔴 RetryClass 설명 — speakerBound 해법이 원인별로 나뉜다(speakerSet · stance)
   const gfText = readFileSync('src/lib/content-core/generation-failure.ts', 'utf-8')
