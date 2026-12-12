@@ -13,6 +13,7 @@
  *   ⑦ 추가 댓글 모양 중 반박 0.3~1.5%(글 2,000개 모의) · 글쓴이 자리 0 · 추가 댓글 자리 · 도장이 반박을 받는다
  *   ⑧ 글 id 500개의 계획 크기 · 간격 · 자리 종류 순서가 origin/main 과 같다(보통 · 뜨거운 글)
  *   ⑨ fixture 댓글은 실제 댓글 꼴(중앙 약 50자 · 최대 500자)을 넘지 않는다 · 호출 모양(입력 토큰)이 늘어난 만큼 올라갔다
+ *   ⑩ P5(12-12) `kstPostedLine` — 분 · 시간 · 일 · 미래 null · 자정 넘김 · [지금] 바로 아래 · 둘 중 하나 없으면 바이트 동일 · 두 경로가 공개 시각을 넘긴다
  *
  * 🔴 변이(`comment2-mutation.mts`)가 이 검사를 모듈 경로 env 로 다시 부른다 — 기본은 저장소 파일이다.
  */
@@ -99,11 +100,13 @@ const followupPost = (a: {
   seat: Parameters<typeof R.followupInputPostOf>[0]['seat']; firstPostOrdinal?: number | null
   /** 이 순번의 댓글은 글쓴이(`pAuthor`)가 단 답글이다 */
   authorAt?: readonly number[]
+  /** 글이 올라온 시각(P5 · 필수 칸) — 주지 않으면 FRI_2PM 2시간 전 */
+  publishedAtMs?: number
 }): CommentInput['post'] => {
   const comments = a.comments ?? SHORT_COMMENTS
   const live: Live[] = comments.map(([id], i) => ({ id, commentOrigin: 'PERSONA', personaId: a.authorAt?.includes(i) === true ? 'pAuthor' : `pc${i}` }))
   return R.followupInputPostOf({
-    post: { id: a.postId, title: a.title ?? TITLE, content: a.body ?? BODY, boardType: 'FREE' },
+    post: { id: a.postId, title: a.title ?? TITLE, content: a.body ?? BODY, boardType: 'FREE', publishedAtMs: a.publishedAtMs ?? FRI_2PM - 2 * 3_600_000 },
     liveComments: live, contentOf: new Map(comments), seat: a.seat,
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity }, authorPersonaId: 'pAuthor', ownPostTitles: [],
     firstPostOrdinal: a.firstPostOrdinal === undefined ? firstPostOf(a.postId) : a.firstPostOrdinal,
@@ -151,7 +154,7 @@ console.log('\n② 첫 댓글 · 추가 댓글 프롬프트에 [지금] 줄 — 
   check('🔴 첫 댓글 — 글 칸 맨 위(본문: 바로 아래)에 [지금] 줄', first.user.includes(`본문:\n${line}\n${BODY}`), first.user.slice(0, 120))
   check('🔴 첫 댓글 — [지금] 지시 한 줄', first.system.split('\n').includes(NOW_CUE_LINE))
   const fu = promptOf(inputOf(followupPost({ postId: 'c2-fu', seat: postSeat(3) })), FRI_2PM)
-  check('🔴 추가 댓글 — 글 칸 맨 위에 [지금] 줄', fu.user.includes(`본문:\n${line}\n${BODY}`))
+  check('🔴 추가 댓글 — 글 칸 맨 위에 [지금] 줄(그 아래 [글] 줄 · P5)', fu.user.includes(`본문:\n${line}\n${C.kstPostedLine(FRI_2PM - 2 * 3_600_000, FRI_2PM)!}\n${BODY}`))
   check('🔴 추가 댓글 — [지금] 지시 한 줄', fu.system.split('\n').includes(NOW_CUE_LINE))
   const none = promptOf(inputOf({ id: 'c2-first', title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [] }))
   check('now 를 안 넘기면 [지금] 줄도 지시도 없다(지어내지 않는다)', !none.user.includes('[지금]') && !none.system.includes(NOW_CUE_LINE))
@@ -179,8 +182,8 @@ console.log('\n③ 앞 댓글 0개 · 물음 없는 글 — [지금] 줄만 다�
   check('now 없이 만들면 기준값(댓글 ③ 고정)과 바이트 그대로', shaOf(promptOf(firstInput)) === BASE.firstPrompt)
   // 추가 댓글 — 앞 댓글이 짧아(≤60자 · 2개) 발췌가 옛 판과 같다. [지금] 두 줄 · 앞 댓글 지시 한 줄만 다르다
   const fu = promptOf(inputOf(followupPost({ postId: 'c2-fu', seat: postSeat(3) })), FRI_2PM)
-  const fuStripped = { system: without(fu.system, [NOW_CUE_LINE, PRIOR_COMMENTS_CUE_LINE]), user: without(fu.user, [line]) }
-  check('추가 댓글 · 물음 없음 · 짧은 앞 댓글 — [지금] 두 줄 · 앞 댓글 지시를 빼면 기준값(댓글 ③ 고정) 해시', shaOf(fuStripped) === BASE.followupPrompt, shaOf(fuStripped))
+  const fuStripped = { system: without(fu.system, [NOW_CUE_LINE, PRIOR_COMMENTS_CUE_LINE]), user: without(fu.user, [line, C.kstPostedLine(FRI_2PM - 2 * 3_600_000, FRI_2PM)!]) }
+  check('추가 댓글 · 물음 없음 · 짧은 앞 댓글 — [지금] · [글] 줄 · 앞 댓글 지시를 빼면 기준값(댓글 ③ 고정) 해시', shaOf(fuStripped) === BASE.followupPrompt, shaOf(fuStripped))
   check('🔴 앞 댓글이 있으면 앞 댓글 지시 한 줄', fu.system.split('\n').includes(PRIOR_COMMENTS_CUE_LINE) && !first.system.includes(PRIOR_COMMENTS_CUE_LINE))
 }
 
@@ -353,19 +356,77 @@ console.log('\n⑨ fixture 는 실제 댓글 꼴 안 · 호출 모양(입력 토
   /**
    * 🔴 **입력 토큰 환산 — 실측 계수.** 11-29 발행 없는 재생성(`persona-comment-replay` · 추가 댓글 350회 · Gemini usage)에서
    *    usage 를 글 칸 글자 · system 글자로 회귀한 값: 글 칸 0.671 토큰/자 · system 0.481 토큰/자(잔차 최대 252).
-   *    늘어난 것은 [지금] 줄(글 칸) · 지시 셋(system)뿐이다. 앞 댓글 발췌는 같은 날 실제 댓글로 재면 평균 −11자(최근 6개로 줄어드는 몫이 더 크다).
+   *    늘어난 것은 [지금] 줄(글 칸) · 지시 셋(system)뿐이다. 🔴 P5 [글] 줄(+≈24 토큰)은 🟣 12-12 B7 로 이 추정에 넣지 않는다 —
+   *    12-10 앞 댓글 확대분과 함께 표본 usage 로 한 번에 반영한다(아래 `postedChars` 를 빼고 재며 그 크기를 줄에 적는다). 앞 댓글 발췌는 같은 날 실제 댓글로 재면 평균 −11자(최근 6개로 줄어드는 몫이 더 크다).
    */
   const q = followupPost({ postId: 'c2-fu', title: '신생아 방온도 보통 어떻게 맞추나요?', seat: postSeat(firstPostOf('c2-fu') ?? 2) })
   const input = inputOf(q)
   const before = promptOf(input)
   const after = promptOf(input, FRI_2PM)
-  const userDelta = after.user.length - before.user.length
+  const postedChars = C.kstPostedLine(FRI_2PM - 2 * 3_600_000, FRI_2PM)!.length + 1
+  const userDelta = after.user.length - before.user.length - postedChars
   const sysDelta = after.system.length - (without(before.system, [ANSWER_QUESTION_CUE_LINE, PRIOR_COMMENTS_CUE_LINE]).length)
   const tokens = Math.ceil(userDelta * 0.671 + sysDelta * 0.481)
-  check(`fixture 이 셋 다 붙는 자리다(물음 답 · 앞 댓글 · 지금)`, after.system.includes(ANSWER_QUESTION_CUE_LINE) && after.system.includes(PRIOR_COMMENTS_CUE_LINE) && after.system.includes(NOW_CUE_LINE))
+  check(`fixture 이 셋 다 붙는 자리다(물음 답 · 앞 댓글 · 지금) · [글] 줄(${postedChars}자 · B7 로 추정 밖)도 실렸다`, after.system.includes(ANSWER_QUESTION_CUE_LINE) && after.system.includes(PRIOR_COMMENTS_CUE_LINE) && after.system.includes(NOW_CUE_LINE)
+    && after.user.includes('[글] 이 글은 2시간 전'))
   check(`🔴 호출 모양 입력 토큰 ≥ 1,400 + 늘어난 만큼(글 칸 +${userDelta}자 · system +${sysDelta}자 ≈ +${tokens} 토큰)`,
     CO.COMMENT_CALL_SHAPE.inputTokens >= 1400 + tokens, `지금 ${CO.COMMENT_CALL_SHAPE.inputTokens}`)
   check('출력 모양은 그대로(220)', CO.COMMENT_CALL_SHAPE.outputTokens === 220)
+}
+
+// ─────────────────────────────────────────────────────────
+console.log('\n⑩ P5 — 글이 언제 올라왔나(사실 한 줄) · [지금] 바로 아래 · 둘 다 있을 때만')
+// ─────────────────────────────────────────────────────────
+{
+  const kst = (hm: string, date = '2026-12-04'): number => Date.parse(`${date}T${hm}:00+09:00`)
+  const H = 3_600_000
+  const cases: [string, number, number, string | null][] = [
+    ['설계 예시 — 3시간 전(오전 11시)', kst('11:05'), FRI_2PM, '[글] 이 글은 3시간 전(금요일 오전 11시쯤)에 올라왔습니다'],
+    ['0분 → 1분 전(최소 1분)', FRI_2PM, FRI_2PM, '[글] 이 글은 1분 전(금요일 오후 2시쯤)에 올라왔습니다'],
+    ['59분 → 59분 전', FRI_2PM - 59 * 60_000, FRI_2PM, '[글] 이 글은 59분 전(금요일 오후 1시쯤)에 올라왔습니다'],
+    ['60분 → 1시간 전(경계)', FRI_2PM - H, FRI_2PM, '[글] 이 글은 1시간 전(금요일 오후 1시쯤)에 올라왔습니다'],
+    ['7시간 59분 → 7시간 전(내림)', FRI_2PM - 8 * H + 60_000, FRI_2PM, '[글] 이 글은 7시간 전(금요일 아침 6시쯤)에 올라왔습니다'],
+    ['23시간 59분 → 23시간 전', FRI_2PM - 24 * H + 60_000, FRI_2PM, '[글] 이 글은 23시간 전(목요일 오후 2시쯤)에 올라왔습니다'],
+    ['🔴 24시간 → 1일 전(경계 · 괄호 없음 — 🟣 B6)', FRI_2PM - 24 * H, FRI_2PM, '[글] 이 글은 1일 전에 올라왔습니다'],
+    ['3일 반 → 3일 전', FRI_2PM - 84 * H, FRI_2PM, '[글] 이 글은 3일 전에 올라왔습니다'],
+    ['🔴 자정 넘김 — 금 밤 11:30 글 · 토 새벽 2:10', kst('23:30'), kst('02:10', '2026-12-05'), '[글] 이 글은 2시간 전(금요일 밤 11시쯤)에 올라왔습니다'],
+    ['🔴 한국 시각 — UTC 16:20 글 = 토요일 새벽 1시', Date.parse('2026-12-04T16:20:00Z'), Date.parse('2026-12-04T19:30:00Z'), '[글] 이 글은 3시간 전(토요일 새벽 1시쯤)에 올라왔습니다'],
+    ['🔴 미래 공개 시각(시계 어긋남) → 싣지 않는다', FRI_2PM + 60_000, FRI_2PM, null],
+    ['숫자가 아니면 싣지 않는다', Number.NaN, FRI_2PM, null],
+  ]
+  for (const [name, pub, now, want] of cases) {
+    const got = C.kstPostedLine(pub, now)
+    check(`${name} → ${want ?? 'null'}`, got === want, `지금 ${got}`)
+  }
+  check('같은 입력이면 같은 값(순수 · 시계를 읽지 않는다)', C.kstPostedLine(kst('11:05'), FRI_2PM) === C.kstPostedLine(kst('11:05'), FRI_2PM))
+
+  const now = C.kstNowLine(FRI_2PM)
+  const pub = kst('11:05')
+  const posted = C.kstPostedLine(pub, FRI_2PM)!
+  const firstWith = inputOf({ id: 'c2-first', title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [], publishedAtMs: pub })
+  const firstPrompt = promptOf(firstWith, FRI_2PM)
+  check('🔴 첫 댓글 — [지금] 바로 아래 [글] 줄 · 그 아래 본문', firstPrompt.user.includes(`본문:\n${now}\n${posted}\n${BODY}`), firstPrompt.user.slice(0, 160))
+  check('🔴 첫 댓글 — [글] 줄 하나 말고는 공개 시각 없는 판과 바이트 같다(지시 0)',
+    without(firstPrompt.user, [posted]) === promptOf(inputOf({ id: 'c2-first', title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [] }), FRI_2PM).user
+      && firstPrompt.system === promptOf(inputOf({ id: 'c2-first', title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [] }), FRI_2PM).system)
+  check('🔴 공개 시각만 있고 now 가 없으면 기준값(댓글 ③ 고정)과 바이트 그대로', shaOf(promptOf(firstWith)) === BASE.firstPrompt, shaOf(promptOf(firstWith)))
+  const future = promptOf(inputOf({ id: 'c2-first', title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [], publishedAtMs: FRI_2PM + 60_000 }), FRI_2PM)
+  check('🔴 미래 공개 시각이면 [글] 줄이 없다(now 만 있는 판과 같다)', !future.user.includes('[글]')
+    && future.user === promptOf(inputOf({ id: 'c2-first', title: TITLE, bodyDigest: BODY, boardLabel: 'FREE', existingCommentDigests: [] }), FRI_2PM).user)
+  const fu = promptOf(inputOf(followupPost({ postId: 'c2-fu', seat: postSeat(3), publishedAtMs: pub })), FRI_2PM)
+  check('🔴 추가 댓글 — [지금] 바로 아래 [글] 줄', fu.user.includes(`본문:\n${now}\n${posted}\n${BODY}`))
+  check('🔴 추가 댓글 — [글] 줄은 user 에만 · system 바이트는 공개 시각이 달라도 같다(🟣 B5)',
+    fu.system === promptOf(inputOf(followupPost({ postId: 'c2-fu', seat: postSeat(3), publishedAtMs: pub - 5 * H })), FRI_2PM).system)
+  check('[글] 줄 말고 user 줄 수는 [지금] 만 있는 판보다 정확히 1 많다',
+    fu.user.split('\n').length === without(fu.user, [posted]).split('\n').length + 1)
+  const fuStripped = { system: without(fu.system, [NOW_CUE_LINE, PRIOR_COMMENTS_CUE_LINE]), user: without(fu.user, [now, posted]) }
+  check('🔴 추가 댓글 — [지금] · [글] · 앞 댓글 지시를 빼면 기준값(댓글 ③ 고정) 해시', shaOf(fuStripped) === BASE.followupPrompt, shaOf(fuStripped))
+  // 🔴 운영 두 경로가 공개 시각을 넘긴다 — 넘기지 않으면 [글] 줄이 운영에서 한 번도 안 실린다(죽은 사실)
+  const targets = readFileSync(TARGETS_SRC, 'utf-8')
+  check('🔴 첫 댓글 materializer 가 원천의 공개 시각을 넘긴다', targets.includes('...(pr.publishAtMs === null ? {} : { publishedAtMs: pr.publishAtMs }),'))
+  const run = readFileSync(MOD.run, 'utf-8')
+  check('🔴 추가 댓글 회차가 글의 공개 시각을 넘긴다', run.includes('boardType: src.boardType, publishedAtMs: facts.publishedAtMs }'))
+  check('🔴 추가 댓글 입력 함수가 공개 시각을 옮긴다', run.includes('    ...(post.publishedAtMs === null ? {} : { publishedAtMs: post.publishedAtMs }),\n'))
 }
 
 console.log(`\n${fail === 0 ? '✅' : '❌'} ${pass} pass · ${fail} fail — DB 0 · provider 0 · env 0`)

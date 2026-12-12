@@ -81,6 +81,11 @@ export type CommentInputPost = {
    */
   hasPhoto?: true
   /**
+   * 🔴 **글이 올라온 시각** (P5 · 2026-12-12) — `publishAt ?? createdAt`(ms). 회차의 지금 시각과 둘 다 있을 때만
+   *    글 칸에 「[글] 이 글은 N시간 전(…)에 올라왔습니다」 한 줄이 실린다(`kstPostedLine`). 없으면 프롬프트가 한 글자도 바뀌지 않는다.
+   */
+  publishedAtMs?: number
+  /**
    * 🔴 **추가 댓글 답글 대상의 짧은 요약** (2026-10-14 · PR #704). 첫 댓글에는 **없다** —
    *    없으면 프롬프트가 한 글자도 바뀌지 않는다(`persona-comment-followup-check` 가 바이트 동일을 본다).
    */
