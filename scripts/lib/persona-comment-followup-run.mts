@@ -63,6 +63,7 @@ import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore } from '../../src/lib/persona-cap-usage'
 import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from '../../src/lib/persona-thread-hot'
 import { createPendingCandidateLocked } from '../../src/lib/persona-candidate-write'
+import { activeHoursOf } from '../persona-voice-profile.mjs'
 import { hasPostPhoto } from '../../src/lib/post-content-format'
 import { postContentToText } from '../../src/lib/post-text'
 
@@ -616,7 +617,10 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const personaNames = await deps.source.personaNames()
   const fuToday = new Map<string, number>()
   for (const r of fuRows) fuToday.set(r.personaId, (fuToday.get(r.personaId) ?? 0) + 1)
-  const personaIdByCode = new Map((await prisma.persona.findMany({ select: { id: true, code: true } })).map((p) => [p.code, p.id]))
+  const personaRows = await prisma.persona.findMany({ select: { id: true, code: true, activityRhythm: true } })
+  const personaIdByCode = new Map(personaRows.map((p) => [p.code, p.id]))
+  // 🔴 카드 활동 시간 — 새 사람 자리는 지금(KST)이 이 구간 안인 사람만 선다. 깨졌거나 없으면 null(통과 · 사실 부재 ≠ 배제)
+  const activeHoursByCode = new Map(personaRows.map((p) => [p.code, activeHoursOf(p.activityRhythm)]))
 
   type Planned = { target: PipelineTarget; gate: GateContext; recentTexts: readonly string[]
     go: Extract<FollowupPostVerdict, { verdict: 'GO' }>; existing: { text: string; persona: boolean }[] }
@@ -648,6 +652,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
       voiceCapable: judgeStaticVoiceCapability({ seedShare: seedShareByCode.get(pe.code) ?? null }).capable,
       followupsToday: id === null ? 0 : fuToday.get(id) ?? 0,
       capBlocked: capBlockedOf(pe.code),
+      activeHours: activeHoursByCode.get(pe.code) ?? null,
     }
   })
   const capFull = personaFacts.filter((p) => p.active && p.capBlocked !== null).map((p) => p.code)
@@ -701,7 +706,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     const liveComments = facts.comments.filter((c) => !c.isDeleted)
     const picked = pickFollowupSeat<Planned>({
       go, postId, perPersonaDailyMax: perPersonaMax,
-      candidates: followupPersonaCandidates({ postId, personas: personaFacts, isolation: ex.isolation, usedPersonaIds: ex.usedPersonaIds }),
+      candidates: followupPersonaCandidates({ postId, personas: personaFacts, isolation: ex.isolation, usedPersonaIds: ex.usedPersonaIds, nowMs }),
       authorWhy: (authorPersonaId) => followupAuthorUnavailableReason({
         postId, author: personaFacts.find((x) => x.personaId === authorPersonaId),
         isolation: ex.isolation, usedPersonaIds: ex.usedPersonaIds, perPersonaDailyMax: perPersonaMax,

@@ -61,7 +61,7 @@ const PERSONAS: Persona[] = [
 const factsOf = (ps: readonly Persona[]): import('../src/lib/persona-comment-followup').FollowupPersonaFacts[] =>
   ps.map((p) => ({
     code: p.code, personaId: p.id, active: true, realMember: p.realMember === true, profileComplete: true, voiceCapable: true,
-    followupsToday: 0, capBlocked: null,
+    followupsToday: 0, capBlocked: null, activeHours: null,
   }))
 type Slot = { postId: string; postPublishedAtMs: number }
 const slotsOf = (...ids: string[]): Slot[] => ids.map((postId) => ({ postId, postPublishedAtMs: PUB }))
@@ -113,7 +113,7 @@ async function tick(o: {
     planFor: (slot, ex) => {
       plans.push(slot.postId)
       const cands = F.followupPersonaCandidates({
-        postId: slot.postId, personas: facts, isolation: ex.isolation, usedPersonaIds: ex.usedPersonaIds,
+        postId: slot.postId, personas: facts, isolation: ex.isolation, usedPersonaIds: ex.usedPersonaIds, nowMs: o.nowMs,
       })
       // 🔴 결정적 picker 대역 — 늘 같은 순서(근본 원인: 같은 글에서 같은 Persona 가 늘 먼저 뽑힌다)
       const first = cands[0]
@@ -371,7 +371,7 @@ try {
     check('I 🔴 다른 후보가 전부 실패 · 격리돼도 실회원 Persona 는 부르지 않는다',
       !t1.calls.some((c) => c.endsWith(':pc-r')) && t1.created === 0, JSON.stringify(t1.calls))
     const cands = F.followupPersonaCandidates({
-      postId: 'post-1', personas: factsOf(withReal), isolation: F.emptyFollowupIsolation(), usedPersonaIds: new Set(),
+      postId: 'post-1', personas: factsOf(withReal), isolation: F.emptyFollowupIsolation(), usedPersonaIds: new Set(), nowMs: NOW,
     })
     check('I 🔴 후보 걸러내기가 실회원을 뺀다(격리 0 이어도)', !cands.some((c) => c.personaId === 'pid-r') && cands.length === 2)
     const runSrc = readFileSync(join(here, 'lib/persona-comment-followup-run.mts'), 'utf-8')
