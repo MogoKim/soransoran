@@ -44,39 +44,15 @@ export function kstDayPartOf(hour: number): string {
   return '밤'
 }
 
-/** 「금요일 오후 2시쯤」 — 요일 · 시간대 · 12시간제 시 · 「쯤」. 지금 줄과 글 줄이 이 표기 하나를 쓴다 */
-function kstWeekdayClockOf(ms: number): string {
-  const d = new Date(ms + KST_OFFSET_MS)
-  const h = d.getUTCHours()
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `${WEEKDAYS[d.getUTCDay()]} ${kstDayPartOf(h)} ${h12}시쯤`
-}
-
 /**
  * 「[지금] 12월 4일 금요일 오후 2시쯤」 — 한국 시각(Asia/Seoul · 서머타임 없음 · UTC+9 고정). 분은 버리고 "쯤"을 붙인다.
  *    시는 12시간제다(14시 → 오후 2시 · 0시 → 새벽 12시 · 12시 → 점심 12시).
  */
 export function kstNowLine(nowMs: number): string {
   const d = new Date(nowMs + KST_OFFSET_MS)
-  return `[지금] ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${kstWeekdayClockOf(nowMs)}`
-}
-
-/**
- * 🔴 **글이 언제 올라왔나** (P5 · 2026-12-12) — 「[글] 이 글은 3시간 전(토요일 새벽 1시쯤)에 올라왔습니다」.
- *    지금 줄만 있으면 모델은 글이 방금 올라온 줄 안다 — 몇 시간 지난 글의 꼬리 댓글이 시간 흐름을 거슬렀다
- *    (100편 회고 시간 흐름 어긋남 7 · 12-10). 규칙이 아니라 사실 한 줄이다 —
- *    지시는 그대로 `NOW_CUE_LINE`(「글 속 시간은 글쓴이의 시간」) 하나다.
- *    경과는 내림이다 — 60분 미만은 「N분 전」(최소 1분) · 24시간 미만은 「N시간 전」 · 그 위는 괄호 없이
- *    「[글] 이 글은 N일 전에 올라왔습니다」(요일만으로는 며칠 전 어느 날인지 특정하지 못한다 · 🟣 12-12 B6).
- *    🔴 공개 시각이 지금보다 뒤(시계가 어긋난 행)면 null — 지어내지 않는다.
- */
-export function kstPostedLine(publishedAtMs: number, nowMs: number): string | null {
-  const agoMs = nowMs - publishedAtMs
-  if (!Number.isFinite(agoMs) || agoMs < 0) return null
-  const min = Math.floor(agoMs / 60_000)
-  if (min >= 24 * 60) return `[글] 이 글은 ${Math.floor(min / (24 * 60))}일 전에 올라왔습니다`
-  const span = min < 60 ? `${Math.max(1, min)}분 전` : `${Math.floor(min / 60)}시간 전`
-  return `[글] 이 글은 ${span}(${kstWeekdayClockOf(publishedAtMs)})에 올라왔습니다`
+  const h = d.getUTCHours()
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return `[지금] ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${WEEKDAYS[d.getUTCDay()]} ${kstDayPartOf(h)} ${h12}시쯤`
 }
 
 /** 문장 끝 물음꼴 — 물음표가 없어도 묻는 말끝 */

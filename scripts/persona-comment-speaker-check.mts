@@ -151,7 +151,7 @@ console.log('\nD 회차 입력 조립이 대상 댓글을 쓴 사람을 가른�
   ]
   const contentOf = new Map([['c1', '저도 블랙만 입어요'], ['c2', '그냥 편해서 입는 건데요'], ['c3', '편한 게 최고죠']])
   const base = {
-    post: { id: 'p1', title: '검정 옷', content: '동료가 칙칙하다고 하네요', boardType: 'FREE', publishedAtMs: Date.parse('2026-12-04T05:00:00Z') },
+    post: { id: 'p1', title: '검정 옷', content: '동료가 칙칙하다고 하네요', boardType: 'FREE' },
     liveComments: live, contentOf, persona: { ageBand: null, region: null, identity: null }, authorPersonaId: 'pAuthor', ownPostTitles: [],
     firstPostOrdinal: null,
   }
