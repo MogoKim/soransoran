@@ -158,13 +158,13 @@ const HOME = {
 }
 
 /**
- * /best 는 입성 기준(W ≥ 2)을 처음 넘은 글을 최초 입성 최신순으로 쌓는 모아보기다.
+ * /best 는 「주간 베스트」 — 쓴 지 7일 안 공개 글을 홈과 같은 점수(popularity.ts)순으로 보여 주는 모아보기다.
  *
  * 홈 운영 큐레이션(PIN·HIDE)이 여기까지 따라오면 "베스트" 가 점수가 아니라
  * 운영자 선택이 된다. 실제로 그런 회귀가 났다 — 순수 점수 꼴찌 글을 홈에
  * 고정했더니 /best 2 번에 올라왔다.
- * 지금은 기준도 갈라졌다 — /best 는 queries/best.ts loadBestPage(best-ranking.ts 입성 기준)를,
- * 홈은 popularity.ts 점수를 쓴다. 홈 점수 함수가 여기로 새면 두 화면이 다시 섞인다.
+ * 2026-12-12 D 로 점수는 다시 하나가 됐다(popularity.ts) — 같은 점수를 쓰는 것은 괜찮고,
+ * 홈 노출 예외 · 홈 편성 경로가 새는 것만 막는다.
  */
 const BEST = {
   file: 'src/app/best/page.tsx',
@@ -173,7 +173,7 @@ const BEST = {
   isolatedFiles: ['src/app/best/page.tsx', 'src/lib/queries/best.ts'],
   // 🔴 모듈 경로(home-popular-views)도 막는다 — `import { x as y } from` 별칭이면 함수 이름이 코드에 남지 않는다.
   mustNotMatch:
-    /getHomePopularViews\b|getGuestHomePopularViews\b|composeHomePopularViews\b|loadHomePopularInputs\b|applyHomeExposure\w*\b|HomeExposureOverride\b|homeExposureOverride\b|fillBoardMinimum\b|diagnoseBoardMinimum\b|orderPinOverrides\b|home-popular-views\b/,
+    /getHomePopularViews\b|getGuestHomePopularViews\b|composeHomePopularViews\b|loadHomePopularInputs\b|applyHomeExposure\w*\b|HomeExposureOverride\b|homeExposureOverride\b|orderPinOverrides\b|home-popular-views\b/,
 }
 
 /**
@@ -186,7 +186,7 @@ const HOME_EXPOSURE = {
   symbol: 'applyHomeExposure',
   rulesFile: 'src/lib/home-exposure-rules.ts',
   callerFile: 'src/lib/home-popular-views.ts',
-  // 섞은 한 줄과 게시판마다 진단을 한 함수가 함께 만든다 — 자리는 하나다.
+  // 섞은 한 줄을 한 함수가 만든다 — 자리는 하나다.
   callerFn: 'composeHomePopularViews',
   // 홈 후보 조회. 자동 후보와 PIN 글이 같은 discovery where 를 지나야 한다.
   loaderFn: 'loadHomePopularInputs',
@@ -351,7 +351,7 @@ if (!existsSync(join(ROOT, GATE))) {
     if (!BEST.mustMatch.test(code)) {
       errors.push(
         `${BEST.file} 가 loadBestPage 를 쓰지 않는다. ` +
-          '베스트는 입성 기록을 최초 입성 최신순으로 보여주는 목록이다.',
+          '베스트는 쓴 지 7일 안 글을 홈과 같은 점수순으로 보여주는 목록이다.',
       )
     }
   }

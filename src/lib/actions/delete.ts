@@ -8,7 +8,6 @@ import { postHref } from '@/lib/post-href'
 import { requireOnboarded } from '@/lib/onboarding-guard'
 import { POST_NOT_FOUND } from '@/lib/post-policy'
 import { COMMENT_NOT_FOUND } from '@/lib/comment-policy'
-import { syncBestEligibility } from '@/lib/best-ranking-db'
 
 /**
  * 작성자 본인 삭제
@@ -64,15 +63,10 @@ export async function deletePost(
   // 🔴 본인 확인 — 서버에서 반드시 검증한다. UI 노출 제어만으로는 부족하다.
   if (post.authorId !== userId) return { error: '본인이 쓴 글만 지울 수 있습니다.' }
 
-  // /best — 상태를 바꾼 **뒤의** 공개 자격으로 판정한다. 지운 글은 입성하지 않고,
-  //    이미 입성한 기록은 남되 목록·개수에서 빠진다(queries/best.ts). 상태 변경과 판정이 한 트랜잭션이다.
-  await prisma.$transaction(async (tx) => {
-    await tx.post.update({
-      where: { id: postId },
-      data: { status: 'DELETED' },
-      select: { id: true },
-    })
-    await syncBestEligibility(tx, postId)
+  await prisma.post.update({
+    where: { id: postId },
+    data: { status: 'DELETED' },
+    select: { id: true },
   })
 
   const board = getBoardBySlug(boardSlug)
@@ -111,14 +105,10 @@ export async function deleteComment(
 
   if (comment.authorId !== userId) return { error: '본인이 쓴 댓글만 지울 수 있습니다.' }
 
-  // /best W 는 같은 트랜잭션에서 다시 센다. 이미 남은 입성 기록은 지우지 않는다.
-  await prisma.$transaction(async (tx) => {
-    await tx.comment.update({
-      where: { id: commentId },
-      data: { isDeleted: true },
-      select: { id: true },
-    })
-    await syncBestEligibility(tx, comment.postId)
+  await prisma.comment.update({
+    where: { id: commentId },
+    data: { isDeleted: true },
+    select: { id: true },
   })
 
   const board = getBoardBySlug(boardSlug)
