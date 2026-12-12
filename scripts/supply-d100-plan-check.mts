@@ -14,7 +14,7 @@ import {
   capacityOf, judgeSupplyGap, planSourceRequests,
 } from '../src/lib/supply-stock-plan'
 import { judgeJitDemand } from '../src/lib/supply-process'
-import { planAutoFetch } from './lib/micro-seed-supply.mjs'
+import { planAutoFetch, type AutoFetchInput } from './lib/micro-seed-supply.mjs'
 
 let pass = 0
 let fail = 0
@@ -169,10 +169,11 @@ console.log('\n⑥ 본문을 읽기 전에 후보를 버리지 않는다 — 신
    *    점수는 하드 차단이 아니라는 사실만 그대로 유지된다.
    */
   const base = Date.UTC(2026, 9, 12, 0)
-  const rows = Array.from({ length: 15 }, (_, i) => ({
+  // 🔴 타입을 단다 — 칸 이름이 바뀌면(옛 `postedFrom`) 남는 칸이 조용히 무시되지 않고 typecheck 가 잡는다
+  const rows: AutoFetchInput[] = Array.from({ length: 15 }, (_, i): AutoFetchInput => ({
     sourceArticleId: `a${i}`, score: i < 3 ? 60 : 5, flags: [] as string[],
-    // 🔴 신선도 — a0 가 가장 최근(0h), a14 가 가장 오래(14h)
-    postedFrom: new Date(base - i * 3_600_000).toISOString(),
+    // 🔴 신선도 — a0 가 가장 최근(0h), a14 가 가장 오래(14h) · 게시 시각의 순서 점(`pickCandidateOf`)
+    postedOrderAt: new Date(base - i * 3_600_000).toISOString(),
   }))
   const p = planAutoFetch(rows, { max: 10 })
   check('🟢 후보가 충분하면 상한까지 연다 — 낮은 점수만으로 0 이 되지 않는다', p.picked.length === 10)

@@ -52,10 +52,14 @@ const H = 3_600_000
  *    🔴 (2026-11-25 밤 4) 원천은 수집 뒤 6시간 안의 자리에만 걸린다 — 정본 d3 증명일 세 자리(09:30 · 13:30 · 19:00)는
  *       한 글이 다 덮을 수 없는 폭(9.5h)이다. 같은 날 · 같은 화자 규칙은 그대로이므로 **수집 6시간 안 세 자리**
  *       (09:30 · 11:30 · 13:30)로 잰다. 판정 시각은 첫 자리 09:30 · 증거는 08:06 수집(`fakeEvidenceGate(13:00)`).
+ *    🔴 (2026-12-12 A) 자격은 게시 뒤 N(6h) — 원천은 07:45 게시 · 08:06 수집이라 세 자리(1.75h · 3.75h · 5.75h) 모두 N 안이다.
+ *       초안(수집 + 0.9h = 09:00)은 판정 시각 09:30 보다 앞이다.
  */
 const SLOTS = [9.5, 11.5, 13.5].map((h) => new Date(START.getTime() + h * H))
 const JUDGE_AT = SLOTS[0]!
 const EVIDENCE_AT = new Date(START.getTime() + 13 * H)
+const POSTED_AT = new Date(START.getTime() + 7.75 * H)
+const CAPTURED_AT = new Date(START.getTime() + 8.1 * H)
 
 /**
  * 🔴 **화자가 못박힌 기계 글 = 기회 하나.** 생성된 글은 그 사람의 말투로 쓰였으므로 남에게 넘길 수 없다 —
@@ -63,7 +67,7 @@ const EVIDENCE_AT = new Date(START.getTime() + 13 * H)
  *    (`availablePersonasAt` — 주간 상한 · 최소 간격) 정본 공개 판정이 eligible 이어야 그 슬롯에 유효하다.
  */
 const oppOf = (id: string, speaker: string, history: readonly PersonaHistory[]): SlotOpportunity => {
-  const gateResults = fakeEvidenceGate(EVIDENCE_AT, { id })
+  const gateResults = fakeEvidenceGate(EVIDENCE_AT, { id, postedAt: POSTED_AT, capturedAt: CAPTURED_AT })
   return {
     key: id, personaCode: speaker,
     validAt: (slotAt) => {

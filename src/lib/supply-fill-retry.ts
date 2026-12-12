@@ -10,7 +10,7 @@
  *    ① 회차 안 재시도 — **연결 계열 오류일 때만**, 몇 번만, 짧게 기다렸다가 같은 입력으로 다시 부른다.
  *       논리·검증·게이트 실패는 재시도하지 않는다(다시 돌려도 같은 답이 나오고, 가리는 것만 된다).
  *    ② 회차 사이 이월 — 앞 회차 중 **적재를 끝내지 못한** 후보 파일을 다음 회차 적재 입력에 얹는다.
- *       기한(수집 뒤 6시간과 같은 값)과 개수 상한이 있고, 품질 계약이 다른 파일은 **얹지 않는다**.
+ *       기한(고르는 창 N 과 같은 값)과 개수 상한이 있고, 품질 계약이 다른 파일은 **얹지 않는다**.
  *
  * 🔴 **중복 적재를 여기서 막지 않는다 — 적재기가 막는다.** 적재기(`micro-seed-supply-autofill`)는
  *    시도마다 큐를 **새로 읽고**, 이미 올라간 후보를 `provenanceKeyOf` 로 `ALREADY` 처리하며,
@@ -23,7 +23,7 @@
  */
 
 import { qualityContractMismatch, type Envelope, type SkipCode } from './micro-seed-supply-autofill'
-import { CAPTURE_AGE_LIMIT_HOURS, ELIGIBILITY_WINDOW_MS, sortBySourceRank, withinEligibilityWindow } from './source-slot-release'
+import { ELIGIBILITY_WINDOW_MS, sortBySourceRank, withinEligibilityWindow } from './source-slot-release'
 
 // ─────────────────────────────────────────────────────────
 // ① 회차 안 재시도
@@ -217,11 +217,10 @@ export function parseFillReport(out: string): FillReport | null {
 // ─────────────────────────────────────────────────────────
 
 /**
- * 🔴 **이월 기한 = 수집 뒤 6시간**(`CAPTURE_AGE_LIMIT_HOURS` · 2026-11-25 밤 4) — 값 둘(옛 24시간 · 만료 6시간)을 하나로 했다.
- *    그보다 오래된 회차 파일의 원천은 슬롯 판정이 이미 만료로 본다(`CAPTURED_TOO_OLD_AT_SLOT`) — 얹어도 나가지 않는다.
- *    🔴 시계가 다르다: 이 기한은 **회차 id 시각**(공급 회차 시작)으로 재고, 만료는 **수집 시각**으로 잰다.
- *    🔴 값은 자격 시계(`ELIGIBILITY_WINDOW_MS`) 하나를 그대로 읽는다(2026-12-12 M2).
- *       수집이 회차보다 먼저라 5.9시간 된 회차 파일의 원천은 이미 만료일 수 있다 — 적재해도 판정이 막는다(이월이 살리지 않는다).
+ * 🔴 **이월 기한 = 고르는 창 N**(`ELIGIBILITY_WINDOW_MS` · 2026-12-12 A) — 그보다 오래된 회차 파일의 원천은
+ *    게시도 그만큼 오래됐다(게시 ≤ 수집 ≤ 회차) — 슬롯 판정이 이미 `SOURCE_TOO_OLD_AT_SLOT` 으로 본다(얹어도 나가지 않는다).
+ *    🔴 시계가 다르다: 이 기한은 **회차 id 시각**(공급 회차 시작)으로 재고, 자격은 **게시 시각**으로 잰다 —
+ *       회차가 게시보다 늦으니 이 기한이 넓은 쪽이다. 기한 안 파일의 원천도 이미 만료일 수 있다 — 적재해도 판정이 막는다.
  */
 export const CARRY_OVER_LOOKBACK_MS = ELIGIBILITY_WINDOW_MS
 /** 🔴 한 회차가 이월로 얹는 파일 수 상한 */
@@ -269,8 +268,13 @@ export type CarryCandidateFile = {
 export type CarrySource = {
   sourceSite: string
   sourceArticleId: string
-  /** 후보가 실어 온 원문 수집 시각(정규 ISO) — 모르면 null. 이월 순위와 만료 셈에 쓴다 */
+  /** 후보가 실어 온 원문 수집 시각(정규 ISO) — 모르면 null. 지금보다 뒤면 세지 않는다 */
   capturedAt?: string | null
+  /**
+   * 🔴 후보가 실어 온 원문 게시 시각(정규 ISO) — 모르면 null. 이월 순위와 만료 셈에 쓴다(2026-12-12 A · 판정과 같은 시계).
+   *    날짜만 아는 후보는 여기서 모른다 — 세지 않고(덜 사지 않는다) 순위는 뒤다.
+   */
+  postedAt?: string | null
 }
 
 export type CarryRejectCode =
@@ -283,7 +287,7 @@ export const CARRY_REJECT_LABEL: Record<CarryRejectCode, string> = {
   NO_RUN: '만든 회차 기록이 없다 — 끝냈는지 알 수 없어 얹지 않는다',
   DRAFT_NOT_OK: '만든 회차의 초안 단계가 성공하지 않았다',
   COMPLETED: '적재를 이미 끝냈다',
-  STALE: `이월 기한(${CAPTURE_AGE_LIMIT_HOURS}h)을 넘겼다`,
+  STALE: `이월 기한(${ELIGIBILITY_WINDOW_MS / 3_600_000}h)을 넘겼다`,
   FUTURE: '회차 시각이 지금보다 뒤다',
   UNREADABLE: '파일을 읽지 못했다',
   EMPTY: '후보가 0건이다',
@@ -326,15 +330,16 @@ export type CarryPick = {
 }
 
 /**
- * 🔴 **이월 후보 중 `atMs` 에 아직 나갈 수 있는 수** — `cut` 이하이고, `atMs` 에 수집 뒤
- *    `CAPTURE_AGE_LIMIT_HOURS` 안인 원천만 센다. 발행 러너의 `CAPTURED_TOO_OLD_AT_SLOT` 과 같은 함수
- *    (`withinEligibilityWindow`)다. 수집 시각이 지금보다 뒤거나 모르면 세지 않는다. 보고가 없으면(`cut` null) 0 — 모르면 덜 사지 않는다.
+ * 🔴 **이월 후보 중 `atMs` 에 아직 나갈 수 있는 수** — `cut` 이하이고, `atMs` 에 게시 뒤 N 안인 원천만 센다.
+ *    발행 러너의 `SOURCE_TOO_OLD_AT_SLOT` 과 같은 함수(`withinEligibilityWindow`)다. 수집 시각이 지금보다 뒤거나
+ *    게시 · 수집 시각을 모르면 세지 않는다. 보고가 없으면(`cut` null) 0 — 모르면 덜 사지 않는다.
  */
 export function carryLoadableAt(pick: Pick<CarryPick, 'cut' | 'sources'>, nowMs: number, atMs: number): number {
   if (pick.cut === null) return 0
   const fresh = pick.sources.filter((x) => {
-    const t = isoMs(x.capturedAt)
-    return t !== null && t <= nowMs && withinEligibilityWindow(t, atMs)
+    const c = isoMs(x.capturedAt)
+    const p = isoMs(x.postedAt)
+    return c !== null && c <= nowMs && p !== null && withinEligibilityWindow(p, atMs)
   }).length
   return Math.max(0, Math.min(pick.cut, fresh))
 }
@@ -343,10 +348,10 @@ export function carryLoadableAt(pick: Pick<CarryPick, 'cut' | 'sources'>, nowMs:
  * 🔴 **수요식에 넘길 이월 수** (`judgeJitDemand` 의 `carried`) — 이 회차가 채울 빈 자리(`fillable`) 중
  *    **마지막 자리 시각**에서 센다(자리가 없으면 지금).
  *
- *    왜 마지막 자리인가: 발행기는 수집이 최신인 글부터 낸다(`compareReleaseRank`). 새로 산 글이 앞자리를 먹고
+ *    왜 마지막 자리인가: 발행기는 게시가 최신인 글부터 낸다(`compareReleaseRank`). 새로 산 글이 앞자리를 먹고
  *    이월은 뒷자리로 밀린다 — 이월이 그 자리까지 살아 있어야 덮은 것이다.
  *    2026-12-03 04:15 회차: 22:35 수집 이월 3건을 회차 시각(5.7h)으로 세어 「덮는다 · 새로 사지 않는다」 →
- *    04:30 틱에 넷 다 `CAPTURED_TOO_OLD_AT_SLOT` 만료 → 05:00~06:40 재고 0 틱 11.
+ *    04:30 틱에 넷 다 만료(그때는 수집 뒤 6h 시계) → 05:00~06:40 재고 0 틱 11.
  */
 export function carriedForSlots(picks: readonly Pick<CarryPick, 'cut' | 'sources'>[], fillable: readonly Date[], nowMs: number): {
   carried: number; atMs: number
@@ -373,11 +378,11 @@ function lastCutOf(name: string, runs: readonly CarryRunRecord[]): number | null
   return hit === null ? null : hit.cut
 }
 
-/** 그 파일 후보 중 가장 늦은 수집 시각 — 이월 파일 순위의 열쇠(`compareReleaseRank`). 모르면 null */
-export function latestCapturedMsOf(sources: readonly CarrySource[]): number | null {
+/** 그 파일 후보 중 가장 늦은 게시 시각 — 이월 파일 순위의 열쇠(`compareReleaseRank`). 모르면 null */
+export function latestPostedMsOf(sources: readonly CarrySource[]): number | null {
   let best: number | null = null
   for (const x of sources) {
-    const t = isoMs(x.capturedAt)
+    const t = isoMs(x.postedAt)
     if (t !== null && (best === null || t > best)) best = t
   }
   return best
@@ -390,11 +395,11 @@ export function latestCapturedMsOf(sources: readonly CarrySource[]): number | nu
  *      · 이름이 `auto-draft-<runId>.candidates.json` 이고 이번 회차 파일이 아니다
  *      · 그 회차 기록이 있고 **초안 단계가 ok** 였다(초안이 실패한 회차의 파일은 믿지 않는다)
  *      · 어느 회차 기록도 그 파일을 **끝냈다고** 하지 않는다(`completedCandidateFiles`)
- *      · 기한 안이다(지금 − 6h ≤ 회차 시각 ≤ 지금 · `CARRY_OVER_LOOKBACK_MS`)
+ *      · 기한 안이다(지금 − N ≤ 회차 시각 ≤ 지금 · `CARRY_OVER_LOOKBACK_MS`)
  *      · 파일을 읽었고 후보가 1건 이상이다
  *      · 🔴 **품질 계약이 지금 코드와 같다** — 적재기와 **같은 함수**(`qualityContractMismatch`)로 본다.
  *        적재기의 `CONTRACT` 관문도 그대로 남는다(두 겹이다. 여기서 빼도 적재기가 막는다).
- *    🔴 **원천 순위 정본 순서로 `maxFiles` 개까지** — 파일 후보 중 가장 늦은 수집 시각이 최신인 파일부터
+ *    🔴 **원천 순위 정본 순서로 `maxFiles` 개까지** — 파일 후보 중 가장 늦은 게시 시각이 최신인 파일부터
  *    (`compareReleaseRank` · 모르면 뒤 · 같으면 파일 이름). 🔴 **적재 건수 상한은 여기서 늘리지 않는다** —
  *    적재기의 `--up-to` 는 이월이 있어도 이번 회차 상한 그대로다.
  */
@@ -434,7 +439,7 @@ export function selectCarryOver(input: {
     const cut = lastCutOf(name, input.runs)
     ok.push({ name, runId, candidateCount: f.candidateCount, sources, cut, loadable: carryLoadableAt({ cut, sources }, input.nowMs, input.nowMs) })
   }
-  const ranked = sortBySourceRank(ok, (x) => ({ latestAtMs: latestCapturedMsOf(x.sources), tieBreak: x.name }))
+  const ranked = sortBySourceRank(ok, (x) => ({ latestAtMs: latestPostedMsOf(x.sources), tieBreak: x.name }))
   const picked = ranked.slice(0, Math.max(0, maxFiles))
   for (const x of ranked.slice(picked.length)) rejected.push({ name: x.name, code: 'OVER_MAX' })
   return { picked, rejected }

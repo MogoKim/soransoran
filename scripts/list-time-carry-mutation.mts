@@ -35,6 +35,11 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
     edits: [{ file: F.lib, find: 'sourcePostedAt: t.postedAt, sourcePostedDay: null, ', replace: 'sourcePostedAt: t.postedAt, ' }] },
   { name: '고정 글도 짝에 넣는다',
     edits: [{ file: F.lib, find: '    if (r.sourcePinned === true) continue\n', replace: '' }] },
+  // 2026-12-12 A — 앞 목록은 표식 대신 「일반 글이 있고 목록 시각을 아는 파일」이다
+  { name: '일반 글이 없는(고정 글뿐인) 파일도 앞 목록으로 삼는다',
+    edits: [{ file: F.lib, find: '  if (!general || Number.isNaN(Date.parse(listedAt))) return null', replace: '  if (Number.isNaN(Date.parse(listedAt))) return null' }] },
+  { name: '목록 시각이 깨진 파일도 앞 목록으로 삼는다',
+    edits: [{ file: F.lib, find: '  if (!general || Number.isNaN(Date.parse(listedAt))) return null', replace: '  if (!general) return null' }] },
   { name: '수집기 — 목록 · 본문 행(rowOf)이 이어 받지 않는다',
     edits: [{ file: F.collector, find: 'withCarriedTime(buildCollected(CAFE_ID, i, body, capturedAtIso, listedAtIso), previousListFor(i.sourceMenuId))',
       replace: 'withCarriedTime(buildCollected(CAFE_ID, i, body, capturedAtIso, listedAtIso), null)' }] },

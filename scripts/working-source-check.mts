@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/working-source-check.mts
  *
- *   ① 수명 — 한도+1분 파일은 지운 뒤 없고 한도-1분은 남는다. 한도는 정본(`CAPTURE_AGE_LIMIT_HOURS`)에서 잰다
+ *   ① 수명 — 한도+1분 파일은 지운 뒤 없고 한도-1분은 남는다. 한도는 원문 보관 약속(12-04 결정 5 · 수집 뒤 6시간) — 공개 자격 N 과 다른 상수다
  *   ② 파일 없음 · 깨진 줄 · 다른 머리 → `null` → 산출물이 앞판 길(저장 머리 · `closedCutBody` · 묶음 하나)과 같다 · `workingScope: 'head'`
  *   ③ 원문 400~500자 구간 문장을 그대로 옮긴 초안 → `copiedFromSource`
  *   ④ 원문 가운데 사실을 쓴 초안 → 계획 · 결정적 검사가 「원문에 없는 추가」로 세지 않는다
@@ -26,7 +26,6 @@ import {
   WORKING_SOURCE_ROW_MAX_CHARS, WORKING_SOURCE_TTL_MS, loadWorkingBody, purgeWorkingSource,
   workingSourceDirOf, workingSourcePathOf, writeWorkingSource, type WorkingSourceRow,
 } from './lib/working-source.mjs'
-import { CAPTURE_AGE_LIMIT_HOURS } from '../src/lib/source-slot-release'
 import {
   EVIDENCE_CHAR_BUDGET, RETAINED_SOURCE_CHARS, WORKING_SOURCE_CHARS,
   buildEvidencePacket, closedCutBody, collapseRepeatedBody, gateBodyLengthOf, violatesEvidenceBudget,
@@ -210,9 +209,10 @@ try {
   }
 
   // ─────────────────────────────────────────────────────────
-  console.log('\n① 수명 — 수집 뒤 한도(정본 CAPTURE_AGE_LIMIT_HOURS)')
+  console.log('\n① 수명 — 수집 뒤 6시간(원문 보관 약속 · 12-04 결정 5)')
   {
-    const LIMIT = CAPTURE_AGE_LIMIT_HOURS * 3600_000
+    /** 🔴 약속 값을 숫자로 고정한다 — 상수를 바꾸면 이 줄과 아래 경계가 함께 빨개진다 */
+    const LIMIT = 6 * 3600_000
     const old = writeWorkingSource([row({ body: B191, capturedAt: iso(NOW.getTime() - LIMIT - MIN) })], { cafeId: 'wgang', runId: 'OLD' }, { dataDir: DIR })
     const young = writeWorkingSource([row({ body: B600, sourceArticleId: '35102234', capturedAt: iso(NOW.getTime() - LIMIT + MIN) })], { cafeId: 'wgang', runId: 'YOUNG' }, { dataDir: DIR })
     // 🔴 한 파일 안에 오래된 행과 새 행이 섞이면 가장 늦은 행으로 잰다 — 새 행이 있으면 남는다
@@ -235,9 +235,9 @@ try {
     check('읽을 행 없는 오래된 깨진 파일은 지운다 · 임시 파일은 그대로', !left.includes('navercafe-work-wgang-BROKEN.jsonl')
       && readdirSync(workingSourceDirOf(DIR)).includes('.navercafe-work-wgang-RUN.partial-1'))
     check(`지움 ${p.removed} · 남김 ${p.kept}`, p.removed === 2 && p.kept === 2, JSON.stringify(p))
-    check('🔴 수명이 정본 상수를 따른다(같은 값 · 숫자를 다시 적지 않는다)', WORKING_SOURCE_TTL_MS === LIMIT
-      && /import \{ CAPTURE_AGE_LIMIT_HOURS \} from '\.\.\/\.\.\/src\/lib\/source-slot-release'/.test(readFileSync('scripts/lib/working-source.mts', 'utf-8'))
-      && /WORKING_SOURCE_TTL_MS = CAPTURE_AGE_LIMIT_HOURS \* 3600_000/.test(readFileSync('scripts/lib/working-source.mts', 'utf-8')))
+    check('🔴 수명은 수집 뒤 6시간 — 공개 자격 상수(N)를 읽지 않는 독립 약속이다(2026-12-12 A · N 을 바꿔도 보관은 그대로)',
+      WORKING_SOURCE_TTL_MS === LIMIT
+      && !/source-slot-release|ELIGIBILITY_WINDOW_MS/.test(readFileSync('scripts/lib/working-source.mts', 'utf-8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')))
     rmSync(workingSourceDirOf(DIR), { recursive: true, force: true })
   }
 
