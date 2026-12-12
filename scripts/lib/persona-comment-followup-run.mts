@@ -91,12 +91,7 @@ const DIGEST_CHARS = 600
 
 /** 추가 댓글 한 자리의 입력 글 칸을 만드는 사실 — 회차가 읽은 그대로 넘긴다 */
 export type FollowupPostInputFacts = {
-  /**
-   * `publishedAtMs` — 글이 올라온 시각(P5 · 12-12 · `publishAt ?? createdAt`). 🔴 **필수 칸** — 회차(`facts.publishedAtMs`)와
-   *    재생성 도구(`persona-comment-replay.mts`)가 둘 다 넘기는지 tsc 가 강제한다(🟣 B3 · 하나만 빠지면 재생성이 운영과 다른 입력이 된다).
-   *    `null` 은 「모른다」를 명시로 넘긴 것이다 — 그때만 [글] 줄이 없다(`FollowupPostFacts.publishedAtMs` 가 nullable)
-   */
-  post: { id: string; title: string; content: string; boardType: string; publishedAtMs: number | null }
+  post: { id: string; title: string; content: string; boardType: string }
   /** 이 글의 살아 있는 댓글(지운 것 제외) — 🔴 오래된 것부터 시각순(앞 댓글 발췌가 이 순서 그대로 실린다) */
   liveComments: readonly Pick<FollowupCommentRow, 'id' | 'commentOrigin' | 'personaId'>[]
   /** 댓글 본문 — 답글 대상 · 앞 댓글 요약에 쓴다 */
@@ -141,8 +136,6 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
   }
   return {
     id: post.id, title: post.title, bodyDigest: postContentToText(post.content).slice(0, DIGEST_CHARS), boardLabel: post.boardType,
-    // 🔴 글이 올라온 시각(P5 · 12-12) — 회차 · 재생성 도구가 같은 값을 넘긴다(필수 칸 · null 이면 싣지 않는다)
-    ...(post.publishedAtMs === null ? {} : { publishedAtMs: post.publishedAtMs }),
     // 🔴 사진 사실은 본문 전체로 잰다(댓글 ③ · 첫 댓글 입력과 같은 함수)
     ...(hasPostPhoto(post.content) ? { hasPhoto: true as const } : {}),
     // 🔴 앞 댓글 — 전부 · 각 120자 · 글쓴이 답글은 전문(첫 댓글과 같은 함수 · 댓글 ② · 12-10)
@@ -716,7 +709,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
         const roles = seatGo.roles.filter((role) => !spentRoleKeys.has(attemptKeyOf({ postId, personaCode: pe.code, reactionRole: role })))
         // 🔴 입력 글 칸은 재생성 도구와 같은 함수 하나로 만든다(`followupInputPostOf`)
         const inputPost = followupInputPostOf({
-          post: { id: postId, title: src.title, content: src.content, boardType: src.boardType, publishedAtMs: facts.publishedAtMs },
+          post: { id: postId, title: src.title, content: src.content, boardType: src.boardType },
           liveComments, contentOf, seat: seatGo,
           persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: facts.authorPersonaId ?? null,
           ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),

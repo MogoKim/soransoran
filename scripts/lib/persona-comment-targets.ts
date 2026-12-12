@@ -437,8 +437,6 @@ export async function materializeTargets(args: {
       bodyDigest: postContentToText(pr.content).slice(0, digestChars),
       // 🔴 사진 사실은 잘라 낸 요약이 아니라 본문 전체로 잰다(댓글 ③ — 뒤쪽에만 사진이 있는 긴 글)
       ...(hasPostPhoto(pr.content) ? { hasPhoto: true as const } : {}),
-      // 🔴 글이 올라온 시각(P5 · 12-12) — 원천이 이미 `publishAt ?? createdAt` 로 센 값. 모르면 싣지 않는다
-      ...(pr.publishAtMs === null ? {} : { publishedAtMs: pr.publishAtMs }),
       boardLabel: pr.boardType,
       /**
        * 🔴 **운영 댓글도 기존 댓글과 똑같이 넘긴다** (2026-09-17 · 창업자 결정).

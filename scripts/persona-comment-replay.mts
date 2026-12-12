@@ -366,7 +366,7 @@ async function replay(): Promise<void> {
       const ownPostTitles = pe.posts.filter((p) => p.id !== post.id && (p.publishAt ?? p.createdAt).getTime() < at).map((p) => p.title)
       const publishedAtMs = (post.publishAt ?? post.createdAt).getTime()
       const inputPost = followupInputPostOf({
-        post: { id: post.id, title: post.title, content: post.content, boardType: String(post.boardType), publishedAtMs },
+        post: { id: post.id, title: post.title, content: post.content, boardType: String(post.boardType) },
         liveComments: liveComments.map((c) => ({ id: c.id, commentOrigin: String(c.commentOrigin), personaId: c.personaId })),
         contentOf, seat: { ordinal, target, speaker },
         persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: post.personaId, ownPostTitles,
