@@ -12,7 +12,7 @@ import { ORIGINAL_POST_STATUSES } from '../src/lib/original-post-decision'
 
 import { SOURCE_TITLE_CHECK_VERSION } from '../src/lib/draft-originality'
 import {
-  selectAutoTargets, judgeApply, verifyAfterPublish, pickPublishTarget, postLagOf,
+  selectAutoTargets, judgeApply, verifyAfterPublish, pickPublishTarget, captureLagOf,
   sourceTitleCheckOf, founderRetitled,
   AUTO_PROMPT_VERSION, AUTO_MODEL, AUTO_SITE_PREFIX, AUTO_GATE_VERDICT, REJECT_LABEL,
   type AutoRow,
@@ -50,34 +50,27 @@ const legacy = (o: Partial<AutoRow> = {}): AutoRow => ok({
   sourceSite: '82cook', title: '주기적으로 사람 잡는 친정아빠', ...o,
 })
 const allPass = (): string => 'pass'
-/**
- * 🔴 (2026-12-12 A) 발행 줄 순서는 게시 시각 최신순이다 — fixture 는 수집 시각을 받고 게시 시각은 기본 그 10분 전이다.
- *    `postedAt` 을 주면 그 값을 쓴다(늦게 수집한 오래된 글 — 수집 순서와 게시 순서가 갈리는 모양).
- */
-const sourceGate = (id: string, capturedAt: string, postedAt?: string): Record<string, unknown> => ({
+/** 발행 줄 순서는 수집 시각 최신순이다 — fixture 는 수집 시각을 받는다(게시 시각은 그 10분 전) */
+const sourceGate = (id: string, capturedAt: string): Record<string, unknown> => ({
   sourceEvidence: buildSourceEvidence({
     sourceSite: 'navercafe:fixture', sourceArticleId: id, capturedAt,
-    postedAt: postedAt ?? new Date(Date.parse(capturedAt) - 600_000).toISOString(),
+    postedAt: new Date(Date.parse(capturedAt) - 600_000).toISOString(),
   }),
 })
 
 console.log('\n자동 발행 러너 — 계약 확인')
 console.log('─────────────────────────────────────────────────────────')
 
-console.log('\n⓪ 매일 재는 숫자 — 게시 뒤 몇 시간 · 더 최근에 게시된 채택 글 대기 몇 건 (2026-12-12 A)')
+console.log('\n⓪ 매일 재는 숫자 — 수집 뒤 몇 시간 · 더 최근에 수집된 채택 글 대기 몇 건')
 {
-  const row = (id: string, capturedAt: string | null, postedAt?: string) =>
-    ({ id, gateResults: capturedAt === null ? {} : sourceGate(id, capturedAt, postedAt) })
-  // 🔴 'late' 는 가장 늦게 수집했지만(08:00) 게시는 가장 이르다(01:00) — 수집 시계로 세면 mid 앞에 대기 2건 · 게시 시계면 1건
-  const line = [row('new', '2026-09-05T06:00:00Z'), row('mid', '2026-09-05T03:00:00Z'), row('old', '2026-09-04T21:00:00Z'), row('unknown', null),
-    row('late', '2026-09-05T08:00:00Z', '2026-09-05T01:00:00Z')]
+  const row = (id: string, capturedAt: string | null) => ({ id, gateResults: capturedAt === null ? {} : sourceGate(id, capturedAt) })
+  const line = [row('new', '2026-09-05T06:00:00Z'), row('mid', '2026-09-05T03:00:00Z'), row('old', '2026-09-04T21:00:00Z'), row('unknown', null)]
   const now = new Date('2026-09-05T09:00:00Z')
-  const mid = postLagOf(line[1]!, line, now)
-  check('🔴 게시 뒤 경과 시간(02:50 게시 → 6.2h)과, 더 최근에 게시된 채 줄에 남은 글 수(new 1건 · 늦게 수집한 late 는 아니다)를 센다',
-    mid.hoursSincePosted === 6.2 && mid.newerWaiting === 1)
-  const newest = postLagOf(line[0]!, line, now)
-  check('🔴 가장 최근에 게시된 글이 나가면 대기 0건이다 — 더 늦게 수집된 late 가 남아 있어도', newest.hoursSincePosted === 3.2 && newest.newerWaiting === 0)
-  check('게시 시각을 모르는 글은 모름으로 적는다', postLagOf(line[3]!, line, now).hoursSincePosted === null)
+  const mid = captureLagOf(line[1]!, line, now)
+  check('🔴 수집 뒤 경과 시간과, 더 최근에 수집된 채 줄에 남은 글 수를 센다', mid.hoursSinceCapture === 6 && mid.newerWaiting === 1)
+  const newest = captureLagOf(line[0]!, line, now)
+  check('🔴 가장 최근에 수집된 글이 나가면 대기 0건이다', newest.hoursSinceCapture === 3 && newest.newerWaiting === 0)
+  check('수집 시각을 모르는 글은 모름으로 적는다', captureLagOf(line[3]!, line, now).hoursSinceCapture === null)
 }
 
 console.log('\n① 대상 조건 — 일곱 개를 모두 통과해야 한다')

@@ -286,8 +286,7 @@ console.log('\n⑤-b 🔴 (Lane B) 82cook **실제 artifact 형식** replay — 
   /**
    * 🔴 앞판 결함 두 겹(운영 artifact 재현):
    *    ① 82cook 목록 줄에 게시 · 목록 시각이 없었다 → 82cook 원천 136/136 `POSTED_MISSING`
-   *    ② 목록 관측 읽기가 `navercafe-*` 이름만 알았다 → `82cook.list.jsonl` 을 열지 않아 표본 0 → 그때 판정 `RESPONSE_UNNORMALIZED`
-   *       (2026-12-12 A 뒤로 반응은 자격이 아니다 — 표본 0 이면 순위 관측값이 없을 뿐이다)
+   *    ② 목록 관측 읽기가 `navercafe-*` 이름만 알았다 → `82cook.list.jsonl` 을 열지 않아 표본 0 → `RESPONSE_UNNORMALIZED`
    *    여기서는 수집기 · 얇은 러너 · adapt · 공급 러너가 **실제로 부르는 함수**만 쓴다(판정을 복제하지 않는다).
    */
   const { parseListHtml, buildListRow } = await import('./lib/micro-seed-82cook.mjs')

@@ -25,7 +25,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
-  normalizeEvidenceTime, OBSERVATION_HORIZON_HOURS, postedWindowOfKstDay, sourceStatsSnapshot,
+  normalizeEvidenceTime, postedWindowOfKstDay, SOURCE_AGE_LIMIT_HOURS, sourceStatsSnapshot,
   type ListObservation, type PostedWindow, type SourceObservation, type SourceResponse, type SourceStatsSnapshot,
 } from '../../src/lib/source-slot-release'
 import { postedDayOfLabel } from './micro-seed-navercafe.mjs'
@@ -127,7 +127,7 @@ export function readListObservations(dataDir: string, at: Date): ListObservation
   let unobservable = 0
   const out = (): ListObservationIndex => ({ sample, byArticle, files, ignoredFiles, byFormat, unreadable, unobservable })
   if (!existsSync(dataDir)) return out()
-  const fromMs = at.getTime() - (OBSERVATION_HORIZON_HOURS + 24) * 3_600_000
+  const fromMs = at.getTime() - (SOURCE_AGE_LIMIT_HOURS + 24) * 3_600_000
   const toMs = at.getTime() + 86_400_000
   for (const name of readdirSync(dataDir).sort()) {
     if (!name.endsWith('.list.jsonl')) continue
@@ -180,7 +180,7 @@ export function readListObservations(dataDir: string, at: Date): ListObservation
 /**
  * 🔴 **한 글의 증거 재료** — 수집 때 본 반응 · 반복 관측 · 원천 상대 스냅샷.
  *    · `response` 는 그 글의 목록 줄 중 **`listedAt` 과 같은 시각의 관측 하나**다(수집이 본 그 목록).
- *      다른 회차 관측으로 메우지 않는다 — 없으면 null(반응 관측값 없음 · 자격이 아니다).
+ *      다른 회차 관측으로 메우지 않는다 — 없으면 null(`RESPONSE_UNOBSERVED`).
  *    · `observations` 는 그 글의 **서로 다른 회차** 관측 전부(시각이 `at` 이후인 것은 뺀다)
  *    · 스냅샷은 그 반응을 같은 원천 · 같은 관측 나이 구간 표본(자기 제외)에 놓는다 — 반응이 없으면 null
  */

@@ -22,7 +22,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
-  articleIdHashOf, kstDayOfWindow, postedSpanOf, rankSignalOf, sortBySourceRank, SOURCE_STATS_METHOD, SOURCE_STATS_METHOD_DAY, type SlotReleaseVerdict,
+  articleIdHashOf, kstDayOfWindow, rankSignalOf, sortBySourceRank, SOURCE_STATS_METHOD, SOURCE_STATS_METHOD_DAY, type SlotReleaseVerdict,
 } from '../src/lib/source-slot-release'
 import {
   EMPTY_HUMAN_DECISIONS, EMPTY_SOURCE_KEYS, preGenerationRelease, selectWorkset, type WorksetRow,
@@ -244,19 +244,14 @@ for (const name of listFiles) {
   const listedAt = String(rows[0]!.sourceListedAt)
   /** 🔴 정확한 게시 시각을 아는 글만 — 날짜만 아는 글은 "오늘 글" 로 세지 않는다 */
   const exactPosted = new Map<string, number>()
-  /** 게시 시각의 이른 끝 — 나이 보고용(정확 시각이면 그 시각 · 날짜만이면 그날 00:00) */
-  const postedLower = new Map<string, number>()
   const inputs: AutoFetchInput[] = eligible.map((r) => {
     const p = postedOfListRow(r, 'navercafe-run', listedAt)
     if (p.postedAt !== null) exactPosted.set(r.sourceArticleId, Date.parse(p.postedAt))
-    // 🔴 (2026-12-12 A) 순서 점은 수집 쪽과 같은 `postedSpanOf` — 날짜만이면 구간 가운데(본 시각 = 목록 시각)
-    const span = postedSpanOf({ exactMs: p.postedAt === null ? null : Date.parse(p.postedAt), window: p.postedWindow ?? null, seenAtMs: Date.parse(listedAt) })
-    if (span !== null) postedLower.set(r.sourceArticleId, span.oldestMs)
     return {
       sourceArticleId: r.sourceArticleId,
       score: selectionScore({ stage: r.qualitySignals.stage, flags: r.qualityFlags, signals: r.qualitySignals } as QualityAssessment),
       flags: r.qualityFlags,
-      postedOrderAt: span === null ? null : new Date(span.orderMs).toISOString(),
+      postedFrom: p.postedAt ?? p.postedWindow?.from ?? null,
       alreadyInVault: seen.has(r.sourceArticleId),
     }
   })
@@ -265,8 +260,8 @@ for (const name of listFiles) {
   const byId = new Map(inputs.map((x) => [x.sourceArticleId, x]))
   const before = [...admissible].sort((a, b) => legacyCompare(byId.get(a)!, byId.get(b)!)).slice(0, max)
   const ageOf = (id: string): number | null => {
-    const p = postedLower.get(id)
-    return p === undefined ? null : (Date.parse(listedAt) - p) / H
+    const p = byId.get(id)?.postedFrom
+    return p === null || p === undefined ? null : (Date.parse(listedAt) - Date.parse(p)) / H
   }
   const kstDay = (ms: number): string => new Date(ms + 9 * H).toISOString().slice(0, 10)
   const isToday = (id: string): boolean => {

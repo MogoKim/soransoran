@@ -257,7 +257,7 @@ export const WORKSET_DROP_LABEL: Readonly<Record<WorksetDrop, string>> = {
   hardBlocked: 'deterministic hard block',
   preGated: '접근·안전 조건을 충족하지 않는다',
   terminal: '앞 회차가 이미 끝낸 원천 (HOLD·DROP·생성 hard HOLD)',
-  slotIneligible: '🔴 예정 슬롯에서 원천 가치가 없다 (게시 뒤 ≥ N · ELIGIBILITY_WINDOW_MS) — 유료 생성 0',
+  slotIneligible: '🔴 예정 슬롯에서 원천 가치가 없다 (원문 나이 ≥ 72h) — 유료 생성 0',
   slotUnknown: '🔴 원천 증거를 모른다 (게시 시각 · 반응 · 원천 상대 표본 없음) — 유료 생성 0',
   slotUnassigned: '🔴 부족 슬롯에 연결되지 않거나 이번 유료 상한 밖이다 — 유료 생성 0',
   rawNotAutoConsumed: '🔴 옛 사본의 원문 그대로(raw) 축 — 자동 소비자가 없다 · 자동 유료 묶음 0',

@@ -21,11 +21,11 @@
  * 🔴 **사람 속도로 읽는다.** randomDelay(base, 0.8, 1.5) — 82cook 의 고정 2초와 다르다.
  *    이것은 자연화이지 우회가 아니다. UA 위장 · IP 로테이션 · robots 무시는 하지 않는다.
  *
- * 🔴 **원천 한 줄을 돈다.** 카페 · 게시판 · 하루 요청 수는 `src/lib/collect-sources.ts` 의 그 줄이고,
+ * 🔴 **원천 한 줄을 돈다.** 카페 · 게시판 · 하루 요청 수 · 고르는 방식(`selection`)은 `src/lib/collect-sources.ts` 의 그 줄이고,
  *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 남은 예산 · 고를 수 있는 글).
- * 🔴 **고르는 한 줄(2026-12-12 A)**: 목록은 로그인 없는 창(`navercafe-list:<cafe>` 장부 · 50줄 쪽 · 후보 창이 덮일 때까지) →
- *    회원 확인 → 댓글 ≥1 · 쓴 지 N 안인 글을 게시 최신순으로 골라 그 순서로 본문을 연다(계정 창 · `pickCandidateOf`).
- *    목록 단계는 `lib/navercafe-list-lane.mts`.
+ * 🔴 **`early-comments`(12-05)**: 목록은 로그인 없는 창(`navercafe-list:<cafe>` 장부 · 50줄 쪽 · 후보 창이 덮일 때까지) →
+ *    회원 확인 → 쓴 지 1h 넘은 앞 바퀴 뒤 글을 시간당 댓글 순으로 골라 **역순으로** 본문을 연다(계정 창). 목록 단계는
+ *    `lib/navercafe-list-lane.mts`. `newest` 는 옛 동작 그대로다(되돌림 한 칸).
  *    바퀴 시각은 `cycle-schedule.ts` 가 정하고, 원천을 차례로 부르는 것은 `micro-seed-navercafe-run.mts` 다.
  *
  * ⚠️ **브라우저는 `--live` 일 때만 뜬다.**
@@ -84,11 +84,10 @@ import {
   BODY_RETRY_MAX, RUN_RECORD_DIR,
 } from './lib/collect-run-store.mjs'
 import {
-  ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf, cyclesAfterMinute, expectedLaterNew, findSource,
-  inCandidateWindow, kstMinuteOf, laneOf, listSourceIdOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, pickCandidateOf, sourceIdOf,
-  type CollectLane, type GuardSourceId, type ListRowTiming,
+  ACCOUNT_DAILY_REQUESTS, candidateWindowOf, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf, cyclesAfterMinute, earlyCandidateOf, expectedLaterNew, findSource,
+  isNewSince, kstMinuteOf, laneOf, listSourceIdOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, postedAfterOf, sourceIdOf,
+  type CollectLane, type EarlyCandidate, type GuardSourceId, type ListRowTiming,
 } from '../src/lib/collect-sources'
-import { ELIGIBILITY_WINDOW_MS } from '../src/lib/source-slot-release'
 import { LoginWallStop, openAnonymousPage, openLanePages, runListPhase } from './lib/navercafe-list-lane.mjs'
 import { previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
 import {
@@ -106,7 +105,7 @@ import {
 } from './lib/voice-evidence-capture.mjs'
 import { planAutoFetch, AUTO_SKIP_LIST_FLAGS } from './lib/micro-seed-supply.mjs'
 import { selectionScore, type QualityAssessment } from './lib/micro-seed-quality.mjs'
-import { articleIdHashOf } from '../src/lib/source-slot-release'
+import { articleIdHashOf, postedWindowOfKstDay } from '../src/lib/source-slot-release'
 import { loadEnvLocal, kstString } from './lib/micro-seed-time.mjs'
 import {
   accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, type NavigationResponse,
@@ -271,12 +270,12 @@ const cafe = findSource(SOURCE_ARG)
 if (cafe === null) {
   fail(`모르는 원천: ${SOURCE_ARG === '' ? '(없음)' : SOURCE_ARG} — --source=<${COLLECT_SOURCES.map((c) => c.id).join(' | ')}>`)
 }
-/** 🔴 보호장치 · 회차 기록 · 원장이 같은 이름을 쓴다 — 계정 창(본문 · 회원 확인 · 막힌 회차의 대체 목록) */
+/** 🔴 보호장치 · 회차 기록 · 원장이 같은 이름을 쓴다 — 계정 창(본문 · 회원 확인 · `newest` 면 목록) */
 const GUARD_SOURCE = sourceIdOf(cafe!.id)
-/** 🔴 로그인 없는 창 목록의 장부 — 계정 하루 합 밖 */
+/** 🔴 로그인 없는 창 목록의 장부 — 계정 하루 합 밖(`early-comments`) */
 const LIST_GUARD_SOURCE = listSourceIdOf(cafe!.id)
 const CAFE_ID: string = cafe!.id
-/** 표의 길 — 회차 자동 대체는 실행 중에 계정 창 대체 길(`accountFallbackLaneOf`)로 바뀐다 */
+/** 표의 고르는 방식이 정한 길 — 회차 자동 대체는 실행 중에 `newest` 로 바뀐다 */
 const PLANNED_LANE: CollectLane = laneOf(cafe!)
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -317,7 +316,9 @@ async function main() {
 
   console.log('\n네이버 카페 Raw 수집 — 🔴 로컬 전용')
   console.log(`  원천   ${CAFE_ID} (${cafe!.label}) · ${PLANNED_LANE.boardLabel} (menuId=${PLANNED_LANE.menuId}) · ${GUARD_SOURCE}`)
-  console.log(`  고르기 — 목록은 로그인 없는 창(${LIST_GUARD_SOURCE} · 계정 300 밖) · 댓글 ≥1 · 쓴 지 ${ELIGIBILITY_WINDOW_MS / 3_600_000}h 안 · 게시 최신순`)
+  console.log(`  고르기 ${PLANNED_LANE.selection}${PLANNED_LANE.selection === 'early-comments'
+    ? ` — 목록은 로그인 없는 창(${LIST_GUARD_SOURCE} · 계정 300 밖) · 쓴 지 1h 넘은 앞 바퀴 뒤 글 · 시간당 댓글 순 · 본문은 역순으로`
+    : ' — 옛 동작(계정 창 목록 · 앞 바퀴 뒤 새 글 · 게시 시각 최신순)'}`)
   // 🔴 보호장치 상태를 **먼저** 말한다 — 막혀 있으면 계획을 읽기 전에 알아야 한다
   {
     const g = readGuard(GUARD_SOURCE, new Date())
@@ -328,7 +329,9 @@ async function main() {
       console.log(`  보호장치 ${describeGuard(lg, Date.now())} · 남은 예산 ${budgetOf(lg).remaining}건 (로그인 없는 창 · 403·429 차단기는 두 창이 같이 본다)`)
     }
   }
-  console.log(`  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(${PLANNED_LANE.pageSize}줄 · 쪽에 후보 창 밖 글이 있으면 멈춤) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 후보 수)`)
+  console.log(PLANNED_LANE.selection === 'early-comments'
+    ? `  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(${PLANNED_LANE.pageSize}줄 · 쪽의 가장 오래된 글이 후보 창보다 오래되면 멈춤) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 후보 수)`
+    : `  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(쪽이 전부 새 글이면 다음 쪽) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 앞 바퀴 뒤 새 글)`)
   console.log(`  간격   목록 ${DELAY_LIST_MS}ms · 상세 ${DELAY_ARTICLE_MS}ms · 🔴 ±jitter (사람 속도)`)
   console.log(`  kill switch ${KILL_SWITCH_ENV}=${enabled ? 'ON' : 'OFF'} · --live ${LIVE ? '있음' : '없음'}`)
   /**
@@ -454,7 +457,7 @@ async function main() {
   /**
    * 🔴 **남은 예산이 회원 확인 · 목록 · 본문 1건도 안 되면 요청 0 으로 끝낸다.** 열어 놓고 중간에
    *    보호장치에 막히면 그 회차는 실패로 남고, 다음 바퀴의 목록 몫까지 먹는다.
-   *    목록은 로그인 없는 창 장부라 그 장부에 1쪽이 남았는지도 본다.
+   *    `early-comments` 는 목록이 로그인 없는 창 장부라 그 장부에 1쪽이 남았는지도 본다.
    */
   {
     const left = Math.min(cafe!.dailyRequests - readGuard(GUARD_SOURCE, now).requestsToday,
@@ -590,10 +593,10 @@ async function main() {
     console.log(`  브라우저: ${launchOpts.channel ?? '번들 chromium'}`)
     browser = await chromium.launch(launchOpts)
     /**
-     * 🔴 **창 둘** — 목록은 storageState 없는 context, 회원 확인 · 본문은 계정 context.
-     *    page 를 나눠 쓰지 않는다(`openLanePages`).
+     * 🔴 **창 둘**(`early-comments`) — 목록은 storageState 없는 context, 회원 확인 · 본문은 계정 context.
+     *    `newest` 는 계정 창 하나(옛 동작). page 를 나눠 쓰지 않는다(`openLanePages`).
      */
-    const { listPage, accountPage } = await openLanePages(browser, { sessionPath: sessionPath! })
+    const { listPage, accountPage } = await openLanePages(browser, { selection: PLANNED_LANE.selection, sessionPath: sessionPath! })
 
     /**
      * ── ⓪ 카페 회원 확인 (2026-10-07) ──
@@ -601,7 +604,7 @@ async function main() {
      *    카페 홈을 **보호장치를 지나** 1회 연다(요청 예산·차단기·간격에 들어간다).
      *    회원이 아니거나 확인할 수 없으면 목록·상세를 열지 않는다 — 요청을 쓰지 않고 실패로 끝낸다.
      *    🔴 `daily` 카페는 그날 첫 회차(와 세션 · 가입 화면 실패 뒤)에만 연다(`needsMemberCheck`).
-     *    🔴 로그인 없는 목록 **뒤**에 한다(목록 → 회원 확인 → 본문) — 목록이 막힌 회차는 계정 요청 0 이다.
+     *    🔴 `early-comments` 는 로그인 없는 목록 **뒤**에 한다(목록 → 회원 확인 → 본문) — 목록이 막힌 회차는 계정 요청 0 이다.
      */
     const memberCheck = async (): Promise<void> => {
       if (memberPlan.check) {
@@ -618,7 +621,7 @@ async function main() {
       }
     }
 
-    // ── ① 목록 — 로그인 없는 창. 막히면 그 회차만 계정 창 대체 길(`accountFallbackLaneOf`) ──
+    // ── ① 목록 — 길(`laneOf`)마다 창 · 장부 · 쪽 규칙이 다르다. 로그인 없는 목록이 막히면 그 회차만 `newest` ──
     // 🔴 쪽 규칙도 앞 목록에서 이어 받은 시각으로 본다(`withCarriedTime`) — 후보 판정과 같은 시각이어야 쪽을 일찍 멈추지 않는다
     const timingOf = (i: NaverListItem): ListRowTiming => withCarriedTime({
       sourceArticleId: i.sourceArticleId, sourcePinned: i.sourcePinned,
@@ -626,16 +629,17 @@ async function main() {
       sourcePostedDay: postedDayOfLabel(i.sourcePostedLabel, new Date(listedAtIso)),
     }, previousListFor(i.sourceMenuId))
     const phase = await runListPhase({
-      cafe: cafe!, listPage, accountPage,
+      cafe: cafe!, selection: PLANNED_LANE.selection, listPage, accountPage,
       navigate: open,
       readList: (page, pageNo, lane) => readList(page, CAFE_ID, pageNo, lane),
-      timingOf, memberCheck,
+      timingOf, markOf: (lane) => previousListFor(lane.menuId)?.mark ?? null, memberCheck,
       now: () => new Date(listedAtIso), pause: () => sleep(randomDelay(DELAY_LIST_MS)),
       log: (line) => console.log(line), timedOut: () => Date.now() - started > RUN_TIMEOUT_MS,
     })
     const lane = phase.lane
+    const prevMark = phase.mark
     const items = phase.items
-    markRun({ listFallback: phase.listFallback, listPages: phase.pagesRead })
+    markRun({ selection: lane.selection, listFallback: phase.listFallback, listPages: phase.pagesRead })
     if (items.length === 0) {
       const d = diagnoseEmptyList(phase.probes)
       throw new Error(`목록이 비었다 [${d.code}] — ${d.detail}`)
@@ -644,10 +648,14 @@ async function main() {
     // ── ② 고르기 ──
     // 🔴 목록을 **본** 시각과 상세를 여는 시각은 다르다 — time lag 조사가 그 차이를 쓴다.
     //    날짜만 보이는 줄이 앞 목록에 정확한 시각으로 있었으면 그 시각을 이어 받는다(`withCarriedTime` · 조건 11).
+    //    이어 받지 못한 날짜만 보이는 새 글에는 앞 목록을 읽은 시각을 하한으로 붙인다(`postedAfterOf`).
     //    🔴 목록 행 · 본문 행이 같은 `rowOf` 를 지난다 — 한쪽만 이어 받으면 후보와 얇은 행의 시각이 갈린다.
     const rowOf = (i: NaverListItem, body: string, capturedAtIso: string) =>
       withCarriedTime(buildCollected(CAFE_ID, i, body, capturedAtIso, listedAtIso), previousListFor(i.sourceMenuId))
-    const rawRows = items.map((i) => rowOf(i, '', listedAtIso))
+    const bounded = items.map((i) => ({
+      ...i, sourcePostedAfter: postedAfterOf(rowOf(i, '', listedAtIso), prevMark),
+    }))
+    const rawRows = bounded.map((i) => rowOf(i, '', listedAtIso))
 
     // 🔴 크롤 중 새 글이 올라오면 같은 글이 두 페이지에 걸린다 (실측: 225건 중 1건) — 세기 전에 지운다
     const dedup = dedupeListRows(rawRows)
@@ -661,22 +669,26 @@ async function main() {
     const eligible = listRows.filter((r) => r.sourceExcludeReason === null)
     const pinned = listRows.length - eligible.length
     /**
-     * 🔴 **고르는 한 줄**(2026-12-12 A · `pickCandidateOf`) — 댓글 ≥1 · 쓴 지 N 안 · 고정 글 아님. 길(대체 포함)과 무관하게 하나다.
-     *    후보 가운데 아직 안 연 글 수가 이 바퀴 몫의 상한이자 비율의 근거다. 댓글 0 인 글은 다음 바퀴에도 N 안이면 다시 본다.
+     * 🔴 **고를 수 있는 글** — 길마다 하나. 이 수가 이 바퀴 몫의 상한이자 비율의 근거다.
+     *    `early-comments`: 주 레인 후보(쓴 지 1h 이상 · 후보 창 안 · `earlyCandidateOf`) 가운데 아직 안 연 글.
+     *    `newest`: 앞 바퀴 뒤 새 글 — 앞 목록의 가장 큰 번호보다 큰 글. 앞 목록이 없으면(첫 회차) 아직 안 연 글을 전부 새 글로 본다.
      */
-    const listedAtMs = Date.parse(listedAtIso)
-    const orderAt = new Map<string, number>()
-    for (const r of eligible) {
-      const at = pickCandidateOf({
-        sourceArticleId: r.sourceArticleId, sourcePinned: r.sourcePinned,
-        sourcePostedAt: r.sourcePostedAt, sourcePostedDay: r.sourcePostedDay,
-        commentCount: r.sourceCommentCountRead ? r.sourceCommentCount : null,
-      }, listedAtMs)
-      if (at !== null) orderAt.set(r.sourceArticleId, at)
+    const candidates = new Map<string, EarlyCandidate>()
+    if (lane.selection === 'early-comments' && phase.window !== null) {
+      for (const r of eligible) {
+        const c = earlyCandidateOf({
+          sourceArticleId: r.sourceArticleId, sourcePinned: r.sourcePinned,
+          sourcePostedAt: r.sourcePostedAt, sourcePostedDay: r.sourcePostedDay,
+        }, phase.window)
+        if (c !== null) candidates.set(r.sourceArticleId, c)
+      }
     }
-    const pool = eligible.filter((r) => orderAt.has(r.sourceArticleId))
-    const outOfWindow = eligible.filter((r) => !inCandidateWindow(r, listedAtMs)).length
-    const newCount = pool.filter((r) => !doneIds.has(r.sourceArticleId)).length
+    const pool = lane.selection === 'early-comments' ? eligible.filter((r) => candidates.has(r.sourceArticleId)) : eligible
+    const newCount = lane.selection === 'early-comments'
+      ? pool.filter((r) => !doneIds.has(r.sourceArticleId)).length
+      : prevMark === null
+        ? eligible.filter((r) => !doneIds.has(r.sourceArticleId)).length
+        : eligible.filter((r) => isNewSince(r, prevMark)).length
     const nowAt = new Date()
     const nowMinute = kstMinuteOf(nowAt)
     const used = readGuard(GUARD_SOURCE, nowAt).requestsToday
@@ -684,7 +696,7 @@ async function main() {
       dailyLimit: cafe!.dailyRequests, usedToday: used,
       accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: accountUsedToday(nowAt),
       cyclesAfter: cyclesAfterMinute(nowMinute), overheadPerCycle: overheadPerCycle(cafe!),
-      newCount, expectedLater: expectedLaterNew(cycleHistoryOf(collapseByRunId(readRunRecords(GUARD_SOURCE)), nowAt), nowMinute),
+      newCount, expectedLater: expectedLaterNew(cycleHistoryOf(collapseByRunId(readRunRecords(GUARD_SOURCE)), nowAt, lane.selection), nowMinute),
     })
     console.log(`  ▸ 바퀴 몫 ${q.quota}건 — ${q.reason} (오늘 사용 ${used}/${cafe!.dailyRequests} · 남은 바퀴 몫 ${q.reserve})`)
 
@@ -694,34 +706,40 @@ async function main() {
         sourceArticleId: r.sourceArticleId,
         score: selectionScore({ stage: r.qualitySignals.stage, flags: r.qualityFlags, signals: r.qualitySignals } as QualityAssessment),
         flags: r.qualityFlags,
-        // 🔴 게시 최신이 먼저 — 날짜만 알면 구간 가운데(`postedSpanOf`)
-        postedOrderAt: new Date(orderAt.get(r.sourceArticleId)!).toISOString(),
+        // 🔴 최신이 먼저 — 날짜만 알면 하한(앞 목록 시각)과 그날 00:00 중 늦은 쪽이다
+        //    `early-comments` 는 같은 시간당 댓글 · 조회 안에서만 쓴다(날짜만 알면 후보 구간의 가운데)
+        postedFrom: lane.selection === 'early-comments' && candidates.has(r.sourceArticleId)
+          ? new Date(candidates.get(r.sourceArticleId)!.postedMs).toISOString()
+          : r.sourcePostedAt ?? latestIso(r.sourcePostedAfter, postedWindowOfKstDay(r.sourcePostedDay)?.from ?? null),
         alreadyInVault: doneIds.has(r.sourceArticleId),
+        commentCount: r.sourceCommentCountRead ? r.sourceCommentCount : null,
+        viewCount: r.sourceViewCount,
+        ageHours: candidates.get(r.sourceArticleId)?.ageHours ?? null,
       })),
-      { max: q.quota },
+      { max: q.quota, order: lane.selection },
     )
     markRun({ listRows: listRows.length, skippedSeen, newSincePrevious: newCount })
     const skippedBy = (reason: string): number => plan.skipped.filter((x) => x.reason === reason).length
-    console.log(`  ▸ 목록 ${listRows.length}건 → 고정 글 ${pinned} · 후보 창 밖 ${outOfWindow}`
-      + ` · 창 안 댓글 0(못 읽음 포함) ${eligible.length - outOfWindow - pool.length}`
+    console.log(`  ▸ 목록 ${listRows.length}건 → 고정 글 ${pinned}`
+      + `${lane.selection === 'early-comments' ? ` · 후보 창 밖 ${eligible.length - pool.length}` : ''}`
       + ` · 이미 연 글 ${skippedBy('ALREADY_IN_VAULT')}`
       + ` · 한자 제목 ${skippedBy('SKIP_FLAG')} · 몫 밖 ${skippedBy('OVER_MAX')} → 본문 ${plan.picked.length}건`
-      + ` (후보 ${newCount}${lane.listOnAccount ? ' · 계정 창 대체 목록' : ''})`)
-    if (plan.picked.length > 0) {
+      + ` (${lane.selection === 'early-comments' ? '후보' : '새 글'} ${newCount}${prevMark === null ? ' · 앞 목록 없음' : ''})`)
+    if (lane.selection === 'early-comments' && plan.picked.length > 0) {
       const byId = new Map(pool.map((r) => [r.sourceArticleId, r]))
       console.log(`  ▸ 고른 글(순위 순) ${plan.picked.slice(0, 8).map((id) => {
         const r = byId.get(id)!
-        const ageH = (listedAtMs - orderAt.get(id)!) / 3_600_000
-        return `${id} 댓글 ${r.sourceCommentCount}/${ageH.toFixed(1)}h`
-      }).join(' · ')}${plan.picked.length > 8 ? ' …' : ''}`)
+        const age = candidates.get(id)!.ageHours
+        return `${id} 댓글 ${r.sourceCommentCountRead ? r.sourceCommentCount : '?'}/${age.toFixed(1)}h`
+      }).join(' · ')}${plan.picked.length > 8 ? ' …' : ''} — 🔴 본문은 역순으로 연다`)
     }
 
     // ── ③ 상세 ──
     let detailRequests = 0
     /** 🔴 **연 것과 읽은 것은 다르다** — 셀렉터가 터지면 열어도 0 이다 */
     let bodyRows = 0
-    const known = new Map(items.map((i) => [i.sourceArticleId, i]))
-    for (const [idx, id] of plan.picked.entries()) {
+    const known = new Map(bounded.map((i) => [i.sourceArticleId, i]))
+    for (const [idx, id] of plan.openOrder.entries()) {
       if (Date.now() - started > RUN_TIMEOUT_MS) throw new Error('실행 timeout')
       if (idx > 0) await sleep(randomDelay(DELAY_ARTICLE_MS))
       // 🔴 상세를 **실제로 연 횟수**를 센다
@@ -1003,7 +1021,7 @@ async function main() {
 /**
  * 🔴 **요청 하나 = 보호장치 하나 + 로그인 화면 확인.** 글 대신 네이버 로그인 화면(nid.naver.com)으로
  *    넘어가면 그 뒤 요청은 전부 같은 화면이다 — 계정 창이면 차단으로 기록하고 멈춘다.
- *    로그인 없는 창이면 목록 단계가 그 회차만 계정 창 대체 길로 돈다(`runListPhase`). 수집기의 이동은 전부 이 하나를 지난다.
+ *    로그인 없는 창이면 목록 단계가 그 회차만 `newest` 로 돈다(`runListPhase`). 수집기의 이동은 전부 이 하나를 지난다.
  */
 const open = async (page: NaverPage, url: string, source: GuardSourceId): Promise<void> => {
   await guardedNavigate({
@@ -1021,7 +1039,7 @@ const open = async (page: NaverPage, url: string, source: GuardSourceId): Promis
  *    · 쪽 수는 2쪽(표의 상한이 더 작으면 그만큼) — 하루 목록 상한(13 × 쪽 상한)의 여유 안이다. 글 제목 · 닉네임은 출력하지 않는다(꼴 · 수만)
  */
 async function listProbe(): Promise<void> {
-  const lane = laneOf(cafe!)
+  const lane = laneOf(cafe!, 'early-comments')
   // 🔴 쪽 수는 표의 상한까지만이다 — 원천 줄 밖의 쪽 · 게시판 인자를 받지 않는다(수집기 계약)
   const maxPages = Math.min(2, lane.maxListPages)
   const lock = acquireLock(LOCK_PATH, Date.now(), LOCK_MAX_AGE_MS)
@@ -1058,7 +1076,7 @@ async function listProbe(): Promise<void> {
         await open(page, url, LIST_GUARD_SOURCE)
       } catch (e) {
         if (!(e instanceof LoginWallStop)) throw e
-        console.log(`  ${p}p 🔴 로그인 화면으로 넘어갔다 — 이 카페는 로그인 없는 목록을 못 읽는다(배포하면 회차마다 계정 창 대체 목록 1쪽으로 읽는다)`)
+        console.log(`  ${p}p 🔴 로그인 화면으로 넘어갔다 — 이 카페는 로그인 없는 목록을 못 읽는다(배포하면 회차마다 newest 로 대체된다)`)
         process.exitCode = 1
         return
       }
@@ -1078,23 +1096,20 @@ async function listProbe(): Promise<void> {
     }
     // 🔴 정기 회차와 같은 앞 목록 · 같은 이어 받기로 센다 — 확인 실행의 후보 수가 정기 회차와 같아야 한다
     const prev = previousListFor(lane.menuId)
+    const window = candidateWindowOf(listedAt, prev?.mark ?? null)
     const timed = items.map((i) => withCarriedTime({
       sourceArticleId: i.sourceArticleId, sourcePinned: i.sourcePinned,
       sourcePostedAt: parsePostedLabel(i.sourcePostedLabel, listedAt), sourcePostedDay: postedDayOfLabel(i.sourcePostedLabel, listedAt),
     }, prev))
-    const byId = new Map(items.map((i) => [i.sourceArticleId, i]))
-    const inWindow = timed.filter((t) => inCandidateWindow(t, listedAt.getTime()))
-    const cands = timed.filter((t) => {
-      const i = byId.get(t.sourceArticleId)!
-      return pickCandidateOf({ ...t, commentCount: i.sourceCommentCountRead ? i.sourceCommentCount ?? null : null }, listedAt.getTime()) !== null
-    })
-    console.log(`  ▸ 합 ${items.length}줄 · 후보 창(쓴 지 ${ELIGIBILITY_WINDOW_MS / 3_600_000}h 안) ${inWindow.length} · 그 가운데 댓글 ≥1 후보 ${cands.length}`
-      + ` · 앞 목록 시각 이어 받음 ${timed.filter((t) => t.sourcePostedAtCarriedFrom !== null).length}`)
+    const cands = timed.map((t) => earlyCandidateOf(t, window)).filter((c): c is EarlyCandidate => c !== null)
+    console.log(`  ▸ 합 ${items.length}줄 · 후보 창(${new Date(window.fromMs).toISOString()} 뒤 · 쓴 지 1h 이상) 후보 ${cands.length}`
+      + ` · 앞 목록 시각 이어 받음 ${timed.filter((t) => t.sourcePostedAtCarriedFrom !== null).length}`
+      + ` · 댓글 읽은 후보 ${items.filter((i) => i.sourceCommentCountRead && timed.some((t) => t.sourceArticleId === i.sourceArticleId && earlyCandidateOf(t, window) !== null)).length}`)
     console.log('  🔴 계정 창 0 · 회원 확인 0 · 본문 0 · 목록 파일 · 회차 기록 쓰기 0')
   } catch (e) {
     const how = e instanceof GuardedNavigationError ? ` [${e.blockedBy} · ${e.phase}]` : ''
     console.error(`\n🛑 목록 꼴 확인 실패${how} — ${e instanceof Error ? e.message : String(e)}`
-      + '\n   (알림 · 회차 기록 0 — 이 카페는 로그인 없는 목록을 못 읽을 수 있다. 막히면 회차마다 계정 창 대체 목록 1쪽이다)\n')
+      + '\n   (알림 · 회차 기록 0 — 이 카페는 로그인 없는 목록을 못 읽을 수 있다. 막혔으면 그 카페만 newest 로 배포)\n')
     process.exitCode = 1
   } finally {
     await browser.close().catch(() => {})
@@ -1103,7 +1118,7 @@ async function listProbe(): Promise<void> {
 
 /**
  * 🔴 **앞 바퀴 목록** — 이 카페 · 이 게시판(`menuId` — 그 회차가 도는 길의 게시판)의 가장 최근 목록 파일에서
- *    이어 받을 시각(글 번호 → 그 목록이 본 정확한 시각)을 읽는다(`previousListOf`).
+ *    표식(가장 큰 글 번호 · 읽은 시각)과 이어 받을 시각(글 번호 → 그 목록이 본 정확한 시각)을 **같은 파일에서** 함께 읽는다(`previousListOf`).
  *    파일 이름의 회차 시각이 정렬 순서다. 다른 게시판 줄(옛 유머 게시판 · 미즈넷 옛 전체글)은 세지 않는다. 못 읽으면 다음 파일을 본다.
  */
 function readPreviousList(menuId: string): PreviousList | null {
@@ -1132,6 +1147,8 @@ function previousListFor(menuId: string | null | undefined): PreviousList | null
   return previousLists.get(menuId) ?? null
 }
 
+const latestIso = (a: string | null, b: string | null): string | null =>
+  a === null ? b : b === null ? a : Date.parse(a) >= Date.parse(b) ? a : b
 
 // ─────────────────────────────────────────────────────────
 // DOM 읽기 — 🔴 셀렉터는 실측으로 확정한다

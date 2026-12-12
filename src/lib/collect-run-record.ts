@@ -99,13 +99,18 @@ export type CollectRunRecord = {
    */
   newUniqueThinRows: number
   /**
-   * 🔴 **이 바퀴의 후보 수** — 고르는 한 줄(`pickCandidateOf`)을 지난 아직 안 연 글(2026-12-12 A · 칸 이름은 옛 그대로다).
+   * 🔴 **앞 바퀴 뒤 새 글 수** — 목록에서 앞 회차 목록의 가장 큰 글 번호보다 큰 글.
    *    다음 날 같은 바퀴의 몫을 정하는 근거다(`expectedLaterNew`). 옛 기록에는 없다 — 모르면 없는 것이다.
    */
   newSincePrevious?: number | null
   /** 🔴 카페 홈 회원 확인 — `ok` 확인 성공 · `skipped` 오늘 이미 확인해 건너뜀(`needsMemberCheck`). 옛 기록에는 없다 */
   memberCheck?: 'ok' | 'skipped' | null
-  /** 🔴 로그인 없는 창 목록이 막혀 그 회차만 계정 창 대체 길(`accountFallbackLaneOf`)로 돌았다. 세션 실패가 아니다 — 세션 재발급 알림을 내지 않는다 */
+  /**
+   * 🔴 **그 회차가 실제로 돈 고르는 방식**(12-05) — 회차 자동 대체면 `newest`. 옛 기록에는 없다(= `newest`).
+   *    다음 날 몫 예상(`cycleHistoryOf`)은 같은 방식의 기록만 읽는다 — `newSincePrevious` 의 단위가 방식마다 다르다.
+   */
+  selection?: 'newest' | 'early-comments' | null
+  /** 🔴 로그인 없는 창 목록이 막혀 그 회차만 `newest` 로 돌았다. 세션 실패가 아니다 — 세션 재발급 알림을 내지 않는다 */
   listFallback?: ListFallbackCode | null
   /** 읽은 목록 쪽 수 */
   listPages?: number | null
@@ -113,7 +118,7 @@ export type CollectRunRecord = {
 
 /**
  * 🔴 **로그인 없는 목록이 막힌 회차**(12-05) — 로그인 화면 · 빈 목록 · 403/429 응답. 실패 코드(`CollectFailureCode`)가 아니다:
- *    그 회차는 계정 창 대체 길(`accountFallbackLaneOf`)로 계속 돈다. `LOGIN_WALL`(세션 실패 묶음 · 세션 재발급 알림)에 넣지 않는다 — 계정 세션은 멀쩡하다.
+ *    그 회차는 `newest` 길로 계속 돈다. `LOGIN_WALL`(세션 실패 묶음 · 세션 재발급 알림)에 넣지 않는다 — 계정 세션은 멀쩡하다.
  */
 export type ListFallbackCode = 'LIST_ANON_BLOCKED'
 

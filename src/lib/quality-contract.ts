@@ -270,7 +270,7 @@ import {
  * 막는 검사는 더하지 않았다.
  *
  * `quality-v35` (2026-12-06 지문 밤 2) = **보관은 300 · 작업은 전문 · 제목 한 줄.** ① 수집기가 마스킹 · 공지 줄 걷기 뒤의 본문을
- * 수집 뒤 6시간만 작업 본문으로 둔다(`scripts/lib/working-source.mts` · 수명은 `WORKING_SOURCE_TTL_MS`). 있으면 계획 · 초안 · 검수 ·
+ * 수집 뒤 6시간만 작업 본문으로 둔다(`scripts/lib/working-source.mts` · 수명은 `CAPTURE_AGE_LIMIT_HOURS`). 있으면 계획 · 초안 · 검수 ·
  * 복제 검사 · 초안 게이트가 작업 묶음(본문 `WORKING_SOURCE_CHARS` 1,500)을 읽고, 산출물에는 300자 기록 묶음(머리+진짜 꼬리)만 남는다
  * (`human-review-v10` · `workingScope` · `workingChars`). 없으면 앞판 그대로다. ② 흩어진 300 넷이 보관 상수 하나(`RETAINED_SOURCE_CHARS`)를 읽는다.
  * ③ 전문을 읽은 초안을 저장된 머리로 다시 판정할 때 그 머리를 「잘린 원문」으로 읽지 않는다(`gateBodyLengthOf`).

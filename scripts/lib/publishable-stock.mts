@@ -138,13 +138,14 @@ const kstDayStart = (now: Date): Date => {
 const DAY_MS = 86_400_000
 
 /**
- * 🔴 **큐 읽기 범위 — 고르는 창 N + 시계 오차** (2026-11-25 밤 4 · 11-19 승인 "큐 읽기 범위" · 2026-12-12 A).
- *    한도는 고르는 창 하나(`ELIGIBILITY_WINDOW_MS`)를 읽는다.
- *    큐 행은 원천을 수집한 뒤에 생기고 수집은 게시 뒤다(`createdAt` ≥ 게시 시각 − 시계 오차). 그래서 이보다 먼저 생긴 행은
- *    어느 슬롯(지금 이후)에서도 게시 뒤 N 을 넘겼다(`SOURCE_TOO_OLD_AT_SLOT`) — 읽지 않는다.
- *    판정을 새로 하지 않는다: 읽힌 행은 전부 그대로 정본 `judgeSlotRelease` 를 지난다(N 안에 생겼어도 게시가
+ * 🔴 **큐 읽기 범위 — 수집 뒤 6시간 + 시계 오차** (2026-11-25 밤 4 · 11-19 승인 "큐 읽기 범위").
+ *    한도는 자격 시계 하나(`ELIGIBILITY_WINDOW_MS`)를 읽는다(2026-12-12 M2).
+ *    큐 행은 원천을 수집한 뒤에 생긴다(`createdAt` ≥ 수집 시각 − 시계 오차). 그래서 이보다 먼저 생긴 행은
+ *    어느 슬롯(지금 이후)에서도 수집 뒤 6시간을 넘겼다(`CAPTURED_TOO_OLD_AT_SLOT`) — 읽지 않는다.
+ *    판정을 새로 하지 않는다: 읽힌 행은 전부 그대로 정본 `judgeSlotRelease` 를 지난다(6시간 안에 생겼어도 수집이
  *    더 이르면 만료다). 상태를 고치지 않는다(DB write 0) — 만료 판정을 받지 못한 채 APPROVED 로 남은 죽은 행이
  *    매 틱 다시 읽히던 것만 멈춘다.
+ *    🔴 되돌릴 때(이 범위를 지울 때) 6~72시간 된 APPROVED 행이 다시 읽힌다 — 되돌리기 전에 그 수를 센다.
  */
 export const queueReadFromOf = (now: Date): Date =>
   new Date(now.getTime() - ELIGIBILITY_WINDOW_MS - SOURCE_CLOCK_SKEW_MS)
@@ -438,13 +439,13 @@ function currentWindowEndMinute(nowMinute: number): number | null {
  *      22:20~23:49 의 지평에는 내일 몫이 없고 다음 창 첫 자리(00:10) 1칸만 든다.
  *    · 다음 창 첫 자리 1칸 — 창 끝 이후 가장 이른 정규 자리(오늘에 없으면 내일). D20 이상은 모든 바퀴의 첫 자리가
  *      그 바퀴 공급 회차 5분 뒤(창 시작 · 2026-12-07 앞에서부터)라 앞 회차가 그 한 칸을 사 둔다 — 밀림이 다음 창으로 번지지 않는다.
- *      그 글의 대기는 가장 긴 경우(01:00 수집 → 04:20 자리) 3.3시간이다 — 그 자리에서도 게시 뒤 N 안인가는 정본 판정이 본다.
+ *      그 글의 대기는 가장 긴 경우(01:00 수집 → 04:20 자리)에도 수집 뒤 6시간 안이다.
  *      (2026-12-07 근거 재확인 · 밤 4 판정서 §2.1 R3) 이 1칸은 「고르게」 때문이 아니라 **창 첫 자리가 그 바퀴 공급 회차 직후**라
  *      이번 회차가 그 자리 전에 READY 를 못 낸다는 데서 왔다. 앞에서부터면 14바퀴 전부가 그 꼴(공급 + 5분)이라 근거가 넓어졌다 — 남긴다.
  *    · 바퀴를 모르면 빈 지평 — 추정하지 않는다.
  * 🔴 **지운 길 (2026-11-25 밤 4)** — "오늘 운영 창 끝(23:50)까지 전부 + 내일 첫 자리 1칸". 아침 회차가 하루치를 미리 사고,
- *    그 옛 재고가 수요 계산에서 오후 자리를 덮어 오후 회차가 새 글을 덜 샀다(수집→공개 중앙값 3.32h). 그때의 수집 뒤 6시간
- *    만료(2026-12-12 A 에서 게시 뒤 N 으로 바뀜)와 같이 넣었다 — 지평만 길면 먼 자리용 글을 사서 버린다.
+ *    그 옛 재고가 수요 계산에서 오후 자리를 덮어 오후 회차가 새 글을 덜 샀다(수집→공개 중앙값 3.32h). 수집 뒤 6시간
+ *    만료와 같이 넣었다 — 지평만 길면 먼 자리용 글을 사서 버린다.
  * 🔴 **지운 길 (2026-10-11)** — "오늘 남은 release 슬롯 + 내일 capacity(다음에 증명할 단계) 전체 슬롯".
  *    다음 단계 증명일 전체를 감당하는가는 controller preflight(`judgeNextPreflight` · 증명일 전체 슬롯)가 따로 본다 —
  *    증명 준비도와 오늘 생산량을 섞지 않는다.
@@ -697,8 +698,8 @@ export const STOCK_BUCKET_META: Record<StockBucket, { wip: boolean; owner: Recov
    *    살릴지") · `freshnessHeld`("사람 검수로") 는 sunk-cost 구제 레인이었다. 이제 발행 러너가 계획 때(그 틱) · 발행 트랜잭션이
    *    고른 순간 EXPIRED 로 옮긴다(2026-11-29 · `release-expire`). 선택기 밖 레거시 행 일괄 만료는 **계획만** 있다(운영 write 승인 필요).
    */
-  releaseIneligible: { wip: false, owner: 'none', label: '원천 가치 없음 — 예정 슬롯에서 게시 뒤 ≥ N (만료 예정 · 사람이 살리지 않는다)' },
-  releaseUnknown: { wip: false, owner: 'none', label: '원천 증거 모름 — 게시 시각 · 동력 없음 (만료 예정 · backfill 없음)' },
+  releaseIneligible: { wip: false, owner: 'none', label: '원천 가치 없음 — 예정 슬롯에서 원문 나이 ≥ 72h 또는 수집 뒤 ≥ 6h (만료 예정 · 사람이 살리지 않는다)' },
+  releaseUnknown: { wip: false, owner: 'none', label: '원천 증거 모름 — 게시 시각 · 반응 · 동력 없음 (만료 예정 · backfill 없음)' },
   recoveryBroken: { wip: false, owner: 'human', label: '깨진 복구 — 기존 배정이 쓸 수 없는 Persona' },
   assignmentException: { wip: false, owner: 'human', label: '배정 예외 — 말투 · 생활사 · 비활성 (시간이 풀지 않는다)' },
   qualityContractMismatch: {
@@ -747,11 +748,11 @@ function bucketOfReject(code: RejectCode, row: AutoRow | undefined): StockBucket
 }
 
 /**
- * 🔴 정본 슬롯 판정 제외 → 칸. 나이 초과(게시 뒤 N)만 ineligible · 나머지(증거 · 시각 · 동력 모름)는 unknown.
+ * 🔴 정본 슬롯 판정 제외 → 칸. 나이 초과(원문 72h · 수집 뒤 6h)만 ineligible · 나머지(증거 · 시각 · 반응 · 동력 모름)는 unknown.
  *    계획의 첫 판정은 hard gate 를 이미 지난 행 · 배정 전(pending)이라 HARD_GATE · NO_PERSONA_AT_SLOT 은 여기 오지 않는다.
  */
 function bucketOfHold(hold: ReleaseReason): StockBucket {
-  return hold === 'SOURCE_TOO_OLD_AT_SLOT' ? 'releaseIneligible' : 'releaseUnknown'
+  return hold === 'SOURCE_TOO_OLD_AT_SLOT' || hold === 'CAPTURED_TOO_OLD_AT_SLOT' ? 'releaseIneligible' : 'releaseUnknown'
 }
 
 /**

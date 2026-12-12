@@ -286,6 +286,8 @@ export type NaverListItem = {
   sourceMenuId?: string | null
   /** 어느 원천 줄을 긁었나 — `<cafeId>:<menuId>` */
   sourceBoardKey?: string | null
+  /** 🔴 날짜만 보이는 글이 앞 바퀴 뒤에 쓴 글이면 앞 목록을 읽은 시각(`postedAfterOf`) — 게시 시각의 하한이다 */
+  sourcePostedAfter?: string | null
 }
 
 export type CollectedCandidate = {
@@ -314,6 +316,11 @@ export type CollectedCandidate = {
    *    `sourcePostedAt` 과 함께 채워지지 않는다.
    */
   sourcePostedDay: string | null
+  /**
+   * 🔴 **게시 시각의 하한** — 날짜만 아는 글이 앞 바퀴 목록보다 큰 번호면 그 목록을 읽은 시각(`postedAfterOf`).
+   *    시각을 지어내지 않는다: `sourcePostedAt` 은 그대로 null 이고, 이 칸은 관측의 경계일 뿐이다.
+   */
+  sourcePostedAfter: string | null
   sourcePage: number | null
   sourceRankOnPage: number | null
   sourceViewCount: number | null
@@ -492,6 +499,7 @@ export function buildCollected(
     sourcePostedAt: parsePostedLabel(item.sourcePostedLabel, Number.isNaN(listedAt.getTime()) ? new Date(capturedAtIso) : listedAt),
     // 🔴 날짜만 보이는 라벨 — 같은 기준 시각으로 날짜만 남긴다(시각을 지어내지 않는다)
     sourcePostedDay: postedDayOfLabel(item.sourcePostedLabel, Number.isNaN(listedAt.getTime()) ? new Date(capturedAtIso) : listedAt),
+    sourcePostedAfter: item.sourcePostedAfter ?? null,
     sourcePage: item.sourcePage ?? null,
     sourceRankOnPage: item.sourceRankOnPage ?? null,
     sourceViewCount: item.sourceViewCount ?? null,
@@ -537,6 +545,11 @@ export function assertNaverCandidate(row: CollectedCandidate): void {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(row.sourcePostedDay)) throw new Error(`sourcePostedDay 형식이 아니다: ${JSON.stringify(row.sourcePostedDay)}`)
     if (row.sourcePostedAt !== null) throw new Error('sourcePostedDay 와 sourcePostedAt 이 함께 있다 — 날짜만 아는 시각을 지어냈다')
     if (row.sourcePostedLabel === null) throw new Error('sourcePostedDay 가 있는데 원문 라벨이 없다 — 근거 없는 날짜다')
+  }
+  // 🔴 하한은 날짜만 아는 글에만 — 시각을 아는 글에 붙으면 두 근거가 다툰다
+  if (row.sourcePostedAfter !== null) {
+    if (Number.isNaN(Date.parse(row.sourcePostedAfter))) throw new Error(`sourcePostedAfter 가 ISO 가 아니다: ${JSON.stringify(row.sourcePostedAfter)}`)
+    if (row.sourcePostedDay === null) throw new Error('sourcePostedAfter 는 날짜만 아는 글에만 붙는다')
   }
   for (const [k, v] of [['sourcePage', row.sourcePage], ['sourceRankOnPage', row.sourceRankOnPage], ['sourceViewCount', row.sourceViewCount]] as const) {
     if (v !== null && (!Number.isFinite(v) || v < 0)) throw new Error(`${k} 가 음수이거나 숫자가 아니다: ${JSON.stringify(v)}`)
@@ -883,7 +896,7 @@ export function isLoginWallUrl(url: string): boolean {
 
 /**
  * 🔴 신형 URL — menuId 를 경로로 받는다. 카페 · 게시판은 `collect-sources` 의 한 줄이다(길은 `laneOf`).
- *    `pageSize` 를 주면 같은 목록 화면에 `&size=` 를 붙인다(로그인 없는 목록 50줄 · 12-04 실측). 없으면 옛 주소 그대로(15줄).
+ *    `pageSize` 를 주면 같은 목록 화면에 `&size=` 를 붙인다(`early-comments` 50줄 · 12-04 실측). 없으면 옛 주소 그대로(15줄).
  */
 export function boardListUrl(t: Pick<CollectSourceRow, 'cafeNo' | 'menuId'> & { pageSize?: number | null }, page: number): string {
   const size = typeof t.pageSize === 'number' && t.pageSize > 0 ? `&size=${t.pageSize}` : ''

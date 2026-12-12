@@ -53,14 +53,14 @@ export const LADDER_RULE = {
    */
   firstCommentWindowMs: FIRST_COMMENT_DELAY_MAX_MS + 60_000,
   /**
-   * 결: 원문 게시에서 공개까지 걸린 시간의 중앙값(정확한 게시 시각을 아는 글만 · 2026-12-12 A). 목표는 12-07 창업자 D3(낮 시차 ≤2h)다.
-   * 🔴 `gate: false` 인 동안은 재고 찍기만 하고 판정을 막지 않는다 — 고르는 창 N 을 내리는 변경이 이 한 칸을 `true` 로 켠다.
+   * 결: 수집에서 공개까지 걸린 시간의 중앙값. 🔴 `gate: false` 인 동안은 재고 찍기만 하고 판정을 막지 않는다 —
+   * 이 기준은 바퀴 몫 + 6시간 만료 구조가 있어야 닿는다. 그 구조를 넣는 변경이 이 한 칸을 `true` 로 켠다.
    */
-  postToPublish: { medianMaxH: 2, gate: false as boolean },
+  collectToPublish: { medianMaxH: 2, gate: false as boolean },
   /** 창이 닫힌 글이 이 비율보다 적으면 그 결은 모름이다(일부만 보고 통과시키지 않는다) */
   closedShareMin: 0.5,
-  /** 정확한 게시 시각을 읽은 글이 이 비율보다 적으면 게시→공개는 모름이다 */
-  postKnownShareMin: 0.9,
+  /** 수집 시각을 읽은 글이 이 비율보다 적으면 수집→공개는 모름이다 */
+  collectKnownShareMin: 0.9,
 } as const
 
 /** 수의 통과선 — 목표 편수의 `countRatio` 이상(올림). 목표가 0 이하이면 0 */

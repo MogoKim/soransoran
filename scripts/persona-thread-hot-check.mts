@@ -162,7 +162,7 @@ if (hotLine !== undefined) {
   const day = new Date(HOT_AT + 9 * 3_600_000).toISOString().slice(0, 10)
   const pubAt = HOT_AT + 3 * 3_600_000
   const post = (id: string, size: number, hot: boolean | undefined): EvidencePost => ({
-    postId: id, queueId: `q-${id}`, publishedAtMs: pubAt, postedAtMs: pubAt - 3_600_000, unattended: true, queueRows: 1, publishLogs: 1,
+    postId: id, queueId: `q-${id}`, publishedAtMs: pubAt, capturedAtMs: pubAt - 3_600_000, unattended: true, queueRows: 1, publishLogs: 1,
     authorPersonaId: 'pA', decider: 'auto', release: 'STAMPED_ELIGIBLE',
     personaComments: Array.from({ length: size }, (_, i) => ({
       personaId: `p${i}`, createdAtMs: pubAt + (5 + i * 20) * MIN, topLevel: i === 0, provenance: i === 0 ? 'auto' as const : 'followup' as const,

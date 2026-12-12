@@ -56,7 +56,7 @@ const MUTATIONS: Mutation[] = [
   M('글당 댓글 통과선 판정 제거', "if (below(total / talkClosed.length, commentDepthFloorOf(targetMean))) codes.add('COMMENT_DEPTH_SHORT')", '', EV, POLICY),
   M('타인 3명 판정 제거', "if (below(voices, talkClosed.length * row.threeVoicesRatio)) codes.add('THREE_VOICES_SHORT')", '', EV, POLICY),
   M('타인 3명에 글쓴이를 넣음', '.map((c) => c.personaId).filter((id) => id !== null && id !== p.authorPersonaId)).size >= 3', '.map((c) => c.personaId).filter((id) => id !== null)).size >= 3', EV, POLICY),
-  M('게시→공개가 꺼진 칸인데도 막음', 'if (LADDER_RULE.postToPublish.gate && n > 0) {', 'if (n > 0) {'),
+  M('수집→공개가 꺼진 칸인데도 막음', 'if (LADDER_RULE.collectToPublish.gate && n > 0) {', 'if (n > 0) {'),
   // 대화 감사
   M('대화 감사 — 깨진 출처 무시', "if (broken > 0) codes.add('FOLLOWUP_PROVENANCE_BROKEN')", ''),
   M('대화 감사 — 첫 댓글 없는 추가 허용', "if (firstAt === null || fu.some((c) => c.createdAtMs < firstAt)) codes.add('FOLLOWUP_WITHOUT_FIRST')", ''),
@@ -78,9 +78,6 @@ const MUTATIONS: Mutation[] = [
   // repo — 실제 DB 읽기가 새 분류기를 쓰는가 (격리 DB 가 있을 때만 잴 수 있다)
   M('repo 가 옛 분류기를 씀', 'const provenanceOf = (c: (typeof allPersonaComments)[number]) => personaCommentProvenanceOf({',
     'const provenanceOf = (c: (typeof allPersonaComments)[number]) => commentProvenanceOf({', REPO, DB),
-  // 🔴 (2026-12-12 A) 게시→공개는 큐 증거의 게시 시각에서 잰다 — 옛 수집 시각으로 되돌리면 실제 행의 중앙값이 바뀐다
-  M('repo 가 게시 대신 수집 시각으로 게시→공개를 잰다', 'const postedIso = source.ok ? source.record.postedAt : null',
-    'const postedIso = source.ok ? source.record.capturedAt : null', REPO, DB),
 ]
 
 const dir = mkdtempSync(join(tmpdir(), 'stage-ev-mut-'))
