@@ -39,8 +39,8 @@ const MUTATIONS: Mutation[] = [
   { name: '열린 후보 무시', from: 'if (f.hasOpenQueue) return', to: 'if (false) return' },
   { name: '계획의 자리가 실회원 댓글에 답함', from: "      if (c.commentOrigin !== 'PERSONA') return []", to: '' },
   // ── 실회원 대화(C-1 · 2026-12-12) — Persona 에게 온 말에만 · 들은 그 Persona 가 · 그 댓글 시각에서 · 차단은 안 간다 ──
-  { name: '🔴 실회원끼리 사슬에도 답함', from: "parent.isDeleted || parent.commentOrigin !== 'PERSONA' || parent.personaId === null) return []", to: "parent.isDeleted || parent.personaId === null) return []" },
-  { name: '🔴 지운 Persona 댓글에 온 말에도 답함', from: "if (parent === undefined || parent.isDeleted || parent.commentOrigin", to: "if (parent === undefined || parent.commentOrigin" },
+  { name: '🔴 실회원끼리 사슬에도 답함', from: 'if (parent === undefined || parent.isDeleted || parent.personaId === null) return []', to: 'if (parent === undefined || parent.isDeleted) return []' },
+  { name: '🔴 지운 Persona 댓글에 온 말에도 답함', from: 'if (parent === undefined || parent.isDeleted || parent.personaId === null) return []', to: 'if (parent === undefined || parent.personaId === null) return []' },
   { name: '🔴 차단한 Persona 가 답함', from: 'if (c.authorId !== null && f.memberBlocks.get(c.authorId)?.has(who) === true) return []', to: '' },
   { name: '🔴 답 자리 마감 제거', from: 'if (nowMs - c.createdAt.getTime() > FOLLOWUP_POST_AGE_MAX_MS) return []', to: '' },
   { name: '🔴 답 자리 마감을 글 공개 시각에서', from: 'if (nowMs - c.createdAt.getTime() > FOLLOWUP_POST_AGE_MAX_MS) return []', to: 'if (nowMs - (f.publishedAtMs ?? 0) > FOLLOWUP_POST_AGE_MAX_MS) return []' },

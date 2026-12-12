@@ -66,7 +66,10 @@ const MUTATIONS: Mutation[] = [
   M('대화 감사 — 같은 Persona 허용', "codes.add('FOLLOWUP_DUP_PERSONA')", 'void 0'),
   M('대화 감사 — 글쓴이 답글 상한·최상위 제한 제거', "if (own.some((c) => c.parentId === null) || own.length > PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX) codes.add('FOLLOWUP_SELF')", 'void 0'),
   M('대화 감사 — 시간순 장부 누락을 PASS', "if (history === undefined) {", 'if (false) {'),
-  M('대화 감사 — 없는·비 Persona·선행 대상을 허용', "if (parent === undefined || parent.commentOrigin !== 'PERSONA' || parent.createdAtMs > c.createdAtMs\n        || (parent.reportedAtMs !== null && parent.reportedAtMs <= c.createdAtMs)) {", 'if (false) {'),
+  M('대화 감사 — 없는·비 Persona·선행 대상을 허용', "if (parent === undefined || !toPersona || parent.createdAtMs > c.createdAtMs\n        || (parent.reportedAtMs !== null && parent.reportedAtMs <= c.createdAtMs)) {", 'if (false) {'),
+  M('대화 감사 — 비 Persona 대상(실사용자 최상위 · 실사용자끼리)을 허용', 'if (parent === undefined || !toPersona || ', 'if (parent === undefined || ', EV, 'scripts/persona-comment-followup-check.mts'),
+  // 🔴 C-1(2026-12-12) — 실사용자 말에는 그 말을 들은 Persona 만 답한다. 판정 사례는 추가 댓글 검사 ⑱ 이 든다
+  M('🔴 대화 감사 — 실사용자 말에 말을 듣지 않은 Persona 가 답해도 허용', ' && grand.personaId === c.personaId))', '))', EV, 'scripts/persona-comment-followup-check.mts'),
   M('대화 감사 — 발행 전 신고를 허용', '(parent.reportedAtMs !== null && parent.reportedAtMs <= c.createdAtMs)', 'false'),
   M('대화 감사 — 나중 신고도 소급 실패', 'parent.reportedAtMs <= c.createdAtMs', 'parent.reportedAtMs >= 0'),
   M('대화 감사 — 같은 답글 대상 재소비 허용', 'if (usesAtPublish > 1) {', 'if (false) {'),

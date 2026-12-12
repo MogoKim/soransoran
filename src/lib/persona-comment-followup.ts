@@ -476,7 +476,8 @@ export function peopleSeatsOf(f: FollowupPostFacts, nowMs: number): FollowupSeat
       if (c.commentOrigin !== 'MEMBER' && c.commentOrigin !== 'GUEST') return []
       if (nowMs - c.createdAt.getTime() > FOLLOWUP_POST_AGE_MAX_MS) return []
       const parent = c.parentId === null ? undefined : byId.get(c.parentId)
-      if (parent === undefined || parent.isDeleted || parent.commentOrigin !== 'PERSONA' || parent.personaId === null) return []
+      // Persona 표지(`personaId`)는 Persona 댓글에만 있다 — 다른 출처에 붙은 표지는 맥락이 모순으로 거절한다(`replyTargetOpen`)
+      if (parent === undefined || parent.isDeleted || parent.personaId === null) return []
       const who = parent.personaId
       if (c.authorId !== null && f.memberBlocks.get(c.authorId)?.has(who) === true) return []
       if (turnsOf(who) >= (who === author ? PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX : PERSONA_OTHER_TURNS_PER_POST_MAX)) return []
