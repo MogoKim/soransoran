@@ -214,7 +214,7 @@ export type EvidenceConversationComment = {
  *    · 그 글의 Persona 댓글 총수 > 장기 정본 `PERSONA_COMMENTS_PER_POST_MAX` FOLLOWUP_OVER_TOTAL
  *    · 글쓴이가 아닌 Persona 가 한 글에 두 번 넘게 말했거나 새 댓글을 두 번 달았다  FOLLOWUP_DUP_PERSONA
  *    · 글쓴이의 추가 댓글이 최상위이거나 승인 상한을 넘음                  FOLLOWUP_SELF
- *    · 발행 시점에 대상이 없거나 Persona 댓글도 그 Persona 에게 온 실사용자 말도 아니거나 이미 신고됨  FOLLOWUP_TARGET_INVALID
+ *    · 발행 시점에 대상이 없거나 Persona가 아니거나 이미 신고됨                 FOLLOWUP_TARGET_INVALID
  *    · 발행 시점까지 한 댓글을 둘 이상이 답글 대상으로 소비함                  FOLLOWUP_TARGET_REUSED
  *    · 답글 사슬이 정본 상한을 넘음                                         FOLLOWUP_CHAIN_OVER_DEPTH
  *    🔴 추가 댓글이 하나도 없으면 PASS 다(대화를 잇지 않는 글이 정상이다).
@@ -275,12 +275,7 @@ export function judgeConversationAudit(posts: readonly EvidencePost[]): Conversa
     for (const c of fu) {
       if (c.parentId === null) continue
       const parent = byId.get(c.parentId)
-      // 🔴 답글 대상 — Persona 댓글, 또는 Persona 에게 온 실사용자 말(부모가 그 답하는 Persona 의 댓글 · C-1 `peopleSeatsOf`)
-      const grand = parent === undefined || parent.parentId === null ? undefined : byId.get(parent.parentId)
-      const toPersona = parent !== undefined && (parent.commentOrigin === 'PERSONA'
-        || ((parent.commentOrigin === 'MEMBER' || parent.commentOrigin === 'GUEST')
-          && grand !== undefined && grand.commentOrigin === 'PERSONA' && grand.personaId !== null && grand.personaId === c.personaId))
-      if (parent === undefined || !toPersona || parent.createdAtMs > c.createdAtMs
+      if (parent === undefined || parent.commentOrigin !== 'PERSONA' || parent.createdAtMs > c.createdAtMs
         || (parent.reportedAtMs !== null && parent.reportedAtMs <= c.createdAtMs)) {
         invalidTargets += 1
         codes.add('FOLLOWUP_TARGET_INVALID')

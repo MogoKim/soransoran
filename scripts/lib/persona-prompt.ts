@@ -301,12 +301,6 @@ export const ADVICE_LIMIT_LINES: readonly string[] = [
 export const AUTHOR_REPLY_LINE = '글쓴이로서 고마움 · 되묻기 가운데 하나로 답합니다. 글에 없던 사실은 새로 만들지 않습니다.'
 
 /**
- * 🔴 **정체를 묻는 말에는 답하지 않는다** (2026-12-12 창업자 결정 · C-1) — 답글 자리에만 붙는다.
- *    지어낸 부인을 만들지 않는다. 빈 댓글은 길이 하한(`parseCandidate` TOO_SHORT)에 걸려 적재 0 이다 — 답 자리를 쓰지 않고 넘어간다.
- */
-export const IDENTITY_QUESTION_LINE = '🔴 답하는 댓글이 당신이 AI 인지 · 사람인지 묻는 말이면 그 말에는 답하지 않습니다 — {"comment": ""} 만 출력합니다.'
-
-/**
  * 프롬프트를 만든다.
  *
  * 🔴 막을 것은 여기서 막는다 — 금지 역할로 생성을 요청하면 Gate ⑦ 이 뒤에서 잡지만,
@@ -470,7 +464,6 @@ export function buildPrompt(input: {
     ...(input.seat?.reply === true && !input.seat.ownPost
       ? ['🔴 답하는 댓글의 낱말을 되받아 쓰지 않습니다. "네" · "그쵸" · "맞아요" 로 시작하지 말고, 그 말에 **새로 보탤 한 가지**만 적습니다.']
       : []),
-    ...(input.seat?.reply === true ? [IDENTITY_QUESTION_LINE] : []),
     '',
     // 🔴 **지어내지 않기** — 옛 판이 "지금 뭘 하다 이 글을 봤는지" 를 요구했다.
     //    그것이 없는 장면을 만들게 했다. 요구를 없애고 금지만 남긴다.
