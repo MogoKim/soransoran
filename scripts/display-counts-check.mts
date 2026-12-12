@@ -3,8 +3,10 @@
  * 보이는 숫자(display-counts) 검사 + 변이 — 설계 4판 2절 F · 9절 · 지시서 09.
  *
  *   1. 식 — 시간 0 → 30일 단조 증가 · 댓글 · 실제 값이 올라도 줄지 않음 · 댓글 12개 글의 조회 ≥ 144 ·
- *      표본 1,000글의 조회 중앙값이 설정 ±15% · 댓글 공감 더한 몫 0~5 · OFF_AT 전후 고정 · 스위치 꺼짐 = 실제 값 그대로.
- *   2. 스위치 — 화면용 함수가 전환 스위치(`NEXT_PUBLIC_PIVOT_IA`)를 실제로 따르는지 자식 프로세스 둘(꺼짐 · 켬)로 본다.
+ *      표본 1,000글의 조회 중앙값이 설정 ±15% · 댓글 공감 몫의 모양(대부분 0 · 긴 꼬리 · 상한) ·
+ *      OFF_AT 전후 고정 · 스위치 꺼짐 = 실제 값 그대로.
+ *   2. 늘 켬 — 화면용 함수가 전환 스위치(`NEXT_PUBLIC_PIVOT_IA`)와 **무관하게** 켜져 있는지 자식 프로세스 둘(꺼짐 · 켬)로 본다.
+ *      스위치를 청소할 때 보이는 숫자가 같이 꺼지지 않게 하는 검사다(2026-12-12 D9).
  *   3. 🔴 금지 import — 이 함수를 부를 수 있는 곳은 화면 몇 곳(ALLOWED)뿐이다. 순위 · 조회순 정렬 · North Star ·
  *      단계 판정 · 구조화 데이터 · sitemap · RSS · 운영 판정이 import 하면 실패. 허용 목록 방식이라 새 파일도 막힌다.
  *      변이: 금지 대표 파일마다 import 한 줄을 넣은 사본을 만들어 이 검사가 잡는지 본다.
@@ -25,7 +27,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8')
 const TARGET = 'src/lib/display-counts.ts'
-const REGISTRY_URL = pathToFileURL(join(ROOT, 'src/lib/board-registry.ts')).href
 
 let pass = 0
 let fail = 0
@@ -159,24 +160,33 @@ function runCases(m: Mod, log: boolean): string[] {
     say(`조회 중앙값 ${mid} — 설정 ${median} ±15% · 범위 ${lo}~${hi}`, ok, `허용 ${median * 0.85}~${median * 1.15}`)
   }
 
-  // 1-f 댓글 공감 — 더한 몫 0~5 · 시간에 단조 · 1년까지
+  // 1-f 댓글 공감 — 더한 몫 0 ~ 상한 · 시간에 단조 · 1년까지 · 모양(대부분 0 · 몇 개만 큼 · 긴 꼬리)
   {
     let bad = ''
-    const max = m.DISPLAY_COUNTS_SETTINGS.COMMENT_LIKES_MAX
-    const seen = new Set<number>()
+    const cap = m.DISPLAY_COUNTS_SETTINGS.COMMENT_LIKES_CAP
+    const alpha = m.DISPLAY_COUNTS_SETTINGS.COMMENT_LIKES_TAIL_ALPHA
+    const full: number[] = []
     for (const id of SAMPLE) {
       const created = ago(365 * D)
       let prev = -1
       for (const h of [0, 1, 4, 8, 24, 72, 24 * 30, 24 * 90, 24 * 365]) {
         const v = m.computeDisplayCommentLikes(id, created, 2, new Date(created.getTime() + h * H), ON)
-        if (v < prev || v - 2 < 0 || v - 2 > max) { bad = `${id} ${h}시간: ${v}(실제 2)`; break }
+        if (v < prev || v - 2 < 0 || v - 2 > cap || !Number.isInteger(v)) { bad = `${id} ${h}시간: ${v}(실제 2)`; break }
         prev = v
       }
-      seen.add(prev - 2)
+      full.push(prev - 2)
       if (bad) break
     }
-    if (!bad && seen.size < max + 1) bad = `다 찬 댓글의 더한 몫 종류 ${[...seen].sort().join(',')} — 0~${max} 가 다 나와야`
-    say(`댓글 공감 더한 몫 0~${max} · 시간에 단조(1년까지)`, !bad, bad)
+    say(`댓글 공감 더한 몫 0~${cap} · 정수 · 시간에 단조(1년까지)`, !bad, bad)
+    // 모양 — P(몫 ≥ k) = (k + 1)^(−α) 에 ±0.05 안 · 0 이 과반 · 꼬리(≥ 10)가 실제로 있다
+    const share = (k: number) => full.filter((x) => x >= k).length / full.length
+    const off = [1, 3, 10].map((k) => ({ k, got: share(k), want: Math.pow(k + 1, -alpha) })).filter((r) => Math.abs(r.got - r.want) > 0.05)
+    const zero = 1 - share(1)
+    say(
+      `댓글 공감 모양 — 0 이 ${(zero * 100).toFixed(1)}%(과반) · ≥3 ${(share(3) * 100).toFixed(1)}% · ≥10 ${(share(10) * 100).toFixed(1)}% · 최댓값 ${Math.max(...full)}`,
+      zero > 0.5 && share(10) > 0 && off.length === 0,
+      off.map((r) => `≥${r.k} ${r.got.toFixed(3)}(기대 ${r.want.toFixed(3)})`).join(' · '),
+    )
   }
 
   // 1-g OFF_AT — 그 전 글 · 댓글은 끄는 때 값에서 멈춤 · 그 뒤 글 · 댓글은 더하는 값 0
@@ -225,7 +235,7 @@ function runCases(m: Mod, log: boolean): string[] {
   return problems
 }
 
-/** 화면용 함수(displayPostCounts · displayCommentLikes)가 전환 스위치를 따르는지 — 자식 프로세스에서 env 를 바꿔 본다 */
+/** 화면용 함수(displayPostCounts · displayCommentLikes)가 전환 스위치와 무관하게 켜져 있는지 — 자식 프로세스에서 env 를 바꿔 본다 */
 /**
  * 자식 프로세스 쪽 — 이 파일을 `--probe <모듈 경로>` 로 다시 띄운다.
  * 🔴 `tsx --eval` 로 띄우지 않는다. eval 은 CJS 로 돌아 .ts 를 CJS 로 읽고, Node 20(CI)에서는 이름 있는 export 가
@@ -244,7 +254,7 @@ async function probeChild(modulePath: string): Promise<void> {
   const old = new Date(now.getTime() - 70 * D)
   const p = m.displayPostCounts({ id: 'cmswitchprobe0001', createdAt: old, commentCount: 15, realViews: 3, realLikes: 1 }, now)
   const v = m.displayPostViews({ id: 'cmswitchprobe0001', createdAt: old, commentCount: 15, realViews: 3 }, now)
-  const c = m.displayCommentLikes('cmswitchprobe0002', old, 1, now)
+  const c = m.displayCommentLikes('cmgswitchprobe0002', old, 1, now)
   console.log(JSON.stringify({ views: p.views, likes: p.likes, listViews: v, comment: c, offAt: m.OFF_AT }))
 }
 
@@ -261,17 +271,12 @@ function runSwitchProbe(modulePath: string, log: boolean): string[] {
       out = JSON.parse(raw.trim().split('\n').pop() ?? '{}')
     } catch (e) {
       problems.push(`스위치 ${env} 자식 프로세스 실패 — ${(e as Error).message.split('\n')[0]}`)
-      if (log) check(`스위치 ${env} — 화면용 함수 실행`, false, problems[problems.length - 1])
+      if (log) check(`전환 스위치 ${env} — 화면용 함수 실행`, false, problems[problems.length - 1])
       continue
     }
-    const ok =
-      env === 'off'
-        ? out.views === 3 && out.likes === 1 && out.listViews === 3 && out.comment === 1
-        : out.views > 3 && out.views >= 15 * 12 && out.likes > 1 && out.listViews === out.views && out.offAt === null
-    const label =
-      env === 'off'
-        ? `스위치 꺼짐(NEXT_PUBLIC_PIVOT_IA=off) — 화면용 함수가 실제 값 그대로(${out.views}/${out.likes} · 목록 ${out.listViews} · 댓글 ${out.comment})`
-        : `스위치 켬(=on) — 화면용 함수가 더한다(조회 ${out.views} · 공감 ${out.likes} · 목록 ${out.listViews} · 댓글 ${out.comment}) · OFF_AT 없음`
+    // 🔴 꺼짐 · 켬 모두 더한다 — 보이는 숫자는 전환 스위치를 읽지 않는다. 댓글 probe id 는 몫이 0 이 아닌 것으로 골랐다
+    const ok = out.views > 3 && out.views >= 15 * 12 && out.likes > 1 && out.listViews === out.views && out.comment > 1 && out.offAt === null
+    const label = `전환 스위치 ${env}(NEXT_PUBLIC_PIVOT_IA=${env}) — 화면용 함수가 그래도 더한다(조회 ${out.views} · 공감 ${out.likes} · 목록 ${out.listViews} · 댓글 ${out.comment}) · OFF_AT 없음`
     if (!ok) problems.push(label)
     if (log) check(label, ok, JSON.stringify(out))
   }
@@ -285,7 +290,6 @@ const ALLOWED = new Set([
   'src/components/features/PostCard.tsx',
   'src/components/features/PostListItem.tsx',
   'src/components/features/PostDetailScreen.tsx',
-  'src/components/features/CommentItem.tsx',
   'src/components/features/CommentSection.tsx',
   'src/app/admin/(ops)/content/[id]/page.tsx',
   'scripts/display-counts-check.mts',
@@ -364,6 +368,34 @@ function importGuard(): void {
   console.log(`  ✅ 변이 — 금지 대표 ${FORBIDDEN_SAMPLES.length}파일 × import 꼴 3가지를 넣은 사본을 모두 잡음`)
 }
 
+// ── 3-b. 같은 값 — 댓글 공감순 · 「많이 공감한 댓글」 문턱 · 그 숫자 · 공감 버튼이 한 번 계산한 보이는 값을 읽는다 ──
+/** 실제 값(likeCount)을 읽어도 되는 자리는 보이는 값을 만드는 호출 하나뿐이다 */
+function sameValueProblems(section: string, item: string): string[] {
+  const problems: string[] = []
+  const realReads = section.replace('displayCommentLikes(c.id, c.createdAt, c.likeCount, now)', '').match(/\.likeCount\b/g) ?? []
+  if (realReads.length > 0) problems.push(`CommentSection 이 실제 likeCount 를 ${realReads.length}곳에서 따로 읽는다(정렬 · 문턱 · 표시가 갈라진다)`)
+  if ((section.match(/displayCommentLikes\(/g) ?? []).length !== 1) problems.push('CommentSection 의 보이는 값 계산이 한 곳이 아니다')
+  if (/displayCommentLikes|new Date\(\)/.test(item)) problems.push('CommentItem 이 보이는 값을 다시 계산한다')
+  return problems
+}
+function sameValueGuard(): void {
+  console.log('\n3-b. 같은 값 — 정렬 · 문턱 · 표시')
+  const section = read('src/components/features/CommentSection.tsx')
+  const item = read('src/components/features/CommentItem.tsx')
+  const problems = sameValueProblems(section, item)
+  check('댓글 공감순 · 많이 공감한 댓글 문턱 · 숫자 · 공감 버튼이 한 번 계산한 같은 값을 읽는다', problems.length === 0, problems.join(' · '))
+  // 변이 — 옛 꼴(실제 값으로 정렬 · 문턱 · 다시 계산)을 넣은 사본을 잡는가
+  const mutants: [string, string, string][] = [
+    ['정렬이 실제 값', section.replace('shownLikes: shown(thread.root.id)', 'shownLikes: thread.root.likeCount'), item],
+    ['문턱이 실제 값', section.replace('.filter((c) => shown(c.id) >= POPULAR_COMMENT_MIN_LIKES)', '.filter((c) => c.likeCount >= POPULAR_COMMENT_MIN_LIKES)'), item],
+    ['댓글이 다시 계산', section, item.replace('addedLikes={shownLikes - comment.likeCount}', 'addedLikes={displayCommentLikes(comment.id, comment.createdAt, comment.likeCount, new Date()) - comment.likeCount}')],
+  ]
+  for (const [label, sec, it] of mutants) {
+    if (sec === section && it === item) { check(`변이 지점 — ${label}`, false, '지점 없음 — 변이 지점 0곳은 아무것도 시험하지 않는다'); continue }
+    check(`변이 — 「${label}」 사본을 잡는다`, sameValueProblems(sec, it).length > 0, '살아남음 — 죽은 검사')
+  }
+}
+
 // ── 4. 변이 ──
 type Mutation = { id: string; needle: string; replace: string; catches: string }
 const MUTATIONS: Mutation[] = [
@@ -382,24 +414,28 @@ const MUTATIONS: Mutation[] = [
   { id: 'M7', catches: '실제 조회가 올라도 공감이 줄지 않음',
     needle: 'likes: input.realLikes + Math.floor(Math.max(grown, commentFloor) * likeRatio)',
     replace: 'likes: input.realLikes + Math.floor((Math.max(input.realViews + Math.floor(grown), commentFloor) - input.realViews) * likeRatio)' },
-  { id: 'M8', catches: '댓글 공감 0~5',
-    needle: "Math.floor(unit(id, 'comment-like') * (s.COMMENT_LIKES_MAX + 1))", replace: "Math.floor(unit(id, 'comment-like') * (s.COMMENT_LIKES_MAX + 4))" },
+  { id: 'M8', catches: '댓글 공감 모양(옛 0~5 균등으로 되돌림)',
+    needle: "Math.floor(Math.pow(1 - unit(id, 'comment-like'), -1 / s.COMMENT_LIKES_TAIL_ALPHA)) - 1",
+    replace: "Math.floor(unit(id, 'comment-like') * 6)" },
+  { id: 'M13', catches: '댓글 공감 상한',
+    needle: 'const cap = Math.min(\n    s.COMMENT_LIKES_CAP,', replace: 'const cap = Math.max(\n    s.COMMENT_LIKES_CAP,' },
   { id: 'M9', catches: '스위치 꺼짐(댓글)',
     needle: 'if (!sw.on || bornAfterOff(createdAt, sw.offAt)) return realLikes', replace: 'if (bornAfterOff(createdAt, sw.offAt)) return realLikes' },
-  { id: 'M10', catches: '댓글 공감 0~5(1년)',
+  { id: 'M10', catches: '댓글 공감 상한(1년 · 차오름 꼬리)',
     needle: 'Math.floor(cap * Math.min(1, fillAt(createdAt, now, sw.offAt)))', replace: 'Math.floor(cap * fillAt(createdAt, now, sw.offAt))' },
-  { id: 'M11', catches: '화면용 함수가 스위치를 따름',
-    needle: 'const LIVE_SWITCH: DisplayCountsSwitch = { on: PIVOT_IA, offAt: OFF_AT }', replace: 'const LIVE_SWITCH: DisplayCountsSwitch = { on: true, offAt: OFF_AT }' },
+  { id: 'M11', catches: '화면용 함수가 전환 스위치에 다시 묶임',
+    needle: 'const LIVE_SWITCH: DisplayCountsSwitch = { on: true, offAt: OFF_AT }',
+    replace: "const LIVE_SWITCH: DisplayCountsSwitch = { on: process.env.NEXT_PUBLIC_PIVOT_IA === 'on', offAt: OFF_AT }" },
   { id: 'M12', catches: '시간 단조(꼬리)',
     needle: '+ s.TAIL_WEIGHT * Math.log(1 + ageMs / DAY_MS / s.TAIL_DAYS)', replace: '- s.TAIL_WEIGHT * Math.log(1 + ageMs / DAY_MS / s.TAIL_DAYS)' },
 ]
 
 async function loadCopy(source: string, tag: string): Promise<{ mod: Mod; path: string; dir: string }> {
   const dir = mkdtempSync(join(tmpdir(), `display-counts-${tag}-`))
-  const anchor = "from '@/lib/board-registry'"
-  if (!source.includes(anchor)) throw new Error(`사본을 만들 수 없다 — ${anchor} 없음`)
+  // 🔴 import 가 없는 순수 파일이어야 사본이 그대로 돈다 — import 가 생기면(예: 전환 스위치) 여기서 멈춘다
+  if (/^import /m.test(source)) throw new Error('사본을 만들 수 없다 — display-counts.ts 에 import 가 생겼다')
   const path = join(dir, 'display-counts.ts')
-  writeFileSync(path, source.replace(anchor, `from ${JSON.stringify(REGISTRY_URL)}`))
+  writeFileSync(path, source)
   const mod = (await import(pathToFileURL(path).href + `?t=${Date.now()}-${tag}`)) as Mod
   return { mod, path, dir }
 }
@@ -412,18 +448,19 @@ async function main(): Promise<void> {
   const baseProblems = runCases(base.mod, true)
   const s = base.mod.DISPLAY_COUNTS_SETTINGS
   check(
-    '설정 — 그릇 중앙값 180(60~900) · 차오름 8시간 · 공감 0.5~3% · 댓글당 조회 12~30 · 댓글 공감 0~5',
+    '설정 — 그릇 중앙값 180(60~900) · 차오름 8시간 · 공감 0.5~3% · 댓글당 조회 12~30 · 댓글 공감 꼬리 α 1.5 · 상한 60',
     s.BOWL_MEDIAN === 180 && s.BOWL_MIN === 60 && s.BOWL_MAX === 900 && s.FILL_HOURS === 8 &&
       s.LIKE_RATIO_MIN === 0.005 && s.LIKE_RATIO_MAX === 0.03 && s.VIEWS_PER_COMMENT_MIN === 12 &&
-      s.VIEWS_PER_COMMENT_MAX === 30 && s.COMMENT_LIKES_MAX === 5,
+      s.VIEWS_PER_COMMENT_MAX === 30 && s.COMMENT_LIKES_TAIL_ALPHA === 1.5 && s.COMMENT_LIKES_CAP === 60,
     JSON.stringify(s),
   )
 
-  console.log('\n2. 스위치(진짜 파일 · 자식 프로세스)')
+  console.log('\n2. 늘 켬 — 전환 스위치와 무관(진짜 파일 · 자식 프로세스)')
   const switchProblems = runSwitchProbe(join(ROOT, TARGET), true)
   rmSync(base.dir, { recursive: true, force: true })
 
   importGuard()
+  sameValueGuard()
 
   console.log('\n4. 변이 — display-counts.ts')
   if (baseProblems.length + switchProblems.length > 0) {
