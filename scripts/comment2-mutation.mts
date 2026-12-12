@@ -93,6 +93,23 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 자리 순서 씨앗을 바꾼다', file: 'plan', from: "unitOf('plan-order', postId, k, String(n))", to: "unitOf('plan-order-c2', postId, k, String(n))" },
   // ── ⑨ 비용 모양 ──
   { name: '🔴 호출 모양을 옛 1,400 으로', file: 'cost', from: 'inputTokens: 1_510', to: 'inputTokens: 1_400' },
+  // ── ⑩ P5 [글] 줄(12-12) ──
+  { name: '🔴 시간을 내림 대신 올림', file: 'context', from: '`${Math.floor(min / 60)}시간 전`', to: '`${Math.ceil(min / 60)}시간 전`' },
+  { name: '🔴 미래 공개 시각도 싣는다', file: 'context', from: 'if (!Number.isFinite(agoMs) || agoMs < 0) return null', to: 'if (!Number.isFinite(agoMs)) return null' },
+  { name: '0분을 0분 전으로(최소 1분 뺌)', file: 'context', from: '`${Math.max(1, min)}분 전`', to: '`${min}분 전`' },
+  { name: '🔴 글 칸에서 [글] 줄을 뺀다', file: 'bridge', from: '    ...(posted === null ? [] : [posted]),\n', to: '' },
+  { name: '🔴 한쪽만 있어도 싣는다(now 없으면 공개 1시간 뒤로 꾸밈)', file: 'bridge',
+    from: 'nowMs === undefined || input.post.publishedAtMs === undefined ? null : kstPostedLine(input.post.publishedAtMs, nowMs)',
+    to: 'input.post.publishedAtMs === undefined ? null : kstPostedLine(input.post.publishedAtMs, nowMs ?? input.post.publishedAtMs + 3_600_000)' },
+  { name: '🔴 하루 넘은 글에도 요일 괄호', file: 'context',
+    from: 'if (min >= 24 * 60) return `[글] 이 글은 ${Math.floor(min / (24 * 60))}일 전에 올라왔습니다`',
+    to: 'if (min >= 24 * 60) return `[글] 이 글은 ${Math.floor(min / (24 * 60))}일 전(${kstWeekdayClockOf(publishedAtMs)})에 올라왔습니다`' },
+  { name: '🔴 첫 댓글 materializer 가 공개 시각을 안 넘긴다', file: 'targets',
+    from: '      ...(pr.publishAtMs === null ? {} : { publishedAtMs: pr.publishAtMs }),\n', to: '' },
+  { name: '🔴 추가 댓글 회차가 공개 시각을 안 넘긴다', file: 'run',
+    from: 'boardType: src.boardType, publishedAtMs: facts.publishedAtMs }', to: 'boardType: src.boardType }' },
+  { name: '🔴 추가 댓글 입력 함수가 공개 시각을 버린다', file: 'run',
+    from: '    ...(post.publishedAtMs === null ? {} : { publishedAtMs: post.publishedAtMs }),\n', to: '' },
 ]
 
 const hashAll = (): string => createHash('sha256').update(Object.values(FILES).map((f) => readFileSync(f, 'utf-8')).join('\u0000')).digest('hex')
