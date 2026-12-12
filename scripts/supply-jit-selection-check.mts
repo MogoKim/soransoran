@@ -340,11 +340,10 @@ console.log('\n══ JIT 공급 선택 (P0-B1) — 실제 원문 신선도 단�
 // ── ⑬ 임의 점수 · 보너스 · 품질 구간 · 주제·출처 우대 없음 (2026-10-19 창업자 결정) ──
 {
   const src = readFileSync('src/lib/supply-workset.ts', 'utf-8')
-  const jit = src.indexOf('function selectJitWorkset')
-  const cmp = src.slice(src.indexOf('const ranked = ', jit), src.indexOf('const byRank = ', jit))
-  check('⑬ 공급 순위는 정본 정렬(`sortBySourceRank`)에 판정 rank 와 결정적 열쇠만 넘긴다 — 가산 · 곱셈 · 상수 · menopause · wgang 없음',
-    /sortBySourceRank\(pool\.filter\(\(c\) => laneOf\(c\) !== 'excluded'\), \(c\) => rankSignalOf\(c\.sk\.rank, c\.sk\.key\)\)/.test(cmp)
-    && !/[0-9]\.[0-9]|\*\s*[0-9]|\+\s*0\.|score|weight|bonus|band|menopause|wgang/i.test(cmp.replace(/\/\/[^\n]*/g, '')), cmp)
+  const cmp = src.slice(src.indexOf('export function compareSupplyRank'), src.indexOf('export function orderByWorksetRank'))
+  check('⑬ 공급 순위는 정본 compareReleaseRank 에 결정적 열쇠만 넘긴다 — 가산 · 곱셈 · 상수 · menopause · wgang 없음',
+    /compareReleaseRank\(\{ \.\.\.a\.rank, tieBreak: a\.key \}, \{ \.\.\.b\.rank, tieBreak: b\.key \}\)/.test(cmp)
+    && !/[0-9]\.[0-9]|\*\s*[0-9]|\+\s*0\.|score|weight|bonus|band|menopause|wgang/i.test(cmp.replace(/\/\*\*[\s\S]*?\*\//g, '')))
 }
 
 // ── ⑩ 운영 모양 재생 — 2026-10-10 08:15 · 12:15 · 14:15 (v1 trace 에서 해시 · id · 원문 없이 뽑은 모양) ──

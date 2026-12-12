@@ -24,7 +24,7 @@ import { baseIdOf, sourceIdentityOf, sourceKeyOf, sourceOfKey } from './source-i
 export { baseIdOf, sourceIdentityOf, sourceKeyOf, sourceOfKey }
 /** 🔴 원천 기회 판정 정본 — 유료 생성 전에 예정 슬롯 기준으로 같은 함수를 부른다 */
 import {
-  articleIdHashOf, judgeSlotRelease, matchOpportunitiesToSlots, parseEvidence, rankSignalOf, sortBySourceRank,
+  articleIdHashOf, compareReleaseRank, judgeSlotRelease, matchOpportunitiesToSlots, parseEvidence,
   type ReleaseRank, type SlotReleaseVerdict, type SourceEvidenceRecord,
 } from './source-slot-release'
 /** 🔴 갱년기 코어 언급 — 정본 `MENOPAUSE_RE` 하나(동률에서만 쓰는 선호 · 새 낱말 0) */
@@ -946,7 +946,7 @@ export function selectionLaneOf(prior: PriorOutcome | undefined): SelectionLane 
  * 🔴 **지금 계약으로 이미 한 번 돌려 본 원천과 그 시각.** 결론이 나지 않았어도
  *    **다시 볼 수는 있다** — 그래서 빼지 않는다. 시각과 단계는 관측·진단에 남긴다(정렬 열쇠가 아니다).
  *    🔴 선택 순서는 **lane 먼저**다(2026-11-10 retry-authority-v7): `selectionLaneOf` 로 신규(fresh)·재선정(retry)을
- *       가르고 신규 lane 을 앞에 세운 뒤, **각 lane 안에서만** 정본 정렬 `sortBySourceRank`(수집 시각 최신순)로 세운다.
+ *       가르고 신규 lane 을 앞에 세운 뒤, **각 lane 안에서만** 정본 순위 `compareReleaseRank`(수집 시각 최신순)로 정렬한다.
  *       재선정 lane 은 `retrySlotsFor` 몫 안에서만 자리를 받는다. 대기 시간은 어느 lane 에서도 순서에 쓰지 않는다.
  */
 export function attemptedOutcomes(rows: readonly PriorOutcome[]): Map<string, PriorOutcome> {
@@ -1042,7 +1042,7 @@ export function humanDecisionFor(ix: HumanDecisionIndex, site: string, articleId
  *    2 판정 단계 `retryable`·`unknown` — 판정부터 다시 물어야 한다
  *
  * 🔴 단계 · 대기 시간은 순위를 바꾸지 않는다. 신규/재선정 자리는 `selectionLaneOf` 가 정하고(신규 먼저 · 재선정은 신규가 남긴 자리),
- *    각 자리 안에서는 수집 시각 최신순인 정본 정렬 `sortBySourceRank` 하나가 정한다.
+ *    각 자리 안에서는 수집 시각 최신순인 `compareReleaseRank` 하나가 정한다.
  */
 export function retryTierOf(o: PriorOutcome | undefined): number {
   if (o === undefined) return 2
@@ -1286,6 +1286,11 @@ export function selectWorkset(input: SelectWorksetInput): WorksetPlan {
   const { releaseByKey, dropped, keyOf: K } = base
   const eligible = base.eligible
 
+  /** 🔴 정본 rank 사전식 비교 — 합산 점수 없음 · 마지막 열쇠는 원천 열쇠다 */
+  const byWeight = (a: WorksetRow, b: WorksetRow): number =>
+    compareReleaseRank(releaseByKey.get(K(a))!.rank, releaseByKey.get(K(b))!.rank)
+    || K(a).localeCompare(K(b))
+
   const limit = Number.isInteger(input.limit) && input.limit > 0 ? input.limit : 0
 
   const count = (axis: WorksetAxis): number => eligible.filter((r) => worksetAxisOf(r) === axis).length
@@ -1300,8 +1305,7 @@ export function selectWorkset(input: SelectWorksetInput): WorksetPlan {
   }
   // 🔴 비운영 호환 경로: 축 상한 안에서 실제 원문이 최신인 것부터 고른다(결론·소진·채택은 이미 빠졌다).
   const picked: WorksetRow[] = []
-  // 🔴 정본 정렬 하나 — 합산 점수 없음 · 마지막 열쇠는 판정의 열쇠(= 원천 열쇠 `sourceKeyOf`)다
-  for (const r of sortBySourceRank(eligible, (x) => rankSignalOf(releaseByKey.get(K(x))!.rank))) {
+  for (const r of [...eligible].sort(byWeight)) {
     if (picked.length >= limit) break
     if (take(r)) picked.push(r)
   }
@@ -1378,11 +1382,19 @@ export type JitSelectionFacts = {
   retryReserved: number
 }
 
-/** 🔴 순위 입력 — 정본 rank(같은 기준 슬롯) · 결정적 열쇠(원천 열쇠) */
+/** 🔴 순위 비교 입력 — 정본 rank(같은 기준 슬롯) · 결정적 열쇠 */
 export type SupplyRankKey = { rank: ReleaseRank; key: string }
 
 /** 🔴 정본 원천 이름 — 관측·검사용. 선택 비교에서는 쓰지 않는다(2026-10-19 창업자 결정) */
 export const WGANG_SOURCE_SITE = 'navercafe:wgang'
+
+/**
+ * 🔴 **공급 순위 — 정본 `compareReleaseRank` 에 원천 열쇠를 결정적 열쇠로 넘길 뿐이다**(canon §2.3).
+ *    출처·주제 우대 없음 — 중심 주제는 게시판 라우팅이 다룬다.
+ */
+export function compareSupplyRank(a: SupplyRankKey, b: SupplyRankKey): number {
+  return compareReleaseRank({ ...a.rank, tieBreak: a.key }, { ...b.rank, tieBreak: b.key })
+}
 
 /**
  * 🔴 **묶음 순위를 소비자 순서로** — `rankedKeys`(묶음 파일에 쓴 정본 순위 순서)대로 세우고, 묶음 밖 행은 뒤에
@@ -1489,8 +1501,7 @@ function selectJitWorkset(input: SelectWorksetInput, jit: JitSelectionInput): Wo
    */
   const laneOf = (c: Cand): SelectionLane => selectionLaneOf(c.prior)
   // 🔴 `excluded` 는 이미 `concluded` 로 빠졌다 — 여기 오면 불변식 위반이라 자리에 세우지 않는다(유료 0)
-  // 🔴 공급 순위 = 정본 정렬에 원천 열쇠를 결정적 열쇠로 넘길 뿐이다(canon §2.3 · 2026-12-12 M3) — 출처·주제 우대 없음
-  const ranked = sortBySourceRank(pool.filter((c) => laneOf(c) !== 'excluded'), (c) => rankSignalOf(c.sk.rank, c.sk.key))
+  const ranked = [...pool].filter((c) => laneOf(c) !== 'excluded').sort((a, b) => compareSupplyRank(a.sk, b.sk))
   const byRank = [...ranked.filter((c) => laneOf(c) === 'fresh'), ...ranked.filter((c) => laneOf(c) === 'retry')]
   const retrySlots = retrySlotsFor({ limit: cap, fresh: byRank.filter((c) => laneOf(c) === 'fresh').length, mode: jit.retryMode })
   const idx = new Map(pool.map((c, i) => [c, i]))
@@ -1598,7 +1609,7 @@ export type WorksetRead =
        */
       sourceKeys: ReadonlySet<string> | null
       /**
-       * 🔴 같은 열쇠를 **파일에 쓴 순서 그대로** — 공급이 정본 순위(`sortBySourceRank`)로 쓴 순서다.
+       * 🔴 같은 열쇠를 **파일에 쓴 순서 그대로** — 공급이 정본 순위(`compareSupplyRank`)로 쓴 순서다.
        *    판정 · 생성은 `orderByWorksetRank` 로 이 순서를 지킨다. 옛 판(v1)이면 `null` — 순위를 지어내지 않는다
        */
       rankedKeys: readonly string[] | null

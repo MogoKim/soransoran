@@ -18,10 +18,10 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  compareReleaseRank, rankSignalOf, sortBySourceRank, sourceRankSignalOf, sourceAgeHoursAt, judgeSlotRelease,
+  compareReleaseRank, sortBySourceRank, sourceRankSignalOf, sourceAgeHoursAt, judgeSlotRelease,
   buildSourceEvidence, postedLowerBoundOf, postedWindowOfKstDay, articleIdHashOf, type ReleaseRank, type SourceRankSignal,
 } from '../src/lib/source-slot-release'
-import { readWorkset, readRunWorkset, orderByWorksetRank, WORKSET_KIND, WORKSET_VERSION } from '../src/lib/supply-workset'
+import { compareSupplyRank, readWorkset, readRunWorkset, orderByWorksetRank, WORKSET_KIND, WORKSET_VERSION } from '../src/lib/supply-workset'
 import { SUPPLY_JIT_CONTRACT, WORKSET_VERSION_JIT } from '../src/lib/supply-intent'
 import { sourceIdentityOf } from '../src/lib/source-identity'
 import { createAttemptPool } from '../src/lib/content-core/speaker-availability'
@@ -60,16 +60,13 @@ console.log('\n① 생산 경로의 원천 비교 구현은 정본 하나다')
     const body = strip(readFileSync(f, 'utf8'))
     for (const m of body.matchAll(/export function (compare\w*(?:Rank|Row|First)\w*)\s*\(/g)) defs.push(`${f}:${m[1]}`)
   }
-  const allowed = new Set(['src/lib/source-slot-release.ts:compareReleaseRank'])
+  const allowed = new Set(['src/lib/source-slot-release.ts:compareReleaseRank', 'src/lib/supply-workset.ts:compareSupplyRank'])
   const extra = defs.filter((d) => !allowed.has(d))
-  check('🔴 정본(`compareReleaseRank`) 밖에 원천 비교 함수가 없다', extra.length === 0, extra.join(', '))
-  // 🔴 (2026-12-12 M3) 정렬도 하나다 — 생산 경로가 `compareReleaseRank` 로 직접 `.sort` 하지 않는다(정본 정렬 `sortBySourceRank` 만)
-  const inlineSorts = files.filter((f) => f !== 'src/lib/source-slot-release.ts')
-    .filter((f) => /\.sort\([^)]*compareReleaseRank/.test(strip(readFileSync(f, 'utf8'))))
-  check('🔴 생산 경로에 `compareReleaseRank` 로 직접 세우는 정렬이 없다 — 정본 정렬 `sortBySourceRank` 하나', inlineSorts.length === 0, inlineSorts.join(', '))
+  check('🔴 정본(`compareReleaseRank`)과 열쇠 어댑터(`compareSupplyRank`) 밖에 원천 비교 함수가 없다', extra.length === 0, extra.join(', '))
   const workset = strip(readFileSync('src/lib/supply-workset.ts', 'utf8'))
-  check('🔴 공급 묶음 순위는 정본 정렬에 판정 rank 와 원천 열쇠만 넘긴다',
-    workset.includes("sortBySourceRank(pool.filter((c) => laneOf(c) !== 'excluded'), (c) => rankSignalOf(c.sk.rank, c.sk.key))"))
+  const adapter = workset.slice(workset.indexOf('export function compareSupplyRank'), workset.indexOf('export function compareSupplyRank') + 300)
+  check('🔴 `compareSupplyRank` 는 정본에 열쇠만 넘기는 한 줄이다',
+    /return compareReleaseRank\(\{ \.\.\.a\.rank, tieBreak: a\.key \}, \{ \.\.\.b\.rank, tieBreak: b\.key \}\)\s*\}/.test(adapter), adapter.slice(0, 200))
   const publish = strip(readFileSync('src/lib/original-post-auto-publish.ts', 'utf8'))
   check('🔴 발행 줄이 시각을 따로 파싱하지 않는다 (`autoRowSourceSignalOf` · `compareAutoRow` 없음)',
     !publish.includes('autoRowSourceSignalOf') && !publish.includes('compareAutoRow'))
@@ -178,15 +175,15 @@ console.log('\n⑤ 발행 후보 줄 — 정본 정렬 · 엄격 판독')
   const want = sortBySourceRank(rows, (r) => sourceRankSignalOf(r.gateResults, r.id)).map((r) => r.id)
   check('🔴 발행 줄 — 수집이 늦은 글이 먼저(원문이 더 오래됐어도 · 날짜만 알아도) · 같은 수집 시각은 열쇠 · 모름은 맨 뒤',
     want.join() === 'day,late,tieA,tieB,early,unk', want.join())
-  // 묶음 선택(`selectJitWorkset`)이 세우는 방식 그대로 — 판정 rank 와 원천 열쇠를 정본 정렬로
+  // 묶음 선택(`selectJitWorkset`)이 세우는 방식 그대로 — 판정 rank 를 `compareSupplyRank` 로
   const slot = new Date('2026-11-05T12:00:00.000Z')
-  const picked = sortBySourceRank(fx.map((f) => ({
+  const picked = fx.map((f) => ({
     key: f.id,
     rank: judgeSlotRelease({
       evidence: evOf(f.id, f.capturedAt, f.posted), slotAt: slot, now: slot, hardGates: { ok: true, codes: [] }, assignment: 'pending', tieBreak: f.id,
     }).rank,
-  })), (x) => rankSignalOf(x.rank, x.key)).map((x) => x.key)
-  check('🔴 묶음 선택 순서(정본 정렬 · 판정 rank)가 발행 줄 순서와 같다',
+  })).sort(compareSupplyRank).map((x) => x.key)
+  check('🔴 묶음 선택 순서(`compareSupplyRank` · 판정 rank)가 발행 줄 순서와 같다',
     picked.join() === want.filter((id) => id !== 'unk').join(), `${picked.join()} vs ${want.join()}`)
   check('🔴 `selectAutoTargets` 는 순서를 따로 정하지 않고 정본 정렬 결과를 낸다 (정적)',
     /targets:\s*sortBySourceRank\(targets,\s*\(r\)\s*=>\s*sourceRankSignalOf\(r\.gateResults,\s*r\.id\)\)/

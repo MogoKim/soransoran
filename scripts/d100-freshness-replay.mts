@@ -22,7 +22,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
-  articleIdHashOf, kstDayOfWindow, rankSignalOf, sortBySourceRank, SOURCE_STATS_METHOD, SOURCE_STATS_METHOD_DAY, type SlotReleaseVerdict,
+  articleIdHashOf, compareReleaseRank, kstDayOfWindow, SOURCE_STATS_METHOD, SOURCE_STATS_METHOD_DAY, type SlotReleaseVerdict,
 } from '../src/lib/source-slot-release'
 import {
   EMPTY_HUMAN_DECISIONS, EMPTY_SOURCE_KEYS, preGenerationRelease, selectWorkset, type WorksetRow,
@@ -167,10 +167,11 @@ for (const name of names.filter((n) => /^supply-selection-trace-\d{8}-\d{6}\.jso
       } else if (st !== null && st.method !== SOURCE_STATS_METHOD) audit.exactWrongMethod += 1
     }
     // C. 참고 — 같은 기준 슬롯(첫 부족 슬롯)에서 eligible 인 seed 원천을 정본 순위로 세우고, 품질 성분이 정확히 같은 이웃 쌍
-    const ranked = slots.length === 0 ? [] : sortBySourceRank(rows
+    const ranked = slots.length === 0 ? [] : rows
       .map((r) => preGenerationRelease(r, slots[0]!, at))
       .filter((v) => v.verdict === 'eligible')
-      .map((v) => v.rank), (rk) => rankSignalOf(rk, ''))
+      .map((v) => v.rank)
+      .sort((a, b) => compareReleaseRank({ ...a, tieBreak: '' }, { ...b, tieBreak: '' }))
     let tied = 0
     for (let i = 1; i < ranked.length; i += 1) {
       const a = ranked[i - 1]!

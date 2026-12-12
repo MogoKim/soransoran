@@ -5,7 +5,7 @@
  *   P0-B1 부터 새 회차는 v2(`supply-selection-trace.ts`)만 쓴다. 이 파일은 **이미 남은 v1 기록을 계속 읽기 위해서만** 있다 —
  *   만드는 함수가 없다. 판정 · 요약 · shadow 재계산은 v1 이 쓰인 그대로다(손상 · 누락을 정상으로 읽지 않는다).
  */
-import { observationBucketOf } from './source-slot-release'
+import { compareReleaseRank, observationBucketOf } from './source-slot-release'
 
 /** v1 묶음 선택 단계 이름(그때의 `WORKSET_SELECT_STEPS`) — 읽기 검증에만 쓴다 */
 export const V1_SELECT_STEPS = [
@@ -180,12 +180,10 @@ export function summarizeTraceV1(cs: readonly TraceCandidateV1[], identityMissin
   }
 }
 
-/**
- * 🔴 v1 기록의 공급 순위 — v1 rank 에는 수집 시각이 없다. 그래서 정본 비교의 성분이 전부 같고(0) 해시 열쇠만 가른다.
- *    (2026-12-12 M3: 앞판은 `compareReleaseRank` 에 수집 시각 null 을 넘겨 같은 결과를 냈다 — 결과 그대로 열쇠만 남겼다)
- */
+/** 🔴 지금 공급 순위 그대로 — `compareReleaseRank`(마지막 열쇠만 해시) · 2026-10-19 창업자 결정 뒤 출처·주제 우대 없음 */
 const currentOrder = (a: TraceCandidateV1, b: TraceCandidateV1): number =>
-  (a.sourceHash < b.sourceHash ? -1 : a.sourceHash > b.sourceHash ? 1 : 0)
+  compareReleaseRank({ ...a.rank!, capturedAtMs: null, tieBreak: '' }, { ...b.rank!, capturedAtMs: null, tieBreak: '' })
+  || (a.sourceHash < b.sourceHash ? -1 : a.sourceHash > b.sourceHash ? 1 : 0)
 
 export function shadowOfV1(cs: readonly TraceCandidateV1[]): TraceShadowV1 {
   const pop = cs.filter((c) => c.edf !== 'NOT_REACHED' && c.rank !== null)

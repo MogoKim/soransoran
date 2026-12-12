@@ -68,21 +68,6 @@ export const SOURCE_AGE_LIMIT_HOURS = 72
  */
 export const CAPTURE_AGE_LIMIT_HOURS = 6
 
-const HOUR_MS = 3_600_000
-
-/**
- * 🔴 **자격 시계 — 하나다** (2026-12-12 M2 · 행동 0). 공개 자격의 시간 한도를 재는 자리는 전부 이 둘을 지난다 —
- *    슬롯 판정(`judgeSlotRelease`) · 이월 셈(`carryLoadableAt`) · 이월 기한(`CARRY_OVER_LOOKBACK_MS`) ·
- *    큐 읽기 범위(`queueReadFromOf`). 시계 시각은 수집 시각이다(이월 기한은 회차 id 시각 — 수집보다 늦으니 넓은 쪽이다).
- *    🔴 한도를 바꾸는 일은 이 한 자리다 — 부르는 쪽이 숫자를 다시 적지 않는다.
- */
-export const ELIGIBILITY_WINDOW_MS = CAPTURE_AGE_LIMIT_HOURS * HOUR_MS
-
-/** 🔴 시계 시각 `clockMs` 의 원천이 `atMs` 에 아직 자격 시계 안인가 — 끝은 열려 있다(한도 정각은 밖) */
-export function withinEligibilityWindow(clockMs: number, atMs: number): boolean {
-  return atMs - clockMs < ELIGIBILITY_WINDOW_MS
-}
-
 /**
  * 🔴 **허용 시계 오차 10분** — 게시 라벨은 분 단위(`15:32` · `방금 전`)이고 수집기 · DB · 러너 시계가 다르다.
  *    이 안쪽의 "미래" 는 오차로 본다. 이보다 크면 손상이다 — 추측으로 고치지 않는다.
@@ -96,6 +81,8 @@ export const SOURCE_CLOCK_SKEW_MS = 10 * 60_000
  *    🔴 가중치가 아니다 — 비교 모집단을 나누는 경계일 뿐이다.
  */
 export const OBSERVATION_AGE_EDGES_H: readonly number[] = [3, 6, 12, 24, SOURCE_AGE_LIMIT_HOURS]
+
+const HOUR_MS = 3_600_000
 
 // ─────────────────────────────────────────────────────────
 // 🔴 원문 증거 기록 (source-evidence-v1) — 스키마 변경 없이 `gateResults` 에 산다
@@ -787,7 +774,7 @@ export function judgeSlotRelease(i: SlotReleaseInput): SlotReleaseVerdict {
   rank.ageAtSlotH = sourceAgeHoursAt(oldest.getTime(), i.slotAt.getTime())
   if (!(youngestAgeH < SOURCE_AGE_LIMIT_HOURS)) return out('ineligible', 'SOURCE_TOO_OLD_AT_SLOT')
   // 🔴 수집 뒤 6시간 — 수집 시각은 한 점이다. 슬롯이 늦을수록 커지므로 시간이 풀지 않는다(구간의 unknown 보다 먼저 본다)
-  if (!withinEligibilityWindow(captured.getTime(), i.slotAt.getTime())) return out('ineligible', 'CAPTURED_TOO_OLD_AT_SLOT')
+  if (!(i.slotAt.getTime() - captured.getTime() < CAPTURE_AGE_LIMIT_HOURS * HOUR_MS)) return out('ineligible', 'CAPTURED_TOO_OLD_AT_SLOT')
   if (!(ageAtSlotH < SOURCE_AGE_LIMIT_HOURS)) return out('unknown', 'POSTED_WITHIN_DAY_AT_SLOT')
 
   // ④ 반응 증거 — 관측이 없으면 모른다 · 원천 상대로만 비교한다
@@ -871,19 +858,7 @@ export function sourceRankSignalOf(gateResults: unknown, tieBreak: string): Sour
   return { latestAtMs: captured instanceof Date ? captured.getTime() : null, tieBreak }
 }
 
-/**
- * 🔴 **판정 순위 → 정렬 입력** (2026-12-12 M3 · 행동 0) — 판정을 거친 자리(공급 묶음 · 발행 계획 · 관측)가
- *    `sortBySourceRank` 에 넘기는 값은 이것 하나로 만든다. 순서의 시각 성분을 고르는 자리가 여기 하나다.
- *    `tieBreak` 를 주면 판정의 열쇠 대신 그 열쇠로 가른다(공급 묶음은 원천 열쇠).
- */
-export function rankSignalOf(rank: ReleaseRank, tieBreak: string = rank.tieBreak): SourceRankSignal {
-  return { latestAtMs: rank.capturedAtMs, tieBreak }
-}
-
-/**
- * 🔴 **정본 정렬 — 원천 순서로 줄을 세우는 자리는 전부 이것을 부른다**(2026-12-12 M3).
- *    `compareReleaseRank` 로 세운다(최신 먼저 → 결정적 열쇠). 입력을 바꾸지 않는다.
- */
+/** 🔴 **정본 정렬** — `compareReleaseRank` 로 세운다(최신 먼저 → 결정적 열쇠). 입력을 바꾸지 않는다. */
 export function sortBySourceRank<T>(rows: readonly T[], signalOf: (row: T) => SourceRankSignal): T[] {
   const ranked = rows.map((row) => {
     const s = signalOf(row)
