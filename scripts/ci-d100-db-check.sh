@@ -82,6 +82,8 @@ npm run notifications:db-check
 npm run sitemap:db-check
 npm run persona:comment-loop-db-check
 npm run persona:followup-db-check
+# Persona 활동 시간 재생성 — dry-run write 0 · 백업 · --apply · 덮어쓰기 거부 · --restore 왕복(2026-12-11 리듬 P4)
+npm run persona:active-hours-regen-db-check
 npm run persona:autogen-db-check
 npm run persona:creative-db-check
 npm run persona:remediation-db-check

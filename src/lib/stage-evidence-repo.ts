@@ -12,7 +12,7 @@
  *             🔴 추가 댓글 표식만 있는 댓글은 `followup*` 로 따로 분류한다(`personaCommentProvenanceOf` · 2026-10-13)
  *    · 감사   그날 고른 감사 + 그날 글의 감사(postId·queueId 로 표본 소속 대조) — 판정이 끝났는가만 읽는다.
  *             결함·시한·재시도는 controller 품질 신호가 같은 표를 직접 본다
- *    · 수집   Queue `gateResults` 의 원문 증거 `capturedAt` — 수집에서 공개까지 걸린 시간의 출발점
+ *    · 게시   Queue `gateResults` 의 원문 증거 `postedAt`(정확한 ISO 만) — 게시에서 공개까지 걸린 시간의 출발점 (2026-12-12 A)
  *    · 도장   Queue `gateResults.release` — 발행 트랜잭션이 같은 트랜잭션에서 남긴 source-slot-v1 도장(조항 ⑦).
  *             🔴 도장 시각이 **그 글의 발행 기록 시각과 정확히 같아야** 증명이다(`publishEventAtOf` · `releaseStampCheck`)
  *    · 공개 시각 🔴 발행 기록(`PersonaActivityLog.createdAt` — 상한 정본과 같은 칸)이다. Post 시각을 쓰지 않는다
@@ -28,7 +28,7 @@ import type { RuntimeStage } from './scale-profile'
 import { isCalendarDate, type ValidatedStageDecision } from './stage-decision-contract'
 import { UNATTENDED_PUBLISH_DECIDED_BY } from './original-post-publish-tx'
 import { AUTO_DECIDER } from './auto-ready-v2'
-import { hotSourceByPost, isHotThread } from './persona-thread-hot'
+import { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost } from './persona-thread-source'
 import { machineReviewedByHuman } from './original-post-auto-publish'
 import { personaCommentProvenanceOf, type EvidencePost, type PostDecider, type StageEvidenceFacts } from './stage-evidence'
 import { publishEventAtOf, readSourceEvidence, releaseStampStatusOf } from './source-slot-release'
@@ -77,8 +77,9 @@ export async function readStageEvidenceFacts(db: PrismaClient, i: {
   })
   const queue = targetIds.length === 0 ? [] : await db.originalPostApprovalQueue.findMany({
     where: { createdPostId: { in: targetIds } },
-    // 🔴 `gateResults` 는 도장(`release`)과 수집 시각만 읽는다 — 원문 · 본문은 여기 없다
-    select: { id: true, createdPostId: true, status: true, decidedBy: true, gateResults: true },
+    // 🔴 `gateResults` 는 도장(`release`) · 수집 시각 · 원천 댓글 수만 읽는다 — 원문 · 본문은 여기 없다.
+    //    원천 댓글 수 칸은 러너 · 발행 트랜잭션과 같은 조회 모양(`THREAD_SOURCE_QUEUE_SELECT`)을 펼친다
+    select: { ...THREAD_SOURCE_QUEUE_SELECT, id: true, status: true, decidedBy: true },
   })
   /**
    * 🔴 **도장 사건 검증은 그 글의 모든 발행 기록으로 한다**(리뷰 후속 P0-A). 그날 기록만 넘기면 창 밖 두 번째 기록이
@@ -94,8 +95,8 @@ export async function readStageEvidenceFacts(db: PrismaClient, i: {
   const deciderOfPost = new Map<string, PostDecider>()
   const queueIdOfPost = new Map<string, string>()
   const postedAtOfPost = new Map<string, number>()
-  // 🔴 뜨거운 글 판독 재료 — 러너 · 발행 트랜잭션과 같은 판독(`persona-thread-hot`) · PUBLISHED 큐 행만. 재기만 한다(counts)
-  const hotSourceOf = hotSourceByPost(queue.filter((q) => q.status === 'PUBLISHED'))
+  // 🔴 원천 댓글 수 판독 재료 — 러너 · 발행 트랜잭션과 같은 판독(`persona-thread-source`) · PUBLISHED 큐 행만. 통과선(계획 달성률)의 분모가 된다
+  const threadSourceOf = threadSourceByPost(queue.filter((q) => q.status === 'PUBLISHED'))
   for (const q of queue) {
     if (q.status !== 'PUBLISHED') continue
     queueOf.set(q.createdPostId!, (queueOf.get(q.createdPostId!) ?? 0) + 1)
@@ -188,7 +189,7 @@ export async function readStageEvidenceFacts(db: PrismaClient, i: {
         provenance: c.commentOrigin === 'PERSONA' ? provenanceOf(c) : null,
       })),
       release: releaseOfPost.get(p.id) ?? 'MISSING',
-      hot: isHotThread(hotSourceOf.get(p.id) ?? null, publishedAtMs),
+      sourceComments: sourceCommentCountOf(threadSourceOf.get(p.id) ?? null),
     }
   })
 

@@ -10,7 +10,6 @@ import CommentIcon from '@/components/icons/CommentIcon'
 import { CommentStateBadge } from '@/components/features/ThreadNavProvider'
 import { BLOCKED_COMMENT, DELETED_COMMENT } from '@/lib/comment-policy'
 import { commentAnchorId, type CommentView } from '@/lib/comment-view'
-import { displayCommentLikes } from '@/lib/display-counts'
 
 /**
  * 댓글 한 개 — 원댓글이든 답글이든 같은 컴포넌트다.
@@ -32,6 +31,7 @@ export default function CommentItem({
   currentUserId,
   isLoggedIn,
   isLiked,
+  shownLikes,
 }: {
   comment: CommentView
   boardSlug: string
@@ -41,6 +41,8 @@ export default function CommentItem({
   isLoggedIn: boolean
   /** 이 사람이 이 댓글에 이미 공감했는가 */
   isLiked: boolean
+  /** 보이는 공감 — CommentSection 이 한 번 계산한 값. 여기서 다시 계산하지 않는다(공감순 · 문턱과 같은 값이어야 한다) */
+  shownLikes: number
 }) {
   const replyLine = comment.replyTo ? <ReplyTargetLink fromId={comment.id} target={comment.replyTo} /> : null
 
@@ -81,7 +83,7 @@ export default function CommentItem({
         <CommentLikeButton
           commentId={comment.id}
           likeCount={comment.likeCount}
-          addedLikes={displayCommentLikes(comment.id, comment.createdAt, comment.likeCount, new Date()) - comment.likeCount}
+          addedLikes={shownLikes - comment.likeCount}
           isLiked={isLiked}
           isLoggedIn={isLoggedIn}
         />

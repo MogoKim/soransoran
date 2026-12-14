@@ -88,8 +88,8 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 대체 순서에 반박', file: 'followup',
     from: "(['other', 'question', 'empathy', 'experience'] as const)", to: "(['other', 'question', 'empathy', 'experience', 'rebuttal'] as const)" },
   // ── ⑧ 계획 소급 0 ──
-  { name: '🔴 크기 씨앗을 바꾼다(열린 글 소급)', file: 'plan',
-    from: "const size = pick(cdf, unitOf('plan-size', postId))", to: "const size = pick(cdf, unitOf('plan-size-c2', postId))" },
+  { name: '🔴 크기 식을 바꾼다(열린 글 소급)', file: 'plan',
+    from: '  const size = threadSizeOf(sourceComments)\n', to: '  const size = threadSizeOf(sourceComments === null ? null : sourceComments + 1)\n' },
   { name: '🔴 자리 순서 씨앗을 바꾼다', file: 'plan', from: "unitOf('plan-order', postId, k, String(n))", to: "unitOf('plan-order-c2', postId, k, String(n))" },
   // ── ⑨ 비용 모양 ──
   { name: '🔴 호출 모양을 옛 1,400 으로', file: 'cost', from: 'inputTokens: 1_510', to: 'inputTokens: 1_400' },
