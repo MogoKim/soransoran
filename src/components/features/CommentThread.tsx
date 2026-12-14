@@ -17,6 +17,7 @@ export default function CommentThread({
   currentUserId,
   isLoggedIn,
   likedCommentIds,
+  shownLikes,
 }: {
   thread: ThreadView
   boardSlug: string
@@ -24,6 +25,8 @@ export default function CommentThread({
   currentUserId?: string
   isLoggedIn: boolean
   likedCommentIds: Set<string>
+  /** 보이는 공감 — CommentSection 이 한 번 계산한 값(정렬 · 문턱과 같은 값). 없는 id 는 실제 값 그대로 그린다 */
+  shownLikes: Map<string, number>
 }) {
   const item = (c: ThreadView['root']) => (
     <CommentItem
@@ -33,6 +36,7 @@ export default function CommentThread({
       currentUserId={currentUserId}
       isLoggedIn={isLoggedIn}
       isLiked={likedCommentIds.has(c.id)}
+      shownLikes={shownLikes.get(c.id) ?? c.likeCount}
     />
   )
   const root = thread.root

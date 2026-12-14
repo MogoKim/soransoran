@@ -12,7 +12,7 @@
  *
  * 식 (단계 S = 다음 단계 · 직전 단계 P = 실측 단계)
  * ```
- *   dailyCount · runMax · perPersonaDailyMax(S) = `deriveCommentScale`(하루 목표 글(S) · 글당 목표 평균 · 계약 유효 Persona)
+ *   dailyCount · runMax · perPersonaDailyMax(S) = `deriveCommentScale`(하루 목표 글(S) · 글당 평균(입력) · 계약 유효 Persona)
  *   usdPerAccepted(P)     = P 증명일 추가 댓글 정산 USD 합 / 그날 실제 발행된 추가 댓글 수           — 실패 · 버린 요청 비용 포함
  *   dailyUsd(S)           = dailyCount(S) × usdPerAccepted(P)                                       — 0.0001 USD 올림(표기)
  *   첫 댓글 예산          = 하루 목표 글(S) × (P 첫 댓글 정산 USD 합 / P 실제 공개 첫 댓글 수)
@@ -22,7 +22,6 @@
  * ```
  */
 import { FOLLOWUP_PROFILE_VERSION, validateFollowupProfile, type FollowupProfile } from './persona-comment-followup'
-import { threadMeanSizeAt } from './persona-thread-target'
 
 /**
  * 🔴 **댓글 규모의 계산식 — 하루 편수 · 글당 목표 댓글 · Persona 수에서 상한을 전부 계산한다** (2026-11-19 밤 1)
@@ -31,7 +30,10 @@ import { threadMeanSizeAt } from './persona-thread-target'
  *   아무도 몰랐다. 상한은 이 함수 하나가 계산하고, 운영 값(DB `Persona.dailyCap/weeklyCap` · 호스트 승인 profile)은 이 값을 옮겨 적는다.
  *   순수 함수다. DB · 파일 · env · 시각 조회 0.
  *
- * 식 (P = 하루 편수 · C = 글당 목표 평균(`persona-thread-target`) · N = 보통 Persona + 조용한 Persona × 배율 · H = 여유)
+ * 식 (P = 하루 편수 · C = 글당 평균 댓글 수 · N = 보통 Persona + 조용한 Persona × 배율 · H = 여유)
+ *   🔴 C 는 **부르는 쪽이 넘기는 입력**이다(기본값 없음 · 2026-12-11 리듬 P1). 글당 댓글 수가 원천 댓글 수 그대로가 된 뒤로
+ *      코드에 「글당 목표 평균」이 없다 — 원천 분포의 평균(12-11 2판 §2: 선정 글 398 · k=1 · 상한 20 → 6.4 ·
+ *      12-15 dry-run 에서 적재 때 관측으로 다시 잰다)을 넣는다. 호스트 profile 을 다시 낼 때도 같은 값을 쓴다.
  * ```
  *   하루 댓글 D               = P × C                   (첫 댓글 포함 — Persona 상한은 댓글 전부를 센다)
  *   하루 추가 댓글 F          = P × (C − 1)
@@ -67,13 +69,13 @@ export function deriveCommentScale(i: {
   personas: { normal: number; quiet: number }
   /** 하루 댓글 러너 회차(`COMMENT_RUNNER_SLOTS.length`) */
   runsPerDay: number
-  /** 글당 목표 평균 — 기본은 지금 효력이 있는 줄 */
-  meanSize?: number
+  /** 🔴 글당 평균 댓글 수(첫 댓글 포함) — 원천 분포의 평균. 기본값 없음 */
+  meanSize: number
   /** 실측 — 호출 한 번 USD · 호출 대비 적재율. 모르면 null(USD 칸이 null) */
   usdPerCall?: number | null
   acceptRate?: number | null
 }): CommentScale {
-  const C = i.meanSize ?? threadMeanSizeAt(null)
+  const C = i.meanSize
   const N = i.personas.normal + i.personas.quiet * QUIET_PERSONA_SHARE
   const D = i.dailyPosts * C
   const F = i.dailyPosts * (C - 1)
@@ -146,16 +148,16 @@ export function deriveFollowupProfile(i: {
   /** 댓글 장부 하루 상한(USD) — 모르면 null */
   commentDailyUsdCap: number | null
   /**
-   * 글당 목표 평균 — 기본은 지금 효력이 있는 줄(`deriveCommentScale` 기본값). 지난 단계의 산출을 다시 잴 때는 그때의 줄을 넘긴다
-   * (2026-11-25 밤 4: 평균 7 줄을 덧붙이자 D20 역사 fixture 가 새 평균으로 다시 재져 깨졌다 — `d20-readiness-check`)
+   * 🔴 글당 평균 댓글 수(첫 댓글 포함) — `deriveCommentScale` 의 C. 기본값 없음(부르는 쪽이 원천 분포 평균 또는 그때의 값을 넘긴다)
+   * (2026-11-25 밤 4: 기본값이 「지금 줄」이던 때 평균 7 줄을 덧붙이자 D20 역사 fixture 가 새 평균으로 다시 재져 깨졌다 — `d20-readiness-check`)
    */
-  meanSize?: number
+  meanSize: number
 }): FollowupDerive {
   const codes = new Set<FollowupDeriveCode>()
   const counts: Record<string, number> = {}
   const scale = i.contractValidPersonas === null || !(i.contractValidPersonas > 0) ? null : deriveCommentScale({
     dailyPosts: i.targetDailyPosts, personas: { normal: i.contractValidPersonas, quiet: 0 }, runsPerDay: i.commentRunsPerDay,
-    ...(i.meanSize === undefined ? {} : { meanSize: i.meanSize }),
+    meanSize: i.meanSize,
   })
   const dailyCount = scale?.followup.dailyCount ?? 0
   counts.dailyCount = dailyCount

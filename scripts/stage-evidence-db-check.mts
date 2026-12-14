@@ -52,8 +52,8 @@ import {
 import { currentQualityContract } from '../src/lib/quality-contract'
 import { observeJob } from './lib/runner-health.mjs'
 import { consecutivePassDays } from '../src/lib/stage-ladder'
-import { LADDER_RULE, commentDepthFloorOf } from '../src/lib/ladder-table'
-import { THREAD_SIZE_CAP, threadMeanSizeAt, threadSizeMaxOf } from '../src/lib/persona-thread-target'
+import { LADDER_RULE } from '../src/lib/ladder-table'
+import { THREAD_SIZE_CAP, threadSizeOf } from '../src/lib/persona-thread-target'
 import { unresolvedDefectCount } from '../src/lib/auto-ready-repo'
 import { judgeSlotRelease, publishEventAtOf, releaseStampOf, releaseStampStatusOf, RELEASE_STAMP_KEY } from '../src/lib/source-slot-release'
 import { fakeEvidenceGate } from './lib/fake-source-evidence.mjs'
@@ -187,8 +187,8 @@ let seq = 0
  * 🔴 **발행 트랜잭션이 남기는 모양 그대로의 gateResults** — 원문 증거 + 그 시각 정본 판정의 도장(source-slot-v1).
  *    도장은 손으로 적지 않는다: 같은 증거를 `judgeSlotRelease` 에 넣어 나온 판정을 `releaseStampOf` 로 옮긴다.
  */
-const publishedGate = (t: Date, id: string): Record<string, unknown> => {
-  const ev = fakeEvidenceGate(t, { id })
+const publishedGate = (t: Date, id: string, sourceComments?: number | null): Record<string, unknown> => {
+  const ev = fakeEvidenceGate(t, { id, ...(sourceComments === undefined ? {} : { responseComments: sourceComments }) })
   const v = judgeSlotRelease({ gateResults: ev, slotAt: t, now: t, hardGates: { ok: true, codes: [] }, assignment: { ok: true }, tieBreak: id })
   return { ...ev, [RELEASE_STAMP_KEY]: releaseStampOf(v) }
 }
@@ -208,16 +208,14 @@ async function rawRow(capturedAt: Date): Promise<string> {
 type Seeded = { posts: string[]; authors: string[]; commenters: string[]; comments: string[]; logs: string[]; queues: string[] }
 
 /**
- * 🔴 **글당 댓글 수(첫 댓글 포함)는 그 글 공개 시각의 정본 통과선에서 낸다** — 숫자를 박지 않는다.
- *    통과선 = `commentDepthFloorOf(threadMeanSizeAt(공개 시각))`, 그 선에 닿는 가장 작은 정수다(판정의 `below` 와 같은 1e-9).
- *    앞판은 6(첫 1 + 추가 5)을 박아 두었다 — `THREAD_TARGETS` 에 11-26 줄(평균 7 · 통과선 6.3)이 붙자
- *    증거 날짜가 그 줄을 넘은 날(11-27)부터 깨끗한 하루가 COMMENT_DEPTH_SHORT 가 됐다(11-28 사슬).
+ * 🔴 **글당 댓글 수(첫 댓글 포함)는 그 글의 계획에서 낸다** — 계획 = 원천 댓글 수 그대로(`threadSizeOf` · 리듬 P1).
+ *    원천 댓글 수는 큐 행 `gateResults.sourceEvidence` 의 목록 관측에 싣는다 — 판정은 repo 가 그 행에서 다시 읽는다.
+ *    깨끗한 하루 = 글마다 계획을 다 채운다(달성률 100%). 옛 판(공개 시각의 목표 평균 줄 · 11-28 사슬)은 지웠다.
  */
-const passingDepthAt = (publishedAt: Date): number =>
-  Math.ceil(commentDepthFloorOf(threadMeanSizeAt(publishedAt.getTime())) - 1e-9)
-/** 그날 깨끗한 하루의 글당 댓글 평균 — 판정과 같은 반올림(`round2`) */
-const depthAvgOf = (day: string): number =>
-  Math.round((slotsOf(day).reduce((n, t) => n + passingDepthAt(t), 0) / slotsOf(day).length) * 100) / 100
+const DAY_SOURCE_COMMENTS = 6
+const DAY_PLAN = threadSizeOf(DAY_SOURCE_COMMENTS)
+/** 그날 깨끗한 하루의 글당 댓글 평균 — 글마다 계획 그대로 */
+const depthAvgOf = (_day: string): number => DAY_PLAN
 
 /**
  * 🔴 하루 — 무인 발행 3건(자동 READY 도장 행) · 글마다 5분 뒤 다른 Persona 첫 댓글 1건 + 서로 다른 화자의 추가 댓글
@@ -225,7 +223,8 @@ const depthAvgOf = (day: string): number =>
  *    기본값이면 수와 결의 통과선을 넘는 하루다.
  */
 async function seedDay(n = 3, decidedBy: string | null = AUTO_DECIDER, day: string = D,
-  depthOf: (publishedAt: Date) => number = passingDepthAt): Promise<Seeded> {
+  depthOf: (plan: number, i: number) => number = (plan) => plan,
+  sourceOf: (i: number) => number | null = () => DAY_SOURCE_COMMENTS): Promise<Seeded> {
   const DAY_SLOTS = slotsOf(day)
   const s: Seeded = { posts: [], authors: [], commenters: [], comments: [], logs: [], queues: [] }
   for (let i = 0; i < n; i += 1) {
@@ -240,7 +239,7 @@ async function seedDay(n = 3, decidedBy: string | null = AUTO_DECIDER, day: stri
     })
     const q = await prisma.originalPostApprovalQueue.create({
       data: { sourceRawContentId: await rawRow(t), status: 'PUBLISHED', draftTitle: `저녁 산책 ${i}`, draftBody: `동네 한 바퀴 ${i}`,
-        gateVerdict: 'PASS', gateResults: publishedGate(t, `ev-${seq}-${i}`) as never, promptVersion: AUTOFILL_PROMPT_VERSION, model: AUTOFILL_MODEL,
+        gateVerdict: 'PASS', gateResults: publishedGate(t, `ev-${seq}-${i}`, sourceOf(i)) as never, promptVersion: AUTOFILL_PROMPT_VERSION, model: AUTOFILL_MODEL,
         decidedBy, dedupKey: `ev-${seq}-${i}`, createdPostId: post.id, matchedPersonaId: author },
       select: { id: true },
     })
@@ -253,7 +252,7 @@ async function seedDay(n = 3, decidedBy: string | null = AUTO_DECIDER, day: stri
         personaId: commenter, createdAt: new Date(t.getTime() + 5 * MIN) },
       select: { id: true },
     })
-    for (let k = 0; k < depthOf(t) - 1; k += 1) await followupComment(post.id, null, new Date(t.getTime() + (k + 2) * 15 * MIN))
+    for (let k = 0; k < depthOf(threadSizeOf(sourceOf(i)), i) - 1; k += 1) await followupComment(post.id, null, new Date(t.getTime() + (k + 2) * 15 * MIN))
     s.posts.push(post.id); s.authors.push(author); s.commenters.push(commenter); s.comments.push(c.id); s.logs.push(log.id); s.queues.push(q.id)
   }
   if (n > 0 && decidedBy === AUTO_DECIDER) {
@@ -297,23 +296,48 @@ try {
   check('편수 3 · 자동 target 3 · 첫 댓글 3 · 감사 기대 ceil(3×20%)=1 · 표본 1', base.counts.published === 3 && base.counts.autoTargets === 3
     && base.counts.firstCommentOk === 3 && base.counts.auditExpected === 1
     && base.counts.auditSampled === 1, JSON.stringify(base.counts))
-  check(`🟢 결 — 글당 댓글 ${depthAvgOf(D)}(그 글 공개 시각의 통과선 ${base.counts.commentDepthFloor} 에 닿는 수) · 타인 3명 3편 · 수집 시각을 큐 행에서 읽었다`,
-    base.counts.commentDepthAvg === depthAvgOf(D) && base.counts.threeVoicesPosts === 3 && base.counts.collectKnown === 3, JSON.stringify(base.counts))
-  check('fixture 전제 — 글당 댓글 수가 그 줄의 크기 상한 · 글당 구조 상한(`THREAD_SIZE_CAP`) 안이다(실제 러너보다 강하지 않다)',
-    SLOTS.every((t) => passingDepthAt(t) <= threadSizeMaxOf(threadMeanSizeAt(t.getTime())) && passingDepthAt(t) <= THREAD_SIZE_CAP),
-    SLOTS.map((t) => `${passingDepthAt(t)}/${threadSizeMaxOf(threadMeanSizeAt(t.getTime()))}/${THREAD_SIZE_CAP}`).join(' '))
+  check(`🟢 결 — 글당 댓글 ${depthAvgOf(D)} · 계획 ${3 * DAY_PLAN}(원천 수를 큐 행에서 읽었다) · 달성 100% · 타인 3명 3편 · 수집 시각을 큐 행에서 읽었다`,
+    base.counts.commentDepthAvg === depthAvgOf(D) && base.counts.commentPlanned === 3 * DAY_PLAN && base.counts.commentAttainment === 1
+    && base.counts.threeVoicesPosts === 3 && base.counts.collectKnown === 3, JSON.stringify(base.counts))
+  check('fixture 전제 — 글당 댓글 수가 그 글의 계획 · 글당 구조 상한(`THREAD_SIZE_CAP`) 안이다(실제 러너보다 강하지 않다)',
+    DAY_PLAN <= THREAD_SIZE_CAP, `${DAY_PLAN}/${THREAD_SIZE_CAP}`)
   check('🟢 그 하루는 열린 단계 d3 의 연속 통과 1일이다', consecutivePassDays(TODAY, 'd3', [{ decision: dec, evidence: base }]) === 1)
   {
-    // 🔴 글당 댓글 미달 — 글마다 정본 통과선에 닿는 수보다 하나 적다. 다른 축은 그대로 통과선 위다
+    // 🔴 글당 댓글 미달 — 글마다 계획보다 하나 적다(15/18 = 83%). 다른 축은 그대로 통과선 위다
     await wipe()
     const dShort = await storeDecision(TRIAL_D3)
-    await seedDay(3, AUTO_DECIDER, D, (t) => passingDepthAt(t) - 1)
+    await seedDay(3, AUTO_DECIDER, D, (plan) => plan - 1)
     const v = await verdictOf(dShort)
-    const floorD = Math.round(commentDepthFloorOf(SLOTS.reduce((n, t) => n + threadMeanSizeAt(t.getTime()), 0) / SLOTS.length) * 100) / 100
-    check('🔴 글당 댓글이 공개 시각 통과선 바로 아래 → COMMENT_DEPTH_SHORT 하나만(타인 3명 · 첫 댓글은 그대로 통과) · 통과선은 그 글들의 줄',
+    check('🔴 계획 달성률 90% 아래 → COMMENT_DEPTH_SHORT 하나만(타인 3명 · 첫 댓글은 그대로 통과)',
       v.verdict === 'FAIL' && v.codes.length === 1 && has(v, 'COMMENT_DEPTH_SHORT') && v.counts.threeVoicesPosts === 3
-      && v.counts.firstCommentOk === 3 && v.counts.commentDepthFloor === floorD,
+      && v.counts.firstCommentOk === 3 && v.counts.commentPlanned === 3 * DAY_PLAN && v.counts.personaComments === 3 * (DAY_PLAN - 1),
       `${v.verdict} ${v.codes.join(',')} ${JSON.stringify(v.counts)}`)
+  }
+  {
+    // 🔴 반례(리듬 P1) — 큰 계획 글(원천 18 → 계획 18)이 옛 평균만큼(6)만 채웠다. 글당 평균 6 은 옛 통과선을 넘지만
+    //    계획 달성률은 18/30 = 60% → COMMENT_DEPTH_SHORT. 계획(분모)은 repo 가 큐 행에서 읽은 원천 수다
+    const BIG = 18
+    await wipe()
+    const dBig = await storeDecision(TRIAL_D3)
+    await seedDay(3, AUTO_DECIDER, D, (plan) => Math.min(plan, DAY_PLAN), (i) => (i === 2 ? BIG : DAY_SOURCE_COMMENTS))
+    const v = await verdictOf(dBig)
+    check(`🔴 큰 계획 글(원천 ${BIG} · 계획 ${threadSizeOf(BIG)} ≥ 15)을 평균만큼만 채움 → 달성 ${2 * DAY_PLAN + DAY_PLAN}/${2 * DAY_PLAN + threadSizeOf(BIG)} → COMMENT_DEPTH_SHORT 하나만`,
+      threadSizeOf(BIG) >= 15 && v.verdict === 'FAIL' && v.codes.length === 1 && has(v, 'COMMENT_DEPTH_SHORT')
+      && v.counts.commentPlanned === 2 * DAY_PLAN + threadSizeOf(BIG) && v.counts.personaComments === 3 * DAY_PLAN,
+      `${v.verdict} ${v.codes.join(',')} ${JSON.stringify(v.counts)}`)
+    // 🟢 같은 큰 계획 글을 16 까지 채우면 28/30 = 93% → PASS(큰 글이 분모에 들어가도 막히는 것은 미달뿐이다)
+    await wipe()
+    const dBigOk = await storeDecision(TRIAL_D3)
+    await seedDay(3, AUTO_DECIDER, D, (plan, i) => (i === 2 ? plan - 2 : plan), (i) => (i === 2 ? BIG : DAY_SOURCE_COMMENTS))
+    const ok = await verdictOf(dBigOk)
+    check('🟢 큰 계획 글을 계획 − 2 까지 채움 → 달성 93% → PASS', ok.verdict === 'PASS' && ok.counts.commentPlanned === 2 * DAY_PLAN + threadSizeOf(BIG),
+      `${ok.verdict} ${ok.codes.join(',')} ${JSON.stringify(ok.counts)}`)
+    // 🔴 원천 수 모름(관측 없음) → 계획 1 — 분모가 커지지 않는다(모름을 큰 계획으로 읽지 않는다)
+    await wipe()
+    const dNull = await storeDecision(TRIAL_D3)
+    await seedDay(3, AUTO_DECIDER, D, (plan) => plan, (i) => (i === 2 ? null : DAY_SOURCE_COMMENTS))
+    const vn = await verdictOf(dNull)
+    check('🔴 원천 수 모름 글 → 계획 1 · 분모 13', vn.counts.commentPlanned === 2 * DAY_PLAN + 1, `${vn.verdict} ${JSON.stringify(vn.counts)}`)
   }
 
   console.log('\n② 행 하나씩 비틀면 PASS 가 아니다')
@@ -389,8 +413,8 @@ try {
     const { d } = await thread(4)
     const v = await verdictOf(d)
     check('🟢 자동 첫 댓글 1 + 추가 답글 4 → PASS', v.verdict === 'PASS', `${v.verdict} ${v.codes.join(',')}`)
-    const numerator = SLOTS.reduce((n, t) => n + passingDepthAt(t), 0) + 4
-    check(`그때 counts — 첫 댓글 3 · 글당 댓글의 분자 ${numerator}(글마다 공개 시각 통과선에 닿는 수 + 답글 4) · 수동 0 · 대화 감사 PASS`,
+    const numerator = SLOTS.length * DAY_PLAN + 4
+    check(`그때 counts — 첫 댓글 3 · 글당 댓글의 분자 ${numerator}(글마다 계획 + 답글 4) · 수동 0 · 대화 감사 PASS`,
       v.counts.firstCommentOk === 3 && v.counts.personaComments === numerator
       && v.counts.manualPersonaOnTargets === 0 && v.conversation?.verdict === 'PASS', `${JSON.stringify(v.counts)} ${JSON.stringify(v.conversation)}`)
   }

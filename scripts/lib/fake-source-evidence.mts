@@ -34,6 +34,8 @@ export function fakeSourceEvidence(at: Date, opts: {
    *    게시 시각은 목록보다 앞이어야 한다(부르는 쪽이 지킨다 — 어기면 판정이 POSTED_AFTER_CAPTURE 로 막는다).
    */
   capturedAt?: Date
+  /** 🔴 목록 관측 댓글 수 — 대화 크기(원천 × k)를 시험할 때만 준다(기본 8 · `null` 이면 모름) */
+  responseComments?: number | null
 } = {}): SourceEvidenceRecord {
   const ageH = opts.ageH ?? 6
   const posted = opts.postedAt instanceof Date ? opts.postedAt : new Date(at.getTime() - ageH * H)
@@ -44,7 +46,7 @@ export function fakeSourceEvidence(at: Date, opts: {
   return buildSourceEvidence({
     postedAt: opts.postedAt === null ? null : posted.toISOString(), listedAt: listed.toISOString(), capturedAt: captured.toISOString(),
     sourceSite: site, sourceArticleId: opts.id ?? 'fixture', dedupKey: `${site}|${opts.id ?? 'fixture'}`,
-    response: { views: 200, comments: 8, listRank: 2, listPage: 1, observedAt: listed.toISOString() },
+    response: { views: 200, comments: opts.responseComments === undefined ? 8 : opts.responseComments, listRank: 2, listPage: 1, observedAt: listed.toISOString() },
     observations: [],
     sourceStats: {
       basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: site, bucket: '<3h', n: 10, commentsPct: opts.commentsPct ?? 0.7, viewsPct: 0.6,

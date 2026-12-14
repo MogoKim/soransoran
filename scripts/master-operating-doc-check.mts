@@ -374,11 +374,14 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     && d100Goal.includes('부모 댓글을 가리키는 실제 스레드 행')
     && d100Goal.includes('모든 글을 상한으로 채우지 않는다')
     && d100Goal.includes('답글로 최대 3회')])
-  out.push(['canon §5.2 가 글마다의 대화 계획(목표 평균 · 마감에서 역산한 간격 · 자리 종류 셋)과 글쓴이 아닌 사람 두 번까지를 적는다',
-    ['### 5.2 대화 계획', '**글당 목표 평균**', '**대화 마감**', '줄을 **덧붙인다**', '자리 종류는 셋이다', '대화 마감에서 역산한다',
+  out.push(['canon §5.2 가 글마다의 대화 계획(원천 수 · 마감에서 역산한 간격 · 자리 종류 셋 · 타인 3명 분모)과 글쓴이 아닌 사람 두 번까지를 적는다',
+    ['### 5.2 대화 계획', '**글당 Persona 댓글 수(첫 댓글 포함) = 그 글 원천의 댓글 수 그대로**', '**적재 때 저장된 관측**', '**대화 마감**',
+      '§6 의 「타인 3명」은 계획이 3명을 세울 수 있는 글만 분모로 센다', '자리 종류는 셋이다', '대화 마감에서 역산한다',
       '글쓴이 아닌 Persona 는 한 글에 두 번까지 말한다', '새 댓글을 두 번 달지 않는다', '한 댓글에는 답이 하나만 달린다',
       '한 후보의 실패가 글을 멈추지 않는다', '`src/lib/persona-thread-target.ts`'].every((t) => d100Goal.includes(t))
-    && !d100Goal.includes('같은 글에서 한 번만 말한다') && !/대화 hook만 대상|첫 댓글도 대화 기능을 쓴다/.test(d100Goal)])
+    && !d100Goal.includes('같은 글에서 한 번만 말한다') && !/대화 hook만 대상|첫 댓글도 대화 기능을 쓴다/.test(d100Goal)
+    // 🔴 지운 옛 판(12-14 · #993) — 목표 평균 줄 · 뜨거운 글 칸이 현재 정책 문장으로 되살아나지 않는다(§11 대체 표 한 줄은 역사)
+    && !d100Goal.includes('**글당 목표 평균**') && !d100Goal.includes('**뜨거운 글**') && !d100Goal.includes('같은 판독**(`src/lib/persona-thread-hot.ts`)')])
   out.push(['canon §5.2 가 추가 댓글의 일상 경험 허용과 막는 것 넷을 적고 첫 댓글은 제외한다',
     ['가벼운 일상 경험을 자기 이야기로 말해도 된다', '막는 것은 넷뿐이다', '의료 사실', '갱년기를 자기 일로', '부부 사이가 틀어진 일',
       '설정 모순', '첫 댓글은 이 허용을 받지 않는다'].every((t) => d100Goal.includes(t))])
@@ -418,13 +421,15 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
   out.push(['North Star와 canon이 조회수·공감 초기 보정의 결정 다섯 줄을 같은 문장으로 적고 "구현됨"과 실제 값 분리를 밝힌다',
     [northStar, d100Goal].every((body) => ['대상은 글의 조회수와, 글·댓글의 공감 수다.',
       '글의 나이와 댓글 수에 맞춰 자연스럽게 늘어나는 값을 실제 값에 더해 보여 준다.', '회원 약 1만 명에서 끈다.',
-      '실제 값은 내부에 따로 남기고, 순위와 North Star 지표에는 넣지 않는다.',
+      '더해 보여 주는 값은 North Star 지표 · 내부 보고 · 단계 증거에 넣지 않는다. 화면 안의 순서(댓글 공감순)는 보이는 숫자와 같은 값으로 선다 — 숫자와 순서가 어긋나는 것이 먼저 가짜로 보인다.',
       '접속자 수 · "지금 N명 보는 중" 같은 실시간 표시는 하지 않는다.',
       '결정됨 · 구현됨(2026-12-03 전환 · `src/lib/display-counts.ts`) — 화면의 조회수·공감은 실제 값에 더한 값이고, 내부 원장·보고·단계 증거는 실제 값만 쓴다.'].every((t) => body.includes(t)))
-    && [northStar, d100Goal].every((body) => !body.includes('아직 구현 전 — 지금 화면의 숫자는 실제 열람·노출이다'))])
+    && [northStar, d100Goal].every((body) => !body.includes('아직 구현 전 — 지금 화면의 숫자는 실제 열람·노출이다'))
+    // 2026-12-12 D9 — 옛 문장(「순위와 North Star 지표에는 넣지 않는다」)은 댓글 공감순과 부딪혀 지웠다. 되살아나면 FAIL
+    && [northStar, d100Goal].every((body) => !body.includes('실제 값은 내부에 따로 남기고, 순위와 North Star 지표에는 넣지 않는다.'))])
   out.push(['canon 이 더해 보여 주는 값을 실제 값 원장·순위·North Star·단계 증거에 섞는 것과 실시간 표시를 금지한다',
     d100Goal.includes('더해 보여 주는 값을 실제 값 원장에 쓰지 않는다')
-    && d100Goal.includes('실제 값 원장·순위·North Star 지표·단계 증거에 섞기')
+    && d100Goal.includes('실제 값 원장·글 순위·North Star 지표·단계 증거에 섞기')
     && d100Goal.includes('같은 실시간 표시 만들기')
     && d100Goal.includes('홈·베스트 순위를 올리지 않는다')])
   out.push(['NORTH-STAR 가 Persona · 봇 · 운영자 활동을 North Star 에서 제외한다',
@@ -697,7 +702,7 @@ check('canon 이 routine 기계 초안 사람 검토를 자동 READY·품질 격
 check('현재 실행이 조회수·공감 초기 보정을 구현됨(2026-12-03)으로 두고 실시간 표시·순위 혼입을 금지한다',
   /^\| VIEWS \| 조회수·공감 초기 보정\(2026-11-18 창업자 결정 · 구현됨 2026-12-03/m.test(currentLive)
   && currentLive.includes('접속자 수·실시간 표시')
-  && currentLive.includes('더한 값을 순위·North Star 에 넣기'))
+  && currentLive.includes('더한 값을 글 순위·North Star 에 넣기'))
 check('🔴 canon 이 Persona 300+ 를 주간 게시 편수 산식으로 정당화하지 않는다',
   !/주\s*\d+\s*(건|편)씩 맡으면/.test(d100Goal)
   && d100Goal.includes('주간 게시 상한은 집중을 막는 안전 상한이지 고정 생산 목표가 아니다'))

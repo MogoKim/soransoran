@@ -31,6 +31,7 @@ import { costAttributionOf, type CostFate } from '../src/lib/ready-fate'
 import { SUPPLY_JIT_CONTRACT } from '../src/lib/supply-intent'
 import { costEpochDiagnosticOf, noReadyBreakdownOf } from '../src/lib/supply-cost-diagnostics'
 import { judgeCommentVitality, type VitalityComment, type VitalityPost } from '../src/lib/comment-vitality'
+import { COMMUNITY_BOARD_TYPES } from '../src/lib/board-registry'
 import { RUNNER_GRID, costDiagnosticsOf } from './lib/stage-preflight-facts.mjs'
 
 let pass = 0
@@ -140,7 +141,7 @@ console.log('\n③ 증거 — 자동 target 글의 수동 Persona 댓글')
     const T0 = Date.parse(`${kstDate}T09:30:00+09:00`)
     const post = (i: number, o: Partial<EvidencePost> = {}): EvidencePost => ({
       postId: `p-${i}`, queueId: `q-${i}`, publishedAtMs: T0 + i * 4 * HOUR, unattended: true, queueRows: 1, publishLogs: 1,
-      authorPersonaId: `author-${i}`, decider: 'auto', release: 'STAMPED_ELIGIBLE',
+      authorPersonaId: `author-${i}`, decider: 'auto', release: 'STAMPED_ELIGIBLE', sourceComments: 1,
       personaComments: [{ personaId: `c-${i}`, createdAtMs: T0 + i * 4 * HOUR + 5 * MIN, topLevel: true, provenance: 'auto' }],
       ...o,
     })
@@ -298,7 +299,8 @@ console.log('\n⑤ 댓글 vitality — 결과값 · 불변식')
   const cli = readFileSync('scripts/comment-vitality.mts', 'utf8')
   check('🔴 CLI 는 읽기만 한다 — create/update/delete/upsert/$executeRaw 0 · 매거진 제외',
     !/\.(create|createMany|update|updateMany|delete|deleteMany|upsert)\(|\$executeRaw|\$queryRaw/.test(cli)
-    && /boardType: \{ in: \['MENOPAUSE', 'FREE'\] \}/.test(cli))
+    // 🔴 게시판 정본 표(170d0a4a) 뒤로 CLI 는 커뮤니티 게시판 목록을 정본에서 받는다 — 그 목록에 매거진이 없어야 한다
+    && /boardType: \{ in: \[\.\.\.COMMUNITY_BOARD_TYPES\] \}/.test(cli) && !(COMMUNITY_BOARD_TYPES as readonly string[]).includes('MAGAZINE'))
 }
 
 // ─────────────────────────────────────────────────────────
