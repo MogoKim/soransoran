@@ -9,6 +9,9 @@
  *
  * 🔴 카페마다 수집기 프로세스를 새로 띄운다 — 한 카페가 실패(세션 · 차단 · 오류)해도 다음 카페는 돈다.
  *    실패는 숨기지 않는다: 하나라도 실패하면 exit 1 이다. 이 바퀴의 본문 수는 수집기가 목록을 본 뒤 정한다.
+ * 🔴 **사람의 바퀴**(12-14) — 카페 순서와 시작 지연(0~2분)을 KST 날짜 · 시각 씨앗으로 정한다(`lib/navercafe-pacing.mts`).
+ *    같은 날 같은 바퀴는 같은 값이라 기록으로 되짚을 수 있다. 바퀴 시작 시각 · 순번을 env 로 넘겨 수집기가
+ *    읽기 예산(공급 +15분 앞)을 카페마다 나눈다. Safari 는 세션이 하나라 카페는 한 번에 하나다(앞 카페가 닫은 뒤 다음).
  *
  * 사용법
  *   npx tsx scripts/micro-seed-navercafe-run.mts          계획만
@@ -18,6 +21,9 @@ import { spawnSync } from 'node:child_process'
 
 import { COLLECT_SOURCES, overheadPerCycle, detailCeilingPerDay, ACCOUNT_DAILY_REQUESTS, laneOf, listDailyRequestsOf } from '../src/lib/collect-sources'
 import { CYCLES, cycleLabel } from '../src/lib/cycle-schedule'
+import {
+  CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_STARTED_AT_ENV, cycleSeedOf, seededRandom, shuffledBy, startOffsetMs,
+} from './lib/navercafe-pacing.mjs'
 
 const LIVE = process.argv.slice(2).includes('--live')
 
@@ -36,11 +42,22 @@ if (!LIVE) {
   process.exit(0)
 }
 
+const cycleStartedAt = Date.now()
+const seed = cycleSeedOf(new Date(cycleStartedAt))
+const rand = seededRandom(seed)
+const order = shuffledBy(COLLECT_SOURCES, rand)
+const offset = startOffsetMs(rand)
+console.log(`\n  씨앗 ${seed} (KST) · 순서 ${order.map((s) => s.id).join(' → ')} · 시작 지연 ${Math.round(offset / 1000)}초`)
+await new Promise((r) => setTimeout(r, offset))
+
 const failed: string[] = []
-for (const s of COLLECT_SOURCES) {
+for (const [i, s] of order.entries()) {
   const args = ['tsx', 'scripts/micro-seed-collect-navercafe.mts', `--source=${s.id}`, '--live']
   console.log(`\n── ${s.id} 시작 — npx ${args.join(' ')}`)
-  const r = spawnSync('npx', args, { stdio: 'inherit' })
+  const r = spawnSync('npx', args, {
+    stdio: 'inherit',
+    env: { ...process.env, [CYCLE_STARTED_AT_ENV]: String(cycleStartedAt), [CAFE_INDEX_ENV]: String(i), [CAFE_COUNT_ENV]: String(order.length) },
+  })
   if (r.status !== 0) {
     failed.push(s.id)
     console.log(`\n🟡 ${s.id} 실패 (exit ${String(r.status)}) — 다음 카페는 계속한다`)
