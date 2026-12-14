@@ -44,12 +44,14 @@ export const DISPLAY_COUNTS_SETTINGS = {
   VIEWS_PER_COMMENT_MIN: 12,
   VIEWS_PER_COMMENT_MAX: 30,
   /**
-   * 댓글 공감 몫의 꼬리 — P(몫 ≥ k) = (k + 1)^(−α). 1.5 이면 0 이 약 65% · 3 이상 약 12% · 10 이상 약 2.7%.
-   * 🔴 원천 값이 아니다. 자리만 잡은 값이다 — 원천 댓글 공감 분포(`VoiceCommentSignal.likeCount`)로 메인이 바꿀 자리.
+   * 댓글 공감 몫의 꼬리 — P(몫 ≥ k) = (k + 1)^(−α). 2 이면 0 이 75% · 3 이상 약 6% · 10 이상 약 0.8%.
+   * 🔴 원천에서 잴 수 없다 — `VoiceCommentSignal.likeCount` 는 59,252건 전부 0 이다(수집이 댓글 공감을 받지 않는다 ·
+   *    2026-12-14 운영 DB 읽기). 그래서 글의 보이는 공감(그릇 중앙 180 × 0.5~3% ≈ 3)보다 댓글이 커 보이지 않게
+   *    가파르게 둔다. 몫은 α 를 내리거나 상한을 올리는 쪽으로만 커지므로, 나중에 올려도 보이는 숫자가 줄지 않는다.
    */
-  COMMENT_LIKES_TAIL_ALPHA: 1.5,
-  /** 댓글 공감 몫의 상한 — 꼬리가 한 댓글에서 터지지 않게. 위와 같이 원천 최댓값 분위로 바꿀 자리 */
-  COMMENT_LIKES_CAP: 60,
+  COMMENT_LIKES_TAIL_ALPHA: 2,
+  /** 댓글 공감 몫의 상한 — 꼬리가 한 댓글에서 터지지 않게. 글 공감 중앙(≈3)의 몇 배 안에 둔다 */
+  COMMENT_LIKES_CAP: 12,
 } as const
 
 /** 끄는 때 — 아직 없음. 정하면 `new Date('YYYY-MM-DDTHH:mm:ss+09:00')` 한 줄로 넣는다 */

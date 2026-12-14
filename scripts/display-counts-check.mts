@@ -448,10 +448,10 @@ async function main(): Promise<void> {
   const baseProblems = runCases(base.mod, true)
   const s = base.mod.DISPLAY_COUNTS_SETTINGS
   check(
-    '설정 — 그릇 중앙값 180(60~900) · 차오름 8시간 · 공감 0.5~3% · 댓글당 조회 12~30 · 댓글 공감 꼬리 α 1.5 · 상한 60',
+    '설정 — 그릇 중앙값 180(60~900) · 차오름 8시간 · 공감 0.5~3% · 댓글당 조회 12~30 · 댓글 공감 꼬리 α 2 · 상한 12',
     s.BOWL_MEDIAN === 180 && s.BOWL_MIN === 60 && s.BOWL_MAX === 900 && s.FILL_HOURS === 8 &&
       s.LIKE_RATIO_MIN === 0.005 && s.LIKE_RATIO_MAX === 0.03 && s.VIEWS_PER_COMMENT_MIN === 12 &&
-      s.VIEWS_PER_COMMENT_MAX === 30 && s.COMMENT_LIKES_TAIL_ALPHA === 1.5 && s.COMMENT_LIKES_CAP === 60,
+      s.VIEWS_PER_COMMENT_MAX === 30 && s.COMMENT_LIKES_TAIL_ALPHA === 2 && s.COMMENT_LIKES_CAP === 12,
     JSON.stringify(s),
   )
 
