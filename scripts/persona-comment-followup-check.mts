@@ -77,7 +77,7 @@ type FxComment = {
 }
 type FxScenario = {
   name: string; nowMin: number
-  post: { autoManaged?: boolean; hasOpenQueue?: boolean; author?: string; blocks?: Record<string, string[]> }
+  post: { externalSend?: boolean; hasOpenQueue?: boolean; author?: string | null; writer?: string; blocks?: Record<string, string[]> }
   comments: FxComment[]
   expect: { verdict: string; ordinal?: number; targetKind?: 'post' | 'reply'; targetId?: string; reasonIncludes?: string }
 }
@@ -93,8 +93,10 @@ const rowOf = (postId: string, c: FxComment): FollowupModule.FollowupCommentRow 
 
 const factsOf = (postId: string, s: Pick<FxScenario, 'post' | 'comments'>): FollowupModule.FollowupPostFacts => ({
   postId, publishedAtMs: T0, postStatus: 'PUBLISHED',
-  authorPersonaId: s.post.author ?? 'pA',
-  autoManagedPost: s.post.autoManaged ?? true,
+  // author: null = 실회원 글(C-2) · writer = 글쓴 회원(실회원 글이면 그 회원 · 아니면 Persona 의 사용자)
+  authorPersonaId: s.post.author === undefined ? 'pA' : s.post.author,
+  postAuthorId: s.post.writer ?? 'u-writer',
+  externalSendAllowed: s.post.externalSend ?? true,
   memberBlocks: new Map(Object.entries(s.post.blocks ?? {}).map(([m, ps]) => [m, new Set(ps)])),
   comments: s.comments.map((c) => rowOf(postId, c)),
   hasOpenQueue: s.post.hasOpenQueue ?? false,
@@ -287,7 +289,7 @@ function simulate(opts: {
     const ready: { postId: string; go: Extract<FollowupModule.FollowupPostVerdict, { verdict: 'GO' }> }[] = []
     for (const [postId, rows] of perPost) {
       const v = M.judgeFollowupPost({
-        postId, publishedAtMs: P0, postStatus: 'PUBLISHED', authorPersonaId: author.get(postId)!, autoManagedPost: true, memberBlocks: new Map(),
+        postId, publishedAtMs: P0, postStatus: 'PUBLISHED', authorPersonaId: author.get(postId)!, postAuthorId: `u-${author.get(postId)!}`, externalSendAllowed: true, memberBlocks: new Map(),
         comments: rows, hasOpenQueue: false, hot: hotOf(postId),
       }, nowMs)
       if (v.verdict === 'GO') ready.push({ postId, go: v })
@@ -1555,6 +1557,60 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   check('⑱ 🔴 정체를 묻는 말에는 답하지 않는다 — 답글 자리(글쓴이 포함)에만 한 줄 · 첫 댓글 · 글에 답에는 없다',
     sys({ seat: seatOf(false) }).includes(IDENTITY_QUESTION_LINE) && sys({ seat: seatOf(true) }).includes(IDENTITY_QUESTION_LINE)
     && !sys({}).includes(IDENTITY_QUESTION_LINE) && !sys({ seat: { ...seatOf(false), reply: false } }).includes(IDENTITY_QUESTION_LINE))
+}
+
+// ═════════ ⑲ 실회원 글(C-2 · 2026-12-14) — 같은 엔진이 실회원 글에도 잇는다 · 글쓴이가 차단한 Persona 는 그 글에 가지 않는다 ═════════
+{
+  const first: FxComment = { id: 'c1', atMin: 10, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }
+  const memberPost = (comments: FxComment[], blocks: Record<string, string[]> = {}) =>
+    factsOf(FX_POST, { post: { author: null, writer: 'uW', blocks }, comments })
+  const at = (min: number) => T0 + min * MIN
+  const label = (s: FollowupModule.FollowupSeat) =>
+    `${s.target.kind === 'reply' ? s.target.commentId : 'post'}/${s.speaker.kind}${s.speaker.kind === 'other' ? '' : `:${s.speaker.personaId}`}`
+  const go = M.judgeFollowupPost(memberPost([first]), at(200))
+  check('⑲ 🔴 실회원 글에도 계획의 자리가 선다(Persona 글 한정을 지웠다)', go.verdict === 'GO', `${go.verdict} · ${go.reason}`)
+  check('⑲ 실회원 글에는 글쓴이(author) 자리가 없다',
+    go.verdict === 'GO' && go.seats.every((s) => s.speaker.kind !== 'author'), go.verdict === 'GO' ? go.seats.map(label).join(',') : go.verdict)
+  const many = M.judgeFollowupPost(memberPost([first,
+    ...['m1', 'm2', 'm3'].map((id, i): FxComment => ({ id, atMin: 20 + i, origin: 'MEMBER', member: `u-${id}` }))]), at(200))
+  check('⑲ 🔴 실회원 댓글 3건 달린 실회원 글에도 계획의 자리는 선다', many.verdict === 'GO', `${many.verdict} · ${many.reason}`)
+
+  const blocked = M.judgeFollowupPost(memberPost([first], { uW: ['pB'] }), at(200))
+  check('⑲ 🔴 글쓴 회원이 차단한 Persona 는 제외 목록에 든다',
+    blocked.verdict === 'GO' && blocked.excludePersonaIds.includes('pB'), blocked.verdict === 'GO' ? blocked.excludePersonaIds.join(',') : blocked.verdict)
+  // 다시 답글 자리 — pC 가 pB 의 첫 댓글에 답했다 → 계획의 답글 자리는 pB 가 다시 답하는 자리다
+  const c1Reply: FxComment = { id: 'a1', atMin: 40, parent: 'c1', origin: 'PERSONA', persona: 'pC', provenance: 'followup' }
+  const backSeats = (blocks: Record<string, string[]>) => M.followupSeatsOf(memberPost([first, c1Reply], blocks), 3).seats.map(label).join(',')
+  check('⑲ 대조 — 차단이 없으면 pB 가 다시 답하는 자리가 선다', backSeats({}).includes('a1/returning:pB'), backSeats({}))
+  check('⑲ 🔴 글쓴 회원이 차단한 Persona 는 다시 답글 자리에도 서지 않는다',
+    !backSeats({ uW: ['pB'] }).includes('returning:pB'), backSeats({ uW: ['pB'] }))
+  const toFirst: FxComment = { id: 'm1', atMin: 60, parent: 'c1', origin: 'MEMBER', member: 'uW' }
+  const seats = (blocks: Record<string, string[]>) => M.peopleSeatsOf(memberPost([first, toFirst], blocks), at(80)).map(label).join(',')
+  check('⑲ 글쓴 회원이 Persona 댓글에 단 답 → 그 Persona 가 답한다', seats({}) === 'm1/returning:pB', seats({}))
+  check('⑲ 🔴 글쓴 회원이 그 Persona 를 차단했다 → 답하지 않는다', seats({ uW: ['pB'] }) === '', seats({ uW: ['pB'] }))
+  const otherToFirst: FxComment = { id: 'm2', atMin: 60, parent: 'c1', origin: 'MEMBER', member: 'uOther' }
+  const otherSeats = (blocks: Record<string, string[]>) => M.peopleSeatsOf(memberPost([first, otherToFirst], blocks), at(80)).map(label).join(',')
+  check('⑲ 🔴 글쓴 회원이 차단한 Persona 는 다른 회원의 말에도 그 글에서 답하지 않는다',
+    otherSeats({}) === 'm2/returning:pB' && otherSeats({ uW: ['pB'] }) === '', `${otherSeats({})} / ${otherSeats({ uW: ['pB'] })}`)
+  check('⑲ 차단은 글쓴 회원 · 그 Persona 에만 닿는다', seats({ uW: ['pZ'], uOther: ['pB'] }) === 'm1/returning:pB', seats({ uW: ['pZ'], uOther: ['pB'] }))
+
+  // 발행 트랜잭션 — 같은 함수로 다시 본다 · 그 사이 글쓴이가 차단했으면 막는다
+  const pick = go.verdict === 'GO' ? go.seats.find((s) => s.speaker.kind === 'other') : undefined
+  if (go.verdict === 'GO' && pick !== undefined) {
+    const seatGo = M.followupGoForSeat(go, pick)
+    const post = memberPost([first])
+    const txFacts: FollowupModule.FollowupPublishFacts = {
+      switch: { enabled: true, reason: 'on' }, commentStage: 'bootstrap-auto', actor: 'automation', queueStatus: 'PENDING',
+      dedupKey: seatGo.key, editDiff: M.followupEditDiffOf(M.stampOf(FX_POST, seatGo)), post, candidatePersonaId: 'pC', otherOpenQueue: false,
+      profile: fx.profiles.approved, runtimeStage: 'd10', followupsTodayInTx: 0, personaFollowupsTodayInTx: 0, nowMs: at(210),
+    }
+    const ok = M.judgeFollowupPublish(txFacts)
+    check('⑲ 🔴 발행 — 실회원 글의 추가 댓글(다른 사람 자리) → 발행', ok.ok, ok.blockers.join(' | '))
+    const late = M.judgeFollowupPublish({ ...txFacts, post: { ...post, memberBlocks: new Map([['uW', new Set(['pC'])]]) } })
+    check('⑲ 🔴 발행 — 그 사이 글쓴 회원이 그 Persona 를 차단했다 → 막음', !late.ok && late.blockers.some((b) => b.includes('글쓴이가 차단')), late.blockers.join(' | '))
+    const ext = M.judgeFollowupPublish({ ...txFacts, post: { ...post, externalSendAllowed: false } })
+    check('⑲ 🔴 발행 — 외부로 보내지 않는 글이면 막음', !ext.ok, ext.blockers.join(' | '))
+  } else check('⑲ 🔴 발행 시험의 GO(다른 사람 자리)', false, go.verdict === 'GO' ? go.seats.map(label).join(',') : `${go.verdict} · ${go.reason}`)
 }
 
 for (const l of lines) console.log(l)

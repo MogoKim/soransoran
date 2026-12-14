@@ -74,6 +74,8 @@ export type SourcePost = {
    * 삭제는 화면의 빈자리는 돌려주지만 같은 Persona의 발화 자격은 돌려주지 않는다.
    */
   personaCodesEverOnPost: readonly string[]
+  /** 🔴 이 글을 쓴 계정이 차단한 Persona 코드(`readMemberBlockedPersonas`) — 그 Persona 는 이 글에 가지 않는다(C-2) */
+  authorBlockedPersonaCodes: readonly string[]
 }
 
 export type SourcePersona = BuildPersona & {
@@ -366,6 +368,7 @@ export async function materializeTargets(args: {
     personaComments: p.comments.filter((c) => c.origin === 'PERSONA').length,
     personaCodesOnPost: p.personaCodesEverOnPost,
     openQueuePersonaCodes: openQueueByPost.get(p.id) ?? [],
+    authorBlockedPersonaCodes: p.authorBlockedPersonaCodes,
     publishedAtMs: p.publishAtMs,
     // 🔴 가입인사는 대화를 여는 자리가 아니다
     onHold: p.category === '가입인사',

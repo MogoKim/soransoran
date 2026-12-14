@@ -63,7 +63,7 @@ export type AutogenVerdict = {
 /** 🔴 댓글 자격을 볼 **중립 글** — 요구 축이 없는 글이라 Persona 쪽 판정만 남는다 */
 const NEUTRAL_POST: PlannerPost = {
   id: 'autogen-neutral', status: 'PUBLISHED', authorPersonaCode: null,
-  memberComments: 0, personaComments: 0, personaCodesOnPost: [], openQueuePersonaCodes: [],
+  memberComments: 0, personaComments: 0, personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [],
   publishedAtMs: Date.UTC(2026, 8, 29), onHold: false, operatorWritten: false,
   title: '오늘 하루', body: '날이 선선해졌네요',
 }

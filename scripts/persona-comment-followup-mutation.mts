@@ -41,7 +41,12 @@ const MUTATIONS: Mutation[] = [
   // ── 실회원 대화(C-1 · 2026-12-12) — Persona 에게 온 말에만 · 들은 그 Persona 가 · 그 댓글 시각에서 · 차단은 안 간다 ──
   { name: '🔴 실회원끼리 사슬에도 답함', from: 'if (parent === undefined || parent.isDeleted || parent.personaId === null) return []', to: 'if (parent === undefined || parent.isDeleted) return []' },
   { name: '🔴 지운 Persona 댓글에 온 말에도 답함', from: 'if (parent === undefined || parent.isDeleted || parent.personaId === null) return []', to: 'if (parent === undefined || parent.personaId === null) return []' },
-  { name: '🔴 차단한 Persona 가 답함', from: 'if (c.authorId !== null && f.memberBlocks.get(c.authorId)?.has(who) === true) return []', to: '' },
+  { name: '🔴 차단한 Persona 가 답함', from: ' || (c.authorId !== null && f.memberBlocks.get(c.authorId)?.has(who) === true)', to: '' },
+  // ── 실회원 글(C-2 · 2026-12-14) — 같은 엔진 · 글쓴이가 차단한 Persona 는 그 글에 가지 않는다 ──
+  { name: '🔴 C-2 외부로 보내지 않는 글도 잇는다', from: 'if (f.externalSendAllowed !== true) {', to: 'if (f.externalSendAllowed === null) {' },
+  { name: '🔴 C-2 글쓴이가 차단한 Persona 를 제외 목록에 안 넣음', from: 'const onPost = new Set<string>(authorBlockedOf(f))', to: 'const onPost = new Set<string>()' },
+  { name: '🔴 C-2 글쓴이가 차단한 Persona 가 다시 답글 자리에 섬', from: ' && !blocked.has(who)', to: '' },
+  { name: '🔴 C-2 글쓴이가 차단한 Persona 가 답 자리에 섬', from: 'if (authorBlocked.has(who) || ', to: 'if (' },
   { name: '🔴 답 자리 마감 제거', from: 'if (nowMs - c.createdAt.getTime() > FOLLOWUP_POST_AGE_MAX_MS) return []', to: '' },
   { name: '🔴 답 자리 마감을 글 공개 시각에서', from: 'if (nowMs - c.createdAt.getTime() > FOLLOWUP_POST_AGE_MAX_MS) return []', to: 'if (nowMs - (f.publishedAtMs ?? 0) > FOLLOWUP_POST_AGE_MAX_MS) return []' },
   { name: '🔴 답 자리가 말하는 횟수를 무시', from: "if (turnsOf(who) >= (who === author ? PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX : PERSONA_OTHER_TURNS_PER_POST_MAX)) return []", to: '' },

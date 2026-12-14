@@ -88,14 +88,10 @@ export function judgeModelGate(input: {
 // ─────────────────────────────────────────────────────────
 
 /**
- * 🔴 **실회원이 쓴 글의 원문을 외부 모델로 보내지 않는다.**
- *
- *    `content.slice(0, 600)` 을 "요약" 이라 부른 적이 있다. 자르는 것은 요약이 아니고
- *    익명화도 아니다 — 실회원이 쓴 문장의 앞부분이 그대로 나가는 것이다.
- *
- * 🔴 허용되는 것은 **작성자 유형이 확인된** 글뿐이다.
- *    Persona 글 · 관리자 글 · 자동 생성 글은 사람의 사연이 아니다.
- *    확인하지 못하면 막는다 — 모르는 채로 내보내는 것이 가장 위험하다.
+ * 🔴 **답하려고 읽는 글의 작성자 유형** — 외부 모델에 보낼 수 있는 것은 **작성자 유형이 확인된** 글뿐이다.
+ *    Persona 글 · 관리자 글 · 자동 생성 글 · 실회원 글(2026-12-12 창업자 결정 C-2 — 실회원 글에도 같은 엔진으로 댓글을 단다)이다.
+ *    실회원 원문은 고치지 않는다 · 따로 보관하지 않는다 · 말투 재료로 쓰지 않는다. 답하려고 읽는다.
+ *    외부 커뮤니티 원문 · 운영자 직접 글 · 확인하지 못한 글은 막는다 — 모르는 채로 내보내는 것이 가장 위험하다.
  */
 export type PostAuthorKind =
   | 'persona'
@@ -223,13 +219,10 @@ export function judgePostAuthor(f: PostAuthorFacts | null): AuthorVerdict {
   }
   const real = judgeRealMember(f.authorRealMember)
   if (real.real) {
-    // 🔴 `unknown` 이어도 `real` 이 true 다 — 모르는 것을 실회원으로 다룬다
+    // 🔴 `unknown` 이어도 `real` 이 true 다 — 확인하지 못한 계정은 실회원으로 확정하지 않고 막는다
     return real.unknown
       ? { kind: 'unknown', externalSendAllowed: false, reason: `작성자 유형 불명 — ${real.reason}` }
-      : {
-        kind: 'member', externalSendAllowed: false,
-        reason: '🔴 실회원이 쓴 글이다 — 원문을 외부 모델로 보내지 않는다',
-      }
+      : { kind: 'member', externalSendAllowed: true, reason: '실회원이 쓴 글이다 — 답하려고 읽는다(고치지 · 보관하지 않는다)' }
   }
   // ⑥ 실회원도 Persona 도 관리자도 아닌 계정 — `source` 로 마지막 판단
   if (f.source === 'SYSTEM') {
@@ -240,14 +233,6 @@ export function judgePostAuthor(f: PostAuthorFacts | null): AuthorVerdict {
     reason: '작성자 유형을 확정하지 못했다 — 보내지 않는다(fail-closed)',
   }
 }
-
-/**
- * 🔴 **이 금지를 푸는 것은 코드 변경이 아니라 정책 승인이다.**
- *    실회원 글을 모델에 보내려면 PII 제거 · 대상 글 유형 · 보관 금지 ·
- *    provider 전송 계약을 먼저 확정해야 한다. 플래그 하나로 풀 일이 아니다.
- */
-export const MEMBER_POST_EXTERNAL_SEND_POLICY =
-  '실회원 글의 외부 전송은 별도 정책 승인이 필요하다 — PII 제거·대상 글 유형·보관 금지·provider 전송 계약'
 
 // ─────────────────────────────────────────────────────────
 // ③ 공개 release 조건

@@ -54,7 +54,7 @@ const AUTHOR_PERSONA: PostAuthorFacts = {
     permanentNoindex: false, indexPromotionBlocked: false,
   },
 }
-/** 🔴 실회원이 쓴 글 — 원문이 외부 모델로 나가면 안 된다 */
+/** 실회원이 쓴 글 — 답하려고 읽는다(고치지 · 보관하지 않는다 · C-2) */
 const AUTHOR_MEMBER: PostAuthorFacts = {
   ...AUTHOR_PERSONA,
   authorPersonaCode: null, source: 'USER',
@@ -455,15 +455,23 @@ console.log('\n④ 🔴 🔴 차단 관문을 실제 runner 경로로 돌린다'
     return { res, calls, written }
   }
 
-  // ── 회원(USER) 글 ──
+  // ── 외부 원문 글 · 회원(USER) 글(C-2) ──
   {
-    const { res, calls } = await runPipeline([targetOf({ author: AUTHOR_MEMBER })])
-    check('🔴 🔴 **회원이 쓴 글은 provider 앞에서 막힌다 — 호출 0**',
+    const external: PostAuthorFacts = {
+      ...AUTHOR_MEMBER,
+      visibility: { status: 'PUBLISHED', isMicroSeed: true, permanentNoindex: true, indexPromotionBlocked: true },
+    }
+    const { res, calls } = await runPipeline([targetOf({ author: external })])
+    check('🔴 🔴 **외부 원문 글은 provider 앞에서 막힌다 — 호출 0**',
       calls === 0
       && res.providerCalls === 0
       && res.outcomes.length === 1
       && res.outcomes[0]!.step === 'AUTHOR_BLOCKED',
       `calls=${calls} step=${res.outcomes[0]?.step ?? '없음'}`)
+    const member = await runPipeline([targetOf({ author: AUTHOR_MEMBER })])
+    check('🟢 회원이 쓴 글은 작성자 판정을 지나 생성까지 간다(C-2)',
+      member.calls === 1 && member.res.outcomes[0]?.step !== 'AUTHOR_BLOCKED',
+      `calls=${member.calls} step=${member.res.outcomes[0]?.step ?? '없음'}`)
   }
 
   // ── 대상 글 id 가 없다 ──
