@@ -116,7 +116,7 @@ console.log('\n④ C8 — 개인 말버릇은 없어도 되는 칸 · 소재 경
   const NOW = Date.UTC(2026, 9, 1, 3)
   const post = (id: string): PlannerPost => ({
     id, status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
-    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: NOW - 3_600_000,
+    personaCodesOnPost: [], openQueuePersonaCodes: [], publishedAtMs: NOW - 3_600_000,
     onHold: false, operatorWritten: false, title: '요즘 잠이 안 와요', body: '밤마다 깨요. 다들 어떠세요?',
   })
   const who = (code: string, recentRoles: RoleHistory | null): PlannerPersona => ({

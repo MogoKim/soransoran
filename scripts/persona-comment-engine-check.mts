@@ -25,7 +25,7 @@ import {
   EVAL_MAX_CALLS, EVAL_MAX_USD, type ModelPrice,
 } from '../src/lib/persona-comment-cost'
 import {
-  PERSONA_COMMENTS_PER_POST_MAX,
+  MEMBER_COMMENT_LIMIT, PERSONA_COMMENTS_PER_POST_MAX,
 } from '../src/lib/persona-target-rules'
 import {
   COMMENT_REACTION_ROLES, REACTION_TYPES, isAdviceForbidden, isReactionType,
@@ -64,12 +64,12 @@ import {
 import { judgeLifeHistory, readPostRequirements } from '../src/lib/original-post-persona-match'
 import {
   judgeModelGate, judgePostAuthor, judgeRelease,
-  ALLOWED_MODELS,
+  ALLOWED_MODELS, MEMBER_POST_EXTERNAL_SEND_POLICY,
   type ModelGateVerdict, type PostAuthorFacts,
 } from '../src/lib/persona-comment-release'
 import {
   dedupKeyOf, planEnqueue, recheckBeforePublish,
-  ENQUEUE_STATUS, OPEN_STATUSES,
+  ENQUEUE_STATUS, OPEN_STATUSES, MEMBER_COMMENT_LIMIT_ON_PUBLISH,
   type EnqueueFacts, type TxRecheckFacts,
 } from '../src/lib/persona-comment-queue'
 import {
@@ -102,8 +102,8 @@ import {
 } from '../src/lib/persona-comment-release'
 import { isSerializationConflict, TX_MAX_WAIT_MS, TX_TIMEOUT_MS } from '../src/lib/persona-publish-tx'
 import {
-  judgeBootstrapEligible, judgeGateInputs, judgeGateReport,
-  bootstrapPhaseOver, GATE_CODES, REQUIRED_GATES,
+  judgeBootstrapEligible, judgeGateInputs, judgeGateReport, judgeRealPostExternalCall,
+  bootstrapPhaseOver, GATE_CODES, REQUIRED_GATES, REAL_POST_EXTERNAL_CALL_ALLOWED,
   BOOTSTRAP_MAX_PER_PERSONA, BOOTSTRAP_EXIT_PRIOR_TEXTS,
   type GateReport,
 } from '../src/lib/persona-comment-gate-report'
@@ -259,7 +259,7 @@ console.log('③ 댓글 분산 planner')
   const day = (n: number): number => NOW - n * 86_400_000
   const post = (o: Partial<PlannerPost> & { id: string }): PlannerPost => ({
     status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
-    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: day(1), onHold: false,
+    personaCodesOnPost: [], openQueuePersonaCodes: [], publishedAtMs: day(1), onHold: false,
     operatorWritten: false,
     title: '오늘 날씨 이야기', body: '비가 와서 무릎이 시큰합니다', ...o,
   })
@@ -298,6 +298,7 @@ console.log('③ 댓글 분산 planner')
       ['DELETED 는 제외', post({ id: 'd', status: 'DELETED' }), 'POST_NOT_PUBLISHED'],
       // 🔴 글당 1건 계약은 폐기했다 — 구조 상한이 차야 막힌다
       ['Persona 댓글이 구조 상한이면 제외', post({ id: 'p', personaComments: PERSONA_COMMENTS_PER_POST_MAX }), 'POST_PERSONA_COMMENTS_FULL'],
+      [`회원 댓글 ${MEMBER_COMMENT_LIMIT}건 이상이면 끼어들지 않는다`, post({ id: 'm', memberComments: MEMBER_COMMENT_LIMIT }), 'POST_MEMBER_COMMENTS_FULL'],
       // 🔴 열린 대기열은 글을 빼는 것이 아니라 **자리를 먹는다**. 10자리가 다 차야 막힌다
       ['대기열이 10자리를 다 먹으면 제외',
         post({ id: 'q', openQueuePersonaCodes: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10'] }), 'POST_SLOTS_FULL'],
@@ -333,14 +334,6 @@ console.log('③ 댓글 분산 planner')
       const r = plan([p], [pers])
       check(`🔴 ${label} — 뽑히지 않는다`, r.items.length === 0)
     }
-    // 🔴 C-2 — 회원이 차단한 Persona 는 그 회원이 쓴 글에 달지 않는다(다른 Persona 는 그대로)
-    const memberPost = post({ id: 'mb', authorBlockedPersonaCodes: ['P07'] })
-    check('🔴 글쓴 회원이 차단한 Persona 는 제외',
-      judgePlannerPersona(persona({ code: 'P07' }), memberPost, 'empathy').some((b) => b.code === 'PERSONA_BLOCKED_BY_AUTHOR'))
-    check('🔴 글쓴 회원이 차단한 Persona — 뽑히지 않는다', plan([memberPost], [persona({ code: 'P07' })]).items.length === 0)
-    check('🟢 차단하지 않은 Persona 는 그 글에 뽑힌다', plan([memberPost], [persona({ code: 'P08' })]).items[0]?.personaCode === 'P08')
-    check('🟢 실회원 댓글이 많아도 끼어든다(회원 3건 규칙을 지웠다 · C-2)',
-      judgePlannerPost(post({ id: 'm', memberComments: 9 }), NOW).length === 0)
     check('🔴 맡지 않는 역할은 그 역할로 뽑지 않는다',
       judgePlannerPersona(persona({ code: 'P06', forbiddenReactionRoles: ['empathy'] }), post({ id: 'y' }), 'empathy')
         .some((b) => b.code === 'PERSONA_ROLE_FORBIDDEN'))
@@ -1975,7 +1968,7 @@ console.log('⑩ 실회원 정본 — judgeRealMember 하나만')
   const NOW = Date.parse('2026-09-09T12:00:00+09:00')
   const post = (o: Partial<PlannerPost> = {}): PlannerPost => ({
     id: 'x', status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
-    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: NOW - 86_400_000, onHold: false,
+    personaCodesOnPost: [], openQueuePersonaCodes: [], publishedAtMs: NOW - 86_400_000, onHold: false,
     operatorWritten: false,
     title: '날씨', body: '비가 온다', ...o,
   })
@@ -2290,6 +2283,25 @@ console.log('⑬ Gate 입력 완비 — 빠뜨린 것을 미리 안다')
     REQUIRED_GATES.length === GATE_CODES.length - 1 && !REQUIRED_GATES.includes('⑨' as never))
 }
 
+{
+  /**
+   * 🔴 **실제 회원 글은 외부로 나가지 않는다.**
+   *    `slice(0, 600)` 은 요약이 아니라 원문 앞부분이다.
+   *    이 정책을 스크립트 플래그로 두면 뒤집혀도 아무 검사가 깨지지 않는다 —
+   *    그래서 정본 상수로 올리고 여기서 값 자체를 잠근다.
+   */
+  check('🔴 실제 회원 글의 외부 전송이 정책상 금지다', REAL_POST_EXTERNAL_CALL_ALLOWED === false)
+  const asked = judgeRealPostExternalCall({ asked: true })
+  check('🔴 --call 을 붙여도 막힌다', !asked.allowed)
+  check('🔴 그 이유를 "자른 원문은 요약이 아니다" 로 말한다',
+    asked.reason.includes('요약이 아니다'))
+  check('🔴 --call 이 없어도 당연히 막힌다', !judgeRealPostExternalCall({ asked: false }).allowed)
+  // 🔴 정책을 열어도 --call 없이는 부르지 않는다 (두 조건이 곱해진다)
+  check('🔴 정책을 열어도 --call 없으면 부르지 않는다',
+    !judgeRealPostExternalCall({ asked: false, policyAllows: true }).allowed)
+  check('🟢 정책이 열리고 --call 이 있어야 허용된다',
+    judgeRealPostExternalCall({ asked: true, policyAllows: true }).allowed)
+}
 
 // ─────────────────────────────────────────────────────────
 console.log('⑭ blind 표본 — 본문은 있고 모델명은 없다')
@@ -2706,9 +2718,11 @@ console.log('㉓ 대상 글 개인정보 계약 — 모르면 보내지 않는�
   check('🟢 자동 생성 글(source=SYSTEM)은 보낼 수 있다',
     judgePostAuthor({ ...base, source: 'SYSTEM' }).externalSendAllowed)
 
-  /** 🟢 실회원 글에도 답한다(C-2 · 2026-12-14) — 답하려고 읽을 뿐 고치지 · 보관하지 않는다 */
+  /** 🔴 실회원 글은 보내지 않는다 — `slice` 는 요약도 익명화도 아니다 */
   const member = judgePostAuthor({ ...base, authorRealMember: { accountCount: 1, providerId: null } })
-  check('🟢 실회원 글은 보낼 수 있다(C-2)', member.externalSendAllowed && member.kind === 'member')
+  check('🔴 실회원 글은 보내지 않는다', !member.externalSendAllowed && member.kind === 'member')
+  check('🔴 그 이유를 "원문을 외부 모델로 보내지 않는다" 로 말한다',
+    member.reason.includes('외부 모델로 보내지 않는다'))
 
   // 🔴 모르는 것은 전부 막는다
   for (const [label, over] of [
@@ -2730,6 +2744,8 @@ console.log('㉓ 대상 글 개인정보 계약 — 모르면 보내지 않는�
     }).externalSendAllowed)
   check('🔴 유형을 확정 못 하면 보내지 않는다 (source 도 SYSTEM 이 아님)',
     !judgePostAuthor({ ...base, source: 'OTHER' }).externalSendAllowed)
+  check('🔴 푸는 것은 코드가 아니라 정책 승인이라고 남긴다',
+    MEMBER_POST_EXTERNAL_SEND_POLICY.includes('정책 승인'))
   /**
    * 🔴 **3축 판정을 이 파일이 직접 하지 않는다** (정본 §3 C-2).
    *    우나어에서 같은 비교가 49곳 9파일로 퍼졌고, 한 곳을 고쳐도 나머지가 따라오지 않았다.
@@ -2808,7 +2824,7 @@ console.log('㉕ 발행 transaction 재검사')
   const line = (gate: string, outcome: string): { gate: string; outcome: string } => ({ gate, outcome })
   const base: TxRecheckFacts = {
     postStatus: 'PUBLISHED', personaActive: true, personaRealMember: false,
-    personaCommentsOnPost: 0, personaBlockedByPostAuthor: false, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
+    personaCommentsOnPost: 0, memberCommentsOnPost: 0, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
     lifeConflict: false, gates: GATE_CODES.map((g) => line(g, 'pass')), gateStatus: 'pass',
     isBootstrap: false, queueStatus: 'APPROVED', publishedCommentId: null,
     publishedTodayInTx: 0,
@@ -2831,8 +2847,8 @@ console.log('㉕ 발행 transaction 재검사')
     ['그 사이 Persona 댓글 자리가 다 차면',
       { personaCommentsOnPost: PERSONA_COMMENTS_PER_POST_MAX }],
     ['Persona 댓글 수를 못 읽으면', { personaCommentsOnPost: null }],
-    ['그 사이 글쓴 회원이 이 Persona 를 차단하면', { personaBlockedByPostAuthor: true }],
-    ['글쓴이의 차단 여부를 못 읽으면', { personaBlockedByPostAuthor: null }],
+    [`회원 댓글이 ${MEMBER_COMMENT_LIMIT_ON_PUBLISH}건이 되면`, { memberCommentsOnPost: MEMBER_COMMENT_LIMIT_ON_PUBLISH }],
+    ['회원 댓글 수를 못 읽으면', { memberCommentsOnPost: null }],
     ['오늘 상한이 0 이 되면', { allowanceCap: 0 }],
     ['상한 값이 손상되면', { allowanceCap: Number.NaN }],
     ['생활사가 충돌하면', { lifeConflict: true }],
@@ -2846,6 +2862,8 @@ console.log('㉕ 발행 transaction 재검사')
   const boot = recheckBeforePublish({ ...base, isBootstrap: true })
   check('🔴 bootstrap 후보는 자동 발행하지 않는다', !boot.ok)
   check('🔴 그 이유를 말한다', boot.blockers.some((b) => b.includes('자동 발행 대상이 아니다')))
+  check('🔴 회원 댓글 2건까지는 아직 자리가 있다',
+    recheckBeforePublish({ ...base, memberCommentsOnPost: 2 }).ok)
 }
 
 // ─────────────────────────────────────────────────────────
@@ -3070,7 +3088,7 @@ console.log('㉚ 글로벌 ratio 경쟁 — 다른 후보끼리도 상한을 넘
   const line = (gate: string, outcome: string): { gate: string; outcome: string } => ({ gate, outcome })
   const t: TxRecheckFacts = {
     postStatus: 'PUBLISHED', personaActive: true, personaRealMember: false,
-    personaCommentsOnPost: 0, personaBlockedByPostAuthor: false, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
+    personaCommentsOnPost: 0, memberCommentsOnPost: 0, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
     publishedTodayInTx: 0, lifeConflict: false,
     gates: GATE_CODES.map((g) => line(g, 'pass')), gateStatus: 'pass',
     isBootstrap: false, queueStatus: 'APPROVED', publishedCommentId: null,
@@ -3137,7 +3155,7 @@ console.log('㉛ bootstrap 변조 — 호출자 주장을 믿지 않는다')
   /** 🔴 트랜잭션에서도 Gate 모양으로 다시 본다 — 플래그를 지워도 막힌다 */
   const tx: TxRecheckFacts = {
     postStatus: 'PUBLISHED', personaActive: true, personaRealMember: false,
-    personaCommentsOnPost: 0, personaBlockedByPostAuthor: false, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
+    personaCommentsOnPost: 0, memberCommentsOnPost: 0, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
     publishedTodayInTx: 0, lifeConflict: false,
     gates: gates({ '⑧': 'notRun' }), gateStatus: 'pass',
     // 🔴 호출자가 false 로 지워도
@@ -3343,7 +3361,7 @@ console.log('㉞ Serializable — 동시 두 트랜잭션에서 1건만')
   const line = (gate: string, outcome: string): { gate: string; outcome: string } => ({ gate, outcome })
   const facts = (publishedTodayInTx: number): TxRecheckFacts => ({
     postStatus: 'PUBLISHED', personaActive: true, personaRealMember: false,
-    personaCommentsOnPost: 0, personaBlockedByPostAuthor: false, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
+    personaCommentsOnPost: 0, memberCommentsOnPost: 0, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
     publishedTodayInTx, lifeConflict: false,
     gates: GATE_CODES.map((g) => line(g, 'pass')), gateStatus: 'pass',
     isBootstrap: false, queueStatus: 'APPROVED', publishedCommentId: null,
@@ -3426,33 +3444,24 @@ console.log('㉟ Queue 파이프라인 — 실제 경로 (provider 주입)')
   check('🔴 그때 Queue write 도 0', noModel.created === 0)
   check('🔴 멈춘 이유를 말한다', (noModel.stoppedReason ?? '').includes('정본이 없다'))
 
-  /** 🔴 작성자 판정이 provider **앞**에 있다 — 외부 원문 글은 부르기 전에 막는다 */
-  const memberAuthor = (visibility: { status: 'PUBLISHED'; isMicroSeed: boolean; permanentNoindex: boolean; indexPromotionBlocked: boolean }) => ({
-    // 🔴 Persona 글이 아니어야 실회원 · 외부 원문 판정까지 간다
-    authorPersonaCode: null, authorOperatorWriterId: null, source: 'USER',
-    authorRealMember: { accountCount: 1, providerId: null }, authorIsAdmin: false, visibility,
-  })
+  /** 🔴 개인정보 판정이 provider **앞**에 있다 */
   let calls2 = 0
   const blocked = await runEnqueuePipeline({
     selection: { status: 'confirmed', winner: 'claude-haiku-4.5' }, canon,
-    targets: [target({ author: memberAuthor({ status: 'PUBLISHED', isMicroSeed: true, permanentNoindex: true, indexPromotionBlocked: true }) })],
+    targets: [target({
+      author: {
+        // 🔴 Persona 글이 아니어야 실회원 판정까지 간다
+        authorPersonaCode: null, authorOperatorWriterId: null, source: 'USER',
+        authorRealMember: { accountCount: 1, providerId: null }, authorIsAdmin: false,
+        visibility: { status: 'PUBLISHED', isMicroSeed: false, permanentNoindex: false, indexPromotionBlocked: false },
+      },
+    })],
     limit: 1, providerCallLimit: 1, preflightOk: true,
     provider: async () => { calls2 += 1; return { ok: true, text: 'x', errorCode: null } },
     gate: okGate,
   })
-  check('🔴 외부 원문 글이면 provider 를 부르기 전에 막는다',
+  check('🔴 실회원 글이면 provider 를 부르기 전에 막는다',
     calls2 === 0 && blocked.outcomes[0]?.step === 'AUTHOR_BLOCKED')
-  /** 🟢 C-2 — 실회원 글은 작성자 판정을 지나 생성까지 간다 */
-  let calls3 = 0
-  const member = await runEnqueuePipeline({
-    selection: { status: 'confirmed', winner: 'claude-haiku-4.5' }, canon,
-    targets: [target({ author: memberAuthor({ status: 'PUBLISHED', isMicroSeed: false, permanentNoindex: false, indexPromotionBlocked: false }) })],
-    limit: 1, providerCallLimit: 1, preflightOk: true,
-    provider: async () => { calls3 += 1; return { ok: true, text: '저도 그런 날이 있어요', errorCode: null } },
-    gate: okGate,
-  })
-  check('🟢 실회원 글은 작성자 판정에서 막지 않는다(C-2)',
-    calls3 === 1 && member.outcomes[0]?.step !== 'AUTHOR_BLOCKED')
 
   /** 🟢 dry-run — provider 는 부르지만 create 는 하지 않는다 */
   const dry = await runEnqueuePipeline({
@@ -3589,7 +3598,7 @@ console.log('㊱ 실행 주체 — bootstrap dead-end 를 없앤다')
   const line = (gate: string, outcome: string): { gate: string; outcome: string } => ({ gate, outcome })
   const boot = (over: Partial<TxRecheckFacts> = {}): TxRecheckFacts => ({
     postStatus: 'PUBLISHED', personaActive: true, personaRealMember: false,
-    personaCommentsOnPost: 0, personaBlockedByPostAuthor: false, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
+    personaCommentsOnPost: 0, memberCommentsOnPost: 0, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
     publishedTodayInTx: 0, lifeConflict: false,
     gates: GATE_CODES.map((g) => line(g, g === '⑧' ? 'notRun' : 'pass')), gateStatus: 'pass',
     isBootstrap: true, queueStatus: 'APPROVED', publishedCommentId: null,
@@ -3918,7 +3927,7 @@ console.log('㊳ EDITED 상태 정합성')
     const line = (gate: string, outcome: string): { gate: string; outcome: string } => ({ gate, outcome })
     return recheckBeforePublish({
       postStatus: 'PUBLISHED', personaActive: true, personaRealMember: false,
-      personaCommentsOnPost: 0, personaBlockedByPostAuthor: false, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
+      personaCommentsOnPost: 0, memberCommentsOnPost: 0, allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false,
       publishedTodayInTx: 0, lifeConflict: false,
       gates: GATE_CODES.map((g) => line(g, 'pass')), gateStatus: 'pass',
       isBootstrap: false, queueStatus: 'EDITED', publishedCommentId: null,
@@ -3945,7 +3954,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
       status: 'PUBLISHED', isMicroSeed: false, permanentNoindex: false, indexPromotionBlocked: false,
     },
     comments: [{ origin: 'MEMBER', content: '저도 어제 걸었어요 좋더라고요', personaCode: null }],
-    personaCodesEverOnPost: [], authorBlockedPersonaCodes: [],
+    personaCodesEverOnPost: [],
   }
   const persona: SourcePersona = {
     code: 'P01', status: 'active',
@@ -4295,7 +4304,7 @@ console.log('㊵ 실행 모드 · 상한 · 배치 진행')
   const gline = (gate: string, outcome: string): { gate: string; outcome: string } => ({ gate, outcome })
   const txFacts = (over: Partial<TxRecheckFacts> = {}): TxRecheckFacts => ({
     postStatus: 'PUBLISHED', personaActive: true, personaRealMember: false,
-    personaCommentsOnPost: 0, personaBlockedByPostAuthor: false,
+    personaCommentsOnPost: 0, memberCommentsOnPost: 0,
     allowanceCap: 1, stage: 'organic' as const, personaAlreadyOnPost: false, publishedTodayInTx: 0, lifeConflict: false,
     gates: GATE_CODES.map((g) => gline(g, 'pass')), gateStatus: 'pass',
     isBootstrap: false, queueStatus: 'APPROVED', publishedCommentId: null,
@@ -4587,7 +4596,7 @@ console.log('㊸ 사실성·분산 실패가 유료 호출을 막는가 (행동)
       status: 'PUBLISHED', isMicroSeed: false, permanentNoindex: false, indexPromotionBlocked: false,
     },
     comments: [{ origin: 'MEMBER', content: '저도 어제 걸었어요 좋더라고요', personaCode: null }],
-    personaCodesEverOnPost: [], authorBlockedPersonaCodes: [],
+    personaCodesEverOnPost: [],
   }
   const persona: SourcePersona = {
     code: 'P01', status: 'active',
@@ -5073,8 +5082,8 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
     { authorKind: 'persona', externalSourced: null, personaCommentCount: 0 },
     { authorKind: 'persona', externalSourced: false, personaCommentCount: null },
   ])
-  check('🟢 자리가 남은 글은 3편이다 (0건 글 · 4건 글 · 실회원 글)', managed.eligible === 3)
-  check(`🟢 열린 자리는 ${3 * K - 4}개다 (${K} + ${K - 4} + ${K})`, managed.openSlots === 3 * K - 4)
+  check('🟢 자리가 남은 글은 2편이다 (0건 글 · 4건 글)', managed.eligible === 2)
+  check(`🟢 열린 자리는 ${2 * K - 4}개다 (${K} + ${K - 4})`, managed.openSlots === 2 * K - 4)
   /** 🔴 기존 댓글 0/1/4/5/상한−1/상한/상한+1 → 남은 자리 상한/상한−1/…/1/0/0 */
   for (const [had, left] of [[0, K], [1, K - 1], [4, K - 4], [5, K - 5], [K - 1, 1], [K, 0], [K + 1, 0]] as const) {
     const one = countManagedPosts([
@@ -5085,14 +5094,14 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
   }
   check(`🔴 글당 ${K}건이 찬 이유를 센다`,
     managed.excluded[`글당 ${PERSONA_COMMENTS_PER_POST_MAX}건이 이미 찼다`] === 1)
-  check('🟢 실회원 글도 센다(C-2)', Object.keys(managed.excluded).every((k) => !k.includes('실회원')))
+  check('🔴 실회원 글은 빠진다', managed.excluded['실회원 글'] === 1)
   check('🔴 외부 커뮤니티 원문은 빠진다', managed.excluded['외부 커뮤니티 원문'] === 1)
   check('🔴 작성자 유형 불명은 빠진다', managed.excluded['작성자 유형 불명'] === 1)
   check('🔴 출처 불명은 빠진다', managed.excluded['출처 불명'] === 1)
   check('🔴 댓글 수 불명은 빠진다', managed.excluded['기존 Persona 댓글 수 불명'] === 1)
-  check('🔴 이상한 글 5편이 있어도 회차가 죽지 않는다 — 나머지로 센다',
+  check('🔴 이상한 글 6편이 있어도 회차가 죽지 않는다 — 나머지로 센다',
     judgeBootstrapBudget({ openSlots: managed.openSlots, publishedToday: 0, killSwitchOff: true })
-      .cap === 3 * K - 4)
+      .cap === 2 * K - 4)
 
   /** 🔴 ⑥ 단계 문자열 — 모르면 shadow */
   check('🔴 없으면 shadow', readCommentStage({}).stage === 'shadow')
@@ -5220,7 +5229,7 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
   const NOW = Date.parse('2026-09-11T12:00:00+09:00')
   const mkPost = (o: Partial<PlannerPost> & { id: string }): PlannerPost => ({
     status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
-    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [],
+    personaCodesOnPost: [], openQueuePersonaCodes: [],
     publishedAtMs: NOW - 3_600_000, onHold: false, operatorWritten: false,
     title: '요즘 잠이 잘 안 와요', body: '새벽에 자꾸 깹니다', ...o,
   })
@@ -5371,7 +5380,7 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
     const tx = (over: Partial<TxRecheckFacts>): ReturnType<typeof recheckBeforePublish> =>
       recheckBeforePublish({
         stage: 'organic', postStatus: 'PUBLISHED', personaActive: true, personaRealMember: false,
-        personaCommentsOnPost: 0, personaAlreadyOnPost: false, personaBlockedByPostAuthor: false,
+        personaCommentsOnPost: 0, personaAlreadyOnPost: false, memberCommentsOnPost: 0,
         allowanceCap: 500, publishedTodayInTx: 0, lifeConflict: false,
         gates: GATE_CODES.map((g) => ({ gate: g, outcome: 'pass' })), gateStatus: 'pass',
         isBootstrap: false, queueStatus: 'APPROVED', publishedCommentId: null,
@@ -5403,7 +5412,7 @@ console.log('㊼ Gate ⑧ cold-start — bootstrap-auto 만 연다')
     recheckBeforePublish({
       stage: 'bootstrap-auto', postStatus: 'PUBLISHED', personaActive: true,
       personaRealMember: false, personaCommentsOnPost: 0, personaAlreadyOnPost: false,
-      personaBlockedByPostAuthor: false, allowanceCap: 500, publishedTodayInTx: 0, lifeConflict: false,
+      memberCommentsOnPost: 0, allowanceCap: 500, publishedTodayInTx: 0, lifeConflict: false,
       gates: g(), gateStatus: 'pass', isBootstrap: true,
       queueStatus: 'APPROVED', publishedCommentId: null,
       provenanceOk: true, provenanceReason: '근거 확인',

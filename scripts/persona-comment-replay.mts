@@ -303,8 +303,8 @@ async function replay(): Promise<void> {
     const posts = await prisma.post.findMany({
       where: { id: { in: postIds } },
       select: {
-        id: true, title: true, content: true, boardType: true, personaId: true, authorId: true, sourceSite: true, publishAt: true, createdAt: true, ...POST_VISIBILITY_SELECT,
-        comments: { select: { id: true, parentId: true, createdAt: true, isDeleted: true, commentOrigin: true, personaId: true, authorId: true, content: true } },
+        id: true, title: true, content: true, boardType: true, personaId: true, sourceSite: true, publishAt: true, createdAt: true, ...POST_VISIBILITY_SELECT,
+        comments: { select: { id: true, parentId: true, createdAt: true, isDeleted: true, commentOrigin: true, personaId: true, content: true } },
       },
     })
     const pOf = new Map(posts.map((p) => [p.id, p]))
@@ -367,9 +367,9 @@ async function replay(): Promise<void> {
       const publishedAtMs = (post.publishAt ?? post.createdAt).getTime()
       const inputPost = followupInputPostOf({
         post: { id: post.id, title: post.title, content: post.content, boardType: String(post.boardType), publishedAtMs },
-        liveComments: liveComments.map((c) => ({ id: c.id, commentOrigin: String(c.commentOrigin), personaId: c.personaId, authorId: c.authorId })),
+        liveComments: liveComments.map((c) => ({ id: c.id, commentOrigin: String(c.commentOrigin), personaId: c.personaId })),
         contentOf, seat: { ordinal, target, speaker },
-        persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: post.personaId, postAuthorId: post.authorId, ownPostTitles,
+        persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: post.personaId, ownPostTitles,
         firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(post.id, publishedAtMs, isHotThread(hotOf.get(post.id) ?? null, publishedAtMs))),
       })
       const built = buildCommentInput({

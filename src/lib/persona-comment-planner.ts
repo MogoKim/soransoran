@@ -51,7 +51,7 @@ export type PlannerPost = {
   status: string
   /** 이 글을 쓴 Persona. 실회원 글이면 null */
   authorPersonaCode: string | null
-  /** 살아 있는 회원(+비회원) 댓글 수 — 고르는 순서(`priorityOf`)에만 쓴다 */
+  /** 살아 있는 회원(+비회원) 댓글 수 */
   memberComments: number
   /** 살아 있는 Persona 댓글 수 */
   personaComments: number
@@ -69,11 +69,6 @@ export type PlannerPost = {
    *    글을 통째로 뺐다 — 글당 1건 계약의 잔재다. 지금은 자리를 **차지**할 뿐이다.
    */
   openQueuePersonaCodes: readonly string[]
-  /**
-   * 🔴 이 글을 쓴 계정이 차단한(`UserBlock`) Persona 들 — 그 Persona 는 이 글에 가지 않는다(2026-12-12 C-2).
-   *    읽기는 `readMemberBlockedPersonas` 하나다(추가 댓글 · 발행 트랜잭션과 같은 조회).
-   */
-  authorBlockedPersonaCodes: readonly string[]
   /** 공개된 시각(epoch ms). 모르면 null — 🔴 null 은 제외 사유다 */
   publishedAtMs: number | null
   /** 지금 노출 대상에서 내려가 있는가(expired/hold 등). 모르면 null */
@@ -143,6 +138,7 @@ export type PlannerPersona = {
 export type PlanBlockCode =
   | 'POST_NOT_PUBLISHED'
   | 'POST_PERSONA_COMMENTS_FULL'
+  | 'POST_MEMBER_COMMENTS_FULL'
   | 'POST_SLOTS_FULL'
   | 'POST_ON_HOLD'
   | 'POST_HOLD_UNKNOWN'
@@ -160,8 +156,6 @@ export type PlanBlockCode =
   | 'PERSONA_ROLE_CONCENTRATED'
   | 'PERSONA_ROLE_HISTORY_UNKNOWN'
   | 'PERSONA_ALREADY_ON_POST'
-  /** 🔴 이 글을 쓴 회원이 차단한 Persona 다 */
-  | 'PERSONA_BLOCKED_BY_AUTHOR'
   /** 🔴 같은 글 첫 댓글 window(대화 마감 8시간) 안에서 이미 provider 로 보낸 정확한 조합이다 — `feasible` 이 제외한다(첫 댓글 lane 전용) */
   | 'COMBO_ALREADY_ATTEMPTED'
   /** 🔴 후보와 무관하게 Gate ⑧ 이 막는 Persona(seed 공유) — `feasible` 이 유료 호출 전에 뺀다 */
@@ -234,7 +228,11 @@ export function postSlotsOf(post: PlannerPost): number {
 
 /** 글 쪽 자격 — 🔴 `judgeTargetPost` 정본을 재사용하고 planner 만의 조건을 더한다 */
 export function judgePlannerPost(post: PlannerPost, nowMs: number): PlanBlock[] {
-  const facts: TargetPostFacts = { status: post.status, personaComments: post.personaComments }
+  const facts: TargetPostFacts = {
+    status: post.status,
+    personaComments: post.personaComments,
+    memberComments: post.memberComments,
+  }
   // 🔴 어드민 화면과 같은 규칙을 쓴다. 두 벌이면 한쪽이 조용히 낡는다
   const blocks: PlanBlock[] = judgeTargetPost(facts).blocks.map((b) => ({
     code: b.code as PlanBlockCode, message: b.message,
@@ -317,9 +315,6 @@ export function judgePlannerPersona(
       code: 'PERSONA_ALREADY_ON_POST',
       message: `${persona.code} 는 이 글에 열린 대기열이 있다`,
     })
-  }
-  if (post.authorBlockedPersonaCodes.includes(persona.code)) {
-    blocks.push({ code: 'PERSONA_BLOCKED_BY_AUTHOR', message: `${persona.code} 는 이 글을 쓴 회원이 차단했다` })
   }
   // 🔴 생활사·noGo — 글 매칭과 **같은 함수**를 부른다. 복붙하면 한쪽만 고쳐진다
   const req = readPostRequirements(post.title, post.body)

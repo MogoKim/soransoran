@@ -76,10 +76,10 @@ const firstPost = (title: string, body: string): CommentInput['post'] =>
 const followup = (seat: Parameters<typeof followupInputPostOf>[0]['seat'], firstPostOrdinal: number | null): CommentInput['post'] =>
   followupInputPostOf({
     post: { id: 'c3-fu', title: Q_TITLE, content: Q_BODY, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
-    liveComments: COMMENTS.map(([id], i) => ({ id, commentOrigin: 'PERSONA', personaId: i === 0 ? 'pOther' : 'pAuthor', authorId: null })),
+    liveComments: COMMENTS.map(([id], i) => ({ id, commentOrigin: 'PERSONA', personaId: i === 0 ? 'pOther' : 'pAuthor' })),
     contentOf: new Map(COMMENTS), seat,
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
-    authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', ownPostTitles: [], firstPostOrdinal,
+    authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal,
   })
 
 const SEATS = {
@@ -240,7 +240,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
     post: { id: 'c3-fu-photo', title: Q_TITLE, content: PHOTO_HTML, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
     liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
-    authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', ownPostTitles: [], firstPostOrdinal: 1,
+    authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
   })
   check('추가 댓글 입력 — 사진 든 글이면 hasPhoto true', fu.hasPhoto === true)
   for (const [k, p] of [['first', first], ['followup', photoOf(fu)]] as const) {
@@ -254,7 +254,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
     post: { id: 'c3-fu-text', title: Q_TITLE, content: IMG_TEXT, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
     liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
-    authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', ownPostTitles: [], firstPostOrdinal: 1,
+    authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
   })
   const pText = photoOf(fuText)
   check('🔴 평문 `<img` 글 — 사진 없음 줄 1 · 보이지 않음 줄 0', fuText.hasPhoto === undefined
@@ -265,7 +265,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
     post: { id: 'c3-fu-long', title: Q_TITLE, content: LONG_HTML, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
     liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
-    authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', ownPostTitles: [], firstPostOrdinal: 1,
+    authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
   })
   check('🔴 긴 글(사진이 요약 뒤) — 추가 댓글 입력 hasPhoto true · 요약에는 <img 없음',
     fuLong.hasPhoto === true && !fuLong.bodyDigest.includes('<img'))
@@ -278,7 +278,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
     boardType: 'THIRTIES', publishAtMs: NOW - DAY, category: 'THIRTIES', sourceSite: null,
     authorPersonaCode: 'P02', authorOperatorWriterId: null, author: null,
     visibility: { status: 'PUBLISHED', isMicroSeed: false, permanentNoindex: false, indexPromotionBlocked: false },
-    comments: [], personaCodesEverOnPost: [], authorBlockedPersonaCodes: [],
+    comments: [], personaCodesEverOnPost: [],
   })
   const persona: SourcePersona = {
     code: 'P93', status: 'active',
@@ -325,7 +325,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
     post: { id: 'c3-fu-ent', title: Q_TITLE, content: ENT_HTML, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
     liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
-    authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', ownPostTitles: [], firstPostOrdinal: 1,
+    authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
   })
   const tagFree = (s: string | undefined): boolean => s !== undefined && !/<\/?[a-z][^>]*>/i.test(s) && !s.includes('example.invalid')
   for (const [k, d] of [['first', mPhoto?.bodyDigest], ['followup', fu.bodyDigest], ['first-ent', mEnt?.bodyDigest], ['followup-ent', fuEnt.bodyDigest]] as const) {

@@ -453,10 +453,10 @@
       }
     },
     {
-      "name": "외부로 보내지 않는 글(외부 원문 · 운영자 · 작성자 불명) → BLOCK",
+      "name": "실회원 글(관리형 자동 글 아님) → BLOCK",
       "nowMin": 300,
       "post": {
-        "externalSend": false
+        "autoManaged": false
       },
       "comments": [
         {

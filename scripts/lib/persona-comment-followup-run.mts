@@ -99,15 +99,13 @@ export type FollowupPostInputFacts = {
    */
   post: { id: string; title: string; content: string; boardType: string; publishedAtMs: number | null }
   /** 이 글의 살아 있는 댓글(지운 것 제외) — 🔴 오래된 것부터 시각순(앞 댓글 발췌가 이 순서 그대로 실린다) */
-  liveComments: readonly Pick<FollowupCommentRow, 'id' | 'commentOrigin' | 'personaId' | 'authorId'>[]
+  liveComments: readonly Pick<FollowupCommentRow, 'id' | 'commentOrigin' | 'personaId'>[]
   /** 댓글 본문 — 답글 대상 · 앞 댓글 요약에 쓴다 */
   contentOf: ReadonlyMap<string, string>
   seat: { ordinal: number; target: FollowupTarget; speaker: FollowupSpeaker }
   persona: { ageBand: string | null; region: string | null; identity: unknown }
   /** 이 글을 쓴 Persona — 사람 글이면 null. 답하는 댓글을 글쓴이가 썼는지 가른다 */
   authorPersonaId: string | null
-  /** 이 글을 쓴 계정(`Post.authorId`) — 실회원 글에서 글쓴이가 단 댓글을 가른다(C-2) */
-  postAuthorId: string
   /** 이 Persona 가 쓴 다른 글의 제목 — 자기 이야기로 말해도 되는 사실(`selfFactsOf`) */
   ownPostTitles: readonly string[]
   /**
@@ -125,13 +123,11 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
   const { post, liveComments, contentOf, seat: seatGo, persona: pe } = f
   const replyToDigest = seatGo.target.kind === 'reply'
     ? (contentOf.get(seatGo.target.commentId) ?? '').slice(0, FOLLOWUP_REPLY_DIGEST_CHARS) : undefined
-  // 🔴 글쓴이가 단 댓글인가 — Persona 글은 글쓴 Persona, 실회원 글은 글쓴 회원 계정의 회원 댓글(C-2 · 실회원 글쓴이를 「다른 회원」으로 적지 않는다)
-  const byWriter = (c: FollowupPostInputFacts['liveComments'][number]): boolean => (c.personaId !== null && c.personaId === f.authorPersonaId)
-    || (f.authorPersonaId === null && c.commentOrigin === 'MEMBER' && c.authorId === f.postAuthorId)
   // 🔴 답하는 댓글을 누가 썼나(2026-11-29 ③) — 글쓴이 · 다른 사람. 대상을 못 찾으면 적지 않는다(지어내지 않는다)
   const target = seatGo.target
   const replyTarget = target.kind === 'reply' ? liveComments.find((c) => c.id === target.commentId) : undefined
-  const replyToWriter = replyTarget === undefined ? undefined : byWriter(replyTarget) ? 'author' as const : 'other' as const
+  const replyToWriter = replyTarget === undefined ? undefined
+    : replyTarget.personaId !== null && replyTarget.personaId === f.authorPersonaId ? 'author' as const : 'other' as const
   // 🔴 자리 순번(꼴 추첨의 열쇠) · 이 글의 앞 Persona 댓글 표지(실회원 댓글 제외 · 표지만) ·
   //    이 사람이 자기 이야기로 말해도 되는 사실(카드 생활 축 · 자기가 쓴 글 제목 — 이미 있는 칸만)
   const threadSeat = {
@@ -151,7 +147,9 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
     // 🔴 사진 사실은 본문 전체로 잰다(댓글 ③ · 첫 댓글 입력과 같은 함수)
     ...(hasPostPhoto(post.content) ? { hasPhoto: true as const } : {}),
     // 🔴 앞 댓글 — 전부 · 각 120자 · 글쓴이 답글은 전문(첫 댓글과 같은 함수 · 댓글 ② · 12-10)
-    existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => ({ text: contentOf.get(c.id) ?? '', byAuthor: byWriter(c) }))),
+    existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => ({
+      text: contentOf.get(c.id) ?? '', byAuthor: c.personaId !== null && c.personaId === f.authorPersonaId,
+    }))),
     ...(replyToDigest === undefined ? {} : { replyToDigest }),
     ...(replyToWriter === undefined ? {} : { replyToWriter }),
     ...(seatGo.speaker.kind === 'author' ? { authorReply: true as const } : {}),
@@ -453,15 +451,14 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const lines: string[] = []
   const sweepBefore = await sweepFollowupLane(prisma, now)
 
-  // ── 사실 — 대화 마감 안의 글 · 마감 안에 Persona 에게 실사용자의 말이 온 글(답 자리 마감은 그 댓글 시각에서) ──
-  //    🔴 글쓴이로 거르지 않는다 — 이을 수 있는 글인지는 작성자 유형 정본(`judgePostAuthor`)이 정한다(실회원 글 포함 · C-2)
+  // ── 사실 — 대화 마감 안의 Persona 글 · 마감 안에 Persona 에게 실사용자의 말이 온 Persona 글(답 자리 마감은 그 댓글 시각에서) ──
   const since = new Date(nowMs - FOLLOWUP_POST_AGE_MAX_MS)
   const dayStart = kstDayStart(now)
   const sourcePosts = await deps.source.posts()
   const srcById = new Map<string, SourcePost>(sourcePosts.map((p) => [p.id, p]))
   const posts = await prisma.post.findMany({
     where: {
-      status: 'PUBLISHED',
+      status: 'PUBLISHED', personaId: { not: null },
       OR: [
         { publishAt: { gte: since, lte: now } }, { publishAt: null, createdAt: { gte: since, lte: now } },
         { comments: { some: {
@@ -470,7 +467,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
         } } },
       ],
     },
-    select: { id: true, personaId: true, authorId: true, publishAt: true, createdAt: true, status: true, title: true, content: true },
+    select: { id: true, personaId: true, publishAt: true, createdAt: true, status: true, title: true, content: true },
   })
   const postIds = posts.map((p) => p.id)
   const comments = postIds.length === 0 ? [] : await prisma.comment.findMany({
@@ -507,10 +504,8 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const reported = new Set(reports.map((r) => r.commentId))
   const openPosts = new Set(openRows.map((r) => r.targetPostId))
   const contentOf = new Map(comments.map((c) => [c.id, c.content]))
-  // 🔴 글쓴이 · 실회원 댓글 쓴 이가 차단한 Persona — 발행 트랜잭션과 같은 조회(`readMemberBlockedPersonas`)
-  const memberBlocks = await readMemberBlockedPersonas(prisma, [
-    ...posts.map((p) => p.authorId), ...comments.flatMap((c) => c.commentOrigin === 'MEMBER' && c.authorId !== null ? [c.authorId] : []),
-  ], 'id')
+  // 🔴 실회원이 차단한 Persona — 발행 트랜잭션과 같은 조회(`readMemberBlockedPersonas`)
+  const memberBlocks = await readMemberBlockedPersonas(prisma, comments.flatMap((c) => c.commentOrigin === 'MEMBER' && c.authorId !== null ? [c.authorId] : []))
   const factsOf = (p: (typeof posts)[number]): FollowupPostFacts => {
     const src = srcById.get(p.id)
     const author = src === undefined ? null : judgePostAuthor({
@@ -535,9 +530,9 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     const publishedAtMs = (p.publishAt ?? p.createdAt).getTime()
     return {
       postId: p.id, publishedAtMs, postStatus: p.status,
-      authorPersonaId: p.personaId, postAuthorId: p.authorId, memberBlocks,
-      // 🔴 작성자 유형 정본 — 외부 원문 · 운영자 · 불명은 잇지 않는다(실회원 글은 잇는다 · C-2)
-      externalSendAllowed: author === null ? null : author.externalSendAllowed,
+      authorPersonaId: p.personaId, memberBlocks,
+      // 🔴 외부로 보낼 수 있는 Persona 글만 — 실회원 · 외부 원문 · 운영자 · 불명은 잇지 않는다
+      autoManagedPost: author === null ? null : author.externalSendAllowed,
       comments: rows,
       hasOpenQueue: openPosts.has(p.id),
       // 🔴 큐 행이 없는 글(사람이 직접 쓴 Persona 글)은 뜨겁지 않다 — 트랜잭션도 같은 판독이다
@@ -733,7 +728,6 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
           post: { id: postId, title: src.title, content: src.content, boardType: src.boardType, publishedAtMs: facts.publishedAtMs },
           liveComments, contentOf, seat: seatGo,
           persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: facts.authorPersonaId ?? null,
-          postAuthorId: facts.postAuthorId,
           ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),
           firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(postId, facts.publishedAtMs, facts.hot)),
         })

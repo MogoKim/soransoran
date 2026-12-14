@@ -212,32 +212,6 @@ async function post(author: P, minutesAgo: number, shape: PlanShape = DEFAULT_SH
   })
   return p.id
 }
-/** 실회원(카카오 Account 1)이 쓴 글 — C-2 · 글쓴 회원 id 도 돌려준다(차단 · 글쓴이 답 시나리오) */
-async function memberPost(minutesAgo: number, shape: PlanShape = (plan) => plan.size >= 3): Promise<{ id: string; writerId: string }> {
-  seq += 1
-  const now = Date.now()
-  const publishedAt = now - minutesAgo * MIN
-  const u = await prisma.user.create({ data: { nickname: `wri${seq}qq` }, select: { id: true } })
-  await prisma.account.create({ data: { userId: u.id, type: 'oauth', provider: 'kakao', providerAccountId: `w${seq}` } })
-  const p = await prisma.post.create({
-    data: {
-      id: planPostId(seq, shape, publishedAt),
-      boardType: 'FREE', title: `요즘 밤마다 잠이 안 와요 ${seq}`, status: 'PUBLISHED', source: 'USER',
-      content: `새벽 세 시만 되면 눈이 떠져서 다시 잠들기가 어렵네요. 다들 이런 밤 어떻게 보내세요? (${seq})`,
-      authorId: u.id, publishAt: new Date(publishedAt), createdAt: new Date(managedCreatedAtMs(now, minutesAgo)),
-    },
-    select: { id: true },
-  })
-  return { id: p.id, writerId: u.id }
-}
-/** 글쓴 회원이 자기 글에 단 댓글(답글) */
-async function writerSays(postId: string, writerId: string, minutesAgo: number, parentId: string | null): Promise<string> {
-  const c = await prisma.comment.create({
-    data: { postId, authorId: writerId, content: '저는 따뜻한 우유를 마셔 봤어요', commentOrigin: 'MEMBER', parentId, createdAt: new Date(Date.now() - minutesAgo * MIN) },
-    select: { id: true },
-  })
-  return c.id
-}
 /** 🔴 무인 첫 댓글 레인이 남기는 세 행 그대로 — Comment · Queue(PUBLISHED · auto 표식) · ActivityLog(auto) */
 async function autoFirst(by: P, postId: string, minutesAgo: number, text = '저도 새벽에 깨면 다시 잠들기 힘들더라고요. 그럴 땐 뭐 하세요?'): Promise<string> {
   const at = new Date(Date.now() - minutesAgo * MIN)
@@ -642,7 +616,7 @@ async function main(): Promise<void> {
     const chain = await post(a, 120); await autoFirst(b, chain, 100); const m1 = await member(chain, 60); const m2 = await member(chain, 50, m1)
     // 마지막 말이 실회원(최상위) · 실회원 1건 — 더는 멈추거나 1건으로 줄이지 않는다
     const last = await post(a, 120); await autoFirst(b, last, 100); await member(last, 50)
-    // 실회원 3건 — 판정도 발행 트랜잭션도 끊지 않는다(C-2 · 네 사본을 지웠다)
+    // 실회원 3건 — 판정은 끊지 않는다. 🔴 발행 트랜잭션의 「실회원 3건 이상」 사본(queue recheck)은 C-2 에서 지운다 → 그때까지 0
     const three = await post(a, 120); await member(three, 115); await member(three, 114); await member(three, 113); await autoFirst(b, three, 100)
     const g = fakeGen()
     for (let round = 0; round < 3; round += 1) { await phase(g.gen); for (const p of [asked, blocked, chain, last, three]) await ageAll(p, 75) }
@@ -653,63 +627,7 @@ async function main(): Promise<void> {
     const chainRows = await personaRows(chain)
     check('🔴 실회원 ↔ 실회원 사슬에는 답글로 끼지 않는다', !chainRows.some((x) => x.parentId === m1 || x.parentId === m2))
     check('🔴 마지막 말이 실회원이어도 추가 댓글이 이어진다(멈춤 지움)', (await personaRows(last)).length >= 2, `${(await personaRows(last)).length}`)
-    check('🔴 실회원 3건 글에도 추가 댓글이 이어진다(C-2 · 발행 트랜잭션 사본도 지웠다)', (await personaRows(three)).length >= 2, `${(await personaRows(three)).length}`)
-    followupOn(false)
-  }
-
-  console.log('\n⑤-2 실회원 글(C-2 · 2026-12-14) — 같은 엔진이 잇는다 · 글쓴 회원의 답에 답한다 · 글쓴 회원이 차단한 Persona 는 그 글에 가지 않는다')
-  {
-    await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
-    const b = await persona('P02'); const c = await persona('P03')
-    for (let i = 4; i <= 6; i += 1) await persona(`P0${i}`)
-    // 첫 댓글 위에 추가 댓글이 잇는다 · 글쓴 회원의 답에 그 Persona(b)가 답한다
-    const mp = await memberPost(120); const mpFirst = await autoFirst(b, mp.id, 100); const mpWriter = await writerSays(mp.id, mp.writerId, 50, mpFirst)
-    // 글쓴 회원이 c 를 차단했다 — c 는 그 글에 다시 오지 않는다(글쓴이의 답에도)
-    const mb = await memberPost(120); const mbFirst = await autoFirst(c, mb.id, 100); const mbWriter = await writerSays(mb.id, mb.writerId, 50, mbFirst)
-    await prisma.userBlock.create({ data: { blockerId: mb.writerId, blockedUserId: c.userId } })
-    const g = fakeGen()
-    for (let round = 0; round < 3; round += 1) { await phase(g.gen); for (const p of [mp.id, mb.id]) await ageAll(p, 75) }
-    const mpRows = await personaRows(mp.id)
-    check('🔴 C-2 실회원 글 — 첫 댓글 위에 추가 댓글이 이어진다', mpRows.length >= 2, `${mpRows.length}`)
-    check('🔴 C-2 실회원 글 — 글쓴 회원의 답에 말을 들은 그 Persona 가 답했다(한 번)',
-      mpRows.filter((x) => x.parentId === mpWriter).length === 1 && mpRows.find((x) => x.parentId === mpWriter)?.personaId === b.id,
-      JSON.stringify(mpRows.filter((x) => x.parentId === mpWriter).map((x) => x.personaId === b.id ? 'b' : 'other')))
-    const mbRows = await personaRows(mb.id)
-    check('🔴 C-2 글쓴 회원이 차단한 Persona 는 그 글에 다시 오지 않는다(첫 댓글 1건뿐)',
-      mbRows.length >= 2 && mbRows.filter((x) => x.personaId === c.id).length === 1 && !mbRows.some((x) => x.parentId === mbWriter),
-      `c=${mbRows.filter((x) => x.personaId === c.id).length} · 전체=${mbRows.length}`)
-    const cQueued = await prisma.personaApprovalQueue.count({ where: { targetPostId: mb.id, personaId: c.id, dedupKey: { startsWith: F.FOLLOWUP_KEY_PREFIX } } })
-    check('🔴 C-2 러너도 글쓴이의 차단을 안다 — 차단된 Persona 의 추가 후보 적재 0', cQueued === 0, `${cQueued}`)
-    // 우회 주입 — 러너를 건너뛴 PENDING 도 발행 트랜잭션이 글쓴이의 차단을 본다(대조: 차단 없는 같은 모양 글은 발행)
-    const d = await persona('P07')
-    const viaTx = async (blockWriter: boolean): Promise<string> => {
-      const mi = await memberPost(120); await autoFirst(b, mi.id, 100)
-      if (blockWriter) await prisma.userBlock.create({ data: { blockerId: mi.writerId, blockedUserId: d.userId } })
-      const qid = await injectFollowup(d, mi.id, stamp(mi.id, 2, null), 2)
-      const r = await publishCandidateTx(prisma, { id: qid, now: new Date(), followupLane: true })
-      return r.kind === 'blocked' ? `blocked:${r.blocks.map((x) => x.message).join(' | ')}` : r.kind
-    }
-    const open = await viaTx(false); const shut = await viaTx(true)
-    check('🔴 C-2 우회 주입 — 글쓴 회원이 차단한 Persona 는 트랜잭션이 막는다(대조: 차단 없으면 발행)',
-      open === 'published' && shut.startsWith('blocked:') && shut.includes('글쓴이가 차단'), `${open} / ${shut}`)
-    followupOn(false)
-  }
-
-  console.log('\n⑤-3 실회원 글(C-2) — 글쓴 회원이 댓글을 달지 않아도 러너가 그 회원의 차단을 안다')
-  {
-    await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
-    // 🔴 Persona 둘뿐 — b 는 첫 댓글을 썼으니 새 사람 자리에 설 수 있는 이는 x 하나다
-    const b = await persona('P02'); const x = await persona('P03')
-    const twin = await memberPost(120); await autoFirst(b, twin.id, 100)
-    const shut = await memberPost(120); await autoFirst(b, shut.id, 100)
-    await prisma.userBlock.create({ data: { blockerId: shut.writerId, blockedUserId: x.userId } })
-    const g = fakeGen()
-    for (let round = 0; round < 2; round += 1) { await phase(g.gen); for (const p of [twin.id, shut.id]) await ageAll(p, 75) }
-    const xOn = async (pid: string) => (await personaRows(pid)).filter((r) => r.personaId === x.id).length
-    const xQueued = await prisma.personaApprovalQueue.count({ where: { targetPostId: shut.id, personaId: x.id } })
-    check('🔴 대조 — 차단이 없는 같은 모양 글에는 x 가 온다', (await xOn(twin.id)) >= 1, `${await xOn(twin.id)}`)
-    check('🔴 글쓴 회원이 x 를 차단한 글 — x 의 댓글 0 · 후보 적재 0(러너가 차단을 안다)', (await xOn(shut.id)) === 0 && xQueued === 0,
-      `댓글=${await xOn(shut.id)} 적재=${xQueued}`)
+    check('🔴 실회원 3건 글 — 발행 트랜잭션 사본이 남아 추가 0(C-2 에서 지운다)', (await personaRows(three)).length === 1, `${(await personaRows(three)).length}`)
     followupOn(false)
   }
 
@@ -1062,7 +980,7 @@ async function main(): Promise<void> {
       lCandidates.map((c) => c.id).join(','))
     const lLane = judgeAutoLane({
       stage: 'bootstrap-auto', actor: 'automation', queueStatus: 'PENDING', nowMs: lNow.getTime(), postPublishedAtMs: lPublishedAtMs,
-      personaCommentsOnPost: 0, postAuthorPersonaId: lFacts.personaId, candidatePersonaId: lBy.id,
+      personaCommentsOnPost: 0, postAuthorPersonaId: lFacts.personaId, candidatePersonaId: lBy.id, memberCommentsOnPost: 0,
     })
     check('🔴 늦은 첫 댓글 — DB 사실로 본 발행 판정(judgeAutoLane) 통과', lLane.ok, lLane.blockers.join(' / '))
     const lQueue = (await prisma.personaApprovalQueue.create({

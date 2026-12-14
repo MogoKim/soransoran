@@ -64,7 +64,7 @@ check('⑥ 🔴 재는 60분은 그대로다(단계 증거 · 퍼널 · 슬롯 �
   const base: AutoLaneModule.AutoLaneFacts = {
     stage: 'bootstrap-auto', actor: 'automation', queueStatus: 'PENDING', nowMs: NOW,
     postPublishedAtMs: NOW - 10 * MIN, personaCommentsOnPost: 0,
-    postAuthorPersonaId: 'persona-author', candidatePersonaId: 'persona-commenter',
+    postAuthorPersonaId: 'persona-author', candidatePersonaId: 'persona-commenter', memberCommentsOnPost: 0,
   }
   const lane = (o: Partial<AutoLaneModule.AutoLaneFacts>) => L.judgeAutoLane({ ...base, ...o })
   check('① 🟢 61분 된 글 · 첫 댓글 0 → 통과', lane({ postPublishedAtMs: NOW - 61 * MIN }).ok, lane({ postPublishedAtMs: NOW - 61 * MIN }).blockers.join(' / '))
@@ -148,7 +148,7 @@ check('⑥ 🔴 재는 60분은 그대로다(단계 증거 · 퍼널 · 슬롯 �
   type Post = PlannerModule.PlannerPost
   const mkPost = (o: Partial<Post> & { id: string }): Post => ({
     status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
-    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [],
+    personaCodesOnPost: [], openQueuePersonaCodes: [],
     publishedAtMs: NOW - HOUR, onHold: false, operatorWritten: false,
     title: '요즘 잠이 잘 안 와요', body: '새벽에 자꾸 깹니다', ...o,
   })

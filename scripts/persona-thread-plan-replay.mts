@@ -67,7 +67,7 @@ function run(o: { passRate: number; dailyCount: number; runMax: number; perPerso
     for (const p of posts) {
       if (p.publishedAtMs > now) continue
       const v = judgeFollowupPost({
-        postId: p.id, publishedAtMs: p.publishedAtMs, postStatus: 'PUBLISHED', authorPersonaId: p.author, postAuthorId: `u-${p.author}`, externalSendAllowed: true,
+        postId: p.id, publishedAtMs: p.publishedAtMs, postStatus: 'PUBLISHED', authorPersonaId: p.author, autoManagedPost: true,
         comments: rows.get(p.id)!.filter((c) => c.createdAt.getTime() <= now), hasOpenQueue: false,
         // 재생 목록에는 원천 증거가 없다 — 뜨거운 글도 보통 글 계획으로 재생한다
         hot: false,

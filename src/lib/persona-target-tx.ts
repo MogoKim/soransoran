@@ -20,8 +20,7 @@ import { lockPostRow, type AfterPostLock } from './post-row-lock'
  * 🔴 **회원 댓글 = 실회원 · 비회원이 단 것만.** `commentOrigin` MEMBER · GUEST 이고 personaId · operatorWriterId 가
  *    모두 null 이어야 한다. 운영 직접 작성 댓글 · 작성자 대댓글(commentOrigin=OPERATOR)과 Micro Seed 원문 댓글은
  *    회원 댓글이 아니다 — 예전에는 personaId 만 보아 그것들까지 회원 댓글로 셌다(Codex [3] 승인 보정).
- * 🔴 Persona 댓글 수(personaId 가 있는 것)는 그대로다. 판정(persona-target-rules)은 Persona 댓글 수만 본다 —
- *    회원 댓글 수는 운영자 화면에 보여 주기만 한다(2026-12-12 C-2 · 실회원 댓글 수로 끼어들기를 막지 않는다).
+ * 🔴 Persona 댓글 수(personaId 가 있는 것)는 그대로다. 상한 · 판정(persona-target-rules)은 바꾸지 않는다.
  */
 export const TARGET_COMMENT_SELECT = { personaId: true, operatorWriterId: true, commentOrigin: true } as const
 
@@ -74,7 +73,7 @@ export async function setCandidateTargetTx(
     const facts: TargetPostFacts | null = post
       ? {
           status: post.status,
-          personaComments: targetCommentCounts(post.comments).personaComments,
+          ...targetCommentCounts(post.comments),
         }
       : null
 

@@ -19,7 +19,6 @@ import { referenceSeedShareCount, stableAssignment } from './persona-reference-s
 import type { VoiceReferenceBundle } from '../../src/lib/persona-voice-reference'
 import { countCapUsage, type PersonaCapState } from '../../src/lib/persona-cap-usage'
 import { loadMemberNames, loadPersonaDisplayNames } from './persona-name-collision-sets.mjs'
-import { readMemberBlockedPersonas } from '../../src/lib/persona-member-block'
 
 export function makeDbTargetSource(args: {
   prisma: PrismaClient
@@ -50,8 +49,6 @@ export function makeDbTargetSource(args: {
           persona: { select: { code: true } },
           // 🔴 운영자 직접 글 — 자동 배정 대상에서 뺀다
           operatorWriterId: true,
-          // 🔴 글쓴이 계정 — 그 계정이 차단한 Persona 를 읽는다(C-2)
-          authorId: true,
           author: { select: { providerId: true, isAdmin: true, _count: { select: { accounts: true } } } },
           comments: {
             // 🔴 시각순 — 앞 댓글 발췌가 이 순서 그대로 실린다(댓글 ②)
@@ -62,8 +59,6 @@ export function makeDbTargetSource(args: {
           },
         },
       })
-      // 🔴 글쓴이가 차단한 Persona — 추가 댓글 · 발행 트랜잭션과 같은 조회(`readMemberBlockedPersonas`)
-      const blocks = await readMemberBlockedPersonas(prisma, rows.map((p) => p.authorId), 'code')
       return rows.map((p) => ({
         id: p.id,
         source: p.source,
@@ -90,7 +85,6 @@ export function makeDbTargetSource(args: {
         personaCodesEverOnPost: p.comments
           .filter((c) => c.commentOrigin === 'PERSONA' && c.persona?.code !== undefined)
           .map((c) => c.persona!.code),
-        authorBlockedPersonaCodes: [...(blocks.get(p.authorId) ?? [])],
       }))
     },
 
