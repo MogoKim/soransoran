@@ -2,7 +2,7 @@
 <!--
   네이버 카페 수집 — 🔴 **이 파일은 생성된다. 손으로 고치지 않는다**
     만드는 곳  scripts/lib/navercafe-collect-template.mts (npm run launchd:collect-template -- --write)
-    바퀴 시각  src/lib/cycle-schedule.ts 의 CYCLES — 하루 13회 (01:00 04:00 06:30 08:20 10:00 11:20 12:20 13:20 15:20 17:20 18:20 20:20 22:20)
+    바퀴 시각  src/lib/cycle-schedule.ts 의 CYCLES — 하루 14회 (01:00 04:00 06:30 08:20 10:00 11:20 12:20 13:20 15:20 17:20 18:20 20:20 22:20 23:50)
     원천 목록  src/lib/collect-sources.ts — 바퀴마다 카페를 차례로 돈다(한 카페가 실패해도 다음 카페는 돈다)
 
   🔴 LOCAL ONLY — 네이버는 로그인 세션이 필요하다. 쿠키를 다른 곳에 올리지 않는다.
@@ -46,6 +46,7 @@
     <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>20</integer></dict>
     <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>20</integer></dict>
     <dict><key>Hour</key><integer>22</integer><key>Minute</key><integer>20</integer></dict>
+    <dict><key>Hour</key><integer>23</integer><key>Minute</key><integer>50</integer></dict>
   </array>
 
   <key>RunAtLoad</key>

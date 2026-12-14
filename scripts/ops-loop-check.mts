@@ -583,7 +583,7 @@ function inputs(o: Partial<ControllerInputs>): ControllerInputs {
       && /disposition === 'safe-hold'[\s\S]{0,150}holdForSupplyLease/.test(mainSrc)
       && /supplyLease === 'busy' \? 0 : 1/.test(mainSrc))
   {
-    // 🔴 예약 시각은 정본(stageControllerSlots)에서 읽는다 — 01:50 첫 예약 · 02:45 최종
+    // 🔴 예약 시각은 정본(stageControllerSlots)에서 읽는다 — 02:50 첫 예약 · 03:45 최종
     const kstAt = (minute: number): Date => new Date(Date.parse('2026-10-30T00:00:00+09:00') + minute * 60_000)
     const [first, second] = stageControllerSlots().map((s) => s.hour * 60 + s.minute)
     const FINAL = STAGE_CONTROLLER_FINAL_DECISION_MINUTE_KST
@@ -594,7 +594,7 @@ function inputs(o: Partial<ControllerInputs>): ControllerInputs {
       && stageControllerLeaseDisposition('busy', kstAt(FINAL)) === 'safe-hold'
       && stageControllerLeaseDisposition('unknown', kstAt(FINAL + 6)) === 'safe-hold'
       && stageControllerLeaseDisposition('busy', kstAt(FINAL + 21)) === 'safe-hold'
-      && FINAL === 2 * 60 + 45)
+      && FINAL === 3 * 60 + 45)
   }
   const holdStart = cli.indexOf('async function holdForSupplyLease(')
   const holdEnd = cli.indexOf('async function evidenceOnly(', holdStart)
@@ -679,12 +679,12 @@ console.log('\n⑤ 템플릿 — keep-awake · controller · 복구')
   const input = { runtimeRoot: '/r', npxPath: '/n/npx', logDir: '/l', nodeBinDir: '/n' }
   const sc = renderStageControllerPlist(input)
   const slots = stageControllerSlots().map((s) => s.hour * 60 + s.minute)
-  // 🔴 (2026-11-23) 결정은 전날이 닫힌 뒤 — 기준(STAGE_DECISION_BASE_MINUTE) 01:50 + [0,20,40,55,58]
-  check('🔴 controller 는 01:50 · 02:10 · 02:30 · 02:45(최종) · 02:48(fallback) — 기준 시각에서 · 오름차순 · 다섯 번',
-    slots.map(cycleLabel).join(' ') === '01:50 02:10 02:30 02:45 02:48'
+  // 🔴 (2026-11-23 · 2026-12-07 Fable 판정 2 · 3) 결정은 전날이 닫히고 새벽 자리 감사 재시도가 끝난 뒤 — 기준(STAGE_DECISION_BASE_MINUTE) 02:50 + [0,20,40,55,58]
+  check('🔴 controller 는 02:50 · 03:10 · 03:30 · 03:45(최종) · 03:48(fallback) — 기준 시각에서 · 오름차순 · 다섯 번',
+    slots.map(cycleLabel).join(' ') === '02:50 03:10 03:30 03:45 03:48'
     && slots[0] === STAGE_DECISION_BASE_MINUTE && slots.at(-2) === STAGE_CONTROLLER_FINAL_DECISION_MINUTE_KST
     && slots.every((m, i) => i === 0 || m > slots[i - 1]!), slots.map(cycleLabel).join(' '))
-  check('🔴 결정 기준은 전날 마지막 바퀴(22:20)의 공개 창이 닫힌 뒤다 — 자정을 넘는 전날 몫이 다 나간 다음',
+  check('🔴 결정 기준은 전날 마지막 바퀴(23:50)의 공개 창(00:10~01:20)이 닫힌 뒤다 — 자정을 넘는 전날 몫이 다 나간 다음',
     STAGE_DECISION_BASE_MINUTE >= cyclePublishWindow(CYCLES.length - 1)!.end - 24 * 60)
   {
     const cal = [...sc.matchAll(/<dict><key>Hour<\/key><integer>(\d+)<\/integer><key>Minute<\/key><integer>(\d+)<\/integer><\/dict>/g)]
@@ -910,11 +910,11 @@ console.log('\n⑦ 발행 재등록 — 배포 뒤 never exited 는 마지막 �
     && pf(PRINT_NEVER, rec(0), new Date(ago(9 * MIN).getTime() + PUBLISH_RUN_MAX_AGE_MS + MIN)) === null)
   // 🔴 (2026-11-23) 발행 창이 하루 전체라 창 밖 공백은 마지막 틱(23:50) 뒤 10분뿐 — 최대 나이 = 그 공백 + 두 틱 = 30분
   {
-    const lastTick = rec(0, new Date('2026-09-29T23:51:00+09:00'))
-    check('창 밖 공백 + 두 틱 = 최대 나이 30분 — 23:51 에 끝난 회차를 다음 날 00:20 판정은 읽고 00:22 판정은 모른다',
-      PUBLISH_RUN_MAX_AGE_MS === 30 * MIN
-      && pf(PRINT_NEVER, lastTick, new Date('2026-09-30T00:20:00+09:00')) === false
-      && pf(PRINT_NEVER, lastTick, new Date('2026-09-30T00:22:00+09:00')) === null)
+    const lastTick = rec(0, new Date('2026-09-29T23:56:00+09:00'))
+    check('창 밖 공백 + 두 틱 = 최대 나이 15분(5분 격자) — 23:56 에 끝난 회차를 다음 날 00:11 판정은 읽고 00:12 판정은 모른다',
+      PUBLISH_RUN_MAX_AGE_MS === 15 * MIN
+      && pf(PRINT_NEVER, lastTick, new Date('2026-09-30T00:11:00+09:00')) === false
+      && pf(PRINT_NEVER, lastTick, new Date('2026-09-30T00:12:00+09:00')) === null)
   }
   check('🔴 재등록 + 다른 label 기록(수동 실행 등) → 모름(null)', pf(PRINT_NEVER, rec(0, undefined, 'application.com.x.1')) === null)
   check('🔴 재등록 + 미래에 끝난 기록 → 모름(null)', pf(PRINT_NEVER, rec(0, new Date(NOW7.getTime() + 10 * MIN))) === null)

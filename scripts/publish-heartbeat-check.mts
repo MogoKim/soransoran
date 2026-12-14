@@ -4,8 +4,8 @@
  *
  * 🔴 **이 fixture 가 지키는 것**
  *    ① 정시판이 여전히 기본값이고 바이트 단위로 그대로다(rollback 대상)
- *    ② heartbeat 판은 **트리거만** 다르다 — 10분 격자 · 운영 창 안 · 슬롯 전부 격자 위 · `--heartbeat` 하나
- *    ③ 10분 wake 로 하루를 돌려도 첫 슬롯 전에는 0 · 도래 수를 넘지 않는다 · 천장까지만 낸다
+ *    ② heartbeat 판은 **트리거만** 다르다 — 5분 격자 · 운영 창 안 · 슬롯 전부 격자 위 · `--heartbeat` 하나
+ *    ③ 5분 wake 로 하루를 돌려도 첫 슬롯 전에는 0 · 도래 수를 넘지 않는다 · 천장까지만 낸다
  *       (트랜잭션이 부르는 것과 같은 `judgeCatchUp` — 실제 트랜잭션 판은 `publish:heartbeat-db-check`)
  *    ④ 절전 뒤 catch-up 은 같은 KST 날짜 · 운영 창 안에서만이다
  *    ⑤ 같은 틱 두 번째 wake 는 물러난다 — 실제 다중 프로세스 경쟁으로 본다
@@ -74,18 +74,18 @@ console.log('\n② heartbeat 판 — 트리거만 다르다')
 const hb = renderPublishHeartbeatPlist(INPUT)
 const wakes = heartbeatWakeTimes()
 {
-  check('🔴 간격은 10분이다', HEARTBEAT_INTERVAL_MINUTES === 10)
-  // 🔴 (2026-11-23) 하루 전체 — 00:00 부터 마지막 틱 23:50 까지 144개(옛 08:00~22:00 85개)
-  check('🔴 깨우는 시각 144개 — 00:00 부터 23:50 까지(하루 전체 창)', wakes.length === 144
-    && minuteOfDay(wakes[0]!) === 0 && minuteOfDay(wakes.at(-1)!) === 23 * 60 + 50
+  check('🔴 간격은 5분이다(2026-12-07 판정 4 — D100 몫이 14바퀴 전부 담긴다)', HEARTBEAT_INTERVAL_MINUTES === 5)
+  // 🔴 (2026-11-23) 하루 전체 · (2026-12-07) 5분 격자 — 00:00 부터 마지막 틱 23:55 까지 288개(옛 10분 144개 · 옛 08:00~22:00 85개)
+  check('🔴 깨우는 시각 288개 — 00:00 부터 23:55 까지(하루 전체 창)', wakes.length === 288
+    && minuteOfDay(wakes[0]!) === 0 && minuteOfDay(wakes.at(-1)!) === 23 * 60 + 55
     && minuteOfDay(wakes[0]!) === PUBLISH_WINDOW_START_MINUTE && minuteOfDay(wakes.at(-1)!) === PUBLISH_WINDOW_END_MINUTE)
-  check('🔴 격자 판정 문제 0 — 10분 간격 · 슬롯 전부 격자 위 · 창 안', verifyHeartbeatGrid(wakes).length === 0, verifyHeartbeatGrid(wakes).join(' / '))
+  check('🔴 격자 판정 문제 0 — 5분 간격 · 슬롯 전부 격자 위 · 창 안', verifyHeartbeatGrid(wakes).length === 0, verifyHeartbeatGrid(wakes).join(' / '))
   check('🔴 정시 슬롯 10개가 전부 heartbeat 시각이다(지연 0)',
     publishRunnerSlots().every((s) => wakes.some((w) => minuteOfDay(w) === minuteOfDay(s))))
   check('🔴 [반례] 슬롯 하나가 격자에서 빠지면 잡는다',
     verifyHeartbeatGrid(wakes.filter((w) => minuteOfDay(w) !== 9 * 60 + 30)).some((p) => p.includes('09:30')))
-  check('🔴 [반례] 창 밖 시각(마지막 틱 23:50 뒤)을 넣으면 창 판정이 잡는다',
-    verifyHeartbeatGrid([...wakes, { hour: 23, minute: 55, count: 0 }]).some((p) => p.includes('운영 창 밖')))
+  check('🔴 [반례] 창 밖 시각(마지막 틱 23:55 뒤)을 넣으면 창 판정이 잡는다',
+    verifyHeartbeatGrid([...wakes, { hour: 23, minute: 57, count: 0 }]).some((p) => p.includes('운영 창 밖')))
   check('🔴 heartbeat 인자 = 정시판 인자 + --heartbeat 하나',
     PUBLISH_HEARTBEAT_ARGS.join(' ') === `${PUBLISH_RUNNER_ARGS.join(' ')} ${HEARTBEAT_FLAG}`)
   check('🔴 시험용 틱 디렉터리 인자는 운영 인자에 없다', !PUBLISH_HEARTBEAT_ARGS.some((a) => a.startsWith('--heartbeat-tick-dir')))
@@ -116,7 +116,7 @@ const wakes = heartbeatWakeTimes()
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n③ 10분 wake 로 하루 — 첫 슬롯 전 0 · 도래 수 이하 · 천장까지')
+console.log('\n③ 5분 wake 로 하루 — 첫 슬롯 전 0 · 도래 수 이하 · 천장까지')
 // ─────────────────────────────────────────────────────────
 const DAY = '2026-10-01'
 for (const stage of RELEASE_STAGES) {
@@ -146,30 +146,30 @@ for (const stage of RELEASE_STAGES) {
 console.log('\n④ 절전 뒤 catch-up — 같은 KST 날짜 · 운영 창 안에서만')
 // ─────────────────────────────────────────────────────────
 {
-  // 09:00~14:59 절전 · 15:07 wake(합쳐진 1회) · 이후 10분 틱
+  // 09:00~14:59 절전 · 15:07 wake(합쳐진 1회) · 이후 5분 틱
   const awake = wakes.map((w) => minuteOfDay(w)).filter((m) => m < 9 * 60 || m >= 15 * 60 + 10)
   const arrivals = [...awake.map((m) => at(DAY, m)), at(DAY, 15 * 60 + 7)]
   const sim = simulateDay({ stage: 'd10', arrivals, trigger: 'local' })
   const pubs = sim.perTrigger.filter((t) => t.allowed > 0).map((t) => t.atKst)
   check('🔴 d10 — 15:07 wake 부터 한 틱에 1건씩 메운다(한 번에 쏟지 않는다)',
-    sim.perTrigger.every((t) => t.allowed <= 1) && pubs.slice(0, 6).join(',') === '08:10,15:07,15:10,15:20,15:30,15:40', pubs.join(','))
+    sim.perTrigger.every((t) => t.allowed <= 1) && pubs.slice(0, 6).join(',') === '08:10,15:07,15:10,15:15,15:20,15:25', pubs.join(','))
   check('🔴 d10 — 창이 끝나기 전에 하루 10건을 다 채운다', sim.published === 10, String(sim.published))
-  // 18:00 부터 절전(17:30 까지 8건) · 23:55 wake → 마지막 틱(23:50) 뒤라 0 · 23:40 wake 는 창 안이라 밀린 것 1건
+  // 18:00 부터 절전(17:30 까지 8건) · 23:57 wake → 마지막 틱(23:55) 뒤라 0 · 23:55 wake 는 창 안(마지막 틱)이라 밀린 것 1건
   const before = wakes.map((w) => minuteOfDay(w)).filter((m) => m < 18 * 60).map((m) => at(DAY, m))
-  const d1 = simulateDay({ stage: 'd10', trigger: 'local', arrivals: [...before, at(DAY, 23 * 60 + 55)] })
+  const d1 = simulateDay({ stage: 'd10', trigger: 'local', arrivals: [...before, at(DAY, 23 * 60 + 57)] })
   const late = d1.perTrigger.at(-1)!
-  const inLate = simulateDay({ stage: 'd10', trigger: 'local', arrivals: [...before, at(DAY, 23 * 60 + 40)] }).perTrigger.at(-1)!
-  check('🔴 마지막 틱(23:50) 넘어 깬 wake 는 밀린 것을 메우지 않는다 · 23:40 wake 는 창 안이라 1건 메운다',
-    late.atKst === '23:55' && late.allowed === 0 && d1.published === 8 && inLate.atKst === '23:40' && inLate.allowed === 1,
+  const inLate = simulateDay({ stage: 'd10', trigger: 'local', arrivals: [...before, at(DAY, 23 * 60 + 55)] }).perTrigger.at(-1)!
+  check('🔴 마지막 틱(23:55) 넘어 깬 wake 는 밀린 것을 메우지 않는다 · 23:55 wake 는 창 안이라 1건 메운다',
+    late.atKst === '23:57' && late.allowed === 0 && d1.published === 8 && inLate.atKst === '23:55' && inLate.allowed === 1,
     `${late.atKst}/${late.allowed}/${d1.published} · ${inLate.atKst}/${inLate.allowed}`)
   // 🔴 하루 경계는 자정 — 다음 날 00:00 틱이 전날 backlog 를 가져오지 않는다
   const next = simulateDay({ stage: 'd10', trigger: 'local', arrivals: [K('2026-10-02T00:00:00'), K('2026-10-02T07:55:00'), K('2026-10-02T08:10:00'), K('2026-10-02T08:20:00')] })
   check('🔴 다음 날 — 전날 backlog 를 가져오지 않는다(00:00 0 · 07:55 0 · 08:10 1 · 08:20 0)',
     next.perTrigger.map((t) => t.allowed).join(',') === '0,0,1,0', next.perTrigger.map((t) => `${t.atKst}:${t.allowed}`).join(','))
-  check('🔴 창 밖 판정 — 23:51 · 23:59 은 밖 · 00:00 · 07:59 · 22:01 · 23:50 은 안',
-    !heartbeatInWindow(K('2026-10-01T23:51:00')) && !heartbeatInWindow(K('2026-10-01T23:59:00'))
+  check('🔴 창 밖 판정 — 23:56 · 23:59 은 밖 · 00:00 · 07:59 · 22:01 · 23:55 은 안',
+    !heartbeatInWindow(K('2026-10-01T23:56:00')) && !heartbeatInWindow(K('2026-10-01T23:59:00'))
     && heartbeatInWindow(K('2026-10-01T00:00:00')) && heartbeatInWindow(K('2026-10-01T07:59:00'))
-    && heartbeatInWindow(K('2026-10-01T22:01:00')) && heartbeatInWindow(K('2026-10-01T23:50:00')))
+    && heartbeatInWindow(K('2026-10-01T22:01:00')) && heartbeatInWindow(K('2026-10-01T23:55:00')))
 }
 
 // ─────────────────────────────────────────────────────────
@@ -178,11 +178,12 @@ console.log('\n⑤ 틱 잠금 — 같은 틱 두 번째 wake 는 물러난다')
 const tmp = mkdtempSync(join(tmpdir(), 'soran-hb-check-'))
 {
   check('🔴 틱 키 — 16:53 은 16:50 틱', heartbeatTickKey(K('2026-10-01T16:53:00')) === '2026-10-01T16-50')
-  check('🔴 틱 키 — UTC 15:05(= KST 다음 날 00:05)는 다음 날 00:00 틱', heartbeatTickKey(new Date('2026-10-01T15:05:00Z')) === '2026-10-02T00-00')
+  check('🔴 틱 키 — 16:57 은 16:55 틱(5분 내림)', heartbeatTickKey(K('2026-10-01T16:57:00')) === '2026-10-01T16-55')
+  check('🔴 틱 키 — UTC 15:03(= KST 다음 날 00:03)는 다음 날 00:00 틱', heartbeatTickKey(new Date('2026-10-01T15:03:00Z')) === '2026-10-02T00-00')
   const dir = join(tmp, 'a')
   const c1 = claimHeartbeatTick(dir, K('2026-10-01T16:53:00'))
-  const c2 = claimHeartbeatTick(dir, K('2026-10-01T16:57:00'))
-  const c3 = claimHeartbeatTick(dir, K('2026-10-01T17:00:00'))
+  const c2 = claimHeartbeatTick(dir, K('2026-10-01T16:54:00'))
+  const c3 = claimHeartbeatTick(dir, K('2026-10-01T16:55:00'))
   check('🔴 첫 wake 차지 · 같은 틱 두 번째 TICK_TAKEN · 다음 틱은 다시 차지',
     c1.ok && !c2.ok && c2.kind === 'TICK_TAKEN' && c3.ok, JSON.stringify([c1, c2, c3]))
   check('🔴 쥔 채로 죽어도 그 틱 하나만 잃는다 — 다음 틱은 다른 파일이다', c1.ok && c3.ok && c1.path !== c3.path)

@@ -1081,7 +1081,7 @@ console.log('\n㉒ 🔴 🔴 저장 adapter 는 create/read 뿐이다 · flag �
   check('🔴 전날 공개가 열린 단계보다 낮은 날(브레이크 CERTIFIED d30 · 공개 d20) → braked · 평상일 · 올린 날은 braked 아님',
     headBraked.ok && headBraked.braked && headBraked.stage === 'd20' && headPlain.ok && !headPlain.braked && headTrial.ok && !headTrial.braked,
     JSON.stringify([headBraked, headPlain, headTrial]))
-  // 🔴 (2026-11-23) 발행도 같은 경로 — 공개가 하루 전체라 자정~그날 결정(01:50) 사이 새벽 자리를 전날 공개 단계로 낸다
+  // 🔴 (2026-11-23) 발행도 같은 경로 — 공개가 하루 전체라 자정~그날 결정(`STAGE_DECISION_BASE_MINUTE` · 02:50) 사이 새벽 자리를 전날 공개 단계로 낸다
   check('🔴 🔴 **이어 가기 consumer — 공급 · 발행은 그대로(브레이크 날도) · 댓글은 브레이크 날이 아닐 때만**',
     headStartFor('supply', headBraked).ok && headStartFor('supply', headPlain).ok
     && headStartFor('comment', headPlain).ok && headStartFor('comment', headTrial).ok
