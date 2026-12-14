@@ -274,7 +274,7 @@ export function memberChecksPerDay(s: Pick<CollectSourceRow, 'memberCheck'>): nu
   return s.memberCheck === 'daily' ? MEMBER_CHECK_REQUESTS : 0
 }
 
-/** 하루 본문 상한(설정) — 13바퀴가 계정 창 몫을 다 써도 남는 몫. 관측 산출이 아니다 */
+/** 하루 본문 상한(설정) — 하루 바퀴(`CYCLES.length`)가 계정 창 몫을 다 써도 남는 몫. 관측 산출이 아니다 */
 export function detailCeilingPerDay(s: QuotaRow & Pick<CollectSourceRow, 'dailyRequests'>, selection: CollectSelection = s.selection): number {
   return Math.max(0, s.dailyRequests - CYCLES.length * overheadPerCycle(s, selection) - memberChecksPerDay(s))
 }
@@ -333,7 +333,7 @@ export const EARLY_MARK_OVERLAP_MS = H_MS
 /** 표식(앞 바퀴 목록)이 없을 때의 창 — 쓴 지 3h 안 */
 export const EARLY_WINDOW_NO_MARK_MS = 3 * H_MS
 
-/** 가장 긴 바퀴 사이 간격(분) — 자정을 넘는 간격(22:20 → 01:00)까지 바퀴 표에서 잰다 */
+/** 가장 긴 바퀴 사이 간격(분) — 자정을 넘는 간격(23:50 → 01:00)까지 바퀴 표에서 잰다 */
 export function maxCycleGapMinutes(): number {
   const m = CYCLES.map((c) => c.minute)
   return Math.max(...m.map((x, i) => (i === 0 ? x + 1440 - m[m.length - 1]! : x - m[i - 1]!)))
@@ -428,7 +428,7 @@ export function earlyCandidateOf(r: ListRowTiming, w: CandidateWindow): EarlyCan
 }
 
 /**
- * 🔴 **게시 시각을 모르는 글의 하한** — 네이버는 어제 글에 날짜만 준다. 01:00 바퀴가 전날 22:20 뒤의 글을
+ * 🔴 **게시 시각을 모르는 글의 하한** — 네이버는 어제 글에 날짜만 준다. 01:00 바퀴가 전날 23:50 뒤의 글을
  *    "어제 00:00 글"로 읽으면 최신순 맨 뒤로 밀리고 나이가 25시간이 된다. 앞 바퀴 뒤에 쓴 글이면
  *    앞 목록을 읽은 시각이 하한이다(지어낸 시각이 아니라 관측의 경계다). 날짜만 아는 글에만 붙인다.
  */
@@ -475,7 +475,7 @@ export function cycleHistoryOf(runs: readonly CycleRunLite[], at: Date, selectio
     .map((r) => ({ minute: kstMinuteOf(new Date(r.startedAt)), newSincePrevious: r.newSincePrevious as number }))
 }
 
-/** 그 분에 시작한 회차가 속한 바퀴의 시작 분 — 01:00 전은 전날 22:20 바퀴 */
+/** 그 분에 시작한 회차가 속한 바퀴의 시작 분 — 01:00 전(00:00~00:59)은 전날 마지막 바퀴(23:50) · 23:50~23:59 도 23:50 바퀴 */
 function cycleOfMinute(minute: number): number {
   let hit = CYCLES[CYCLES.length - 1]!.minute
   for (const c of CYCLES) if (c.minute <= minute) hit = c.minute
@@ -505,7 +505,7 @@ export type CycleQuota = { quota: number; detailLeft: number; reserve: number; r
  *    "지금 새 글 : 남은 바퀴들이 볼 새 글" 비율로 나눈다. 새 글 수를 넘지 않는다.
  *    한 바퀴가 덜 쓰면 남은 몫은 다음 바퀴의 계산에 그대로 돌아간다.
  *    🔴 남은 바퀴마다 목록(최대 · `everyCycle` 이면 회원 확인까지) · 본문 1건을 먼저 떼어 둔다 — 앞 바퀴가 몫을 다 써도
- *       마지막 바퀴까지 새 글을 보고 하나는 열 수 있고, 13바퀴가 어떻게 돌아도 하루 상한을 넘지 않는다.
+ *       마지막 바퀴까지 새 글을 보고 하나는 열 수 있고, 하루 바퀴가 어떻게 돌아도 하루 상한을 넘지 않는다.
  */
 export function cycleDetailQuota(i: CycleQuotaInput): CycleQuota {
   const budgetLeft = Math.max(0, Math.min(i.dailyLimit - i.usedToday, i.accountLimit - i.accountUsedToday))

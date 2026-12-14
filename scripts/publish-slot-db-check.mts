@@ -167,22 +167,22 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log('\n④ 🔴 운영 창 끝(23:50) 경계 · 그 뒤 · 자정 뒤 전날 backlog 0 — 창은 하루 전체(2026-11-23)')
+  console.log('\n④ 🔴 운영 창 끝(23:55 · 5분 격자 마지막 틱) 경계 · 그 뒤 · 자정 뒤 전날 backlog 0 — 창은 하루 전체(2026-11-23)')
   {
     await wipe()
-    // 🔴 23:50 · 23:51 발행 — 기준 23:00(수집 22:00)
+    // 🔴 23:55 · 23:56 발행 — 기준 23:00(수집 22:00)
     evidenceAt = K('2026-10-08T23:00:00')
     const ids = [await cand(), await cand(), await cand()]
-    // d10 · 하루 목표 10 · 23:50 에는 도래 10 — 오늘 9건을 이미 냈다고 둔다(ActivityLog 를 그 날짜로)
+    // d10 · 하루 목표 10 · 23:55 에는 도래 10 — 오늘 9건을 이미 냈다고 둔다(ActivityLog 를 그 날짜로)
     const u = await prisma.user.create({ data: { nickname: '기록' }, select: { id: true } })
     const pz = await prisma.persona.create({ data: { code: 'SZ', userId: u.id, status: 'active' }, select: { id: true } })
     for (let k = 0; k < 9; k += 1) {
       await prisma.personaActivityLog.create({ data: { personaId: pz.id, kind: 'post', targetId: `seed-${k}`, gateStatus: 'PASS', decidedBy: 'operator', createdAt: K('2026-10-08T12:00:00') } })
     }
-    const r2350 = await scheduled(ids[0]!, K('2026-10-08T23:50:00'), 'd10', envOf('d10'), 9)
-    check('🔴 🔴 **23:50 정각(마지막 틱) — 창 안 · 도래 10 · 발행 9 → 10번째 발행**', r2350.kind === 'published', JSON.stringify(r2350))
-    const r2351 = await scheduled(ids[1]!, K('2026-10-08T23:51:00'), 'd10', envOf('d10'), 9)
-    check('🔴 🔴 **23:51 — 운영 창 밖 → SLOT_CLOSED · 쓰기 0**', r2351.kind === 'blocked' && r2351.code === 'SLOT_CLOSED' && (await q(ids[1]!)).status === 'APPROVED', JSON.stringify(r2351))
+    const r2355 = await scheduled(ids[0]!, K('2026-10-08T23:55:00'), 'd10', envOf('d10'), 9)
+    check('🔴 🔴 **23:55 정각(마지막 틱) — 창 안 · 도래 10 · 발행 9 → 10번째 발행**', r2355.kind === 'published', JSON.stringify(r2355))
+    const r2356 = await scheduled(ids[1]!, K('2026-10-08T23:56:00'), 'd10', envOf('d10'), 9)
+    check('🔴 🔴 **23:56 — 운영 창 밖 → SLOT_CLOSED · 쓰기 0**', r2356.kind === 'blocked' && r2356.code === 'SLOT_CLOSED' && (await q(ids[1]!)).status === 'APPROVED', JSON.stringify(r2356))
     // 자정 뒤 — 전날 밀린 슬롯을 메우지 않는다(새 날짜의 첫 슬롯 전)
     await wipe()
     evidenceAt = K('2026-10-09T08:00:00')

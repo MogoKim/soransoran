@@ -5,7 +5,7 @@
  *     모델이 지금이 언제인지 몰라서였다. 시각은 부르는 쪽이 회차의 `now` 를 넘긴다(여기서 시계를 읽지 않는다).
  *   · 앞 댓글 발췌(`priorCommentDigestsOf`) — 60자 발췌만 넘기니 무슨 말이 오갔는지 몰라 같은 말을 되풀이했다.
  *     앞 댓글 **전부**를 각 120자(실제 댓글 중앙 약 50자라 대부분 전문)로 넘긴다. 글쓴이가 단 답글은 자르지 않는다.
- *     첫 댓글 · 추가 댓글이 이 함수 하나를 부른다. 글당 계획 상한(`THREAD_SIZE_CAP` 20)이라 전부 넣어도 작다(12-10).
+ *     첫 댓글 · 추가 댓글이 이 함수 하나를 부른다. 글당 계획 상한(`THREAD_SIZE_CAP` 20 · 원천 댓글 수를 자르는 상한)이라 전부 넣어도 작다(12-10 · 12-11).
  *   · 글이 묻는가(`asksQuestion`) — 묻는 글에 아무도 답하지 않던 것(11-26 · 27 읽기). 결정론 · 문장 끝만 본다.
  *
  * 🔴 막는 규칙이 아니다. 사실만 만든다 — 무엇을 말하라는 지시는 `scripts/lib/persona-prompt.ts` 가 정본이다.
@@ -44,15 +44,39 @@ export function kstDayPartOf(hour: number): string {
   return '밤'
 }
 
+/** 「금요일 오후 2시쯤」 — 요일 · 시간대 · 12시간제 시 · 「쯤」. 지금 줄과 글 줄이 이 표기 하나를 쓴다 */
+function kstWeekdayClockOf(ms: number): string {
+  const d = new Date(ms + KST_OFFSET_MS)
+  const h = d.getUTCHours()
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return `${WEEKDAYS[d.getUTCDay()]} ${kstDayPartOf(h)} ${h12}시쯤`
+}
+
 /**
  * 「[지금] 12월 4일 금요일 오후 2시쯤」 — 한국 시각(Asia/Seoul · 서머타임 없음 · UTC+9 고정). 분은 버리고 "쯤"을 붙인다.
  *    시는 12시간제다(14시 → 오후 2시 · 0시 → 새벽 12시 · 12시 → 점심 12시).
  */
 export function kstNowLine(nowMs: number): string {
   const d = new Date(nowMs + KST_OFFSET_MS)
-  const h = d.getUTCHours()
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `[지금] ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${WEEKDAYS[d.getUTCDay()]} ${kstDayPartOf(h)} ${h12}시쯤`
+  return `[지금] ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${kstWeekdayClockOf(nowMs)}`
+}
+
+/**
+ * 🔴 **글이 언제 올라왔나** (P5 · 2026-12-12) — 「[글] 이 글은 3시간 전(토요일 새벽 1시쯤)에 올라왔습니다」.
+ *    지금 줄만 있으면 모델은 글이 방금 올라온 줄 안다 — 몇 시간 지난 글의 꼬리 댓글이 시간 흐름을 거슬렀다
+ *    (100편 회고 시간 흐름 어긋남 7 · 12-10). 규칙이 아니라 사실 한 줄이다 —
+ *    지시는 그대로 `NOW_CUE_LINE`(「글 속 시간은 글쓴이의 시간」) 하나다.
+ *    경과는 내림이다 — 60분 미만은 「N분 전」(최소 1분) · 24시간 미만은 「N시간 전」 · 그 위는 괄호 없이
+ *    「[글] 이 글은 N일 전에 올라왔습니다」(요일만으로는 며칠 전 어느 날인지 특정하지 못한다 · 🟣 12-12 B6).
+ *    🔴 공개 시각이 지금보다 뒤(시계가 어긋난 행)면 null — 지어내지 않는다.
+ */
+export function kstPostedLine(publishedAtMs: number, nowMs: number): string | null {
+  const agoMs = nowMs - publishedAtMs
+  if (!Number.isFinite(agoMs) || agoMs < 0) return null
+  const min = Math.floor(agoMs / 60_000)
+  if (min >= 24 * 60) return `[글] 이 글은 ${Math.floor(min / (24 * 60))}일 전에 올라왔습니다`
+  const span = min < 60 ? `${Math.max(1, min)}분 전` : `${Math.floor(min / 60)}시간 전`
+  return `[글] 이 글은 ${span}(${kstWeekdayClockOf(publishedAtMs)})에 올라왔습니다`
 }
 
 /** 문장 끝 물음꼴 — 물음표가 없어도 묻는 말끝 */

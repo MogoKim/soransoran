@@ -5,7 +5,7 @@
  *   heartbeat 는 **깨우기만** 한다. 이 검사는 그 말이 사실인지를 실제 소비 경로
  *   (`publishOriginalPostTx` · scheduled)로 본다 — 시계만 고정하고 판정 함수를 복제하지 않는다.
  *
- *     ① 10분마다 깨우는 하루(00:00~23:50 · 144틱) — 첫 슬롯 전 0 · 누적 ≤ 도래 수 · 천장까지 · 지연 0
+ *     ① 5분마다 깨우는 하루(00:00~23:55 · 288틱 · `heartbeatWakeTimes` 정본) — 첫 슬롯 전 0 · 누적 ≤ 도래 수 · 천장까지 · 지연 0
  *     ② 절전 뒤 wake — 같은 날짜 · 운영 창 안에서만 한 틱 1건씩 메운다 · 다음 날로 넘기지 않는다
  *     ③ 로컬 env(d5/d1) — 러너가 더 높은 단계를 넘겨도 로컬 천장(d1 · 하루 1)을 넘지 않는다
  *     ④ 로컬 heartbeat(d1) + GitHub 예약(결정 d3 · 실측 지연 110~408분) — 순차 · 동시 · 같은 후보 · 틱 잠금 없이도 중복 0
@@ -137,12 +137,13 @@ async function dupFree(): Promise<{ ok: boolean; detail: string }> {
   const ok = posts === logs && logs === qs.length && qs.length === distinct && distinct === distinctTargets
   return { ok, detail: `Post ${posts} · ActivityLog ${logs} · Queue 발행 ${qs.length}(고유 ${distinct}) · 로그 대상 고유 ${distinctTargets}` }
 }
-const TICKS_ALL_DAY = Array.from({ length: 144 }, (_, i) => i * 10)
+// 🔴 깨는 시각은 정본 plist 원천에서 읽는다(2026-12-07 5분 격자 · 288틱) — 손으로 적은 격자가 정본과 갈리지 않게
+const TICKS_ALL_DAY = heartbeatWakeTimes().map(minuteOfDay)
 
 async function main(): Promise<void> {
   console.log('\n══ 발행 heartbeat — 트랜잭션 권한 (격리 DB 전용 · 운영 DB 0) ══\n')
 
-  console.log('① 🔴 🔴 10분마다 깨우는 하루 (00:00~23:50 · 144틱 · 창 밖 틱도 트랜잭션에 물어본다)')
+  console.log(`① 🔴 🔴 5분마다 깨우는 하루 (00:00~23:55 · ${TICKS_ALL_DAY.length}틱 · 창 밖 틱도 트랜잭션에 물어본다)`)
   let day = 0
   for (const stage of RELEASE_STAGES) {
     await wipe()
@@ -193,11 +194,11 @@ async function main(): Promise<void> {
       if (w?.r.kind === 'published') pub.push(hhmm(m))
     }
     check('🔴 🔴 **09:00~15:00 절전 → 15:07 wake 부터 한 틱에 1건씩 메운다**',
-      pub.slice(0, 6).join(',') === '08:10,15:07,15:10,15:20,15:30,15:40', pub.join(','))
-    // 🔴 운영 창은 하루 전체(마지막 틱 23:50) — 그 뒤에 깬 wake 만 창 밖이다
-    const late = await wake(at(date, 23 * 60 + 55), 'd10', envOf('d10'))
+      pub.slice(0, 6).join(',') === '08:10,15:07,15:10,15:15,15:20,15:25', pub.join(','))
+    // 🔴 운영 창은 하루 전체(마지막 틱 23:55) — 그 뒤에 깬 wake 만 창 밖이다(절전에서 늦게 깬 23:57)
+    const late = await wake(at(date, 23 * 60 + 57), 'd10', envOf('d10'))
     const before = await countToday(at(date, 12 * 60))
-    check('🔴 🔴 **18:00 부터 절전 → 23:55 wake(마지막 틱 뒤) — 밀린 슬롯(19:00·20:30)을 메우지 않는다(SLOT_CLOSED)**',
+    check('🔴 🔴 **18:00 부터 절전 → 23:57 wake(마지막 틱 뒤) — 밀린 슬롯(19:00·20:30)을 메우지 않는다(SLOT_CLOSED)**',
       late?.r.kind === 'blocked' && late.r.code === 'SLOT_CLOSED' && before === 8, `${JSON.stringify(late?.r)} · 오늘 ${before}`)
     const n0 = await wake(K('2026-10-11T00:00:00'), 'd10', envOf('d10'))
     const n1 = await wake(K('2026-10-11T07:50:00'), 'd10', envOf('d10'))

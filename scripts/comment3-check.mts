@@ -57,6 +57,8 @@ const Q_TITLE = '김장 배추 몇 시간 절이세요?'
 const Q_BODY = '올해 처음 혼자 김장해요. 배추 절이는 시간을 몇 시간으로 해야 할지 모르겠어요. 다들 어떻게 하세요?'
 const PLAIN_TITLE = '오늘 김장 끝냈어요'
 const PLAIN_BODY = '아침부터 시작해서 이제 끝났어요. 허리가 뻐근하네요.'
+/** 추가 댓글 입력의 필수 칸(P5) — 이 파일의 프롬프트는 nowMs 없이 짜서 [글] 줄이 실리지 않는다 */
+const FIXTURE_PUBLISHED_AT = Date.parse('2026-12-04T05:00:00Z')
 const COMMENTS: readonly [string, string][] = [['k1', '고생 많으셨어요'], ['k2', '저는 내일 해요']]
 
 const inputOf = (post: CommentInput['post'], role = 'other'): CommentInput => {
@@ -73,7 +75,7 @@ const firstPost = (title: string, body: string): CommentInput['post'] =>
   ({ id: 'c3-first', title, bodyDigest: body, boardLabel: 'THIRTIES', existingCommentDigests: [] })
 const followup = (seat: Parameters<typeof followupInputPostOf>[0]['seat'], firstPostOrdinal: number | null): CommentInput['post'] =>
   followupInputPostOf({
-    post: { id: 'c3-fu', title: Q_TITLE, content: Q_BODY, boardType: 'THIRTIES' },
+    post: { id: 'c3-fu', title: Q_TITLE, content: Q_BODY, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
     liveComments: COMMENTS.map(([id], i) => ({ id, commentOrigin: 'PERSONA', personaId: i === 0 ? 'pOther' : 'pAuthor' })),
     contentOf: new Map(COMMENTS), seat,
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
@@ -235,7 +237,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
   // 첫 댓글 · 추가 댓글 입력 자리 둘 다 — 사진 든 글
   const first = photoOf({ ...firstPost(Q_TITLE, PHOTO_HTML), ...(hasPostPhoto(PHOTO_HTML) ? { hasPhoto: true as const } : {}) })
   const fu = followupInputPostOf({
-    post: { id: 'c3-fu-photo', title: Q_TITLE, content: PHOTO_HTML, boardType: 'THIRTIES' },
+    post: { id: 'c3-fu-photo', title: Q_TITLE, content: PHOTO_HTML, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
     liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
     authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
@@ -249,7 +251,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
   // 평문 안의 `<img` 글자 — 사진 없음
   check('🔴 평문 안의 `<img` 글자는 사진이 아니다 — 판정 false', hasPostPhoto(IMG_TEXT) === false)
   const fuText = followupInputPostOf({
-    post: { id: 'c3-fu-text', title: Q_TITLE, content: IMG_TEXT, boardType: 'THIRTIES' },
+    post: { id: 'c3-fu-text', title: Q_TITLE, content: IMG_TEXT, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
     liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
     authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
@@ -260,7 +262,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
 
   // 긴 글 — 사진이 요약 뒤에만 있어도 본문 전체로 잰다(추가 댓글 입력 자리)
   const fuLong = followupInputPostOf({
-    post: { id: 'c3-fu-long', title: Q_TITLE, content: LONG_HTML, boardType: 'THIRTIES' },
+    post: { id: 'c3-fu-long', title: Q_TITLE, content: LONG_HTML, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
     liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
     authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,
@@ -320,7 +322,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
   const ENT_HTML = '<p>김장 40포기 &amp; 깍두기</p><p><img src="https://example.invalid/a.jpg" alt="배추"></p><p>허리가 끊어질 것 같네요<br>내일은 쉬어요</p>'
   const mEnt = await firstInputOf(ENT_HTML)
   const fuEnt = followupInputPostOf({
-    post: { id: 'c3-fu-ent', title: Q_TITLE, content: ENT_HTML, boardType: 'THIRTIES' },
+    post: { id: 'c3-fu-ent', title: Q_TITLE, content: ENT_HTML, boardType: 'THIRTIES', publishedAtMs: FIXTURE_PUBLISHED_AT },
     liveComments: [], contentOf: new Map(), seat: { ordinal: 1, target: { kind: 'post', hook: 'other' }, speaker: { kind: 'other' } },
     persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity },
     authorPersonaId: 'pAuthor', ownPostTitles: [], firstPostOrdinal: 1,

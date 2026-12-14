@@ -1,5 +1,5 @@
 /**
- * 발행 heartbeat **틱 잠금** — 🔴 같은 10분 틱에서 두 번째 wake 가 선택 단계로 들어가지 못하게 한다
+ * 발행 heartbeat **틱 잠금** — 🔴 같은 틱(`HEARTBEAT_INTERVAL_MINUTES` · 5분)에서 두 번째 wake 가 선택 단계로 들어가지 못하게 한다
  *
  * 🔴 **이것은 최종 권한이 아니다.** 발행 여부·건수는 발행 트랜잭션(`publishOriginalPostTx` ·
  *    scheduled)이 **도래 슬롯 − 오늘 발행 수**로 정한다. 이 잠금은 같은 맥에서 겹친 wake 가
@@ -17,7 +17,7 @@
  *      · 끝나도 지우지 않는다 — 파일이 곧 "이 틱은 이미 돌았다" 표식이다.
  *        지난 날짜의 표식만 지운다(오늘 것은 건드리지 않는다).
  *
- * 🔴 틱 경계를 넘는 느린 회차(10분 초과)는 다음 틱과 겹칠 수 있다. 그 경우는 트랜잭션이 막는다
+ * 🔴 틱 경계를 넘는 느린 회차(한 틱 · 5분 초과)는 다음 틱과 겹칠 수 있다. 그 경우는 트랜잭션이 막는다
  *    (Serializable + 트랜잭션 안 재계산) — 여기서 시효로 막으려 들면 위의 영구 정지가 돌아온다.
  */
 import { mkdirSync, readdirSync, unlinkSync } from 'node:fs'
@@ -34,7 +34,7 @@ export const HEARTBEAT_TICK_DIR = join(homedir(), 'Library', 'Application Suppor
 
 const TICK_FILE = /^tick-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})\.lock$/
 
-/** 🔴 KST 날짜 + 10분 내림 — `2026-09-26T16-50`. 16:53 에 깨도 16:50 틱이다 */
+/** 🔴 KST 날짜 + 틱 내림 — `2026-09-26T16-50`. 16:53 에 깨도 16:50 틱이다(16:57 은 16:55 틱) */
 export function heartbeatTickKey(now: Date): string {
   const m = kstMinuteOfDay(now)
   const floored = m - (m % HEARTBEAT_INTERVAL_MINUTES)

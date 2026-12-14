@@ -65,6 +65,7 @@ function kstMidnightMs(t: number): number {
 /**
  * 🔴 **이어 붙인 예산 창의 이름 (shadow · 설계 D1).** 정기 슬롯을 경계로 하루를 나눈다 —
  *    `[슬롯 i, 슬롯 i+1)` 은 슬롯 i 의 창, 첫 슬롯 전은 첫 슬롯의 창, 마지막 슬롯 뒤는 마지막 슬롯의 창.
+ *    🔴 「첫 · 마지막」 은 그 달력일의 시각순이다(정렬한다) — 시각표 배열은 바퀴 순서라 00:05 가 끝에 있다.
  *    이름은 장부 `runSlot` 과 같은 모양(`YYYY-MM-DD HH:MM` KST)이다.
  */
 export function budgetWindowShadowOf(at: Date, slots: readonly { hour: number; minute: number }[] = SUPPLY_RUN_SLOTS_KST): string {

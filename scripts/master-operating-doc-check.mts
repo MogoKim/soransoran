@@ -374,11 +374,14 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     && d100Goal.includes('부모 댓글을 가리키는 실제 스레드 행')
     && d100Goal.includes('모든 글을 상한으로 채우지 않는다')
     && d100Goal.includes('답글로 최대 3회')])
-  out.push(['canon §5.2 가 글마다의 대화 계획(목표 평균 · 마감에서 역산한 간격 · 자리 종류 셋)과 글쓴이 아닌 사람 두 번까지를 적는다',
-    ['### 5.2 대화 계획', '**글당 목표 평균**', '**대화 마감**', '줄을 **덧붙인다**', '자리 종류는 셋이다', '대화 마감에서 역산한다',
+  out.push(['canon §5.2 가 글마다의 대화 계획(원천 수 · 마감에서 역산한 간격 · 자리 종류 셋 · 타인 3명 분모)과 글쓴이 아닌 사람 두 번까지를 적는다',
+    ['### 5.2 대화 계획', '**글당 Persona 댓글 수(첫 댓글 포함) = 그 글 원천의 댓글 수 그대로**', '**적재 때 저장된 관측**', '**대화 마감**',
+      '§6 의 「타인 3명」은 계획이 3명을 세울 수 있는 글만 분모로 센다', '자리 종류는 셋이다', '대화 마감에서 역산한다',
       '글쓴이 아닌 Persona 는 한 글에 두 번까지 말한다', '새 댓글을 두 번 달지 않는다', '한 댓글에는 답이 하나만 달린다',
       '한 후보의 실패가 글을 멈추지 않는다', '`src/lib/persona-thread-target.ts`'].every((t) => d100Goal.includes(t))
-    && !d100Goal.includes('같은 글에서 한 번만 말한다') && !/대화 hook만 대상|첫 댓글도 대화 기능을 쓴다/.test(d100Goal)])
+    && !d100Goal.includes('같은 글에서 한 번만 말한다') && !/대화 hook만 대상|첫 댓글도 대화 기능을 쓴다/.test(d100Goal)
+    // 🔴 지운 옛 판(12-14 · #993) — 목표 평균 줄 · 뜨거운 글 칸이 현재 정책 문장으로 되살아나지 않는다(§11 대체 표 한 줄은 역사)
+    && !d100Goal.includes('**글당 목표 평균**') && !d100Goal.includes('**뜨거운 글**') && !d100Goal.includes('같은 판독**(`src/lib/persona-thread-hot.ts`)')])
   out.push(['canon §5.2 가 추가 댓글의 일상 경험 허용과 막는 것 넷을 적고 첫 댓글은 제외한다',
     ['가벼운 일상 경험을 자기 이야기로 말해도 된다', '막는 것은 넷뿐이다', '의료 사실', '갱년기를 자기 일로', '부부 사이가 틀어진 일',
       '설정 모순', '첫 댓글은 이 허용을 받지 않는다'].every((t) => d100Goal.includes(t))])
@@ -1476,12 +1479,12 @@ check('🔴 번호를 당기지 않고 옛 행의 ②·④ 줄은 읽을 때 버
   master.includes('②·④ 는 없는 번호다') && master.includes('`judgeGateReport` 가 읽을 때 버린다'))
 check('🔴 지운 ② 코퍼스 읽기를 살아 있는 것처럼 적지 않는다',
   !master.includes('loadCanonCorpusTexts') && !master.includes('frequencyLookup'))
-/** 🔴 운영 창 계약 — 발행 · 댓글 · 감사 24시간 · 결정 01:50(2026-11-23 · 11-19 승인 묶음 C) */
+/** 🔴 운영 창 계약 — 발행 · 댓글 · 감사 24시간 · 결정 02:50(2026-11-23 · 11-19 승인 묶음 C · 2026-12-07 Fable 판정 2 · 3) */
 check('🔴 운영 창 계약을 발행 · 댓글 · 감사 24시간으로 적는다',
-  master.includes('#### 🔴 운영 창 계약 — 발행 · 댓글 · 감사 24시간 · 결정 01:50')
+  master.includes('#### 🔴 운영 창 계약 — 발행 · 댓글 · 감사 24시간 · 결정 02:50')
   && !master.includes('24시간으로 만들지 않는다') && !master.includes('발행 08~22시 · 댓글 24시간'))
 check('🔴 관리형 글 발행은 하루 전체 창에 바퀴 비중으로 배치한다고 적는다(옛 08~22시 문장 없음)',
-  master.includes('관리형 글 발행은 하루 전체(00:00~23:50) 창에 바퀴 비중으로 배치한다')
+  master.includes('관리형 글 발행은 하루 전체(00:00~23:55) 창에 바퀴 비중으로 배치한다')
   && !master.includes('관리형 글 발행은 08:00~22:00 창 안에만 배치한다'))
 check('🔴 글 100/day 확장은 별도 승인 대상이라고 적는다',
   master.includes('글 파이프라인을 100/day 로 확장하는 것은 여전히 별도 승인 대상이다'))
@@ -1506,8 +1509,8 @@ check('🔴 글 100/day 확장은 별도 승인 대상이라고 적는다',
       const next = commentMins.find((c) => c >= m) ?? commentMins[0]! + 24 * 60
       return next - m <= FIRST_COMMENT_MAX_MINUTES
     }))
-  // 🔴 옛 00:05 같은 격자 밖 자리는 heartbeat 가 늦게 낸다 — 자리가 전부 10분 격자 위인지 코드에 묻는다
-  check('🔴 모든 공개 슬롯이 heartbeat 10분 격자 위다 — 00:05 같은 격자 밖 자리가 없다',
+  // 🔴 격자 밖 자리는 heartbeat 가 늦게 낸다 — 자리가 전부 격자 위인지 코드에 묻는다
+  check('🔴 모든 공개 슬롯이 heartbeat 격자(HEARTBEAT_INTERVAL_MINUTES) 위다 — 격자 밖 자리가 없다',
     allPostMins.every((m) => m % HEARTBEAT_INTERVAL_MINUTES === 0))
 }
 /** 🔴 Persona 하루 1건 폐기를 기록으로 남긴다 */

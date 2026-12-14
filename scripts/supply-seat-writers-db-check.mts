@@ -22,6 +22,7 @@ import {
   MACHINE_PROMPT_VERSION, MACHINE_MODEL, MACHINE_SITE_PREFIX, MACHINE_PROFILE,
 } from '../src/lib/micro-seed-supply-autofill'
 import { CAPACITY_ENV, RELEASE_ENV, profileOf } from '../src/lib/scale-profile'
+import { cycleQuotas } from '../src/lib/cycle-schedule'
 import { resolveScale } from '../src/lib/scale-runtime'
 import { currentQualityContract, QUALITY_CONTRACT_KEY } from '../src/lib/quality-contract'
 import { MACHINE_REVIEWED_BY } from '../src/lib/original-post-auto-publish'
@@ -59,23 +60,31 @@ const kst = (day: string, hm: string): Date => new Date(`${day}T${hm}:00+09:00`)
 const TODAY = '2026-11-18'
 const TOMORROW = '2026-11-19'
 /**
- * 저녁 회차 20:35(20:20 바퀴 · 창 끝 22:50) · 운영 창이 끝난 뒤 23:55(마지막 틱 23:50 뒤 — 창은 하루 전체 · 2026-11-23)
+ * 저녁 회차 22:35(22:20 바퀴 공급 · 창 22:40~다음 날 00:10) · 운영 창이 끝난 뒤 23:57(마지막 틱 23:55 뒤 — 창은 하루 전체 · 2026-11-23)
  * 🔴 (2026-11-25 밤 4) 지평이 "지금 창 끝 + 다음 창 첫 자리 1칸"이 되었다 — 옛 낮 회차(17:15)의 지평은 17:20 · 18:20 두 칸이라
- *    쓸 사람(2명)이 모자라는 모양이 생기지 않는다. 같은 숫자(오늘 빈 자리 4 · 내일 1)를 내는 20:35 회차로 옮겼다:
- *    17:20 · 18:20 · 19:50 을 놓쳐 밀린 몫 3(20:40 · 20:50 · 21:00 틱) + 21:50 + 다음 창 첫 자리(내일 00:10).
+ *    쓸 사람(2명)이 모자라는 모양이 생기지 않는다. 같은 숫자(오늘 빈 자리 4 · 내일 1)를 내는 저녁 회차로 옮겼다.
+ * 🔴 (2026-12-07 앞에서부터 · 5분 격자) d20 자리 …17:40 · 18:40 · 20:40 · 22:40 — 22:35 에 도래 19 · 발행 16 → 밀린 몫 3
+ *    (22:35 · 22:40 · 22:45 틱) + 22:40 자리(22:50 틱) = 오늘 4 + 다음 창 첫 자리(내일 00:10 · 23:50 바퀴) 1.
+ *    다음 창 첫 자리가 내일인 바퀴는 22:20 · 23:50 둘이다 — 그래서 22:20 바퀴 회차를 쓴다(옛 판 20:35).
+ *    🔴 (2026-12-07 판정 3 · 14바퀴) 23:57 은 23:50 바퀴 안이다 — 지평 = 그 창(내일 00:10~)의 몫 + 다음 창(01:00 바퀴) 첫 자리 1.
  */
-const NOON = kst(TODAY, '20:35')
-const EVENING = kst(TODAY, '23:55')
-/** 🔴 하루 20편 단계 — 오늘 16편이 나갔다. 20:35 에 남은 공개 기회는 4개(d20 슬롯 17~20번째 · 셋은 밀렸다) + 내일 첫 자리 */
+const NOON = kst(TODAY, '22:35')
+const EVENING = kst(TODAY, '23:57')
+/** 23:57 지평 — 23:50 바퀴 d20 몫(내일 00:10~) + 01:00 바퀴 첫 자리 1. 손값이 아니라 바퀴 몫에서 읽는다(weight 를 다시 뽑아도 묶이지 않는다) */
+const D20_QUOTAS = cycleQuotas(20)
+const LATE_QUOTA = D20_QUOTAS.at(-1)!
+if (D20_QUOTAS[0]! < 1) throw new Error('fixture — 01:00 바퀴 d20 몫이 0 이면 다음 창 첫 자리가 01:20 이 아니다')
+const LATE_HORIZON = LATE_QUOTA + 1
+/** 🔴 하루 20편 단계 — 오늘 16편이 나갔다. 22:35 에 남은 공개 기회는 4개(d20 슬롯 17~20번째 · 셋은 밀렸다) + 내일 첫 자리 */
 const E = markedStageEnv({ [RELEASE_ENV]: 'd20', [CAPACITY_ENV]: 'd20' }, TODAY)
 /**
  * 🔴 **17번째 d20 슬롯 — 16편이 나간 뒤 처음 도래하는 자리.** 시각은 정본(`profileOf('d20').slots`)에서 읽는다 —
  *    슬롯 표가 다시 계산돼도(2026-11-22 댓글 24시간 격자) 이 검사가 옛 시각에 묶이지 않는다.
- *    🔴 (2026-11-25 밤 4) 저녁 회차(20:35)에는 이미 밀린 자리다 — 발행 러너 반례(③)는 그 자리 시각에 돈다.
+ *    🔴 (2026-11-25 밤 4) 저녁 회차(22:35)에는 이미 밀린 자리다(fixture 확인용) — 발행 러너 반례(③)는 저녁 회차 시각에 돈다(2026-12-07).
  */
 const NEXT_SLOT = profileOf('d20').slots[16]!
 const NEXT_SLOT_AT = kst(TODAY, `${String(NEXT_SLOT.hour).padStart(2, '0')}:${String(NEXT_SLOT.minute).padStart(2, '0')}`)
-if (NEXT_SLOT_AT.getTime() >= NOON.getTime()) throw new Error(`fixture — 17번째 d20 슬롯 ${NEXT_SLOT_AT.toISOString()} 이 저녁 회차(20:35) 전이 아니다(밀린 자리여야 한다)`)
+if (NEXT_SLOT_AT.getTime() >= NOON.getTime()) throw new Error(`fixture — 17번째 d20 슬롯 ${NEXT_SLOT_AT.toISOString()} 이 저녁 회차(22:35) 전이 아니다(밀린 자리여야 한다)`)
 const scale = resolveScale(E)
 
 const machineGate = (voiceCode: string, at: Date, id: string) => ({
@@ -175,7 +184,7 @@ async function main(): Promise<void> {
     Object.entries(load.byCode).filter(([, r]) => (r.attemptCapacity ?? 0) > 0).map(([c]) => c).sort()
 
   // ─────────────────────────────────────────────────────────
-  console.log('① 저녁 회차(20:35) — 오늘 빈 자리 4개(밀린 셋 + 21:50) + 다음 창 첫 자리(내일 00:10) 1개')
+  console.log('① 저녁 회차(22:35) — 오늘 빈 자리 4개(밀린 셋 + 22:40 자리) + 다음 창 첫 자리(내일 00:10) 1개')
   // ─────────────────────────────────────────────────────────
   {
     const snap = await snapshot(prisma, { env: E, now: NOON })
@@ -206,21 +215,22 @@ async function main(): Promise<void> {
   }
 
   // ─────────────────────────────────────────────────────────
-  console.log('\n② 운영 창이 끝난 뒤(23:55) — 오늘 회수 기회 0 · 지평은 22:20 바퀴의 내일 몫(00:10) + 다음 창 첫 자리(02:10)')
+  console.log(`\n② 운영 창이 끝난 뒤(23:57) — 오늘 회수 기회 0 · 지평은 내일 자리 ${LATE_HORIZON}칸(23:50 바퀴 몫 ${LATE_QUOTA} + 01:00 바퀴 첫 자리 1)`)
   // ─────────────────────────────────────────────────────────
   {
     /**
      * 🔴 (2026-11-25 밤 4) 낮에 만든 초안(P04 · P05)은 수집 뒤 6시간이 지나 내일 자리를 쓰지 못한다(칸 해제) —
-     *    "내일 자리로 쓰는 중인 사람" 은 그 자리에 나갈 수 있는 초안을 든 사람이다. 23:55 회차 직전에 만든 초안을 쥐여 준다.
+     *    "내일 자리로 쓰는 중인 사람" 은 그 자리에 나갈 수 있는 초안을 든 사람이다. 23:57 회차 직전에 만든 초안을 쥐여 준다.
      */
     await draft('P04', 'machine:auto-draft-v5', EVENING)
     await draft('P05', 'machine:auto-draft-v5', EVENING)
     const snap = await snapshot(prisma, { env: E, now: EVENING })
     const jit = snap.jit
-    check('fixture — 지평 2자리(내일 00:10 · 02:10) · 빈 자리 2', jit !== null && jit.slots === 2 && jit.unfilled.length === 2
+    check(`fixture — 지평 ${LATE_HORIZON}자리(전부 내일) · 빈 자리 ${LATE_HORIZON}`, jit !== null && jit.slots === LATE_HORIZON && jit.unfilled.length === LATE_HORIZON
       && jit.horizon.every((d) => kstDateString(d) === TOMORROW), JSON.stringify(jit?.horizon.map((d) => d.toISOString())))
-    check('수요 2 — 내일 자리 둘만 산다', jit !== null && jit.fillable.length === 2
-      && judgeJitDemand({ slots: jit.slots, readyFilled: jit.readyFilled, writable: jit.fillable.length }).upTo === 2)
+    check(`수요 ${LATE_HORIZON} — 내일 자리만 산다(쓸 사람 17명이 넉넉하다)`, jit !== null && jit.fillable.length === LATE_HORIZON
+      && jit.fillable.every((d) => kstDateString(d) === TOMORROW)
+      && judgeJitDemand({ slots: jit.slots, readyFilled: jit.readyFilled, writable: jit.fillable.length }).upTo === LATE_HORIZON)
     const load = await buildSpeakerLoad(prisma, 'sw-evening', { env: E, now: EVENING, scale })
     const pool = poolOf(load)
     check('🔴 🔴 **내일 자리는 내일 쓸 수 있는 사람에게** — 오늘 쓴 사람(P03 · F01~F14)도 내일은 쓸 수 있다',
@@ -249,7 +259,9 @@ async function main(): Promise<void> {
 
     /** 실제 러너를 dry-run 으로 띄운다 — DB write 0 · 로그만 읽는다 */
     const r = spawnSync(join(process.cwd(), 'node_modules', '.bin', 'tsx'), ['scripts/original-post-auto-publish.mts', '--trigger=local'], {
-      env: { ...process.env, ...E, [RUN_AT_ENV]: NEXT_SLOT_AT.toISOString() }, encoding: 'utf-8',
+      // 🔴 (2026-12-07) 저녁 회차 시각(22:35 · 밀린 몫 3 이 있는 틱)에 돈다 — 앞에서부터 자리에서 17번째 자리(17:40)는 초안(22:35 작성)보다
+      //    5시간 앞이라 그 시각에 돌면 초안이 「미래에 쓰인 글」 로 빠진다. 같은 「슬롯이 왔는데 못 냈다」 꼴이다
+      env: { ...process.env, ...E, [RUN_AT_ENV]: NOON.toISOString() }, encoding: 'utf-8',
     })
     const out = `${r.stdout}\n${r.stderr}`
     const unfilled = /SLOT_UNFILLED (\{.*\})/.exec(out)

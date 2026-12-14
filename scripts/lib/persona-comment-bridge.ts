@@ -25,7 +25,7 @@ import {
 import { selfFactsOf, type CommentInput } from '../../src/lib/persona-comment-input'
 import { hasMenopauseExperience, hasSpouseStrain } from '../../src/lib/persona-life-facts'
 import { BOARD_REGISTRY } from '../../src/lib/board-registry'
-import { asksQuestion, kstNowLine } from '../../src/lib/persona-comment-context'
+import { asksQuestion, kstNowLine, kstPostedLine } from '../../src/lib/persona-comment-context'
 import type { CandidateInput } from './persona-comment-candidate.mjs'
 import type { judgeGateInputs } from '../../src/lib/persona-comment-gate-report'
 
@@ -82,11 +82,15 @@ export const PHOTO_UNSEEN_LINE = '[이 글에는 사진이 있습니다 — 당�
  *    한 프롬프트 안에서 부딪쳤다. 자기 이야기의 범위는 system 「내 이야기를 할 수 있는 범위」 절 하나가 말한다 — 기억 요약이 있으면 거기 근거(`groundingTextOf`)로 실린다.
  * 🔴 `nowMs` — 회차의 지금 시각(댓글 ②). 있으면 글 칸 맨 위에 「[지금] 12월 4일 금요일 오후 2시쯤」 한 줄. 여기서 시계를 읽지 않는다 —
  *    없으면 옛 판과 바이트가 같다(발행 없는 도구 · 시험).
+ * 🔴 P5(2026-12-12) — `nowMs` 와 `CommentInputPost.publishedAtMs` 가 **둘 다** 있으면 그 바로 아래에
+ *    「[글] 이 글은 3시간 전(토요일 새벽 1시쯤)에 올라왔습니다」 한 줄(`kstPostedLine`). 하나라도 없으면 옛 판과 바이트가 같다.
  */
 export function toPromptPost(input: CommentInput, nowMs?: number): PromptTargetPost {
   const ctx = input.post.existingCommentDigests
+  const posted = nowMs === undefined || input.post.publishedAtMs === undefined ? null : kstPostedLine(input.post.publishedAtMs, nowMs)
   const lines = [
     ...(nowMs === undefined ? [] : [kstNowLine(nowMs)]),
+    ...(posted === null ? [] : [posted]),
     input.post.bodyDigest,
     '',
     input.post.hasPhoto === true ? PHOTO_UNSEEN_LINE : NO_PHOTO_LINE,
