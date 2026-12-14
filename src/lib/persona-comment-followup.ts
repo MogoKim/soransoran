@@ -211,10 +211,10 @@ export type FollowupPostFacts = {
   /** 이 글을 대상으로 열려 있는 Queue 가 있는가(어느 레인이든). 모르면 null */
   hasOpenQueue: boolean | null
   /**
-   * 🔴 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글을 낸 원글 큐 행의 원천 증거). 계획 크기가 이것이다(`threadSizeOf`).
-   *    기본값이 없다 — 생성 판정과 발행 트랜잭션이 같은 조회(`THREAD_SOURCE_QUEUE_SELECT`)로 읽어 넘긴다. 큐 행이 없는 글은 null(첫 댓글만)
+   * 🔴 뜨거운 글인가(`isHotThread` — 그 글을 낸 원글 큐 행의 원천 증거). 계획 크기가 이것으로 갈린다.
+   *    기본값이 없다 — 생성 판정과 발행 트랜잭션이 같은 조회(`HOT_QUEUE_SELECT`)로 읽어 넘긴다. 큐 행이 없는 글은 false
    */
-  sourceComments: number | null
+  hot: boolean
 }
 
 /** `hook` 은 계획이 이 자리에 준 모양(반응 역할)이다 */
@@ -302,7 +302,7 @@ function followupBaseOf(f: FollowupPostFacts, nowMs: number): FollowupBase {
   // ── 계획 크기 · 실회원 상한 ──
   // 🔴 구조 상한(`FOLLOWUP_TOTAL_PER_POST_MAX`)은 계획 크기의 최댓값이라 계획 크기가 먼저 막는다 — 따로 보지 않는다
   const personaCount = livePersona.length
-  const planSize = threadPlanOf(f.postId, f.sourceComments).size
+  const planSize = threadPlanOf(f.postId, f.publishedAtMs, f.hot).size
   if (personaCount >= planSize) return stop(`Persona 댓글 ${personaCount}건 — 이 글의 대화 계획 ${planSize}건을 다 채웠다`)
   const extrasSoFar = livePersona.filter((c) => c.provenance === 'followup').length
   // ── 실회원 우선 ──
@@ -413,7 +413,7 @@ const rolesOf = (shape: ReactionType): ReactionType[] =>
  *    답 대상은 Persona 댓글뿐이고 한 댓글에는 답이 하나만 달린다(`replyTargetOpen`).
  */
 export function followupSeatsOf(f: FollowupPostFacts, ordinal: number): { seats: FollowupSeat[]; gapMs: number } {
-  const slot = planSlotAt(threadPlanOf(f.postId, f.sourceComments), ordinal)
+  const slot = planSlotAt(threadPlanOf(f.postId, f.publishedAtMs, f.hot), ordinal)
   if (slot === null) return { seats: [], gapMs: FOLLOWUP_MIN_GAP_MS }
   const author = f.authorPersonaId ?? null
   const consumed = consumedOf(f)
