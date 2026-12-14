@@ -338,6 +338,8 @@ jobs:
           # 🔴 H1(2026-11-14) — 실패 분류 · 최소 범위 격리 · 같은 회차 재선정 루프(실제 run 함수 · mkdtemp 기억 파일)와 그 변이
           npm run check:persona-followup-reselect
           npm run check:persona-followup-reselect-mutation
+          # 🔴 Persona 활동 시간 재생성(2026-12-11 리듬 P4) — 식 · 계획 · 백업 판독 · 측정 둘은 출력만(막지 않음). 새 step 이 아니다
+          npm run check:persona-active-hours-regen
           npm run check:home-popularity
           # 🔴 홈 노출 예외 규칙(PIN·HIDE·fill 재검증)과 게시판마다 최종 최소 배분의 변이(임시 디렉터리만) — 새 step 아님
           npm run check:home-exposure
