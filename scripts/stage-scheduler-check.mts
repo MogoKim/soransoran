@@ -77,7 +77,6 @@ import { OPPORTUNITY_INVENTORY_AXIS, OPPORTUNITY_INVENTORY_BASIS, OPPORTUNITY_KI
 import { COMMENT_RUNNER_SLOTS, COMMENT_RUNNER_MAX_GAP_MINUTES } from './lib/persona-comment-runner-template'
 import { readEnvKeys } from './lib/ops-signals.mjs'
 import { markedStageEnv } from './lib/stage-decision-fixture'
-import { threadMeanSizeAt } from '../src/lib/persona-thread-target'
 
 let pass = 0
 let fail = 0
@@ -724,8 +723,10 @@ const BAD_COST: HealthSignal[] = [OK_SIGNALS[0]!, { axis: 'cost', health: 'bad',
 
 /**
  * 그날 실제로 일어난 일 — 결정의 공개 단계 슬롯에 글이 나가고, 첫 댓글은 댓글 러너의 실제 대기(글 id 로 정해지는 3~9분)
- * 뒤 30초에 붙고, 추가 댓글(목표 평균 올림 − 1 건 · 평균 6 이면 5 · 7 이면 6)이 서로 다른 화자로 이어진다.
+ * 뒤 30초에 붙고, 추가 댓글(원천 댓글 수 − 1 건 · 원천 7 이면 6)이 서로 다른 화자로 이어진다.
  */
+/** 🔴 이 날들의 글 원천 댓글 수(= 계획 크기 · 리듬 P1) — 완벽한 날은 계획을 다 채운다 */
+const DAY_SOURCE_COMMENTS = 7
 function factsOfDay(d: StageDecision, mode: DayMode): StageEvidenceFacts | null {
   if (mode === 'unread') return null
   const p = profileOf(d.release)
@@ -738,16 +739,15 @@ function factsOfDay(d: StageDecision, mode: DayMode): StageEvidenceFacts | null 
       personaId: `c-${i}-0`, createdAtMs: t + firstCommentDelayMs(postId) + 30_000, topLevel: true,
       provenance: mode === 'brokenProv' && i === 0 ? 'broken' as const : 'auto' as const,
     }]
-    // 🔴 완벽한 날의 추가 댓글 수는 그 글 공개 시각에 효력이 있던 목표 평균에서 나온다(첫 댓글 1 + 추가 = 평균 올림).
-    //    숫자를 박으면 목표 줄을 덧붙인 날(2026-11-26 평균 7)부터 "완벽한 날"이 통과선(6.3) 아래로 떨어진다 — 밤 4 합친 트리 CI 에서 실제로 났다.
-    const perfectFollowups = Math.ceil(threadMeanSizeAt(t)) - 1
+    // 🔴 완벽한 날의 추가 댓글 수 = 그 글의 계획(원천 댓글 수) − 첫 댓글 1. 통과선은 계획 달성률이라 계획과 같은 수에서 읽는다
+    const perfectFollowups = DAY_SOURCE_COMMENTS - 1
     const followups = (mode === 'thin' ? [1] : Array.from({ length: perfectFollowups }, (_, n) => n + 1)).map((k) => ({
       personaId: `c-${i}-${k}`, createdAtMs: t + (k + 1) * 20 * 60_000, topLevel: true, provenance: 'followup' as const,
     }))
     return {
       postId, queueId: `q-${d.kstDate}-${i}`, publishedAtMs: t, capturedAtMs: t - 90 * 60_000,
       unattended: mode !== 'manualRun', queueRows: 1, publishLogs: 1, authorPersonaId: `a-${i}`,
-      decider: human ? 'human' : 'auto', release: 'STAMPED_ELIGIBLE' as const,
+      decider: human ? 'human' : 'auto', release: 'STAMPED_ELIGIBLE' as const, sourceComments: DAY_SOURCE_COMMENTS,
       personaComments: [...first, ...followups],
     }
   })

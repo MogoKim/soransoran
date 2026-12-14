@@ -5,7 +5,8 @@
  *   npm run d20:readiness                              # 지금 수치로 D20 preflight(오늘 증명일 슬롯 기준)
  *   npm run d20:readiness -- --date=YYYY-MM-DD         # 그 날짜를 증명일로 보고 판정
  *   npm run d20:readiness:next-day                     # 다음 자연 증명일을 명시해 전날 밤 리허설
- *   npm run d20:readiness -- --d10-date=YYYY-MM-DD     # + D10 증명일 실측으로 D20 추가 댓글 profile 후보 산출
+ *   npm run d20:readiness -- --d10-date=YYYY-MM-DD --mean-size=N  # + D10 증명일 실측으로 D20 추가 댓글 profile 후보 산출
+ *                                                      (N = 글당 평균 댓글 수 · 기본값 없음 — 12-11 리듬 P1 뒤 코드에 목표 평균이 없다)
  *   npm run d20:readiness -- ... --profile-out=<path>  # 후보(승인 전) JSON 을 그 경로에 쓴다 — 유일한 write
  *   npm run d20:readiness -- --json
  *
@@ -62,6 +63,10 @@ const TODAY = kstDateString(NOW)
 const DATE = EXPLICIT_DATE ?? (NEXT_DAY ? nextCalendarDate(TODAY) : TODAY)
 const D10_DATE = arg('d10-date')
 const PROFILE_OUT = arg('profile-out')
+const MEAN_SIZE_RAW = arg('mean-size')
+const MEAN_SIZE = MEAN_SIZE_RAW === null ? null : Number(MEAN_SIZE_RAW)
+if (MEAN_SIZE !== null && !(Number.isFinite(MEAN_SIZE) && MEAN_SIZE >= 1)) fail(`--mean-size 는 1 이상의 수 — ${MEAN_SIZE_RAW}`)
+if (D10_DATE !== null && MEAN_SIZE === null) fail('--d10-date 에는 --mean-size=<글당 평균 댓글 수> 가 필요하다 — 기본값 없음')
 if (!isCalendarDate(DATE)) fail(`달력에 없는 날짜 — ${DATE}`)
 if (D10_DATE !== null && !isCalendarDate(D10_DATE)) fail(`달력에 없는 날짜 — ${D10_DATE}`)
 const TARGET = 'd20' as const
@@ -165,6 +170,8 @@ try {
     measure, targetStage: TARGET, targetDailyPosts: prof.dailyTarget,
     commentRunsPerDay: RUNNER_GRID.commentSlots.length, contractValidPersonas: personas,
     commentDailyUsdCap: commentLoopLimitsFromEnv(pe.values, commentStage).limits.dailyUsd,
+    // 🔴 실측(--d10-date) 없이 부르면 measure 가 null 이라 MEASURE_MISSING 으로 끝나고 C 로 낸 숫자는 후보가 되지 않는다
+    meanSize: MEAN_SIZE ?? 0,
   })
   out.followup = {
     installedD20: installedD20.ok, installedReason: installedD20.ok ? null : installedD20.reason, derive: derived,

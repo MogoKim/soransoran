@@ -28,7 +28,7 @@ import {
 } from './stage-evidence'
 import { decisionStageEnv } from './scale-runtime'
 import { OPEN_STATUSES } from './persona-comment-queue'
-import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from './persona-thread-hot'
+import { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } from './persona-thread-source'
 
 /**
  * 후보 발행 트랜잭션 — 🔴 실제 write 가 일어나는 유일한 함수
@@ -398,7 +398,7 @@ export async function publishCandidateTx(
         const ids = rows.map((c) => c.id)
         const personaIds = rows.filter((c) => c.commentOrigin === 'PERSONA').map((c) => c.id)
         const dayStart = kstDayStart(now)
-        const [qs, ls, reports, otherOpen, fuToday, fuPersonaToday, hotRows] = await Promise.all([
+        const [qs, ls, reports, otherOpen, fuToday, fuPersonaToday, sourceRows] = await Promise.all([
           tx.personaApprovalQueue.findMany({
             where: { publishedCommentId: { in: personaIds } },
             select: { publishedCommentId: true, targetPostId: true, personaId: true, status: true, decidedBy: true, decidedAt: true },
@@ -417,8 +417,8 @@ export async function publishCandidateTx(
           tx.personaApprovalQueue.count({
             where: { decidedBy: FOLLOWUP_LANE_DECIDED_BY, status: 'PUBLISHED', decidedAt: { gte: dayStart }, personaId: row.persona.id },
           }),
-          // 🔴 뜨거운 글 판독 재료 — 생성 판정(러너)과 같은 조회 모양. 다르게 읽으면 보통 글 크기에서 STOP 해 이미 만든 댓글이 닫힌다
-          tx.originalPostApprovalQueue.findMany({ where: hotQueueWhereOf([post.id]), select: HOT_QUEUE_SELECT }),
+          // 🔴 원천 댓글 수 판독 재료 — 생성 판정(러너)과 같은 조회 모양. 다르게 읽으면 다른 크기에서 STOP 해 이미 만든 댓글이 닫힌다
+          tx.originalPostApprovalQueue.findMany({ where: threadSourceQueueWhereOf([post.id]), select: THREAD_SOURCE_QUEUE_SELECT }),
         ])
         const reported = new Set(reports.map((r) => r.commentId))
         const postPublishedAtMs = (post.publishAt ?? post.createdAt).getTime()
@@ -451,7 +451,7 @@ export async function publishCandidateTx(
             // 🔴 Persona 가 쓴 글만 관리형이다 — 실회원·운영자 글에는 잇지 않는다
             autoManagedPost: post.personaId !== null,
             comments, hasOpenQueue: false,
-            hot: isHotThread(hotSourceByPost(hotRows).get(post.id) ?? null, postPublishedAtMs),
+            sourceComments: sourceCommentCountOf(threadSourceByPost(sourceRows).get(post.id) ?? null),
           },
           candidatePersonaId: row.persona.id,
           otherOpenQueue: otherOpen > 0,

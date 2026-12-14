@@ -29,7 +29,7 @@ import { runPaidCountOf } from '../src/lib/llm-ledger'
 import type { AttemptEntry } from '../src/lib/persona-comment-attempt-policy'
 import { PLAN_MIN_GAP_MS, planSlotAt, threadPlanOf, type ThreadPlan } from '../src/lib/persona-thread-plan'
 import {
-  PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS, THREAD_SIZE_CAP, THREAD_SIZE_MIN, THREAD_TARGETS, threadMeanSizeAt,
+  PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS, THREAD_SIZE_CAP, threadSizeOf,
 } from '../src/lib/persona-thread-target'
 import {
   FOLLOWUP_LANE_ACTIVITY_DECIDED_BY, FOLLOWUP_LANE_DECIDED_BY, commentProvenanceOf, judgeConversationAudit,
@@ -90,14 +90,18 @@ const rowOf = (postId: string, c: FxComment): FollowupModule.FollowupCommentRow 
   provenance: c.origin === 'PERSONA' ? (c.provenance ?? null) : null,
 })
 
-const factsOf = (postId: string, s: Pick<FxScenario, 'post' | 'comments'>): FollowupModule.FollowupPostFacts => ({
+/**
+ * 🔴 시나리오 글의 원천 댓글 수 — 10(시나리오 글 `post-fx-100` 의 계획 크기 10 · 시나리오 파일이 그 크기를 전제한다).
+ *    계획 크기는 이것 하나로 정해진다(`threadSizeOf`). 다른 크기가 필요한 시나리오는 셋째 인자로 준다
+ */
+const FX_SOURCE_COMMENTS = 10
+const factsOf = (postId: string, s: Pick<FxScenario, 'post' | 'comments'>, sourceComments: number | null = FX_SOURCE_COMMENTS): FollowupModule.FollowupPostFacts => ({
   postId, publishedAtMs: T0, postStatus: 'PUBLISHED',
   authorPersonaId: s.post.author ?? 'pA',
   autoManagedPost: s.post.autoManaged ?? true,
   comments: s.comments.map((c) => rowOf(postId, c)),
   hasOpenQueue: s.post.hasOpenQueue ?? false,
-  // 🔴 시나리오의 공개 시각(T0)은 첫 줄보다 이르다 — 뜨거운 글 칸이 없는 줄이라 hot 은 계획을 바꾸지 않는다
-  hot: false,
+  sourceComments,
 })
 
 // ═════════ ① 스위치 ═════════
@@ -106,9 +110,9 @@ for (const v of ['1', 'true', 'ON', 'On', 'yes', 'enabled', ' on2']) {
   check(`① ${JSON.stringify(v)} → OFF`, M.readFollowupSwitch({ [M.FOLLOWUP_SWITCH_ENV]: v }).enabled === false)
 }
 check('① 정확히 on → ON', M.readFollowupSwitch({ [M.FOLLOWUP_SWITCH_ENV]: 'on' }).enabled === true)
-check('① 구조 상한 = 대화 계획의 가장 큰 크기(목표 평균의 두 배 · 뜨거운 글 상한 중 큰 쪽) · 추가 = 그 − 첫 댓글 1',
+check('① 구조 상한 = 대화 계획의 가장 큰 크기(원천 댓글 수를 자르는 상한) · 추가 = 그 − 첫 댓글 1',
   M.FOLLOWUP_TOTAL_PER_POST_MAX === PERSONA_COMMENTS_PER_POST_MAX && PERSONA_COMMENTS_PER_POST_MAX === THREAD_SIZE_CAP
-  && THREAD_SIZE_CAP === Math.max(...THREAD_TARGETS.map((t) => Math.max(Math.ceil(t.meanSize * 2), t.hot?.sizeMax ?? 0)))
+  && threadSizeOf(Number.MAX_SAFE_INTEGER) === THREAD_SIZE_CAP
   && M.FOLLOWUP_EXTRA_PER_POST_MAX === THREAD_SIZE_CAP - 1, `상한 ${THREAD_SIZE_CAP}`)
 check('① 🔴 대화 마감 = 계획 마감 하나(생성 · 발행 · 시도 기억이 같은 값)',
   M.FOLLOWUP_POST_AGE_MAX_MS === THREAD_DEADLINE_MS && M.FOLLOWUP_ATTEMPT_LANE.attemptWindowMs === THREAD_DEADLINE_MS)
@@ -235,14 +239,14 @@ type SimResult = { perPost: Map<string, FollowupModule.FollowupCommentRow[]>; vi
 
 function simulate(opts: {
   posts: number; salt: string; members?: (postId: string) => number; profile?: Record<string, unknown>; stage?: string
-  /** 공개 시각 — 기본 T0(첫 줄보다 이른 시각 · 첫 줄). 주면 그 시각에 효력이 있던 줄을 쓴다 */
+  /** 공개 시각 — 기본 T0 */
   at?: number
-  /** 뜨거운 글인가 — 기본 전부 false */
-  hot?: (postId: string) => boolean
+  /** 글의 원천 댓글 수 — 기본 2~10(글 id 씨앗 · 글마다 다르다) */
+  source?: (postId: string) => number | null
 }): SimResult {
-  // 🔴 이 시뮬레이션의 모든 시각은 공개 시각 P0 기준이다 — 계획도 같은 시각 · 같은 hot 으로 센다
+  // 🔴 이 시뮬레이션의 모든 시각은 공개 시각 P0 기준이다 — 계획은 글의 원천 댓글 수로 센다(판정과 같은 값)
   const P0 = opts.at ?? T0
-  const hotOf = (postId: string): boolean => opts.hot?.(postId) ?? false
+  const sourceOf = (postId: string): number | null => opts.source?.(postId) ?? 2 + Math.floor(M.unitOf('sim-source', postId) * 9)
   const profile = opts.profile ?? fx.profiles.approved
   const stage = opts.stage ?? 'd10'
   const perPersonaMax = profile.perPersonaDailyMax as number
@@ -287,7 +291,7 @@ function simulate(opts: {
     for (const [postId, rows] of perPost) {
       const v = M.judgeFollowupPost({
         postId, publishedAtMs: P0, postStatus: 'PUBLISHED', authorPersonaId: author.get(postId)!, autoManagedPost: true,
-        comments: rows, hasOpenQueue: false, hot: hotOf(postId),
+        comments: rows, hasOpenQueue: false, sourceComments: sourceOf(postId),
       }, nowMs)
       if (v.verdict === 'GO') ready.push({ postId, go: v })
     }
@@ -330,7 +334,7 @@ function simulate(opts: {
     const persona = rows.filter((r) => r.commentOrigin === 'PERSONA').sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     const members = rows.filter((r) => r.commentOrigin !== 'PERSONA').length
     if (persona.length > M.FOLLOWUP_TOTAL_PER_POST_MAX) violations.push(`${postId} Persona ${persona.length}건`)
-    if (persona.length > threadPlanOf(postId, P0, hotOf(postId)).size) violations.push(`${postId} 계획 ${threadPlanOf(postId, P0, hotOf(postId)).size}건을 넘겼다`)
+    if (persona.length > threadPlanOf(postId, sourceOf(postId)).size) violations.push(`${postId} 계획 ${threadPlanOf(postId, sourceOf(postId)).size}건을 넘겼다`)
     // 🔴 글쓴이 아닌 사람은 두 번까지 — 두 번째는 답글이다(새 댓글을 또 달지 않는다)
     for (const who of new Set(persona.filter((r) => r.personaId !== author.get(postId)).map((r) => r.personaId))) {
       const mine = persona.filter((r) => r.personaId === who)
@@ -370,7 +374,7 @@ function simulate(opts: {
   check('④ D10 모든 글을 같은 수로 맞추지 않는다', new Set(counts).size > 1, counts.join(','))
 
   // 🔴 상한이 묶이지 않으면 글마다 계획을 다 채운다 — 막다른 길이 없다
-  const sizes = [...a.perPost.keys()].map((id) => threadPlanOf(id, T0, false).size)
+  const sizes = [...a.perPost.keys()].map((id) => threadPlanOf(id, 2 + Math.floor(M.unitOf('sim-source', id) * 9)).size)
   const planned = sizes.reduce((x, n) => x + n - 1, 0)
   const got = counts.reduce((x, n) => x + n - 1, 0)
   check('④ 🔴 D10 — 계획을 넘지 않고, 하루 상한(40)이 닿는 데까지 채운다',
@@ -446,37 +450,35 @@ function simulate(opts: {
     check('④ publishedAtMs 없으면 postId 사전순 fallback(결정적)', sorted4[0] === 'a-0' && sorted4[1] === 'z-0', sorted4.join(','))
   }
 
-  // 🔴 뜨거운 글(밤 4) — 뜨거운 글 칸이 있는 줄의 시각에 공개된 글. 상한이 남으면 뜨거운 글도 자기 계획(12~20)을 다 채운다.
-  //    판정이 hot 을 계획에 넘기지 않으면(보통 글 크기에서 멈춤) 이 검사가 잡는다
+  // 🔴 큰 계획 글(원천 24 → 20) — 상한이 남으면 큰 글도 자기 계획(20)을 다 채운다(옛 뜨거운 글 자리 · 리듬 P1).
+  //    판정이 원천 수를 계획에 넘기지 않으면(다른 크기에서 멈춤) 이 검사가 잡는다
   {
-    const hotLine = THREAD_TARGETS.filter((t) => t.hot !== undefined).at(-1)
-    check('④ 뜨거운 글 칸이 있는 줄이 있다(지점 0곳 금지)', hotLine !== undefined)
-    if (hotLine !== undefined) {
-      const HOT_AT = Date.parse(hotLine.since) + 3 * 3_600_000
-      const isHot = (id: string): boolean => Number(id.split('-').at(-1)) % 3 === 0
-      const roomyHot = { ...fx.profiles.approvedD100, perPersonaDailyMax: 20 }
-      const hs = simulate({ posts: 12, salt: 'hot', profile: roomyHot, stage: 'd100', at: HOT_AT, hot: isHot })
-      const ids = [...hs.perPost.keys()]
-      const got = ids.map((id) => hs.perPost.get(id)!.filter((r) => r.commentOrigin === 'PERSONA').length)
-      const plan = ids.map((id) => threadPlanOf(id, HOT_AT, isHot(id)).size)
-      check('④ 🔴 뜨거운 글 — 불변식 위반 0 · 모든 글이 자기 계획을 다 채운다 · 뜨거운 글은 하한 이상',
-        hs.violations.length === 0 && got.every((n, i) => n === plan[i]) && ids.every((id, i) => !isHot(id) || got[i]! >= hotLine.hot!.sizeMin),
-        `실제 ${got.join(',')} · 계획 ${plan.join(',')} · ${hs.violations.slice(0, 2).join(' · ')}`)
-      const pubHot = HOT_AT - 3 * 3_600_000
-      const firstAt = (pubHot - T0) / MIN + 10
-      const goHot = M.judgeFollowupPost({ ...factsOf('hot-go-1', { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }), publishedAtMs: pubHot, hot: true }, HOT_AT)
-      // 🔴 자리(간격 · 종류)도 같은 계획에서 온다 — 크기만 뜨거운 글이고 자리는 보통 글 계획이면 자리 간격이 어긋난다
-      const gapId = Array.from({ length: 200 }, (_, i) => `hot-gap-${i}`)
-        .find((id) => threadPlanOf(id, pubHot, true).slots[0]!.gapMs !== threadPlanOf(id, pubHot, false).slots[0]!.gapMs)!
-      const seatFacts = (hot: boolean): FollowupModule.FollowupPostFacts => ({ ...factsOf(gapId, { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }), publishedAtMs: pubHot, hot })
-      check('④ 🔴 자리 간격도 hot 이 고른 계획에서 온다(생성 · 발행 트랜잭션이 같은 함수)',
-        M.followupSeatsOf(seatFacts(true), 2).gapMs === threadPlanOf(gapId, pubHot, true).slots[0]!.gapMs
-        && M.followupSeatsOf(seatFacts(false), 2).gapMs === threadPlanOf(gapId, pubHot, false).slots[0]!.gapMs,
-        gapId)
-      check('④ 🔴 판정의 계획 크기 = 같은 글 · 같은 시각 · 같은 hot 의 계획(진척률 분모)',
-        goHot.verdict === 'GO' && goHot.planSize === threadPlanOf('hot-go-1', pubHot, true).size && goHot.planSize >= hotLine.hot!.sizeMin,
-        goHot.verdict === 'GO' ? String(goHot.planSize) : `${goHot.verdict} · ${goHot.reason}`)
-    }
+    const big = (id: string): boolean => Number(id.split('-').at(-1)) % 3 === 0
+    const srcOf = (id: string): number => (big(id) ? 24 : 4)
+    const roomyBig = { ...fx.profiles.approvedD100, perPersonaDailyMax: 20 }
+    const hs = simulate({ posts: 12, salt: 'big', profile: roomyBig, stage: 'd100', source: srcOf })
+    const ids = [...hs.perPost.keys()]
+    const got = ids.map((id) => hs.perPost.get(id)!.filter((r) => r.commentOrigin === 'PERSONA').length)
+    const plan = ids.map((id) => threadPlanOf(id, srcOf(id)).size)
+    check('④ 🔴 큰 계획 글 — 불변식 위반 0 · 모든 글이 자기 계획(원천 수 · 상한 20)을 다 채운다',
+      hs.violations.length === 0 && got.every((n, i) => n === plan[i]) && ids.every((id, i) => !big(id) || got[i]! === THREAD_SIZE_CAP),
+      `실제 ${got.join(',')} · 계획 ${plan.join(',')} · ${hs.violations.slice(0, 2).join(' · ')}`)
+    const firstAt = 10
+    const goBig = M.judgeFollowupPost(factsOf('big-go-1', { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, 24), T0 + 3 * 3_600_000)
+    // 🔴 자리(간격 · 종류)도 같은 계획에서 온다 — 크기만 원천 수이고 자리는 다른 계획이면 자리 간격이 어긋난다
+    const gapId = Array.from({ length: 200 }, (_, i) => `big-gap-${i}`)
+      .find((id) => threadPlanOf(id, 24).slots[0]!.gapMs !== threadPlanOf(id, 4).slots[0]!.gapMs)!
+    const seatFacts = (src: number): FollowupModule.FollowupPostFacts => factsOf(gapId, { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, src)
+    check('④ 🔴 자리 간격도 원천 수가 고른 계획에서 온다(생성 · 발행 트랜잭션이 같은 함수)',
+      M.followupSeatsOf(seatFacts(24), 2).gapMs === threadPlanOf(gapId, 24).slots[0]!.gapMs
+      && M.followupSeatsOf(seatFacts(4), 2).gapMs === threadPlanOf(gapId, 4).slots[0]!.gapMs,
+      gapId)
+    check('④ 🔴 판정의 계획 크기 = 같은 글 · 같은 원천 수의 계획(진척률 분모) · 원천 24 → 20',
+      goBig.verdict === 'GO' && goBig.planSize === threadPlanOf('big-go-1', 24).size && goBig.planSize === THREAD_SIZE_CAP,
+      goBig.verdict === 'GO' ? String(goBig.planSize) : `${goBig.verdict} · ${goBig.reason}`)
+    const none = M.judgeFollowupPost(factsOf('big-go-1', { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, null), T0 + 3 * 3_600_000)
+    check('④ 🔴 원천 수 모름(null · 큐 행 없는 글) → 계획 1 — 첫 댓글 뒤 추가 댓글 0(STOP · 계획 1건)',
+      none.verdict === 'STOP' && none.reason.includes('대화 계획 1건'), `${none.verdict} · ${none.verdict === 'GO' ? '' : none.reason}`)
   }
 
   const withMembers = simulate({ posts: 30, salt: 'mem', members: (id) => (M.unitOf('m', id) < 0.5 ? 1 : 3) })
@@ -524,7 +526,7 @@ function simulate(opts: {
   type ThreadComment = EvidencePost['personaComments'][number] & { id: string; parentId: string | null }
   const ep = (personaComments: readonly ThreadComment[], author: string | null = 'pA'): EvidencePost => ({
     postId: 'P', queueId: 'Q', publishedAtMs: T0, unattended: true, queueRows: 1, publishLogs: 1,
-    authorPersonaId: author, decider: 'auto', personaComments,
+    authorPersonaId: author, decider: 'auto', personaComments, sourceComments: null,
     conversationComments: personaComments.map((c) => ({
       id: c.id, personaId: c.personaId, parentId: c.parentId, commentOrigin: 'PERSONA', isDeleted: false,
       createdAtMs: c.createdAtMs, reportedAtMs: null, provenance: c.provenance,
@@ -1190,19 +1192,13 @@ const normalizeDiffers = (a: string, b: string): boolean => {
 // ═════════ ⑭ 대화 계획 — 글 id 하나로 크기 · 자리 · 모양 · 간격이 정해진다(길이는 꼴이 정한다) ═════════
 {
   const ids = Array.from({ length: 3000 }, (_, i) => `plan-post-${i}`)
-  // 🔴 마지막 줄(지금 효력) · 보통 글 — 시각을 모르면 마지막 줄이다(null)
-  const plans = ids.map((id) => threadPlanOf(id, null, false))
-  const mean = plans.reduce((s, p) => s + p.size, 0) / plans.length
-  // 양 끝은 얇다(평균 7 이면 13 이상이 약 0.05%) — 끝이 실제로 나오는지는 넓은 표본으로 본다
-  const wide = Array.from({ length: 20_000 }, (_, i) => threadPlanOf(`plan-wide-${i}`, null, false))
-  const target = threadMeanSizeAt(null)
-  check('⑭ 🔴 크기 — 평균이 목표 평균(`THREAD_TARGETS`)이고, 범위는 하한~평균의 두 배 · 양 끝까지 실제로 나온다',
-    plans.every((p) => p.size >= THREAD_SIZE_MIN && p.size <= Math.ceil(target * 2) && p.slots.length === p.size - 1)
-    && Math.abs(mean - target) < 0.1 && wide.some((p) => p.size === THREAD_SIZE_MIN) && wide.some((p) => p.size >= Math.ceil(target * 2) - 1),
-    `평균 ${mean.toFixed(2)} · 목표 ${target} · 최대 ${Math.max(...plans.map((p) => p.size))}`)
-  check('⑭ 🔴 공개 시각의 줄을 쓴다 — 첫 줄보다 이른 글은 첫 줄 · 모르면 마지막 줄',
-    threadMeanSizeAt(0) === THREAD_TARGETS[0]!.meanSize && threadMeanSizeAt(null) === THREAD_TARGETS[THREAD_TARGETS.length - 1]!.meanSize
-    && JSON.stringify(threadPlanOf('plan-post-1', Date.parse(THREAD_TARGETS[0]!.since), false)) === JSON.stringify(threadPlanOf('plan-post-1', 0, false)))
+  // 🔴 글마다 원천 댓글 수(0~24 · 글 id 씨앗) — 크기는 그 수 그대로(상한 20 · 첫 댓글 1 보장)
+  const srcOf = (id: string): number => Math.floor(M.unitOf('plan-source', id) * 25)
+  const plans = ids.map((id) => threadPlanOf(id, srcOf(id)))
+  check('⑭ 🔴 크기 — 원천 댓글 수 그대로(`threadSizeOf` · 1~20) · 자리 = 크기 − 1 · 양 끝(1 · 20)까지 실제로 나온다',
+    plans.every((p, i) => p.size === threadSizeOf(srcOf(ids[i]!)) && p.size >= 1 && p.size <= THREAD_SIZE_CAP && p.slots.length === p.size - 1)
+    && plans.some((p) => p.size === 1) && plans.some((p) => p.size === THREAD_SIZE_CAP),
+    `최소 ${Math.min(...plans.map((p) => p.size))} · 최대 ${Math.max(...plans.map((p) => p.size))}`)
   check('⑭ 🔴 계획의 틱 여유가 실제 댓글 러너 간격과 같다', PLAN_RUNNER_TICK_MS === COMMENT_RUNNER_MAX_GAP_MINUTES * MIN,
     `${PLAN_RUNNER_TICK_MS / MIN} · ${COMMENT_RUNNER_MAX_GAP_MINUTES}`)
   // 🔴 가장 나쁜 경우 — 첫 댓글 +9분 · 자리마다 "간격 + 회차 처리"가 지난 뒤의 다음 정기 틱(⌈(간격 + 처리) ÷ 틱⌉ 틱)을 기다려도
@@ -1211,9 +1207,9 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   //    유료 생성 구간 · 첫 댓글 대기 제외)을 올린 값(2026-11-25 메인 호스트 읽기 전용 측정). 사건 깨움 회차는 넣지 않는다(보수).
   const PLAN_PROCESS_MS = 1 * MIN
   const worst = (p: ThreadPlan) => 9 * MIN + p.slots.reduce((s, x) => s + Math.ceil((x.gapMs + PLAN_PROCESS_MS) / PLAN_RUNNER_TICK_MS) * PLAN_RUNNER_TICK_MS, 0)
-  // 모든 줄 × (보통 · 뜨거운) — 뜨거운 글 칸이 없는 줄은 hot 이어도 보통 글 계획이라 같은 값이다
-  const everyLine = THREAD_TARGETS.flatMap((t) => [false, true].map((hot) => ids.slice(0, 1500).map((id) => threadPlanOf(id, Date.parse(t.since), hot)))).flat()
-  check('⑭ 🔴 간격은 마감에서 역산 — 어느 줄 · 어느 계획(뜨거운 글 20 포함)이든 마감 안에 끝난다 · 10분 이상',
+  // 모든 크기(1~20) × 글 1500
+  const everyLine = Array.from({ length: THREAD_SIZE_CAP }, (_, k) => k + 1).flatMap((n) => ids.slice(0, 1500).map((id) => threadPlanOf(id, n)))
+  check('⑭ 🔴 간격은 마감에서 역산 — 어느 크기(상한 20 포함) · 어느 글이든 마감 안에 끝난다 · 10분 이상',
     everyLine.every((p) => worst(p) <= THREAD_DEADLINE_MS && p.slots.every((x) => x.gapMs >= PLAN_MIN_GAP_MS))
     && everyLine.some((p) => p.size === THREAD_SIZE_CAP),
     `가장 긴 계획 ${Math.round(Math.max(...everyLine.map(worst)) / MIN)}분 · 최대 크기 ${Math.max(...everyLine.map((p) => p.size))}`)
@@ -1224,10 +1220,10 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   check('⑭ 🔴 큰 대화일수록 빨리 돈다 — 평균 간격이 크기와 함께 줄어든다',
     avgGap(4) > avgGap(6) && avgGap(6) > avgGap(8) && avgGap(8) > avgGap(10),
     [4, 6, 8, 10].map((n) => `${n}개 ${Math.round(avgGap(n) / MIN)}분`).join(' · '))
-  check('⑭ 결정적 — 같은 글은 언제 세워도 같은 계획', JSON.stringify(threadPlanOf('plan-post-7', null, false)) === JSON.stringify(plans[7]))
+  check('⑭ 결정적 — 같은 글은 언제 세워도 같은 계획', JSON.stringify(threadPlanOf('plan-post-7', srcOf('plan-post-7'))) === JSON.stringify(plans[7]))
   const count = (p: ThreadPlan, k: string) => p.slots.filter((x) => x.kind === k).length
   check('⑭ 🔴 4개 이상인 글은 새 사람의 댓글이 2개 이상(글쓴이 아닌 사람 3명 이상) · 글쓴이 답글은 1~3',
-    plans.every((p) => (p.size < 4 || count(p, 'post') >= 2) && count(p, 'author') >= 1 && count(p, 'author') <= 3))
+    plans.every((p) => (p.size < 4 || count(p, 'post') >= 2) && (p.size < 2 || count(p, 'author') >= 1) && count(p, 'author') <= 3))
   check('⑭ 🔴 3개 이상인 글은 세 번째 댓글 안에 "글에 답"이 있다',
     plans.every((p) => p.size < 3 || p.slots.slice(0, 2).some((x) => x.kind === 'post')))
   const all = plans.flatMap((p) => p.slots)
@@ -1250,16 +1246,16 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   check('⑭ 모양은 추가 댓글이 설 수 있는 역할뿐(FOLLOWUP_REACTION_ROLES) · 자리 종류는 셋뿐',
     all.every((x) => ['other', 'empathy', 'question', 'experience', 'rebuttal'].includes(x.shape) && ['post', 'author', 'reply'].includes(x.kind)))
   // 🔴 이미 댓글이 달린 글 — 살아 있는 Persona 댓글을 채운 자리로 세어 남은 자리만 잇는다(배포 전 글에도 같다)
-  // 🔴 시나리오 글은 T0(첫 줄)에 공개됐다 — 계획도 그 시각으로 센다
-  const small = ids.find((id) => threadPlanOf(id, T0, false).size === 2)!
+  // 🔴 계획 2건 = 원천 댓글 2개인 글
+  const small = ids[0]!
   const old = (n: number): FxComment[] => Array.from({ length: n }, (_, i): FxComment => (i === 0
     ? { id: 'o1', atMin: 10, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }
     : { id: `o${i + 1}`, atMin: 10 + i * 60, parent: 'o1', origin: 'PERSONA', persona: 'pA', provenance: 'followup' }))
-  const left = M.judgeFollowupPost(factsOf(small, { post: {}, comments: old(1) }), T0 + 300 * MIN)
-  const done = M.judgeFollowupPost(factsOf(small, { post: {}, comments: old(2) }), T0 + 300 * MIN)
+  const left = M.judgeFollowupPost(factsOf(small, { post: {}, comments: old(1) }, 2), T0 + 300 * MIN)
+  const done = M.judgeFollowupPost(factsOf(small, { post: {}, comments: old(2) }, 2), T0 + 300 * MIN)
   check('⑭ 🔴 계획 2건인 글 — 댓글 1건이면 남은 한 자리만 열리고, 2건이면 끝난다(더 달지 않는다)',
     left.verdict === 'GO' && left.ordinal === 2 && done.verdict === 'STOP' && done.reason.includes('대화 계획 2건'), `${left.verdict} · ${done.verdict} ${done.reason}`)
-  const justPosted = M.judgeFollowupPost(factsOf(small, { post: {}, comments: old(1) }), T0 + 15 * MIN)
+  const justPosted = M.judgeFollowupPost(factsOf(small, { post: {}, comments: old(1) }, 2), T0 + 15 * MIN)
   check('⑭ 🔴 계획이 있어도 한꺼번에 달지 않는다 — 앞 댓글에서 자리 간격이 지나야 선다', justPosted.verdict === 'WAIT', justPosted.verdict)
   const big = plans.find((p) => p.size === 5)!
   check('⑭ 순번이 계획을 넘으면(지운 댓글) 마지막 자리 · 1번 자리는 계획 밖',
@@ -1270,20 +1266,22 @@ const normalizeDiffers = (a: string, b: string): boolean => {
 {
   const P = (id: string, atMin: number, persona: string, parent?: string, deleted?: boolean): FxComment =>
     ({ id, atMin, origin: 'PERSONA', persona, provenance: id === 'c1' ? 'auto' : 'followup', ...(parent === undefined ? {} : { parent }), ...(deleted ? { deleted } : {}) })
-  // 'plan-x-14' — 7번 자리가 글쓴이 답글이다. 답할 수 있는 댓글은 사슬 6단 끝(c6)뿐
+  // 7번 자리가 글쓴이 답글인 글(시나리오 원천 수 그대로 · 글 id 를 찾는다). 답할 수 있는 댓글은 사슬 6단 끝(c6)뿐
+  const deepId = Array.from({ length: 2000 }, (_, i) => `plan-x-${i}`).find((id) => threadPlanOf(id, FX_SOURCE_COMMENTS).slots[5]?.kind === 'author')!
   const chain = ['pB', 'pC', 'pD', 'pE', 'pF', 'pG'].map((p, i) => P(`c${i + 1}`, 10 + i * 30, p, i === 0 ? undefined : `c${i}`))
-  const deep = M.judgeFollowupPost(factsOf('plan-x-14', { post: {}, comments: chain }), T0 + 300 * MIN)
+  const deep = M.judgeFollowupPost(factsOf(deepId, { post: {}, comments: chain }), T0 + 300 * MIN)
   check('⑭-2 🔴 글쓴이 자리라도 사슬 6단 끝에는 답하지 않는다 → 새 사람의 글에 답',
-    threadPlanOf('plan-x-14', T0, false).slots[5]?.kind === 'author' && deep.verdict === 'GO' && deep.ordinal === 7 && deep.target.kind === 'post',
+    threadPlanOf(deepId, FX_SOURCE_COMMENTS).slots[5]?.kind === 'author' && deep.verdict === 'GO' && deep.ordinal === 7 && deep.target.kind === 'post',
     deep.verdict === 'GO' ? `${deep.ordinal} ${deep.target.kind}` : `${deep.verdict} · ${deep.reason}`)
-  // 'plan-x-393' — 계획 11건 · 마지막 자리가 글쓴이. 글쓴이가 이미 세 번 답했고 지운 댓글로 순번(12)이 계획을 넘었다
+  // 계획 11건(원천 11) · 마지막 자리가 글쓴이인 글. 글쓴이가 이미 세 번 답했고 지운 댓글로 순번(12)이 계획을 넘었다
+  const lastAuthorId = Array.from({ length: 2000 }, (_, i) => `plan-x-${i}`).find((id) => threadPlanOf(id, 11).slots[9]?.kind === 'author')!
   const author3 = [
     P('c1', 10, 'pB'), P('c2', 30, 'pC', 'c1'), P('a1', 50, 'pA', 'c2'), P('c3', 70, 'pD'), P('a2', 90, 'pA', 'c3'),
     P('c4', 110, 'pE'), P('a3', 130, 'pA', 'c4'), P('c5', 150, 'pF'), P('c6', 170, 'pG', undefined, true), P('c7', 190, 'pH'), P('c8', 210, 'pI'),
   ]
-  const fourth = M.judgeFollowupPost(factsOf('plan-x-393', { post: {}, comments: author3 }), T0 + 300 * MIN)
+  const fourth = M.judgeFollowupPost(factsOf(lastAuthorId, { post: {}, comments: author3 }, 11), T0 + 300 * MIN)
   check('⑭-2 🔴 순번이 계획을 넘어 마지막(글쓴이) 자리를 다시 써도 네 번째 글쓴이 답글은 없다 → 새 사람',
-    threadPlanOf('plan-x-393', T0, false).size === 11 && threadPlanOf('plan-x-393', T0, false).slots[9]?.kind === 'author'
+    threadPlanOf(lastAuthorId, 11).size === 11 && threadPlanOf(lastAuthorId, 11).slots[9]?.kind === 'author'
     && fourth.verdict === 'GO' && fourth.ordinal === 12 && fourth.speaker.kind === 'other',
     fourth.verdict === 'GO' ? `${fourth.ordinal} ${fourth.speaker.kind}` : `${fourth.verdict} · ${fourth.reason}`)
 }
@@ -1409,7 +1407,7 @@ const normalizeDiffers = (a: string, b: string): boolean => {
     sevenMed(base) === 'regenerate' && sevenMed(seated) === 'regenerate', `첫 댓글 ${sevenMed(base)} · 자리 ${sevenMed(seated)}`)
 }
 
-// ═════════ ⑰ 뜨거운 글 판독기는 고객 번들 사슬 밖이다 (밤 4) ═════════
+// ═════════ ⑰ 원천 댓글 수 판독기는 고객 번들 사슬 밖이다 (밤 4 · 12-11 리듬 P1 이름 바꿈) ═════════
 {
   // 🔴 `import 'server-only'` 대신 — 러너는 `npx tsx` 로 돌아 그 표식 패키지를 풀지 못한다. 그래서 import 한 곳이 없음을 직접 잰다.
   //    지점 0곳이면(경로가 바뀌어 읽은 파일 0) 죽은 검사다 — 읽은 파일 수가 0 이 아닌지도 본다
@@ -1418,8 +1416,8 @@ const normalizeDiffers = (a: string, b: string): boolean => {
     return e.isDirectory() ? walk(p) : /\.(ts|tsx|mts|js|jsx)$/.test(e.name) ? [p] : []
   })
   const files = ['../src/app', '../src/components'].flatMap((d) => walk(join(here, d)))
-  const importers = files.filter((f) => /persona-thread-hot/.test(readFileSync(f, 'utf-8')))
-  check('⑰ 🔴 src/app · src/components 의 어떤 파일도 뜨거운 글 판독기(`persona-thread-hot`)를 import 하지 않는다',
+  const importers = files.filter((f) => /persona-thread-source/.test(readFileSync(f, 'utf-8')))
+  check('⑰ 🔴 src/app · src/components 의 어떤 파일도 원천 댓글 수 판독기(`persona-thread-source`)를 import 하지 않는다',
     files.length > 50 && importers.length === 0, `읽은 파일 ${files.length} · import ${importers.map((f) => f.split('/src/')[1]).join(', ') || '0'}`)
 }
 
