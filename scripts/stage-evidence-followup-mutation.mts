@@ -59,7 +59,12 @@ const MUTATIONS: Mutation[] = [
     'const planned = talkClosed.length * 6', EV, POLICY),
   M('🔴 통과선을 계획 달성률이 아니라 글당 평균으로', "if (below(total / planned, LADDER_RULE.countRatio)) codes.add('COMMENT_DEPTH_SHORT')",
     "if (below(total / talkClosed.length, LADDER_RULE.countRatio)) codes.add('COMMENT_DEPTH_SHORT')", EV, POLICY),
-  M('타인 3명 판정 제거', "if (below(voices, talkClosed.length * row.threeVoicesRatio)) codes.add('THREE_VOICES_SHORT')", '', EV, POLICY),
+  M('타인 3명 판정 제거', "if (below(voices, voiceable.length * row.threeVoicesRatio)) codes.add('THREE_VOICES_SHORT')", '', EV, POLICY),
+  // 🔴 ③ 분모 = 계획이 타인 3명을 세울 수 있는 글(12-14 🟣 #993 ②) — 옛 분모(대화 마감 글 전체)로 되돌리면 작은 글이 과반인 날 FAIL
+  M('🔴 타인 3명 분모를 대화 마감 글 전체로(작은 계획 글 포함)', 'const voiceable = talkClosed.filter((p) => otherVoicesMaxOf(threadPlanOf(p.postId, p.sourceComments)) >= 3)',
+    'const voiceable = talkClosed.filter((p) => otherVoicesMaxOf(threadPlanOf(p.postId, p.sourceComments)) >= 0)', EV, POLICY),
+  M('🔴 타인 3명 분모 문턱을 2 로(계획 3 글 포함)', 'otherVoicesMaxOf(threadPlanOf(p.postId, p.sourceComments)) >= 3)',
+    'otherVoicesMaxOf(threadPlanOf(p.postId, p.sourceComments)) >= 2)', EV, POLICY),
   M('타인 3명에 글쓴이를 넣음', '.map((c) => c.personaId).filter((id) => id !== null && id !== p.authorPersonaId)).size >= 3', '.map((c) => c.personaId).filter((id) => id !== null)).size >= 3', EV, POLICY),
   M('수집→공개가 꺼진 칸인데도 막음', 'if (LADDER_RULE.collectToPublish.gate && n > 0) {', 'if (n > 0) {'),
   // 대화 감사

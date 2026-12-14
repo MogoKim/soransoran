@@ -169,6 +169,24 @@ const voicesAuthor = judgeDay(D, 'd30', [...many(Math.ceil(N30 * ratio) - 1), ..
 check('글쓴이 답글은 타인으로 세지 않는다 — 다른 화자 둘 + 글쓴이면 THREE_VOICES_SHORT',
   voicesAuthor.verdict === 'FAIL' && has(voicesAuthor, 'THREE_VOICES_SHORT') && !has(voicesAuthor, 'COMMENT_DEPTH_SHORT'), JSON.stringify(voicesAuthor.codes))
 check('d50 은 표의 더 높은 비율을 쓴다', ladderRowOf('d50')!.threeVoicesRatio > ratio)
+// 🔴 ③ 의 분모는 계획이 타인 3명을 세울 수 있는 글뿐 — 원천 3건 글(계획 3 · 글쓴이 자리 1)은 다 채워도 타인 둘이 최대다
+const small: PostShape = { sourceComments: 3, followupVoices: [2], authorReplies: 1 } // 계획 3 을 다 채움 · 타인 2
+const smallOnly = judgeDay(D, 'd30', many(N30, small))
+check('🔴 계획상 타인 3명이 불가능한 글만 있는 날 — 분모 0 · THREE_VOICES_SHORT 없음 · 계획 달성 100% → PASS',
+  smallOnly.counts.threeVoicesEligible === 0 && !has(smallOnly, 'THREE_VOICES_SHORT') && smallOnly.counts.commentAttainment === 1
+    && smallOnly.verdict === 'PASS', JSON.stringify({ codes: smallOnly.codes, counts: smallOnly.counts }))
+// 설 수 있는 글은 전부 타인 3명 · 작은 글이 과반 — 옛 분모(대화 마감 글 전체)면 비율 미달로 FAIL 이던 날
+const bigN = Math.ceil(N30 * 0.4)
+const mixed = judgeDay(D, 'd30', [...many(bigN), ...many(N30 - bigN, small)])
+check('🔴 작은 글이 과반인 날도 설 수 있는 글이 다 타인 3명이면 PASS — 분모는 설 수 있는 글 수다',
+  bigN / N30 < ratio && mixed.counts.threeVoicesEligible === bigN && mixed.counts.threeVoicesPosts === bigN
+    && mixed.verdict === 'PASS', JSON.stringify({ codes: mixed.codes, counts: mixed.counts }))
+const voicedOf = (k: number): StageEvidenceVerdict => judgeDay(D, 'd30', [...many(k), ...many(bigN - k, quiet), ...many(N30 - bigN, small)])
+const edge = Math.ceil(bigN * ratio)
+check('설 수 있는 글 안에서 비율 이상 → PASS · 한 편 모자라면 FAIL THREE_VOICES_SHORT(분모 = 설 수 있는 글)',
+  !has(voicedOf(edge), 'THREE_VOICES_SHORT') && has(voicedOf(edge - 1), 'THREE_VOICES_SHORT'),
+  JSON.stringify([voicedOf(edge).codes, voicedOf(edge - 1).codes]))
+check('사람이 읽는 줄은 분모(설 수 있는 글 수)를 같이 찍는다', (evidencePlainLineOf(mixed) ?? '').includes(`타인 3명 100%(설 수 있는 글 ${bigN}편 · 통과선 60%)`))
 
 console.log('\n⑤ 결 ④ 수집→공개 — 재고 찍되, gate 가 꺼져 있는 동안 막지 않는다')
 const slow = judgeDay(D, 'd30', many(N30, { capturedBeforeMs: 5 * HOUR }))
@@ -216,7 +234,7 @@ check('무결성 FAIL 은 사람이 읽는 줄에 이름으로 찍힌다', (evid
 console.log('\n⑧ 사람이 읽는 하루 한 줄')
 const line = evidencePlainLineOf(oneMiss) ?? ''
 check('수 · 첫 댓글 · 글당 댓글 · 계획 달성(통과선) · 타인 3명(통과선) · 수집→공개 · 판정이 한 줄에 있다',
-  line.startsWith('11-21 공개 30/30편(100%) · 첫 댓글 29/30 · 글당 댓글 5.97 · 계획 달성 99%(통과선 90%) · 타인 3명 100%(통과선 60%) · 수집→공개 1.5시간(재기만) → PASS'), line)
+  line.startsWith('11-21 공개 30/30편(100%) · 첫 댓글 29/30 · 글당 댓글 5.97 · 계획 달성 99%(통과선 90%) · 타인 3명 100%(설 수 있는 글 30편 · 통과선 60%) · 수집→공개 1.5시간(재기만) → PASS'), line)
 
 // ─────────────────────────────────────────────────────────
 // 전이 — 올림 · 유지 · 브레이크

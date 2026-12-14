@@ -123,6 +123,14 @@ export function firstPostOrdinalOf(plan: ThreadPlan): number | null {
 }
 
 /**
+ * 🔴 **계획이 세울 수 있는 글쓴이 아닌 화자 수의 최대** — 첫 댓글 1 + 글쓴이 자리가 아닌 자리 수.
+ *    단계 증거 「타인 3명」의 분모가 이것으로 갈린다: 이 값이 3 아래인 글(계획 1~3)은 계획을 다 채워도 타인 3명이 산술로 불가다.
+ */
+export function otherVoicesMaxOf(plan: ThreadPlan): number {
+  return 1 + plan.slots.filter((s) => s.kind !== 'author').length
+}
+
+/**
  * 이 순번의 자리. 순번은 지운 댓글까지 세어 올라가므로 계획 크기를 넘을 수 있다 — 그때는 마지막 자리를 쓴다
  * (계획을 다 채웠는지는 **살아 있는 댓글 수**로 부르는 쪽이 본다).
  */

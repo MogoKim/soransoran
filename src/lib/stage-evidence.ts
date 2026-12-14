@@ -29,6 +29,7 @@ import {
   otherPersonaTurnsExceed, PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX, PERSONA_COMMENTS_PER_POST_MAX, PERSONA_REPLY_CHAIN_MAX,
 } from './persona-target-rules'
 import { THREAD_DEADLINE_MS, threadSizeOf } from './persona-thread-target'
+import { otherVoicesMaxOf, threadPlanOf } from './persona-thread-plan'
 import { auditTarget } from './auto-ready-v2'
 import type { Health } from './ops-status'
 import { judgeSupplyCostEnvelope, usesSupplyCostEnvelope, type SupplyCostEvidence } from './supply-cost-envelope'
@@ -511,16 +512,21 @@ export function judgeEvidenceForTarget<S extends string>(
       const total = talkClosed.reduce((sum, p) => sum + counted(p).length, 0)
       // 🔴 계획 = 글마다 원천 댓글 수 그대로(`threadSizeOf`) — 러너가 세운 계획과 같은 판독 · 같은 식. 글마다 1 이상이라 0 이 아니다
       const planned = talkClosed.reduce((sum, p) => sum + threadSizeOf(p.sourceComments), 0)
-      const voices = talkClosed.filter((p) => new Set(counted(p)
+      // 🔴 ③ 의 분모 = 계획이 타인 3명을 세울 수 있는 글만(`otherVoicesMaxOf` ≥ 3 · 러너와 같은 계획 판독).
+      //    원천 댓글이 적은 글(계획 1~3)은 계획을 다 채워도 타인 3명이 산술로 불가다 — 분모에 두면 원천 분포만으로 매일 FAIL 이다
+      //    (12-11 실측 원천 0~2 = 40%). 새 규칙이 아니라 불가능한 글을 빼는 것이다. 그런 글이 0 편인 날은 분모 0 이라 ③ 이 서지 않는다
+      const voiceable = talkClosed.filter((p) => otherVoicesMaxOf(threadPlanOf(p.postId, p.sourceComments)) >= 3)
+      const voices = voiceable.filter((p) => new Set(counted(p)
         .map((c) => c.personaId).filter((id) => id !== null && id !== p.authorPersonaId)).size >= 3).length
       counts.personaComments = total
       counts.commentPlanned = planned
       counts.commentDepthAvg = round2(total / talkClosed.length)
       counts.commentAttainment = round2(total / planned)
+      counts.threeVoicesEligible = voiceable.length
       counts.threeVoicesPosts = voices
       // 🔴 통과선 = 계획 달성률(Σ실제 ÷ Σ계획) ≥ `countRatio` — 새 숫자 0(수의 통과선과 같은 비율)
       if (below(total / planned, LADDER_RULE.countRatio)) codes.add('COMMENT_DEPTH_SHORT')
-      if (below(voices, talkClosed.length * row.threeVoicesRatio)) codes.add('THREE_VOICES_SHORT')
+      if (below(voices, voiceable.length * row.threeVoicesRatio)) codes.add('THREE_VOICES_SHORT')
     }
 
     // ④ 수집→공개 — `gate` 가 꺼져 있는 동안은 재고 찍기만 한다
@@ -582,14 +588,14 @@ export function evidencePlainLineOf(v: EvidenceVerdictFor<string>): string | nul
   if (c.target === undefined || c.autoTargets === undefined) return null
   const pct = (a: number, b: number): string => (b > 0 ? `${Math.round((a / b) * 100)}%` : '모름')
   const row = ladderRowOf(v.stage)
-  const closed = c.conversationClosed ?? 0
+  const voiceable = c.threeVoicesEligible ?? 0
   const parts = [
     `공개 ${c.autoTargets}/${c.target}편(${pct(c.autoTargets, c.target)})`,
     `첫 댓글 ${c.firstCommentOk ?? 0}/${c.firstCommentClosed ?? 0}`,
     c.commentAttainment === undefined ? '글당 댓글 모름'
       : `글당 댓글 ${c.commentDepthAvg} · 계획 달성 ${Math.round(c.commentAttainment * 100)}%(통과선 ${Math.round(LADDER_RULE.countRatio * 100)}%)`,
     c.threeVoicesPosts === undefined ? '타인 3명 모름'
-      : `타인 3명 ${pct(c.threeVoicesPosts, closed)}${row === null ? '' : `(통과선 ${Math.round(row.threeVoicesRatio * 100)}%)`}`,
+      : `타인 3명 ${pct(c.threeVoicesPosts, voiceable)}(설 수 있는 글 ${voiceable}편${row === null ? '' : ` · 통과선 ${Math.round(row.threeVoicesRatio * 100)}%`})`,
     c.collectToPublishMedianH === undefined ? '수집→공개 모름'
       : `수집→공개 ${c.collectToPublishMedianH}시간(${LADDER_RULE.collectToPublish.gate ? `통과선 ${LADDER_RULE.collectToPublish.medianMaxH}시간` : '재기만'})`,
   ]
