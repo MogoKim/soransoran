@@ -239,9 +239,8 @@ console.log('\n④ 수집 보호장치 (예산 · backoff · 차단기) — 바�
   check('🔴 분류마다 임계가 다르다 — 403 은 1회, TCP 는 5회',
     BREAKER.FORBIDDEN.threshold === 1 && BREAKER.NETWORK.threshold === 5
     && BREAKER.RATE_LIMIT.threshold === 2)
-  // 🔴 12-14: 403 도 사람 해제 없이 쿨다운(40분) 뒤 한 편으로 스스로 시험한다 — 경계는 collect-safari-check
-  check('🔴 어느 분류도 사람 해제를 요구하지 않는다(403 은 40분 뒤 스스로 시험)',
-    !BREAKER.FORBIDDEN.requiresHuman && BREAKER.FORBIDDEN.cooldownMs === 40 * 60_000
+  check('🔴 403 만 사람 확인을 요구한다',
+    BREAKER.FORBIDDEN.requiresHuman
     && !BREAKER.RATE_LIMIT.requiresHuman && !BREAKER.NETWORK.requiresHuman)
 
   const T0 = Date.UTC(2026, 8, 8, 3, 0, 0)
@@ -251,13 +250,11 @@ console.log('\n④ 수집 보호장치 (예산 · backoff · 차단기) — 바�
   check('🔴 403 한 번이면 열린다', breakerOf(s403, 'FORBIDDEN', T0) === 'open')
   check('🔴 그 상태에서는 요청을 보내지 않는다',
     !canRequest(s403, T0).ok && canRequest(s403, T0).blockedBy === 'FORBIDDEN')
-  check('🔴 쿨다운 안에서는 열려 있다',
-    breakerOf(s403, 'FORBIDDEN', T0 + BREAKER.FORBIDDEN.cooldownMs - 1) === 'open')
-  check('🔴 쿨다운 뒤 half-open — 한 편만 시험한다',
-    breakerOf(s403, 'FORBIDDEN', T0 + BREAKER.FORBIDDEN.cooldownMs) === 'half-open')
-  check('🔴 시험이 통과하면 닫힌다', breakerOf(recordSuccess(s403), 'FORBIDDEN', T0) === 'closed')
-  check('🟢 사람이 앞당겨 풀 수도 있다',
-    breakerOf(clearByHuman(s403, 'FORBIDDEN', T0 + 60_000), 'FORBIDDEN', T0 + 60_000) === 'closed')
+  check('🔴 쿨다운이 지나도 스스로 닫히지 않는다',
+    breakerOf(s403, 'FORBIDDEN', T0 + 48 * 3600_000) === 'open')
+  check('🔴 성공 한 번으로도 닫히지 않는다', breakerOf(recordSuccess(s403), 'FORBIDDEN', T0) === 'open')
+  check('🟢 사람이 풀어야 닫힌다',
+    breakerOf(clearByHuman(s403, 'FORBIDDEN', T0 + 3600_000), 'FORBIDDEN', T0 + 3600_000) === 'closed')
 
   const s429 = recordFailure(recordFailure(base, 'RATE_LIMIT', T0), 'RATE_LIMIT', T0)
   check('🔴 429 는 두 번이면 열린다', breakerOf(s429, 'RATE_LIMIT', T0) === 'open')
@@ -507,15 +504,14 @@ console.log('\n⑧ 차단기 상태 전이 (half-open 재실패 · 시험 한 �
     breakerOf(probed, 'RATE_LIMIT', T0 + CD + PROBE_TIMEOUT_MS) === 'half-open')
 
   // 🔴 ④ 분류별 정책이 서로 분리돼 있다
-  check('🔴 403 은 임계 1 · 40분 뒤 스스로 시험',
-    BREAKER.FORBIDDEN.threshold === 1 && !BREAKER.FORBIDDEN.requiresHuman && BREAKER.FORBIDDEN.cooldownMs === 40 * 60_000)
-  check('🔴 403 시험이 다시 막히면 쿨다운이 그 시각부터 다시 걸린다', (() => {
+  check('🔴 403 은 임계 1 · 사람 확인',
+    BREAKER.FORBIDDEN.threshold === 1 && BREAKER.FORBIDDEN.requiresHuman)
+  check('🔴 403 은 쿨다운으로 풀리지 않는다', (() => {
     let g = newGuardState('navercafe:wgang', '2026-09-08')
     g = recordFailure(g, 'FORBIDDEN', T0)
-    const t1 = T0 + BREAKER.FORBIDDEN.cooldownMs
-    g = recordFailure(recordRequest(g, t1), 'FORBIDDEN', t1)
-    return breakerOf(g, 'FORBIDDEN', t1 + BREAKER.FORBIDDEN.cooldownMs - 1) === 'open'
-      && breakerOf(g, 'FORBIDDEN', t1 + BREAKER.FORBIDDEN.cooldownMs) === 'half-open'
+    return breakerOf(g, 'FORBIDDEN', T0 + 10 * 24 * 3600_000) === 'open'
+      && breakerOf(recordSuccess(g), 'FORBIDDEN', T0) === 'open'
+      && breakerOf(clearByHuman(g, 'FORBIDDEN', T0 + 1000), 'FORBIDDEN', T0 + 1000) === 'closed'
   })())
   check('🔴 429 · TCP · SERVER · OTHER 는 임계와 쿨다운이 서로 다르다', (() => {
     const t = new Set([BREAKER.RATE_LIMIT.threshold, BREAKER.NETWORK.threshold, BREAKER.OTHER.threshold])
@@ -629,12 +625,10 @@ console.log('\n⑪ 403 사람 해제 도구')
     const cleared = clearByHuman(g, 'FORBIDDEN', T + 1000)
     return breakerOf(cleared, 'RATE_LIMIT', T + 1000) === 'open'
   })())
-  check('🔴 status 명령이 열린 403 의 다시 시험 시각을 짚는다(사람 해제 필요 없음)', (() => {
+  check('🔴 status 명령이 사람 해제가 필요한 분류를 짚는다', (() => {
     const T = Date.UTC(2026, 8, 8, 3, 0, 0)
     const g = recordFailure(newGuardState('navercafe:wgang', '2026-09-08'), 'FORBIDDEN', T)
-    const snap = guardSnapshot(g, T)
-    return snap.needsHuman.length === 0
-      && snap.breakers.find((b) => b.cls === 'FORBIDDEN')?.retryAt === T + BREAKER.FORBIDDEN.cooldownMs
+    return guardSnapshot(g, T).needsHuman.join() === 'FORBIDDEN'
   })())
   // 🔴 네트워크 관측이 문서에 남았는가 — 403 과 TCP 를 같은 원인으로 합치지 않는다
   const rb = read(RUNBOOK)
@@ -953,7 +947,7 @@ console.log('\n⑮ Naver 수집기도 같은 보호장치를 지난다')
   check('🔴 맨몸 page.goto 가 없다 — 전부 guardedNavigate 콜백 안이다', (() => {
     const gotos = [...nav.matchAll(/page\.goto\(/g)].map((m) => m.index ?? 0)
     if (gotos.length !== 1) return false
-    return gotos.every((idx) => /goto: \(u\) => $/.test(nav.slice(Math.max(0, idx - 30), idx)))
+    return gotos.every((idx) => /goto: async \(u\) => \(await $/.test(nav.slice(Math.max(0, idx - 30), idx)))
   })())
   check('🔴 source 는 그 원천 줄의 보호장치 이름이다',
     /const GUARD_SOURCE = sourceIdOf\(cafe!\.id\)/.test(nav))

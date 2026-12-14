@@ -593,11 +593,10 @@ export type NavigationResponse = { status: () => number } | null
 
 export function classifyNavigation(input: { status?: number | null; error?: unknown }): FailureClass | null {
   if (input.error !== undefined && input.error !== null) {
-    const e = input.error as { code?: unknown; cause?: { code?: unknown }; name?: unknown; message?: unknown }
-    // 🔴 시간 초과(드라이버 `timeout` · fetch TimeoutError)는 연결/응답이 늦은 것이다 — TCP 계열로 본다.
-    //    `code` 는 숫자일 수 있다(DOMException 23) — 글자로 바꿔 분류가 깨지지 않게 한다
-    const raw = String(e.code ?? e.cause?.code ?? e.message ?? '')
-    if (/timeout/i.test(raw) || e.name === 'TimeoutError') return 'NETWORK'
+    const e = input.error as { code?: string; cause?: { code?: string }; message?: string }
+    // 🔴 Playwright timeout 은 연결/응답이 늦은 것이다 — TCP 계열로 본다
+    const raw = e.code ?? e.cause?.code ?? e.message ?? ''
+    if (/timeout/i.test(raw)) return 'NETWORK'
     return classifyFailure({ code: raw })
   }
   const s = input.status ?? null
