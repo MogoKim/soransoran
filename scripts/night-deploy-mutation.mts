@@ -53,6 +53,13 @@ const MUTATIONS: Mutation[] = [
     from: '    const vars = d.host.shellDbVars()', to: '    const vars: string[] = []' },
   { name: '🔴 (나) 길에서 tree 같음을 보지 않는다', file: 'lib',
     from: '  if (a !== null && a.sameTree && a.holdsFirstParent && a.runs !== null) {', to: '  if (a !== null && a.runs !== null) {' },
+  // ── 틈은 job 종류로(12-14 밤 NOGO) ──
+  { name: '🔴 틈 — 따라잡는 job 을 시각 job 과 같이 센다(옛 판 · 5분 발행이면 틈 0)', file: 'run',
+    from: '    const into = CATCHUP_TICK_LABELS.includes(bare) ? catchUpSlots : slots', to: '    const into = slots' },
+  { name: '🔴 틈 — 따라잡는 job 회차를 보지 않는다', file: 'lib',
+    from: '  if (q.catchUpGap !== null && q.catchUpGap.gapSec < QUIET_CATCHUP_GAP_SEC) {', to: '  if (q.catchUpGap !== null && q.catchUpGap.gapSec < 0) {' },
+  { name: '🔴 틈 — 시각 job 기준을 따라잡는 job 기준으로 낮춘다', file: 'lib',
+    from: '  if (q.gap.gapSec < QUIET_MIN_GAP_SEC) return fail', to: '  if (q.gap.gapSec < QUIET_CATCHUP_GAP_SEC) return fail' },
 ]
 
 const hashAll = (): string => createHash('sha256')
