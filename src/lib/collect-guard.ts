@@ -110,8 +110,14 @@ export type BreakerPolicy = {
 }
 
 export const BREAKER: Readonly<Record<FailureClass, BreakerPolicy>> = {
-  // 🔴 403 은 **한 번이면 연다.** 알아보고 막은 것이라 반복이 근거를 더해 주지 않는다
-  FORBIDDEN: { threshold: 1, cooldownMs: 24 * 3600_000, requiresHuman: true },
+  /**
+   * 🔴 403 은 **한 번이면 연다** — 반복이 근거를 더해 주지 않는다. 그리고 **50분 뒤 한 편으로 스스로 시험한다**(12-14).
+   *    옛 판은 24h · 사람 해제였다. 12-12 Chrome 403 은 네이버가 「의도한 차단이 아니다」라고 답했고, 사람 잠금은
+   *    풀린 뒤에도 수집을 하루 넘게 세웠다. 바퀴 사이는 60분 이상이라(`cycle-schedule`) 50분이면 다음 바퀴가 꼭 한 편만 시험한다 —
+   *    막혀 있으면 그 한 편으로 다시 열리고(`recordFailure` 가 쿨다운을 새로 건다), 풀렸으면 그 바퀴부터 돈다.
+   *    사람이 앞당겨 여는 길(`collect:guard-clear`)은 남는다.
+   */
+  FORBIDDEN: { threshold: 1, cooldownMs: 50 * 60_000, requiresHuman: false },
   RATE_LIMIT: { threshold: 2, cooldownMs: 3600_000, requiresHuman: false },
   NETWORK: { threshold: 5, cooldownMs: 600_000, requiresHuman: false },
   SERVER: { threshold: 5, cooldownMs: 1800_000, requiresHuman: false },

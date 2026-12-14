@@ -18,8 +18,9 @@
  *    추가 요청, DB write, 회원 ID·프로필·댓글 시각 저장은 없다.
  * 🔴 **이미지를 가져오지 않는다.** 텍스트만 남긴다.
  *
- * 🔴 **사람 속도로 읽는다.** randomDelay(base, 0.8, 1.5) — 82cook 의 고정 2초와 다르다.
- *    이것은 자연화이지 우회가 아니다. UA 위장 · IP 로테이션 · robots 무시는 하지 않는다.
+ * 🔴 **사람 속도로 읽는다**(12-14) — 글을 연 뒤 글 길이만큼 머문다(초당 10자 · 20~90초). 바퀴 예산(공급 +15분 앞) 안에서만
+ *    늘리고, 모자라면 머묾을 줄인다 — 글을 버리지 않는다(`lib/navercafe-pacing.mts`). 카페 순서 · 시작 지연은 실행기가 날짜 씨앗으로 정한다.
+ *    이것은 자연화이지 우회가 아니다. UA 위장 · 자동화 표시 숨기기 · IP/계정 바꾸기 · robots 무시는 하지 않는다.
  *
  * 🔴 **원천 한 줄을 돈다.** 카페 · 게시판 · 하루 요청 수 · 고르는 방식(`selection`)은 `src/lib/collect-sources.ts` 의 그 줄이고,
  *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 남은 예산 · 고를 수 있는 글).
@@ -30,9 +31,9 @@
  *
  * ⚠️ **브라우저는 `--live` 일 때만 뜬다.**
  *    dry-run · fixture · typecheck 는 브라우저 없이 전부 돈다.
- *    모듈은 `playwright` → `playwright-core` 순으로 동적 import 한다 —
- *    `playwright-core` 는 이미 이 저장소의 devDependency 다(PR-S2-b-3 정정).
- *    🔴 브라우저 바이너리는 받지 않는다. 기본값은 설치된 Google Chrome(`channel: 'chrome'`)이다.
+ *    🔴 **브라우저는 Safari 하나다**(12-14 — Chrome 자동화 요청이 403 을 받았고, 네이버가 Safari 를 권했다).
+ *    macOS 의 `/usr/bin/safaridriver` 를 이 프로세스가 띄운다(`lib/safari-browser.mts`) — 모듈 · 다운로드 0.
+ *    Safari 는 세션이 하나라 로그인 없는 창 · 계정 창을 쿠키 단계로 가르고, 응답 코드가 없어 막힌 화면을 글자로 판정한다.
  *
  * 안전장치
  *   dry-run 기본     --live 가 없으면 브라우저를 열지 않는다
@@ -63,11 +64,11 @@ import { homedir } from 'node:os'
 import {
   sourceSiteOf, buildCollected, assertNaverCandidate, ARTICLE_BODY_SELECTORS, pickArticleBody,
   pickArticleImageCount, ARTICLE_IMAGE_SELECTOR, ARTICLE_STICKER_SCOPE,
-  judgeSession, randomDelay, parseArticleId, judgeStorageStateShape,
-  ARTICLE_URL, DELAY_LIST_MS, DELAY_ARTICLE_MS,
+  judgeSession, parseArticleId, judgeStorageStateShape,
+  ARTICLE_URL,
   LOCK_PATH, LOCK_MAX_AGE_MS, RUN_TIMEOUT_MS,
   SESSION_PATH_ENV, KILL_SWITCH_ENV,
-  PLAYWRIGHT_SPECS, BROWSER_CHANNEL_ENV, browserLaunchOptions, normalizeCount,
+  normalizeCount,
   safeFrameLabel, diagnoseEmptyList, summarizeProbes, judgeLockRelease, type FrameProbe,
   runCollectorTerminationCleanup, type CollectorTerminationSignal,
   LIST_SELECTORS, runIdOf, runOutputPath, boardListUrl, isLoginWallUrl,
@@ -76,7 +77,7 @@ import {
 } from './lib/micro-seed-navercafe.mjs'
 import type { SessionShape } from '../src/lib/naver-session-canon'
 import {
-  BLOCK_ALERT, collapseByRunId, failureCodeOf, judgeAuthCookies, judgeTrigger,
+  ACCOUNT_PROTECTION_ALERT, BLOCK_ALERT, collapseByRunId, failureCodeOf, judgeAuthCookies, judgeTrigger,
   type CollectFailureCode, type CollectRunRecord,
 } from '../src/lib/collect-run-record'
 import {
@@ -108,8 +109,12 @@ import { selectionScore, type QualityAssessment } from './lib/micro-seed-quality
 import { articleIdHashOf, postedWindowOfKstDay } from '../src/lib/source-slot-release'
 import { loadEnvLocal, kstString } from './lib/micro-seed-time.mjs'
 import {
-  accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, type NavigationResponse,
+  accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, settleRequest,
 } from './lib/collect-guard-store.mjs'
+import { launchSafari, type SafariBrowser, type SafariPage } from './lib/safari-browser.mjs'
+import {
+  between, cafeDeadlineMs, cycleSlotOf, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
+} from './lib/navercafe-pacing.mjs'
 import { budgetOf, describeGuard } from '../src/lib/collect-guard'
 import { validateStageRecoveryReceiptIdentityEnv } from './lib/stage-recovery-intent.mjs'
 import { writeStageRecoverySourceReceipt } from './lib/stage-recovery-source-receipt.mjs'
@@ -245,6 +250,16 @@ class MembershipStop extends Error {
   constructor(readonly code: SessionFailureCode, readonly seen: CafeMembership) { super(code) }
 }
 /**
+ * 🔴 **네이버 계정 보호조치 · 본인 확인 화면**(12-14 Safari) — 카페 하나가 아니라 **계정**이 멈춘 것이다.
+ *    모든 카페의 403 차단기를 함께 연다(`open`) → 다음 바퀴의 첫 카페가 한 편으로 시험하고, 사람이 본인 확인을 마쳤으면 저절로 다시 돈다.
+ *    🔴 계정을 바꾸지 않는다 — 막힌 계정을 다른 계정으로 돌리는 것은 차단 회피다(창업자 12-14 합의).
+ */
+class AccountProtectionStop extends Error {
+  constructor(readonly url: string) { super(`네이버 계정 보호조치 · 본인 확인 화면이 열렸다 (${url})`) }
+}
+/** 🔴 본문이 연달아 이만큼 비면 그 카페 상세 요청을 그 회차에서 멈춘다 */
+const EMPTY_BODY_STOP = 2
+/**
  * 🔴 **실패 종료 하나** — 기록(failed) → 알림 → exit 1. 순서와 보장은 `concludeFailedRun` 이 정한다.
  *    회원 확인 실패 · 가입 안내 · 본문 0 이 모두 이 길로 끝난다.
  */
@@ -332,7 +347,9 @@ async function main() {
   console.log(PLANNED_LANE.selection === 'early-comments'
     ? `  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(${PLANNED_LANE.pageSize}줄 · 쪽의 가장 오래된 글이 후보 창보다 오래되면 멈춤) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 후보 수)`
     : `  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(쪽이 전부 새 글이면 다음 쪽) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 앞 바퀴 뒤 새 글)`)
-  console.log(`  간격   목록 ${DELAY_LIST_MS}ms · 상세 ${DELAY_ARTICLE_MS}ms · 🔴 ±jitter (사람 속도)`)
+  console.log(`  리듬   목록 ${LIST_DWELL_MS[0] / 1000}~${LIST_DWELL_MS[1] / 1000}초 · 글 열기 전 ${OPEN_GAP_MS[0] / 1000}~${OPEN_GAP_MS[1] / 1000}초`
+    + ' · 읽은 뒤 글 길이만큼 머묾(바퀴 예산 안 · lib/navercafe-pacing) · 본문 연달아 빔 '
+    + `${EMPTY_BODY_STOP}편이면 멈춤 · 브라우저 Safari`)
   console.log(`  kill switch ${KILL_SWITCH_ENV}=${enabled ? 'ON' : 'OFF'} · --live ${LIVE ? '있음' : '없음'}`)
   /**
    * 🔴 **회원 확인은 이번 회차를 열기 전에 정한다** — 이번 회차 기록이 판정에 섞이지 않는다.
@@ -559,14 +576,6 @@ async function main() {
   }
   else lockHandle = lock.handle
 
-  // 🔴 의존성 실패도 terminal record 를 남긴다 (배포·설치 문제로 읽혀야 한다)
-  const chromium = await (async (): Promise<Chromium> => {
-    try { return await loadChromium() } catch (e) {
-      return fail(`브라우저 모듈을 불러오지 못했다 — ${e instanceof Error ? e.message : String(e)}`,
-        'RUNTIME_DEPENDENCY')
-    }
-  })()
-
   // 🔴 실행 식별자를 여기서 못 박는다. 이 뒤의 모든 행이 같은 runId 를 갖는다.
   const listedAtIso = new Date().toISOString()
   // 🔴 회차 id 는 위에서 이미 못 박았다 — 기록과 산출물이 같은 id 를 쓴다
@@ -586,14 +595,21 @@ async function main() {
   let evidenceArticles = 0
   let browser: NaverBrowser | null = null
   let membershipStop: MembershipStop | null = null
+  /**
+   * 🔴 **본문 단계에서 막히면 읽은 글을 먼저 남기고 던진다**(12-14). 앞 판은 403 · 로그인 화면을 그 자리에서 던져
+   *    이미 읽은 본문까지 버렸다. 멈추는 것은 같다 — 다음 요청을 보내지 않는다.
+   */
+  let detailStop: unknown = null
+  /** 🔴 바퀴 예산 — 실행기가 넘긴 바퀴 시작 시각 · 순번(없으면 손 실행) */
+  const slot = cycleSlotOf(process.env)
 
   try {
-    // 🔴 기본은 설치된 Chrome. 번들 chromium(rev 1234)이 로컬에 없어도 뜬다
-    const launchOpts = browserLaunchOptions({ channel: process.env[BROWSER_CHANNEL_ENV], headless: true })
-    console.log(`  브라우저: ${launchOpts.channel ?? '번들 chromium'}`)
-    browser = await chromium.launch(launchOpts)
+    // 🔴 의존성 실패도 terminal record 를 남긴다 (배포·설치 문제로 읽혀야 한다 — safaridriver 꺼짐 · 원격 자동화 꺼짐 · 다른 세션)
+    browser = await launchSafari({ log: (line) => console.log(line) }).catch((e: unknown) =>
+      fail(`브라우저를 띄우지 못했다 — ${e instanceof Error ? e.message : String(e)}`, 'RUNTIME_DEPENDENCY'))
     /**
-     * 🔴 **창 둘**(`early-comments`) — 목록은 storageState 없는 context, 회원 확인 · 본문은 계정 context.
+     * 🔴 **창 둘**(`early-comments`) — 목록은 로그인 없는 창, 회원 확인 · 본문은 계정 창.
+     *    Safari 는 세션이 하나라 두 창이 쿠키 단계로 갈린다(`lib/safari-browser.mts`) — 목록이 먼저이고 계정 단계로 넘어가면 돌아가지 않는다.
      *    `newest` 는 계정 창 하나(옛 동작). page 를 나눠 쓰지 않는다(`openLanePages`).
      */
     const { listPage, accountPage } = await openLanePages(browser, { selection: PLANNED_LANE.selection, sessionPath: sessionPath! })
@@ -609,7 +625,7 @@ async function main() {
     const memberCheck = async (): Promise<void> => {
       if (memberPlan.check) {
         await open(accountPage, CAFE_HOME_URL(CAFE_ID), GUARD_SOURCE)
-        await sleep(randomDelay(DELAY_LIST_MS))
+        await sleep(between(LIST_DWELL_MS, Math.random))
         const membership = judgeCafeMembership(await readPageText(accountPage))
         const stop = membershipFailureCode(membership)
         console.log(`  회원   ${stop === null ? '🟢 카페 회원' : `🔴 ${membership === 'nonMember' ? '회원 아님(카페 가입하기)' : '확인 불가'}`}`)
@@ -633,7 +649,7 @@ async function main() {
       navigate: open,
       readList: (page, pageNo, lane) => readList(page, CAFE_ID, pageNo, lane),
       timingOf, markOf: (lane) => previousListFor(lane.menuId)?.mark ?? null, memberCheck,
-      now: () => new Date(listedAtIso), pause: () => sleep(randomDelay(DELAY_LIST_MS)),
+      now: () => new Date(listedAtIso), pause: () => sleep(between(LIST_DWELL_MS, Math.random)),
       log: (line) => console.log(line), timedOut: () => Date.now() - started > RUN_TIMEOUT_MS,
     })
     const lane = phase.lane
@@ -739,17 +755,40 @@ async function main() {
     /** 🔴 **연 것과 읽은 것은 다르다** — 셀렉터가 터지면 열어도 0 이다 */
     let bodyRows = 0
     const known = new Map(bounded.map((i) => [i.sourceArticleId, i]))
+    /**
+     * 🔴 **읽기 리듬**(12-14) — 열기 전 짧은 틈(2~6초) → 화면이 그려질 틈(1.5~3초) → 읽기 → 글 길이만큼 머묾.
+     *    머묾은 이 카페 몫의 바퀴 예산 안에서만 늘린다(`cafeDeadlineMs` · `fitDwellMs`). 마지막 글 뒤에는 머물지 않는다.
+     */
+    const deadlineMs = cafeDeadlineMs({ nowMs: Date.now(), ...slot })
+    console.log(`  ▸ 읽기 예산 — 이 카페 ${Math.round((deadlineMs - Date.now()) / 1000)}초`
+      + `${slot.cycleStartedAtMs === null ? ' (손 실행 · 바퀴 예산 전부)' : ` (바퀴 ${slot.cafeIndex + 1}/${slot.cafeCount}번째)`}`)
+    /**
+     * 🔴 **본문이 연달아 비면 그 카페를 멈춘다**(12-14 · 2편). Safari 는 응답 코드가 없어 화면 판정이 놓친 막힘이 빈 본문으로 온다.
+     *    앞 판은 빈 본문을 회차 끝에 한 번 판정해 막힌 날에도 끝까지 두드렸다(12-12 요청 176 · 본문 59).
+     */
+    let emptyInRow = 0
     for (const [idx, id] of plan.openOrder.entries()) {
       if (Date.now() - started > RUN_TIMEOUT_MS) throw new Error('실행 timeout')
-      if (idx > 0) await sleep(randomDelay(DELAY_ARTICLE_MS))
+      await sleep(between(OPEN_GAP_MS, Math.random))
       // 🔴 상세를 **실제로 연 횟수**를 센다
       detailRequests += 1
       markRun({ detailRequests })
-      await open(accountPage, ARTICLE_URL(CAFE_ID, id), GUARD_SOURCE)
-      await sleep(randomDelay(DELAY_ARTICLE_MS))
+      try {
+        await open(accountPage, ARTICLE_URL(CAFE_ID, id), GUARD_SOURCE)
+      } catch (e) {
+        // 🔴 막힘(403 · 429 · 보호조치) · 로그인 화면 — 다음 요청을 보내지 않는다. 읽은 글은 아래에서 남긴 뒤 던진다
+        if (e instanceof GuardedNavigationError || e instanceof LoginWallStop || e instanceof AccountProtectionStop) {
+          detailStop = e
+          console.log(`  🛑 ${id} — ${e.message.slice(0, 160)} · 상세 요청을 멈춘다(읽은 ${bodyRows}편은 남긴다)`)
+          break
+        }
+        throw e
+      }
+      await sleep(between([1_500, 3_000], Math.random))
       const read = await readArticleBody(accountPage)
       const body = read.body
       if (!body) {
+        emptyInRow += 1
         // 🔴 본문 실패도 조회는 끝났다 — 재시도 횟수 · 사유와 함께 남긴다
         recordDetail({
           articleId: id, outcome: 'body_failed', at: new Date().toISOString(),
@@ -761,8 +800,13 @@ async function main() {
             ? `  ⚠️ ${id} — 본문 셀렉터가 터졌다(건너뛴다): ${read.errors[0]}`
             : `  ⚠️ ${id} — 본문이 비었다. 셀렉터가 안 맞거나 접근이 막혔다(건너뛴다)`,
         )
+        if (emptyInRow >= EMPTY_BODY_STOP) {
+          console.log(`  🛑 본문이 ${emptyInRow}편 연달아 비었다 — ${cafe!.label} 상세 요청을 이 회차에서 멈춘다`)
+          break
+        }
         continue
       }
+      emptyInRow = 0
       /**
        * 🔴 **가입 안내는 본문이 아니다** (2026-10-04~07 실측).
        *    회원 세션이면 회원 전용 글도 열린다 — 하나라도 안내가 나오면 세션이 회원이 아니다.
@@ -800,7 +844,12 @@ async function main() {
         console.log(`  💬 ${id} — 댓글 읽음 ${captured.seen} / 목록 ${row.sourceCommentCount} · 남김 ${captured.rows.length}`
           + `${captured.seen === 0 && row.sourceCommentCount > 0 ? ' · 🔴 셀렉터 0건' : ''}`)
       }
-      console.log(`  ✅ ${id} · ${[...body].length}자 · 댓글 ${row.sourceCommentCount}`)
+      const chars = [...body].length
+      const remaining = plan.openOrder.length - idx - 1
+      const dwell = remaining === 0 ? 0
+        : fitDwellMs(readDwellMs(chars, Math.random), { nowMs: Date.now(), deadlineMs, remaining })
+      console.log(`  ✅ ${id} · ${chars}자 · 댓글 ${row.sourceCommentCount}${dwell > 0 ? ` · 머묾 ${Math.round(dwell / 1000)}초` : ''}`)
+      if (dwell > 0) await sleep(dwell)
     }
   } catch (e) {
     // 🔴 회원 확인 실패만 여기서 잡는다 — 나머지 예외는 그대로 바깥(main().catch)으로 간다
@@ -1005,7 +1054,9 @@ async function main() {
    *    · 가입 안내를 만났으면 MEMBER_GATE (10/4~10/7 실측 — 3일 넘게 ok 였다)
    *    · 상세를 열었는데 본문 0건이면 BODY_EMPTY (10/7 15:30 실측 — 로그아웃 세션, 상세 16 · 본문 0 이 ok 였다)
    *    안내 앞에서 읽은 본문은 위에서 그대로 남겼다. 본문 실패 글은 `body_failed` 로 남아 다음 회차가 다시 연다.
+   *    🔴 본문 단계에서 막혔으면(403 · 429 · 보호조치 · 로그인 화면) 읽은 글을 남긴 **뒤** 그 사유로 끝낸다 — 빈 본문 판정보다 앞이다.
    */
+  if (detailStop !== null) throw detailStop
   const terminal = judgeCollectTerminal({
     memberGateId,
     detailRequests: runRecord?.detailRequests ?? 0,
@@ -1022,12 +1073,25 @@ async function main() {
  * 🔴 **요청 하나 = 보호장치 하나 + 로그인 화면 확인.** 글 대신 네이버 로그인 화면(nid.naver.com)으로
  *    넘어가면 그 뒤 요청은 전부 같은 화면이다 — 계정 창이면 차단으로 기록하고 멈춘다.
  *    로그인 없는 창이면 목록 단계가 그 회차만 `newest` 로 돈다(`runListPhase`). 수집기의 이동은 전부 이 하나를 지난다.
+ *
+ * 🔴 **Safari 는 응답 코드를 주지 않는다**(12-14) — `page.goto` 가 화면을 읽어 403 · 429 꼴이면 그 숫자를 돌려주고
+ *    (`inferPageBlock` · `navigationResponseOf`), 보호장치가 Chrome 때와 같이 차단기에 센다.
+ *    보호조치 화면이면 그 카페 차단기는 이미 열렸고, 여기서 **모든 카페**의 403 차단기를 함께 연다 — 계정이 멈춘 것이다.
+ *    403 차단기는 이제 50분 뒤 한 편으로 스스로 시험한다(`BREAKER.FORBIDDEN` · 사람 해제 불필요).
  */
 const open = async (page: NaverPage, url: string, source: GuardSourceId): Promise<void> => {
-  await guardedNavigate({
-    url, source, now: () => new Date(),
-    goto: async (u) => (await page.goto(u, { waitUntil: 'domcontentloaded', timeout: 20_000 })) as NavigationResponse,
-  })
+  try {
+    await guardedNavigate({ url, source, now: () => new Date(), goto: (u) => page.goto(u) })
+  } catch (e) {
+    if (e instanceof GuardedNavigationError && e.phase === 'response' && page.lastBlock() === 'protection') {
+      const at = new Date()
+      for (const s of COLLECT_SOURCES) {
+        if (sourceIdOf(s.id) !== source) await settleRequest(sourceIdOf(s.id), at, { ok: false, cls: 'FORBIDDEN' })
+      }
+      throw new AccountProtectionStop(url)
+    }
+    throw e
+  }
   if (isLoginWallUrl(page.url())) throw new LoginWallStop(url)
 }
 
@@ -1054,8 +1118,7 @@ async function listProbe(): Promise<void> {
    */
   const browser = await (async () => {
     try {
-      const chromium = await loadChromium()
-      return await chromium.launch(browserLaunchOptions({ channel: process.env[BROWSER_CHANNEL_ENV], headless: true }))
+      return await launchSafari({ log: (line) => console.log(line) })
     } catch (e) {
       console.error(`\n🛑 목록 꼴 확인 — 브라우저를 못 띄웠다: ${e instanceof Error ? e.message : String(e)}\n`)
       process.exitCode = 1
@@ -1070,7 +1133,7 @@ async function listProbe(): Promise<void> {
       + ` · 목록 파일 · 회차 기록 · 알림 0 (보호장치 장부 ${LIST_GUARD_SOURCE} 에 쪽마다 1건이 더해진다)`)
     const items: NaverListItem[] = []
     for (let p = 1; p <= maxPages; p += 1) {
-      if (p > 1) await sleep(randomDelay(DELAY_LIST_MS))
+      if (p > 1) await sleep(between(LIST_DWELL_MS, Math.random))
       const url = boardListUrl({ cafeNo: cafe!.cafeNo, menuId: lane.menuId, pageSize: lane.pageSize }, p)
       try {
         await open(page, url, LIST_GUARD_SOURCE)
@@ -1080,7 +1143,7 @@ async function listProbe(): Promise<void> {
         process.exitCode = 1
         return
       }
-      await sleep(randomDelay(DELAY_LIST_MS))
+      await sleep(between(LIST_DWELL_MS, Math.random))
       const read = await readList(page, CAFE_ID, p, lane)
       items.push(...read.items)
       const regular = read.items.filter((i) => !i.sourcePinned)
@@ -1164,50 +1227,13 @@ type ListProbeRow = {
 }
 type ListProbe = { linkHits: number; rows: ListProbeRow[] }
 
-type NaverPage = {
-  goto: (url: string, o: object) => Promise<unknown>
-  /** 지금 화면의 주소 — 로그인 화면으로 넘어갔는지 본다 */
-  url: () => string
-  // 🔴 arg 를 받는 오버로드가 필요하다. 셀렉터를 콜백 **밖에서** 넘겨야
-  //    콜백 안에 이름 있는 상수를 만들지 않을 수 있다 (esbuild __name 회피).
-  $$eval: {
-    <T>(sel: string, fn: (els: Element[]) => T): Promise<T>
-    <T, A>(sel: string, fn: (els: Element[], arg: A) => T, arg: A): Promise<T>
-  }
-  frames: () => { $$eval: NaverPage['$$eval']; url: () => string }[]
-}
-type NaverBrowser = {
-  close: () => Promise<void>
-  newContext: (o: object) => Promise<{ newPage: () => Promise<NaverPage> }>
-}
-type Chromium = { launch: (o: object) => Promise<NaverBrowser> }
-
 /**
- * Playwright 모듈을 live 경로에서만 동적으로 부른다.
- *
- * 🔴 **`playwright` 만 찾지 않는다.** 이 저장소에는 `playwright-core` 가 이미 devDependency 로
- *    들어 있다(package.json). 앞 코드는 `playwright` 만 보고 "설치돼 있지 않다" 고 말했다 —
- *    있는 것을 없다고 한 셈이라 PR-S2-b-3 에서 고쳤다.
- *
- *    문자열 변수로 부르는 이유는 그대로다: 없는 모듈을 정적으로 import 하면 typecheck 가 깨진다.
- *    dry-run · fixture · typecheck 는 브라우저 없이 전부 돈다.
+ * 🔴 수집기가 쓰는 창 · 브라우저 — Safari 어댑터(`lib/safari-browser.mts`) 그대로다(12-14 Chrome · Playwright 제거).
+ *    `$$eval` 은 콜백 글자를 Safari 안에서 돌린다 — 셀렉터는 콜백 **밖에서** arg 로 넘긴다(콜백 안에 이름 있는 상수 · 함수 금지 · esbuild __name).
+ *    `frames()` 는 부를 때마다 지금 화면의 같은 출처 iframe 을 다시 찾는다(비동기).
  */
-async function loadChromium(): Promise<Chromium> {
-  for (const spec of PLAYWRIGHT_SPECS) {
-    try {
-      const mod = (await import(spec)) as { chromium?: Chromium }
-      if (mod.chromium) return mod.chromium
-    } catch {
-      // 다음 후보로 넘어간다
-    }
-  }
-  return fail(
-    `Playwright 를 찾지 못했다 (시도: ${PLAYWRIGHT_SPECS.join(', ')}).\n` +
-      '     npm i -D playwright-core\n' +
-      '   🔴 브라우저 바이너리는 받지 않아도 된다 — 기본은 설치된 Google Chrome 을 쓴다\n' +
-      `      (${BROWSER_CHANNEL_ENV}=chromium 을 주면 번들 브라우저를 쓴다).`,
-  )
-}
+type NaverPage = SafariPage
+type NaverBrowser = SafariBrowser
 
 /**
  * 🔴 목록 셀렉터는 **첫 live 에서 실측 후 확정**한다.
@@ -1221,7 +1247,7 @@ async function readList(
   pageNo: number,
   lane: CollectLane,
 ): Promise<{ items: NaverListItem[]; probes: FrameProbe[] }> {
-  const frames = page.frames().filter((f) => f.url().includes('cafe.naver.com'))
+  const frames = (await page.frames()).filter((f) => f.url().includes('cafe.naver.com'))
   const probes: FrameProbe[] = []
   const unknownLabels = new Set<string>()
 
@@ -1336,7 +1362,7 @@ async function readList(
  *    프레임 하나가 터져도 나머지를 읽는다. 하나도 못 읽으면 빈 문자열 → unknown → 진행하지 않는다.
  */
 async function readPageText(page: NaverPage): Promise<string> {
-  const frames = page.frames().filter((f) => f.url().includes('cafe.naver.com'))
+  const frames = (await page.frames()).filter((f) => f.url().includes('cafe.naver.com'))
   let text = ''
   for (const f of [page, ...frames]) {
     try {
@@ -1348,7 +1374,7 @@ async function readPageText(page: NaverPage): Promise<string> {
 }
 
 async function readArticleBody(page: NaverPage): Promise<{ body: string | null; imageCount: number | null; errors: string[] }> {
-  const frames = page.frames().filter((f) => f.url().includes('cafe.naver.com'))
+  const frames = (await page.frames()).filter((f) => f.url().includes('cafe.naver.com'))
   const errors: string[] = []
   for (const f of [page, ...frames]) {
     try {
@@ -1373,7 +1399,7 @@ async function readArticleBody(page: NaverPage): Promise<{ body: string | null; 
 
 /** 이미 열린 상세 화면에서 공개 댓글의 작성자 표시와 본문 문자열만 읽는다. */
 async function readArticleComments(page: NaverPage): Promise<{ comments: CapturedComment[]; errors: string[] }> {
-  const frames = page.frames().filter((f) => f.url().includes('cafe.naver.com'))
+  const frames = (await page.frames()).filter((f) => f.url().includes('cafe.naver.com'))
   const errors: string[] = []
   const selectors = {
     item: '.CommentItem, .comment_list > li',
@@ -1411,14 +1437,21 @@ main()
   .catch(async (e: unknown) => {
     const msg = e instanceof Error ? e.message : String(e)
     // 🔴 원인별로 코드를 남긴다 — 보호장치가 분류한 값(403 · 429)과 로그인 화면은 글자가 아니라 값으로 온다
-    const code = failureCodeOf({
+    // 🔴 계정 보호조치는 모든 카페의 403 차단기를 연 것이다 — 회차 코드는 HTTP_403, 알림은 계정 하나에 하루 한 번(창업자 할 일)
+    const protection = e instanceof AccountProtectionStop
+    const code = protection ? 'HTTP_403' : failureCodeOf({
       blockedBy: e instanceof GuardedNavigationError ? e.blockedBy : null,
       loginWall: e instanceof LoginWallStop, message: msg,
     })
     finishRun('failed', code)
-    const alert = BLOCK_ALERT[code]
-    if (alert !== undefined) {
-      await notifySessionAlert(`${code}:${CAFE_ID}`, { severity: 'BLOCKED', title: `${alert.title} · ${cafe!.label}`, reason: `${alert.why} — ${msg}` })
+    if (protection) {
+      await notifySessionAlert(ACCOUNT_PROTECTION_ALERT.key, { severity: 'BLOCKED', title: ACCOUNT_PROTECTION_ALERT.title, reason: `${ACCOUNT_PROTECTION_ALERT.why} — ${cafe!.label}` })
+    } else {
+      // 🔴 보내기 전에 보호장치가 막은 회차(이미 열린 차단기)는 알리지 않는다 — 막힌 그 회차가 이미 알렸다. 50분 뒤 시험은 저절로 돈다
+      const alert = e instanceof GuardedNavigationError && e.phase === 'reserve' ? undefined : BLOCK_ALERT[code]
+      if (alert !== undefined) {
+        await notifySessionAlert(`${code}:${CAFE_ID}`, { severity: 'BLOCKED', title: `${alert.title} · ${cafe!.label}`, reason: `${alert.why} — ${msg}` })
+      }
     }
     releaseOwnLock()
     console.error(`\n❌ [${code}] ${msg}\n`)
