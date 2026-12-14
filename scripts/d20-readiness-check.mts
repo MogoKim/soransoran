@@ -9,6 +9,7 @@
 import { readFileSync } from 'node:fs'
 
 import { COMMENT_SCALE_HEADROOM, deriveCommentScale, deriveFollowupProfile, type FollowupMeasure } from '../src/lib/followup-profile-derive'
+import { THREAD_TARGETS, threadMeanSizeAt } from '../src/lib/persona-thread-target'
 import {
   FOLLOWUP_PROFILE_VERSION, validateFollowupProfile,
 } from '../src/lib/persona-comment-followup'
@@ -41,16 +42,12 @@ const D20_POSTS = profileOf('d20').dailyTarget
 const RUNS = RUNNER_GRID.commentSlots.length
 /** 🔴 D20 후보 산출 당시(2026-10-16) 댓글 장부 하루 상한 — 역사 값이다. 지금 코드 천장(`commentDailyCapOf`)이 아니다 */
 const D20_FIXTURE_COMMENT_CAP_USD = 0.5
-/** 🔴 D20 후보 산출(2026-10-16) 당시 글당 목표 평균 — 역사 값이다(옛 목표 줄 첫 줄 · 12-11 리듬 P1 에서 줄 자체를 지웠다) */
-const D20_FIXTURE_MEAN_SIZE = 6
-/** 🔴 글당 평균의 입력 예 — 12-11 리듬 2판 §2 원천 분포 평균(k=1 · 상한 20). 코드에 기본값이 없어 부르는 쪽이 넘긴다 */
-const SOURCE_MEAN_SIZE = 6.4
 const derive = (m: FollowupMeasure | null, o: Partial<{ personas: number | null; cap: number | null }> = {}) => deriveFollowupProfile({
   measure: m, targetStage: 'd20', targetDailyPosts: D20_POSTS, commentRunsPerDay: RUNS,
   contractValidPersonas: o.personas === undefined ? 40 : o.personas,
   commentDailyUsdCap: o.cap === undefined ? D20_FIXTURE_COMMENT_CAP_USD : o.cap,
-  // 🔴 D20 후보 산출(2026-10-16) 당시의 평균 — 다른 평균으로 다시 재면 역사 fixture 가 아니다
-  meanSize: D20_FIXTURE_MEAN_SIZE,
+  // 🔴 D20 후보 산출(2026-10-16) 당시 효력 줄의 평균 — 지금 줄(평균 7)로 다시 재면 역사 fixture 가 아니다
+  meanSize: THREAD_TARGETS[0]!.meanSize,
 })
 
 console.log('\n① 실측이 없으면 숫자를 만들지 않는다')
@@ -83,7 +80,7 @@ console.log('\n② 식 — 실측에서만 나온다')
   const d = derive(measure())
   check('정상 실측 → CANDIDATE', d.verdict === 'CANDIDATE' && d.candidate !== null, `${d.verdict} ${d.codes.join(',')}`)
   const c = d.candidate!
-  const scale = deriveCommentScale({ dailyPosts: D20_POSTS, personas: { normal: 40, quiet: 0 }, runsPerDay: RUNS, meanSize: D20_FIXTURE_MEAN_SIZE })
+  const scale = deriveCommentScale({ dailyPosts: D20_POSTS, personas: { normal: 40, quiet: 0 }, runsPerDay: RUNS, meanSize: THREAD_TARGETS[0]!.meanSize })
   check('🔴 하루 건수 · 회차 · Persona 하루 = 정본 계산식(deriveCommentScale) 그대로', c.dailyCount === scale.followup.dailyCount
     && c.runMax === scale.followup.runMax && c.perPersonaDailyMax === scale.followup.perPersonaDailyMax, JSON.stringify(scale.followup))
   check('🔴 하루 USD = 하루 건수 × (정산 USD / 실제 발행 추가 댓글) — 버린 요청 비용 포함', Math.abs(c.dailyUsd - Math.ceil(c.dailyCount * 0.003 * 10_000) / 10_000) < 1e-12, String(c.dailyUsd))
@@ -145,16 +142,14 @@ console.log('\n④ 도구가 쓰지 않는다')
   check('🔴 후보 파일은 새 경로에만(덮어쓰기 0 · 0600)', /flag: 'wx'/.test(cli) && /mode: 0o600/.test(cli))
   check('🔴 preflight 는 controller 와 같은 판정 함수', /judgeNextPreflight\(TARGET, r\.facts, RUNNER_GRID\)/.test(cli) && /readPreflightFacts\(prisma/.test(cli))
   check('🔴 첫 댓글 분모는 정본 증거 firstCommentOk 에서만 온다', /acceptedFirstComments: typeof evidence\.counts\?\.firstCommentOk === 'number'/.test(cli))
-  check('🔴 글당 평균은 CLI 입력으로만 — 실측(--d10-date)에는 --mean-size 가 필수(코드 기본값 없음 · 리듬 P1)',
-    /if \(D10_DATE !== null && MEAN_SIZE === null\) fail\(/.test(cli) && /meanSize: MEAN_SIZE \?\? 0,/.test(cli))
 }
 
 console.log('\n⑤ 댓글 규모 계산식 — 편수 · 글당 목표 평균 · Persona 수에서 상한 전부')
 {
-  const C = SOURCE_MEAN_SIZE
-  const s30 = deriveCommentScale({ dailyPosts: 30, personas: { normal: 56, quiet: 4 }, runsPerDay: RUNS, meanSize: C, usdPerCall: 0.0016, acceptRate: 0.72 })
-  check('🔴 글당 평균은 부르는 쪽이 넘긴 값 그대로(코드 기본값 없음 · 리듬 P1)', s30.meanSize === C)
-  check('🔴 하루 댓글 = 편수 × 평균 · 추가 = 편수 × (평균 − 1)', Math.abs(s30.dailyComments - 30 * C) < 1e-9 && Math.abs(s30.followupComments - 30 * (C - 1)) < 1e-9)
+  const C = threadMeanSizeAt(null)
+  const s30 = deriveCommentScale({ dailyPosts: 30, personas: { normal: 56, quiet: 4 }, runsPerDay: RUNS, usdPerCall: 0.0016, acceptRate: 0.72 })
+  check('글당 목표 평균은 대화 계획의 마지막 줄', s30.meanSize === C && C === THREAD_TARGETS[THREAD_TARGETS.length - 1]!.meanSize)
+  check('🔴 하루 댓글 = 편수 × 평균 · 추가 = 편수 × (평균 − 1)', s30.dailyComments === 30 * C && s30.followupComments === 30 * (C - 1))
   check('🔴 한 사람 하루·주 상한으로 하루 댓글을 여유 있게 감당한다(조용한 Persona 는 절반)',
     56 * s30.persona.dailyCap + 4 * s30.persona.quietDailyCap >= s30.dailyComments * COMMENT_SCALE_HEADROOM
     && 56 * s30.persona.weeklyCap + 4 * s30.persona.quietWeeklyCap >= s30.dailyComments * 7 * COMMENT_SCALE_HEADROOM
@@ -162,7 +157,7 @@ console.log('\n⑤ 댓글 규모 계산식 — 편수 · 글당 목표 평균 ·
   check('🔴 추가 댓글 Persona 하루 상한이 Persona 하루 상한과 같다(두 겹이 따로 막지 않는다)', s30.followup.perPersonaDailyMax === s30.persona.dailyCap)
   check('🔴 회차 상한 × 하루 회차 ≥ 추가 댓글 기대치의 두 배', s30.followup.runMax * RUNS >= s30.followupComments * 2, `${s30.followup.runMax} × ${RUNS}`)
   check('🔴 하루 USD 는 실측(단가 · 적재율)이 있을 때만', s30.followup.dailyUsd !== null && s30.commentLedgerUsdExpected !== null
-    && deriveCommentScale({ dailyPosts: 30, personas: { normal: 56, quiet: 4 }, runsPerDay: RUNS, meanSize: C }).followup.dailyUsd === null)
+    && deriveCommentScale({ dailyPosts: 30, personas: { normal: 56, quiet: 4 }, runsPerDay: RUNS }).followup.dailyUsd === null)
   const up = deriveCommentScale({ dailyPosts: 30, personas: { normal: 56, quiet: 4 }, runsPerDay: RUNS, meanSize: C + 1 })
   check('🔴 평균을 올리면 상한이 같이 오른다 — 숫자 한 칸', up.followup.dailyCount > s30.followup.dailyCount && up.persona.weeklyCap > s30.persona.weeklyCap)
   console.log(`   D30 · 56+4명 · 평균 ${C}: ${JSON.stringify({ persona: s30.persona, followup: s30.followup, ledger: s30.commentLedgerUsdExpected })}`)

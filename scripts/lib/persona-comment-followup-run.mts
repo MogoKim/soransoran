@@ -61,9 +61,8 @@ import { checkCommentCandidate, nameMixNoteOf } from './persona-comment-candidat
 import { judgeGateReport } from '../../src/lib/persona-comment-gate-report'
 import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore } from '../../src/lib/persona-cap-usage'
-import { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } from '../../src/lib/persona-thread-source'
+import { HOT_QUEUE_SELECT, hotQueueWhereOf, hotSourceByPost, isHotThread } from '../../src/lib/persona-thread-hot'
 import { createPendingCandidateLocked } from '../../src/lib/persona-candidate-write'
-import { activeHoursOf } from '../persona-voice-profile.mjs'
 import { hasPostPhoto } from '../../src/lib/post-content-format'
 import { postContentToText } from '../../src/lib/post-text'
 
@@ -474,7 +473,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     },
   })
   const personaCommentIds = comments.filter((c) => c.commentOrigin === 'PERSONA').map((c) => c.id)
-  const [qs, ls, reports, openRows, fuRows, sourceRows] = await Promise.all([
+  const [qs, ls, reports, openRows, fuRows, hotRows] = await Promise.all([
     prisma.personaApprovalQueue.findMany({
       where: { publishedCommentId: { in: personaCommentIds } },
       select: { publishedCommentId: true, targetPostId: true, personaId: true, status: true, decidedBy: true, decidedAt: true },
@@ -491,10 +490,10 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
       where: { decidedBy: FOLLOWUP_LANE_DECIDED_BY, status: 'PUBLISHED', decidedAt: { gte: dayStart } },
       select: { personaId: true },
     }),
-    // 🔴 원천 댓글 수 판독 재료 — 발행 트랜잭션과 같은 조회 모양(`persona-thread-source`)
-    prisma.originalPostApprovalQueue.findMany({ where: threadSourceQueueWhereOf(postIds), select: THREAD_SOURCE_QUEUE_SELECT }),
+    // 🔴 뜨거운 글 판독 재료 — 발행 트랜잭션과 같은 조회 모양(`persona-thread-hot`)
+    prisma.originalPostApprovalQueue.findMany({ where: hotQueueWhereOf(postIds), select: HOT_QUEUE_SELECT }),
   ])
-  const threadSourceOf = threadSourceByPost(sourceRows)
+  const hotSourceOf = hotSourceByPost(hotRows)
   const reported = new Set(reports.map((r) => r.commentId))
   const openPosts = new Set(openRows.map((r) => r.targetPostId))
   const contentOf = new Map(comments.map((c) => [c.id, c.content]))
@@ -527,8 +526,8 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
       autoManagedPost: author === null ? null : author.externalSendAllowed,
       comments: rows,
       hasOpenQueue: openPosts.has(p.id),
-      // 🔴 큐 행이 없는 글(사람이 직접 쓴 Persona 글)은 원천 수를 모른다(첫 댓글만) — 트랜잭션도 같은 판독이다
-      sourceComments: sourceCommentCountOf(threadSourceOf.get(p.id) ?? null),
+      // 🔴 큐 행이 없는 글(사람이 직접 쓴 Persona 글)은 뜨겁지 않다 — 트랜잭션도 같은 판독이다
+      hot: isHotThread(hotSourceOf.get(p.id) ?? null, publishedAtMs),
     }
   }
 
@@ -598,19 +597,11 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
 
   // ── 대상 — 진척률(추가 ÷ (계획 크기 − 1))이 낮은 글부터 · 한 글 한 건 ──
   const ready: { postId: string; publishedAtMs: number; go: Extract<FollowupPostVerdict, { verdict: 'GO' }>; facts: FollowupPostFacts }[] = []
-  // 🔴 계획보다 Persona 댓글이 이미 많은 열린 글(배포 전 계획으로 단 글 · 리듬 P1 배포 밤) — 추가 0(STOP) · 지우지 않는다 · 수는 남긴다
-  const overPlan: string[] = []
   for (const p of posts) {
     const f = factsOf(p)
     const v = judgeFollowupPost(f, nowMs)
     if (v.verdict === 'GO') ready.push({ postId: p.id, publishedAtMs: f.publishedAtMs ?? 0, go: v, facts: f })
-    else {
-      const live = f.comments.filter((c) => !c.isDeleted && c.commentOrigin === 'PERSONA').length
-      const size = threadPlanOf(f.postId, f.sourceComments).size
-      if (live > size) overPlan.push(`${p.id.slice(0, 8)} ${live}/${size}`)
-    }
   }
-  if (overPlan.length > 0) lines.push(`계획보다 Persona 댓글이 많은 열린 글 ${overPlan.length}편 — 추가 0 · 지우지 않는다 (${overPlan.join(' · ')})`)
   // ── dedupKey 선제 제거 — provider 전에 이미 존재하는 열쇠는 다시 호출하지 않는다 ──
   const candidateKeys = ready.map((r) => r.go.key)
   const existingDedupRows = candidateKeys.length === 0 ? [] : await prisma.personaApprovalQueue.findMany({
@@ -625,10 +616,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const personaNames = await deps.source.personaNames()
   const fuToday = new Map<string, number>()
   for (const r of fuRows) fuToday.set(r.personaId, (fuToday.get(r.personaId) ?? 0) + 1)
-  const personaRows = await prisma.persona.findMany({ select: { id: true, code: true, activityRhythm: true } })
-  const personaIdByCode = new Map(personaRows.map((p) => [p.code, p.id]))
-  // 🔴 카드 활동 시간 — 새 사람 자리는 지금(KST)이 이 구간 안인 사람만 선다. 깨졌거나 없으면 null(통과 · 사실 부재 ≠ 배제)
-  const activeHoursByCode = new Map(personaRows.map((p) => [p.code, activeHoursOf(p.activityRhythm)]))
+  const personaIdByCode = new Map((await prisma.persona.findMany({ select: { id: true, code: true } })).map((p) => [p.code, p.id]))
 
   type Planned = { target: PipelineTarget; gate: GateContext; recentTexts: readonly string[]
     go: Extract<FollowupPostVerdict, { verdict: 'GO' }>; existing: { text: string; persona: boolean }[] }
@@ -660,7 +648,6 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
       voiceCapable: judgeStaticVoiceCapability({ seedShare: seedShareByCode.get(pe.code) ?? null }).capable,
       followupsToday: id === null ? 0 : fuToday.get(id) ?? 0,
       capBlocked: capBlockedOf(pe.code),
-      activeHours: activeHoursByCode.get(pe.code) ?? null,
     }
   })
   const capFull = personaFacts.filter((p) => p.active && p.capBlocked !== null).map((p) => p.code)
@@ -714,7 +701,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     const liveComments = facts.comments.filter((c) => !c.isDeleted)
     const picked = pickFollowupSeat<Planned>({
       go, postId, perPersonaDailyMax: perPersonaMax,
-      candidates: followupPersonaCandidates({ postId, personas: personaFacts, isolation: ex.isolation, usedPersonaIds: ex.usedPersonaIds, nowMs }),
+      candidates: followupPersonaCandidates({ postId, personas: personaFacts, isolation: ex.isolation, usedPersonaIds: ex.usedPersonaIds }),
       authorWhy: (authorPersonaId) => followupAuthorUnavailableReason({
         postId, author: personaFacts.find((x) => x.personaId === authorPersonaId),
         isolation: ex.isolation, usedPersonaIds: ex.usedPersonaIds, perPersonaDailyMax: perPersonaMax,
@@ -733,7 +720,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
           liveComments, contentOf, seat: seatGo,
           persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: facts.authorPersonaId ?? null,
           ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),
-          firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(postId, facts.sourceComments)),
+          firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(postId, facts.publishedAtMs, facts.hot)),
         })
         let built: ReturnType<typeof buildCommentInput> | null = null
         for (const role of roles) {

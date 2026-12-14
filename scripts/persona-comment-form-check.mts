@@ -147,8 +147,7 @@ console.log('\n④ 역할 몫 — 대화 계획 10,000편 · planner 순서')
     // 🔴 부드러운 다른 의견 — 글에 답 · 답글 자리에만(댓글 ② · 글쓴이 자리 제외)
     post: ['other', 'empathy', 'question', 'experience', 'rebuttal'], author: ['other', 'experience', 'question'], reply: ['other', 'empathy', 'question', 'rebuttal'],
   }
-  // 원천 댓글 2~20(계획 2~20) — 크기마다 자리 종류 몫이 달라 고르게 섞는다
-  const slots = Array.from({ length: 10_000 }, (_, i) => threadPlanOf(`share-${i}`, 2 + (i % 19))).flatMap((p) => p.slots)
+  const slots = Array.from({ length: 10_000 }, (_, i) => threadPlanOf(`share-${i}`, null, false)).flatMap((p) => p.slots)
   for (const [kind, roles] of Object.entries(ALLOWED)) {
     const xs = slots.filter((s) => s.kind === kind)
     const total = roles.reduce((a, r) => a + (REAL_REACTION_SHARE[r] ?? 0), 0)

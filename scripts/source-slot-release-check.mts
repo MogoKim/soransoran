@@ -302,7 +302,7 @@ console.log('\n⑩ 계약 변경 전 PASS 가 승급을 여는 시도')
   const EVIDENCE_DAY = '2026-11-20'
   const post = (release: EvidencePost['release']): EvidencePost => ({
     postId: `p-${release}-${Math.random()}`, queueId: `q-${Math.random()}`, publishedAtMs: NOW.getTime(), unattended: true,
-    queueRows: 1, publishLogs: 1, authorPersonaId: `A${(author += 1)}`, decider: 'auto', sourceComments: 6,
+    queueRows: 1, publishLogs: 1, authorPersonaId: `A${(author += 1)}`, decider: 'auto',
     // 첫 댓글 5분 뒤 + 추가 댓글 5건(화자 5명) — 결의 통과선을 넘는 글. 이 구획이 보는 것은 도장뿐이다
     personaComments: [
       { personaId: 'B', createdAtMs: NOW.getTime() + 5 * 60_000, topLevel: true, provenance: 'auto' as const },

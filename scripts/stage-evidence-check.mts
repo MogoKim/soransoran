@@ -82,8 +82,6 @@ const post = (i: number, o: Partial<EvidencePost> = {}): EvidencePost => ({
   postId: `p-${i}`, queueId: `q-${i}`,
   publishedAtMs: T0 + i * 4 * HOUR, unattended: true, queueRows: 1, publishLogs: 1, authorPersonaId: `author-${i}`,
   decider: 'auto', release: 'STAMPED_ELIGIBLE',
-  // 🔴 원천 댓글 6 = 계획 6(리듬 P1) — 아래 첫 댓글 1 + 추가 5 로 계획을 다 채운 글
-  sourceComments: 6,
   // 첫 댓글 5분 뒤 + 추가 댓글 5건(화자 5명) — 결의 통과선을 넉넉히 넘는 글
   personaComments: defaultThread(i),
   conversationComments: defaultThread(i).map((c, k) => ({
