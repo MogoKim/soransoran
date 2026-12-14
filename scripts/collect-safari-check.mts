@@ -13,7 +13,7 @@ import { ACCOUNT_PROTECTION_ALERT, BLOCK_ALERT } from '../src/lib/collect-run-re
 import { CYCLES } from '../src/lib/cycle-schedule'
 import { classifyNavigation, guardedNavigate, GuardedNavigationError, readGuard, resetGuardRoot, setGuardRoot } from './lib/collect-guard-store.mjs'
 import {
-  ACCOUNT_COOKIE_NAMES, cookiesForHost, inferPageBlock, navigationResponseOf, SHORT_PAGE_CHARS, webDriverCookieOf, type StorageCookie,
+  ACCOUNT_COOKIE_NAMES, cookiesForHost, inferPageBlock, isNaverHost, navigationResponseOf, SHORT_PAGE_CHARS, webDriverCookieOf, type StorageCookie,
 } from './lib/safari-browser.mjs'
 import {
   CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_READ_BUDGET_MS, CYCLE_STARTED_AT_ENV, cafeDeadlineMs, cycleSeedOf, cycleSlotOf,
@@ -45,6 +45,12 @@ check('짧은 화면의 접근 거부 문구는 forbidden',
   inferPageBlock({ url: 'https://cafe.naver.com/x/1', title: '', texts: ['접근이 거부되었습니다.'] }) === 'forbidden')
 check('🔴 긴 글 안의 forbidden 낱말로는 막힘을 판정하지 않는다',
   inferPageBlock({ url: 'https://cafe.naver.com/x/1', title: '글', texts: [`${'가'.repeat(SHORT_PAGE_CHARS)} forbidden 403 forbidden`] }) === null)
+check('🔴 「403 …」으로 시작하는 제목의 긴 글은 막힘이 아니다 — 제목도 짧은 화면에서만 본다',
+  inferPageBlock({ url: 'https://cafe.naver.com/x/1', title: '403 에러 뜰 때 이렇게 했어요', texts: [article] }) === null
+  && inferPageBlock({ url: 'https://cafe.naver.com/x/1', title: 'Too many requests 가 떠요', texts: [article] }) === null)
+check('🔴 네이버 화면은 점 경계로 본다 — 비슷한 이름의 남의 도메인은 네이버가 아니다',
+  isNaverHost('naver.com') && isNaverHost('nid.naver.com') && !isNaverHost('evilnaver.com') && !isNaverHost('naver.com.evil.io')
+  && inferPageBlock({ url: 'https://evilnaver.com/x', title: '', texts: ['아이디를 보호하고 있습니다. 보호조치 해제'] }) !== 'protection')
 check('짧은 화면의 요청 과다 문구는 rate-limit',
   inferPageBlock({ url: 'https://cafe.naver.com/x/1', title: '', texts: ['요청이 너무 많습니다. 잠시 후 다시 시도해 주세요'] }) === 'rate-limit')
 check('보통 목록 화면은 막힘이 아니다',
@@ -55,6 +61,11 @@ check('🔴 화면 판정이 보호장치 숫자로 간다 — 403 · 보호조�
   && classifyNavigation({ status: navigationResponseOf('rate-limit')!.status() }) === 'RATE_LIMIT'
   && navigationResponseOf(null) === null && classifyNavigation({ status: null }) === null)
 check('WebDriver timeout 은 NETWORK 로 센다', classifyNavigation({ error: Object.assign(new Error('timeout: page load'), { code: 'timeout' }) }) === 'NETWORK')
+check('🔴 fetch 시간 초과(DOMException · 숫자 code 23)도 NETWORK 로 센다 — 분류가 깨지지 않는다',
+  classifyNavigation({ error: new DOMException('The operation was aborted due to timeout', 'TimeoutError') }) === 'NETWORK')
+check('🔴 숫자 code 만 있는 오류도 분류가 던지지 않는다', (() => { try { return typeof classifyNavigation({ error: { code: 23 } }) === 'string' } catch { return false } })())
+check('🔴 드라이버 요청이 한도에 끊기면 timeout 이름으로 바꾼다(수집기가 화면을 다시 읽고 · 보호장치가 NETWORK 로 센다)',
+  /if \(name === 'TimeoutError' \|\| name === 'AbortError'\) throw new WebDriverError\('timeout'/.test(text('scripts/lib/safari-browser.mts')))
 
 // ② 쿠키 단계
 console.log('\n② 쿠키 단계')
@@ -120,6 +131,9 @@ const minGapMs = Math.min(...CYCLES.map((c, i) => ((CYCLES[(i + 1) % CYCLES.leng
 check('🔴 403 은 한 번에 열린다', BREAKER.FORBIDDEN.threshold === 1)
 check('🔴 403 은 사람 해제 없이 쿨다운 뒤 스스로 시험한다', BREAKER.FORBIDDEN.requiresHuman === false)
 check('🔴 쿨다운 < 가장 짧은 바퀴 간격 — 다음 바퀴가 꼭 한 편으로 시험한다', BREAKER.FORBIDDEN.cooldownMs < minGapMs && BREAKER.FORBIDDEN.cooldownMs >= 30 * 60_000)
+// 한 바퀴 안의 가장 늦은 막힘 = 시작 지연 + 읽기 예산. 예산은 무른 선이라(글 하나를 여는 도중이면 넘긴다) 5분을 더 둔다
+check('🔴 바퀴 끝에 막힌 카페도 다음 바퀴에 시험한다 — 쿨다운 ≤ 간격 − (시작 지연 + 읽기 예산 + 5분)',
+  BREAKER.FORBIDDEN.cooldownMs <= minGapMs - (START_OFFSET_MAX_MS + CYCLE_READ_BUDGET_MS + 5 * 60_000))
 const T0 = Date.UTC(2026, 11, 14, 5, 0)
 const CD = BREAKER.FORBIDDEN.cooldownMs
 let g = recordFailure(newGuardState('navercafe:wgang', '2026-12-14'), 'FORBIDDEN', T0)
@@ -127,10 +141,10 @@ check('열린 동안은 요청하지 않는다', breakerOf(g, 'FORBIDDEN', T0 + 
 check('쿨다운 뒤 half-open — 한 편 시험', breakerOf(g, 'FORBIDDEN', T0 + CD) === 'half-open' && canRequest(g, T0 + CD).ok)
 const probing = recordRequest(g, T0 + CD)
 check('시험 한 편이 나가 있는 동안 두 번째는 없다', !canRequest(probing, T0 + CD + 1).ok)
-check('🔴 시험이 막히면 다시 50분 닫힌다', breakerOf(recordFailure(probing, 'FORBIDDEN', T0 + CD + 5), 'FORBIDDEN', T0 + CD + 10) === 'open')
+check('🔴 시험이 막히면 다시 쿨다운만큼 닫힌다', breakerOf(recordFailure(probing, 'FORBIDDEN', T0 + CD + 5), 'FORBIDDEN', T0 + CD + 10) === 'open')
 check('🔴 시험이 통과하면 닫힌다(사람 없이 다시 돈다)', breakerOf(recordSuccess(probing), 'FORBIDDEN', T0 + CD + 10) === 'closed')
 g = newGuardState('navercafe:wgang', '2026-12-14')
-check('알림 글이 「사람이 풀 때까지」를 말하지 않는다', !/사람이 풀/.test(BLOCK_ALERT.HTTP_403!.why) && /50분/.test(BLOCK_ALERT.HTTP_403!.why))
+check('알림 글이 「사람이 풀 때까지」를 말하지 않는다', !/사람이 풀/.test(BLOCK_ALERT.HTTP_403!.why) && new RegExp(`${CD / 60_000}분`).test(BLOCK_ALERT.HTTP_403!.why))
 check('🔴 보호조치 알림에 창업자 할 일이 있다', /^창업자:/.test(ACCOUNT_PROTECTION_ALERT.why))
 
 // ⑤ 보호장치 통합 — 화면이 403 꼴이면 장부에 FORBIDDEN 이 남는다(임시 장부)

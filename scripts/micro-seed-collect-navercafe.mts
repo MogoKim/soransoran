@@ -609,7 +609,8 @@ async function main() {
       fail(`브라우저를 띄우지 못했다 — ${e instanceof Error ? e.message : String(e)}`, 'RUNTIME_DEPENDENCY'))
     /**
      * 🔴 **창 둘**(`early-comments`) — 목록은 로그인 없는 창, 회원 확인 · 본문은 계정 창.
-     *    Safari 는 세션이 하나라 두 창이 쿠키 단계로 갈린다(`lib/safari-browser.mts`) — 목록이 먼저이고 계정 단계로 넘어가면 돌아가지 않는다.
+     *    Safari 는 세션이 하나라 두 창이 쿠키 단계로 갈린다(`lib/safari-browser.mts`) — 창이 바뀔 때마다 단계를 맞춘다
+     *    (로그인 없음 → 계정: 계정 쿠키를 넣고 확인 · 계정 → 로그인 없음: 쿠키를 지우고 확인 · 이동마다 계정 쿠키가 새지 않았는지 다시 본다).
      *    `newest` 는 계정 창 하나(옛 동작). page 를 나눠 쓰지 않는다(`openLanePages`).
      */
     const { listPage, accountPage } = await openLanePages(browser, { selection: PLANNED_LANE.selection, sessionPath: sessionPath! })
@@ -1077,7 +1078,7 @@ async function main() {
  * 🔴 **Safari 는 응답 코드를 주지 않는다**(12-14) — `page.goto` 가 화면을 읽어 403 · 429 꼴이면 그 숫자를 돌려주고
  *    (`inferPageBlock` · `navigationResponseOf`), 보호장치가 Chrome 때와 같이 차단기에 센다.
  *    보호조치 화면이면 그 카페 차단기는 이미 열렸고, 여기서 **모든 카페**의 403 차단기를 함께 연다 — 계정이 멈춘 것이다.
- *    403 차단기는 이제 50분 뒤 한 편으로 스스로 시험한다(`BREAKER.FORBIDDEN` · 사람 해제 불필요).
+ *    403 차단기는 이제 40분 뒤 한 편으로 스스로 시험한다(`BREAKER.FORBIDDEN` · 사람 해제 불필요).
  */
 const open = async (page: NaverPage, url: string, source: GuardSourceId): Promise<void> => {
   try {
@@ -1447,7 +1448,7 @@ main()
     if (protection) {
       await notifySessionAlert(ACCOUNT_PROTECTION_ALERT.key, { severity: 'BLOCKED', title: ACCOUNT_PROTECTION_ALERT.title, reason: `${ACCOUNT_PROTECTION_ALERT.why} — ${cafe!.label}` })
     } else {
-      // 🔴 보내기 전에 보호장치가 막은 회차(이미 열린 차단기)는 알리지 않는다 — 막힌 그 회차가 이미 알렸다. 50분 뒤 시험은 저절로 돈다
+      // 🔴 보내기 전에 보호장치가 막은 회차(이미 열린 차단기)는 알리지 않는다 — 막힌 그 회차가 이미 알렸다. 40분 뒤 시험은 저절로 돈다
       const alert = e instanceof GuardedNavigationError && e.phase === 'reserve' ? undefined : BLOCK_ALERT[code]
       if (alert !== undefined) {
         await notifySessionAlert(`${code}:${CAFE_ID}`, { severity: 'BLOCKED', title: `${alert.title} · ${cafe!.label}`, reason: `${alert.why} — ${msg}` })

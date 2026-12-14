@@ -48,9 +48,9 @@ export type CollectFailureCode =
    *    사람이 확인하고 치울 때까지 이 source 는 멈춘다.
    */
   | 'LOCK_STALE'
-  /** Playwright·브라우저 등 실행 의존성을 못 갖췄다 */
+  /** 브라우저(Safari · safaridriver)·모듈 등 실행 의존성을 못 갖췄다 */
   | 'RUNTIME_DEPENDENCY'
-  /** 🔴 카페가 403 을 줬다 — 우리를 알아보고 막았다. 차단기는 사람이 풀 때까지 닫혀 있다 */
+  /** 🔴 카페가 403(또는 그 꼴의 화면 · 계정 보호조치)으로 막았다. 차단기가 40분 닫히고 다음 바퀴에 한 편으로 스스로 시험한다 */
   | 'HTTP_403'
   /** 🔴 카페가 429 를 줬다 — 속도 제한. 차단기가 1시간 닫힌다 */
   | 'HTTP_429'
@@ -140,7 +140,7 @@ export function failureCodeOf(input: { blockedBy?: string | null; loginWall?: bo
 
 /** 🔴 사람을 바로 불러야 하는 실패 — 차단 · 로그인 화면. 같은 알림은 하루 한 번이다 */
 export const BLOCK_ALERT: Readonly<Partial<Record<CollectFailureCode, { title: string; why: string }>>> = {
-  HTTP_403: { title: '네이버 카페 수집 차단 — 403', why: '카페가 403(또는 그 꼴의 화면)으로 막았다. 차단기가 50분 닫히고 다음 바퀴에 한 편으로 스스로 시험한다 — 하루 넘게 이어지면 원인을 본다' },
+  HTTP_403: { title: '네이버 카페 수집 차단 — 403', why: '카페가 403(또는 그 꼴의 화면)으로 막았다. 차단기가 40분 닫히고 다음 바퀴에 한 편으로 스스로 시험한다 — 하루 넘게 이어지면 원인을 본다' },
   HTTP_429: { title: '네이버 카페 수집 속도 제한 — 429', why: '카페가 429 를 줬다. 차단기가 1시간 닫힌다 — 계속되면 하루 요청 수를 줄인다' },
   LOGIN_WALL: { title: '네이버 카페 수집 중단 — 로그인 화면', why: '글 대신 네이버 로그인 화면이 열렸다 — 세션을 다시 발급한다' },
 }
@@ -152,7 +152,7 @@ export const BLOCK_ALERT: Readonly<Partial<Record<CollectFailureCode, { title: s
 export const ACCOUNT_PROTECTION_ALERT = {
   key: 'ACCOUNT_PROTECTION',
   title: '네이버 수집 계정 보호조치 — 본인 확인 필요',
-  why: '창업자: 수집 계정으로 Safari 에서 네이버에 로그인해 본인 확인을 마친다. 모든 카페 수집이 멈췄고, 확인이 끝나면 다음 바퀴(50분 뒤 시험)부터 저절로 다시 돈다',
+  why: '창업자: 수집 계정으로 Safari 에서 네이버에 로그인해 본인 확인을 마친다. 모든 카페 수집이 멈췄고, 확인이 끝나면 다음 바퀴(40분 뒤 시험)부터 저절로 다시 돈다',
 } as const
 
 /**
@@ -360,7 +360,7 @@ export function judgeRunHealth(
       reason: '실행 의존성을 갖추지 못했다(브라우저·모듈) — 배포·설치 문제다',
     },
     SELECTOR: { level: 'CRITICAL', reason: '목록·본문 셀렉터가 맞지 않는다 — 사이트 구조가 바뀌었을 수 있다' },
-    HTTP_403: { level: 'CRITICAL', reason: '카페가 403(또는 그 꼴의 화면 · 계정 보호조치)으로 막았다 — 차단기가 50분 뒤 한 편으로 스스로 시험한다' },
+    HTTP_403: { level: 'CRITICAL', reason: '카페가 403(또는 그 꼴의 화면 · 계정 보호조치)으로 막았다 — 차단기가 40분 뒤 한 편으로 스스로 시험한다' },
     HTTP_429: { level: 'WARNING', reason: '카페가 429(속도 제한)를 줬다 — 차단기가 1시간 닫힌다' },
     LOGIN_WALL: { level: 'CRITICAL', reason: '글 대신 네이버 로그인 화면이 열렸다 — 세션을 다시 발급한다' },
     NETWORK: { level: 'WARNING', reason: '연결이 안 됐거나 응답이 늦었다(TCP · timeout)' },

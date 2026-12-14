@@ -15,6 +15,7 @@ const F = {
   adapter: 'scripts/lib/safari-browser.mts',
   pacing: 'scripts/lib/navercafe-pacing.mts',
   guard: 'src/lib/collect-guard.ts',
+  store: 'scripts/lib/collect-guard-store.mts',
   collector: 'scripts/micro-seed-collect-navercafe.mts',
   runner: 'scripts/micro-seed-navercafe-run.mts',
 }
@@ -22,8 +23,7 @@ const CHECK = 'scripts/collect-safari-check.mts'
 type Edit = { file: string; find: string; replace: string }
 const MUTATIONS: { name: string; edits: Edit[] }[] = [
   // ① 화면 판정
-  { name: '판정 — 카페 글 안에서도 보호조치 문구를 본다', edits: [{ file: F.adapter, find: "  if (host !== 'cafe.naver.com' && host.endsWith('naver.com') && PROTECTION_RE.test(all)) return 'protection'", replace: "  if (PROTECTION_RE.test(all)) return 'protection'" }] },
-  { name: '판정 — 긴 화면의 낱말로도 403', edits: [{ file: F.adapter, find: '  const short = all.trim().length < SHORT_PAGE_CHARS', replace: '  const short = true' }] },
+  { name: '판정 — 카페 글 안에서도 보호조치 문구를 본다', edits: [{ file: F.adapter, find: "  if (host !== 'cafe.naver.com' && isNaverHost(host) && PROTECTION_RE.test(all)) return 'protection'", replace: "  if (PROTECTION_RE.test(all)) return 'protection'" }] },
   { name: '판정 — 보호조치를 보호장치에 넘기지 않음', edits: [{ file: F.adapter, find: '  if (block === null) return null', replace: "  if (block === null || block === 'protection') return null" }] },
   { name: '판정 — 429 를 403 으로', edits: [{ file: F.adapter, find: "  const status = block === 'rate-limit' ? 429 : 403", replace: '  const status = 403' }] },
   // ② 쿠키 단계
@@ -41,8 +41,14 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '리듬 — 실행기가 순서를 섞지 않음', edits: [{ file: F.runner, find: 'for (const [i, s] of order.entries()) {', replace: 'for (const [i, s] of COLLECT_SOURCES.entries()) {' }] },
   { name: '리듬 — 실행기가 바퀴 시각을 넘기지 않음', edits: [{ file: F.runner, find: '[CYCLE_STARTED_AT_ENV]: String(cycleStartedAt), ', replace: '' }] },
   // ④ 차단기
-  { name: '차단기 — 403 사람 해제로 되돌림', edits: [{ file: F.guard, find: '  FORBIDDEN: { threshold: 1, cooldownMs: 50 * 60_000, requiresHuman: false },', replace: '  FORBIDDEN: { threshold: 1, cooldownMs: 50 * 60_000, requiresHuman: true },' }] },
-  { name: '차단기 — 403 쿨다운 24h', edits: [{ file: F.guard, find: '  FORBIDDEN: { threshold: 1, cooldownMs: 50 * 60_000, requiresHuman: false },', replace: '  FORBIDDEN: { threshold: 1, cooldownMs: 24 * 3600_000, requiresHuman: false },' }] },
+  { name: '차단기 — 403 사람 해제로 되돌림', edits: [{ file: F.guard, find: '  FORBIDDEN: { threshold: 1, cooldownMs: 40 * 60_000, requiresHuman: false },', replace: '  FORBIDDEN: { threshold: 1, cooldownMs: 40 * 60_000, requiresHuman: true },' }] },
+  { name: '차단기 — 403 쿨다운 24h', edits: [{ file: F.guard, find: '  FORBIDDEN: { threshold: 1, cooldownMs: 40 * 60_000, requiresHuman: false },', replace: '  FORBIDDEN: { threshold: 1, cooldownMs: 24 * 3600_000, requiresHuman: false },' }] },
+  { name: '차단기 — 403 쿨다운 50분(다음 바퀴를 놓친다)', edits: [{ file: F.guard, find: '  FORBIDDEN: { threshold: 1, cooldownMs: 40 * 60_000, requiresHuman: false },', replace: '  FORBIDDEN: { threshold: 1, cooldownMs: 50 * 60_000, requiresHuman: false },' }] },
+  { name: '판정 — 긴 글도 제목만으로 막힘', edits: [{ file: F.adapter, find: '  if (all.trim().length >= SHORT_PAGE_CHARS) return null\n', replace: '' }] },
+  { name: '판정 — 네이버 경계 없이 끝 글자만', edits: [{ file: F.adapter, find: "  return host === 'naver.com' || host.endsWith('.naver.com')", replace: "  return host.endsWith('naver.com')" }] },
+  { name: '분류 — 숫자 code 를 글자로 바꾸지 않음', edits: [{ file: F.store, find: "    const raw = String(e.code ?? e.cause?.code ?? e.message ?? '')", replace: "    const raw = (e.code ?? e.cause?.code ?? e.message ?? '') as string" }] },
+  { name: '분류 — fetch 시간 초과를 NETWORK 로 안 셈', edits: [{ file: F.store, find: "    if (/timeout/i.test(raw) || e.name === 'TimeoutError') return 'NETWORK'", replace: "    if (/timeout/i.test(raw)) return 'NETWORK'" }] },
+  { name: '드라이버 — 끊긴 요청을 시간 초과로 바꾸지 않음', edits: [{ file: F.adapter, find: "      if (name === 'TimeoutError' || name === 'AbortError') throw new WebDriverError", replace: "      if (name === 'never') throw new WebDriverError" }] },
   // ⑤ 수집기 멈춤
   { name: '멈춤 — 본문 연달아 빔에도 계속', edits: [{ file: F.collector, find: '        if (emptyInRow >= EMPTY_BODY_STOP) {', replace: '        if (false) {' }] },
   { name: '멈춤 — 빈 본문 수를 되돌리지 않음(띄엄띄엄도 멈춤)', edits: [{ file: F.collector, find: '\n      emptyInRow = 0\n', replace: '\n' }] },

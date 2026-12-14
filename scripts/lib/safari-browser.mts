@@ -31,6 +31,8 @@ export const SAFARIDRIVER_PATH = '/usr/bin/safaridriver'
  *    그래서 30초를 주고, 넘겨도 화면에 글자가 그려져 있으면 그 화면을 읽는다(`goto`) — 광고가 늦은 것을 연결 실패로 세지 않는다.
  */
 export const PAGE_LOAD_TIMEOUT_MS = 30_000
+/** 드라이버 요청 하나의 한도 — 이동 한도보다 30초 길다(드라이버가 이동 한도를 먼저 알린다 · 이것은 드라이버가 굳었을 때) */
+const WD_CALL_TIMEOUT_MS = PAGE_LOAD_TIMEOUT_MS + 30_000
 /** 로그인 판정에 쓰는 계정 쿠키 — 이것이 로그인 없는 단계에 보이면 멈춘다 */
 export const ACCOUNT_COOKIE_NAMES: readonly string[] = ['NID_AUT', 'NID_SES']
 
@@ -51,14 +53,20 @@ const RATE_TEXT_RE = /too many requests|요청이 너무 많|잠시 후 다시 (
 /** 🔴 막힌 화면은 짧다 — 글 본문 · 목록은 이보다 길다. 긴 화면의 낱말로는 막힘을 판정하지 않는다 */
 export const SHORT_PAGE_CHARS = 800
 
+/** 🔴 네이버 화면인가 — 끝 글자만 보면 `evilnaver.com` 도 네이버가 된다. 점 경계로 본다 */
+export function isNaverHost(host: string): boolean {
+  return host === 'naver.com' || host.endsWith('.naver.com')
+}
+
 export function inferPageBlock(s: PageState): PageBlock | null {
   let host = ''
   try { host = new URL(s.url).hostname } catch { /* about:blank 등 */ }
   const all = s.texts.join('\n')
-  if (host !== 'cafe.naver.com' && host.endsWith('naver.com') && PROTECTION_RE.test(all)) return 'protection'
-  const short = all.trim().length < SHORT_PAGE_CHARS
-  if (FORBIDDEN_TITLE_RE.test(s.title) || (short && FORBIDDEN_TEXT_RE.test(all))) return 'forbidden'
-  if (RATE_TITLE_RE.test(s.title) || (short && RATE_TEXT_RE.test(all))) return 'rate-limit'
+  if (host !== 'cafe.naver.com' && isNaverHost(host) && PROTECTION_RE.test(all)) return 'protection'
+  // 🔴 제목도 짧은 화면에서만 본다 — 「403 …」으로 시작하는 긴 글 제목에 속지 않는다
+  if (all.trim().length >= SHORT_PAGE_CHARS) return null
+  if (FORBIDDEN_TITLE_RE.test(s.title) || FORBIDDEN_TEXT_RE.test(all)) return 'forbidden'
+  if (RATE_TITLE_RE.test(s.title) || RATE_TEXT_RE.test(all)) return 'rate-limit'
   return null
 }
 
@@ -183,12 +191,21 @@ export async function launchSafari(opts: { log?: (line: string) => void } = {}):
   const base = `http://127.0.0.1:${port}`
 
   const wd = async (method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<unknown> => {
-    const r = await fetch(`${base}${path}`, {
-      method,
-      headers: { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(PAGE_LOAD_TIMEOUT_MS + 30_000),
-    })
+    let r: Response
+    try {
+      r = await fetch(`${base}${path}`, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(WD_CALL_TIMEOUT_MS),
+      })
+    } catch (e) {
+      // 🔴 한도를 넘겨 끊긴 요청은 DOMException(TimeoutError · `code` 가 숫자)이다 — 드라이버의 시간 초과와 같은 이름으로 바꿔
+      //    보호장치가 NETWORK 로 센다(그대로 던지면 분류가 숫자 `code` 에서 깨졌다)
+      const name = (e as { name?: unknown } | null)?.name
+      if (name === 'TimeoutError' || name === 'AbortError') throw new WebDriverError('timeout', `드라이버가 ${WD_CALL_TIMEOUT_MS}ms 안에 답하지 않았다`)
+      throw e
+    }
     const j = (await r.json().catch(() => ({}))) as { value?: unknown }
     if (!r.ok) {
       const v = (j.value ?? {}) as { error?: string; message?: string }
@@ -257,7 +274,7 @@ export async function launchSafari(opts: { log?: (line: string) => void } = {}):
     const host = await currentHost()
     if (want === 'account') {
       // 🔴 쿠키는 그 도메인 화면에서만 넣을 수 있다 — 네이버 화면이 아니면 네이버 첫 화면에서 넣는다
-      if (!host.endsWith('naver.com')) await openPortal()
+      if (!isNaverHost(host)) await openPortal()
       mode = 'account'
       try {
         await seedCookiesHere(await currentHost())
@@ -271,7 +288,7 @@ export async function launchSafari(opts: { log?: (line: string) => void } = {}):
       return
     }
     // 로그인 없는 단계로 — 지금 화면에 보이는 쿠키(.naver.com 포함)를 지우고 확인한다
-    if (host.endsWith('naver.com')) await wd('DELETE', `${S}/cookie`)
+    if (isNaverHost(host)) await wd('DELETE', `${S}/cookie`)
     const left = (await visibleCookieNames()).filter((n) => ACCOUNT_COOKIE_NAMES.includes(n))
     if (left.length > 0) throw new Error(`로그인 없는 창으로 바꾸지 못했다 — 계정 쿠키 ${left.join(' · ')} 가 남았다`)
     mode = 'anon'
@@ -305,7 +322,7 @@ export async function launchSafari(opts: { log?: (line: string) => void } = {}):
         lastUrl = state.url
         lastBlock = inferPageBlock(state)
         const host = (() => { try { return new URL(state.url).hostname } catch { return '' } })()
-        if (pageMode === 'account' && lastBlock === null && host.endsWith('naver.com')) await seedCookiesHere(host)
+        if (pageMode === 'account' && lastBlock === null && isNaverHost(host)) await seedCookiesHere(host)
         if (pageMode === 'anon') {
           // 🔴 로그인 없는 요청에 계정 쿠키가 실려 갔으면 그 회차를 멈춘다(창이 섞이면 계정 300 밖 요청이 계정 요청이 된다)
           const leaked = (await visibleCookieNames()).filter((n) => ACCOUNT_COOKIE_NAMES.includes(n))

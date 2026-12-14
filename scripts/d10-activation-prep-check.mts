@@ -239,9 +239,9 @@ console.log('\n④ 수집 보호장치 (예산 · backoff · 차단기) — 바�
   check('🔴 분류마다 임계가 다르다 — 403 은 1회, TCP 는 5회',
     BREAKER.FORBIDDEN.threshold === 1 && BREAKER.NETWORK.threshold === 5
     && BREAKER.RATE_LIMIT.threshold === 2)
-  // 🔴 12-14: 403 도 사람 해제 없이 쿨다운(50분) 뒤 한 편으로 스스로 시험한다 — 경계는 collect-safari-check
-  check('🔴 어느 분류도 사람 해제를 요구하지 않는다(403 은 50분 뒤 스스로 시험)',
-    !BREAKER.FORBIDDEN.requiresHuman && BREAKER.FORBIDDEN.cooldownMs === 50 * 60_000
+  // 🔴 12-14: 403 도 사람 해제 없이 쿨다운(40분) 뒤 한 편으로 스스로 시험한다 — 경계는 collect-safari-check
+  check('🔴 어느 분류도 사람 해제를 요구하지 않는다(403 은 40분 뒤 스스로 시험)',
+    !BREAKER.FORBIDDEN.requiresHuman && BREAKER.FORBIDDEN.cooldownMs === 40 * 60_000
     && !BREAKER.RATE_LIMIT.requiresHuman && !BREAKER.NETWORK.requiresHuman)
 
   const T0 = Date.UTC(2026, 8, 8, 3, 0, 0)
@@ -507,8 +507,8 @@ console.log('\n⑧ 차단기 상태 전이 (half-open 재실패 · 시험 한 �
     breakerOf(probed, 'RATE_LIMIT', T0 + CD + PROBE_TIMEOUT_MS) === 'half-open')
 
   // 🔴 ④ 분류별 정책이 서로 분리돼 있다
-  check('🔴 403 은 임계 1 · 50분 뒤 스스로 시험',
-    BREAKER.FORBIDDEN.threshold === 1 && !BREAKER.FORBIDDEN.requiresHuman && BREAKER.FORBIDDEN.cooldownMs === 50 * 60_000)
+  check('🔴 403 은 임계 1 · 40분 뒤 스스로 시험',
+    BREAKER.FORBIDDEN.threshold === 1 && !BREAKER.FORBIDDEN.requiresHuman && BREAKER.FORBIDDEN.cooldownMs === 40 * 60_000)
   check('🔴 403 시험이 다시 막히면 쿨다운이 그 시각부터 다시 걸린다', (() => {
     let g = newGuardState('navercafe:wgang', '2026-09-08')
     g = recordFailure(g, 'FORBIDDEN', T0)
