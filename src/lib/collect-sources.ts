@@ -336,10 +336,10 @@ export function readNextPage(input: { pageRows: readonly ListRowTiming[]; page: 
  * 오늘 남은 바퀴들이 볼 후보의 예상 — **어제 같은 바퀴들이 실제로 본 후보**.
  * 🔴 손으로 적은 시간대 표 대신 관측을 쓴다. 기록이 빠진 바퀴는 있는 바퀴 평균으로 채운다. 하나도 없으면 null.
  */
-export function expectedLaterNew(history: readonly { minute: number; newSincePrevious: number }[], nowMinute: number): number | null {
+export function expectedLaterNew(history: readonly { minute: number; candidateCount: number }[], nowMinute: number): number | null {
   const later = CYCLES.filter((c) => c.minute > nowMinute)
   if (later.length === 0) return 0
-  const seen = later.map((c) => history.find((h) => cycleOfMinute(h.minute) === c.minute)?.newSincePrevious)
+  const seen = later.map((c) => history.find((h) => cycleOfMinute(h.minute) === c.minute)?.candidateCount)
     .filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0)
   if (seen.length === 0) return null
   return (seen.reduce((a, b) => a + b, 0) * later.length) / seen.length
@@ -348,20 +348,21 @@ export function expectedLaterNew(history: readonly { minute: number; newSincePre
 /** 회차 기록 가운데 몫 예상이 읽는 칸 — `collect-run-record` 의 `CollectRunRecord` 와 같은 모양 */
 export type CycleRunLite = {
   trigger: string; status: string; startedAt: string
-  newSincePrevious?: number | null
+  candidateCount?: number | null
 }
 
 /**
- * 🔴 **어제(KST) 예약 바퀴들이 본 후보 수**(`newSincePrevious` — 고르는 한 줄을 지난 아직 안 연 글).
- *    바뀐 첫날은 옛 단위(옛 후보 창)의 기록을 읽는다 — 비율로만 쓰여 몫의 모양만 하루 흔들리고, 덜 쓴 몫은 다음 바퀴로 돌아간다.
+ * 🔴 **어제(KST) 예약 바퀴들이 본 후보 수**(`candidateCount` — 고르는 한 줄을 지난 아직 안 연 글).
+ *    옛 기록에는 이 칸이 없어 바뀐 첫날은 빈 배열 → 고르게 나뉜다(옛 `newSincePrevious` 는 단위가 달라 읽지 않는다).
+ *    되돌린 날은 옛 코드가 `newSincePrevious` 만 읽으므로 이 판의 기록이 걸러져 그날도 고르게 나뉜다.
  */
-export function cycleHistoryOf(runs: readonly CycleRunLite[], at: Date): { minute: number; newSincePrevious: number }[] {
+export function cycleHistoryOf(runs: readonly CycleRunLite[], at: Date): { minute: number; candidateCount: number }[] {
   const day = (d: Date): string => new Date(d.getTime() + 9 * 3_600_000).toISOString().slice(0, 10)
   const yesterday = day(new Date(at.getTime() - 86_400_000))
   return runs
-    .filter((r) => r.trigger === 'schedule' && r.status === 'ok' && typeof r.newSincePrevious === 'number'
+    .filter((r) => r.trigger === 'schedule' && r.status === 'ok' && typeof r.candidateCount === 'number'
       && day(new Date(r.startedAt)) === yesterday)
-    .map((r) => ({ minute: kstMinuteOf(new Date(r.startedAt)), newSincePrevious: r.newSincePrevious as number }))
+    .map((r) => ({ minute: kstMinuteOf(new Date(r.startedAt)), candidateCount: r.candidateCount as number }))
 }
 
 /** 그 분에 시작한 회차가 속한 바퀴의 시작 분 — 01:00 전(00:00~00:59)은 전날 마지막 바퀴(23:50) · 23:50~23:59 도 23:50 바퀴 */

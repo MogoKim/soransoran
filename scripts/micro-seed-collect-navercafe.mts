@@ -717,7 +717,7 @@ async function main() {
       })),
       { max: q.quota },
     )
-    markRun({ listRows: listRows.length, skippedSeen, newSincePrevious: newCount })
+    markRun({ listRows: listRows.length, skippedSeen, candidateCount: newCount })
     const skippedBy = (reason: string): number => plan.skipped.filter((x) => x.reason === reason).length
     console.log(`  ▸ 목록 ${listRows.length}건 → 고정 글 ${pinned} · 후보 창 밖 ${outOfWindow}`
       + ` · 창 안 댓글 0(못 읽음 포함) ${eligible.length - outOfWindow - pool.length}`

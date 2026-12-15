@@ -233,31 +233,52 @@ console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 
     rmSync(dir, { recursive: true, force: true })
   }
 
-  // 🔴 어제 기록 — 예약 · ok · 숫자 · 어제(KST)만. 옛 기록에 남은 `selection` 칸은 보지 않는다(파일에서 읽은 그대로의 모양)
+  // 🔴 어제 기록 — 예약 · ok · 숫자 · 어제(KST)만 · 칸은 A 단위 후보 수(`candidateCount`) 하나(파일에서 읽은 그대로의 모양).
+  //    A 전 판의 칸(`newSincePrevious` 앞 바퀴 뒤 새 글 · `selection`)은 단위가 달라 읽지 않는다 — 섞으면 바꾼 첫날 몫이 한 바퀴로 쏠린다.
   const today01 = kst('2026-12-06', '01:00')
+  const yAt = (minute: number): string => new Date(kst('2026-12-05', '00:00').getTime() + minute * 60_000 + 60_000).toISOString()
   const yRec = (minute: number, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
-    trigger: 'schedule', status: 'ok', startedAt: new Date(kst('2026-12-05', '00:00').getTime() + minute * 60_000 + 60_000).toISOString(),
-    newSincePrevious: 15, ...extra,
+    trigger: 'schedule', status: 'ok', startedAt: yAt(minute), candidateCount: 15, ...extra,
   })
+  const firstQuota = (expectedLater: number | null): ReturnType<typeof cycleDetailQuota> => cycleDetailQuota({
+    dailyLimit: remon.dailyRequests, usedToday: 1, accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: 3,
+    cyclesAfter: cyclesAfterMinute(61), overheadPerCycle: overheadPerCycle(remon), newCount: 150, expectedLater,
+  })
+
+  // (가) 바꾼 첫날 — 어제 기록은 전부 A 전 판의 모양이다(옛 단위 칸 15 · selection). 오늘 후보는 150
+  const oldRuns = JSON.parse(JSON.stringify(CYCLES.map((c, i) => ({
+    trigger: 'schedule', status: 'ok', startedAt: yAt(c.minute),
+    newSincePrevious: 15, selection: i % 2 === 0 ? 'newest' : 'early-comments',
+  })))) as CycleRunLite[]
+  const oldHist = cycleHistoryOf(oldRuns, today01)
+  check('🔴 바꾼 첫날 — A 전 판 기록(옛 단위 칸만)은 읽지 않는다 → 빈 배열 → 남은 바퀴 예상 null',
+    oldHist.length === 0 && expectedLaterNew(oldHist, 61) === null, JSON.stringify(oldHist))
+  const even = firstQuota(expectedLaterNew(oldHist, 61))
+  const skewed = firstQuota((CYCLES.length - 1) * 15) // 옛 단위로 나눴다면 — 96 × 150 ÷ (150 + 195)
+  check('🔴 바꾼 첫날 01:00 몫은 고르게 = 남은 본문 96 ÷ (남은 바퀴 13 + 1) = 6 — 한 바퀴 쏠림(옛 단위로 나눈 41)이 아니다',
+    even.detailLeft === 96 && even.quota === Math.floor(even.detailLeft / (cyclesAfterMinute(61) + 1)) && even.quota === 6
+      && even.reason.includes('어제 기록 없음') && skewed.quota === 41,
+    `고르게 ${even.quota} / 남은 ${even.detailLeft} · ${even.reason} · 쏠림이었다면 ${skewed.quota}`)
+
+  // (나) 둘째 날부터 — 어제 기록에 A 단위 칸이 있다 → 비율대로
   const runs = JSON.parse(JSON.stringify([
-    ...CYCLES.map((c, i) => yRec(c.minute, { selection: i % 2 === 0 ? 'newest' : 'early-comments' })),
-    { ...yRec(CYCLES[3]!.minute), startedAt: new Date(today01.getTime() - 60_000).toISOString(), newSincePrevious: 500 }, // 오늘(00:59 KST)
-    yRec(CYCLES[4]!.minute, { trigger: 'manual', newSincePrevious: 500 }),
-    yRec(CYCLES[5]!.minute, { status: 'failed', newSincePrevious: 500 }),
-    yRec(CYCLES[6]!.minute, { newSincePrevious: null }),
-    { ...yRec(CYCLES[7]!.minute), startedAt: new Date(kst('2026-12-04', '12:00').getTime()).toISOString(), newSincePrevious: 500 }, // 그제
+    ...CYCLES.map((c) => yRec(c.minute)),
+    { ...yRec(CYCLES[3]!.minute), startedAt: new Date(today01.getTime() - 60_000).toISOString(), candidateCount: 500 }, // 오늘(00:59 KST)
+    yRec(CYCLES[4]!.minute, { trigger: 'manual', candidateCount: 500 }),
+    yRec(CYCLES[5]!.minute, { status: 'failed', candidateCount: 500 }),
+    yRec(CYCLES[6]!.minute, { candidateCount: null }),
+    { trigger: 'schedule', status: 'ok', startedAt: yAt(CYCLES[8]!.minute), newSincePrevious: 500 }, // 같은 날 남은 A 전 판 기록
+    { ...yRec(CYCLES[7]!.minute), startedAt: new Date(kst('2026-12-04', '12:00').getTime()).toISOString(), candidateCount: 500 }, // 그제
   ])) as CycleRunLite[]
   const hist = cycleHistoryOf(runs, today01)
-  check('🔴 어제 예약 · ok · 숫자 기록만 읽는다 — 오늘 · 그제 · 수동 · 실패 · 숫자 없음은 빠지고 옛 selection 칸은 거르지 않는다',
-    hist.length === CYCLES.length && hist.every((h) => h.newSincePrevious === 15), JSON.stringify(hist.map((h) => h.newSincePrevious)))
+  check('🔴 어제 예약 · ok · 후보 수 칸 기록만 읽는다 — 오늘 · 그제 · 수동 · 실패 · 숫자 없음 · A 전 판 칸은 빠진다',
+    hist.length === CYCLES.length && hist.every((h) => h.candidateCount === 15), JSON.stringify(hist.map((h) => h.candidateCount)))
   const later = expectedLaterNew(hist, 61)
   check('어제 기록이 남은 바퀴 예상이 된다(01:00 뒤 13바퀴 × 15 = 195)', later === (CYCLES.length - 1) * 15, String(later))
-  const first = cycleDetailQuota({
-    dailyLimit: remon.dailyRequests, usedToday: 1, accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: 3,
-    cyclesAfter: cyclesAfterMinute(61), overheadPerCycle: overheadPerCycle(remon), newCount: 150, expectedLater: later,
-  })
-  check('🔴 바꾼 첫날(어제는 옛 단위) 01:00 몫도 후보 수 · 남은 본문을 넘지 않고 0 이 아니다',
-    first.quota >= 1 && first.quota <= 150 && first.quota <= first.detailLeft && first.quota < detailCeilingPerDay(remon),
+  const first = firstQuota(later)
+  check('🔴 둘째 날 01:00 몫은 비율대로 = ⌊남은 본문 × 후보 ÷ (후보 + 남은 바퀴 예상)⌋ · 후보 수 · 남은 본문을 넘지 않는다',
+    first.quota === Math.floor((first.detailLeft * 150) / (150 + (CYCLES.length - 1) * 15))
+      && first.quota <= 150 && first.quota <= first.detailLeft && first.quota < detailCeilingPerDay(remon),
     `${first.quota} / 남은 ${first.detailLeft} · ${first.reason}`)
   check('🔴 수집기가 어제 기록을 고르는 방식 없이 읽는다 · 회차 기록에 selection 을 남기지 않는다',
     /cycleHistoryOf\(collapseByRunId\(readRunRecords\(GUARD_SOURCE\)\), nowAt\)/.test(COLLECTOR)

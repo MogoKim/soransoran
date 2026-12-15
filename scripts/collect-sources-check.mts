@@ -123,7 +123,7 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
   // 시간대별 새 글(우아한 갱년기 7일 평균 · R1 §4-3) — 어제도 오늘도 같다고 둔다
   //   (2026-12-07) 옛 01:00 칸 24(22:20 → 01:00)를 23:50 바퀴 16 · 01:00 바퀴 8 로 나눴다(바퀴 표 weight 173 : 89 비율)
   const arrivals = [8, 5, 2, 9, 22, 23, 17, 16, 33, 30, 12, 24, 21, 16]
-  const history = CYCLES.map((c, i) => ({ minute: c.minute + 1, newSincePrevious: arrivals[i]! }))
+  const history = CYCLES.map((c, i) => ({ minute: c.minute + 1, candidateCount: arrivals[i]! }))
   // 비례 셈은 본문 예산이 넉넉한 카페로 잰다 — 하루 40 카페는 바퀴마다 1건씩이라 비례가 보이지 않는다
   const s = [...COLLECT_SOURCES].sort((a, b) => detailCeilingPerDay(b) - detailCeilingPerDay(a))[0]!
   const r = simulate(s, { newAt: (i) => arrivals[i]!, expected: (i) => expectedLaterNew(history, CYCLES[i]!.minute + 1) })
@@ -139,13 +139,13 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
   check('오늘 마지막 바퀴(23:50) 뒤 예상은 0 · 23:00 에는 23:50 바퀴가 남았다',
     expectedLaterNew(history, 23 * 60 + 50) === 0 && expectedLaterNew(history, 23 * 60) === 16)
   check('빠진 바퀴는 있는 바퀴 평균으로 채운다(18:21 뒤 20:20 · 22:20 · 23:50 세 바퀴)',
-    expectedLaterNew([{ minute: CYCLES[11]!.minute + 2, newSincePrevious: 10 }], CYCLES[10]!.minute + 1) === 30)
+    expectedLaterNew([{ minute: CYCLES[11]!.minute + 2, candidateCount: 10 }], CYCLES[10]!.minute + 1) === 30)
   // 🔴 (2026-12-07 Fable 판정 3 조건 6) 23:55 에 오늘 남은 수집 바퀴는 0 · 23:49 에는 23:50 하나
   check('🔴 23:55 의 「남은 수집 바퀴」 = 0 · 23:49 = 1(23:50)', cyclesAfterMinute(23 * 60 + 55) === 0 && cyclesAfterMinute(23 * 60 + 49) === 1,
     `${cyclesAfterMinute(23 * 60 + 55)} · ${cyclesAfterMinute(23 * 60 + 49)}`)
   // 🔴 감기(`cycleOfMinute`) — 00:30 에 시작한 회차 기록은 전날 23:50 바퀴다(옛 22:20 아님)
   check('🔴 00:30 에 시작한 회차 기록은 23:50 바퀴로 읽힌다(22:30 기준 남은 23:50 바퀴 예상 = 7)',
-    expectedLaterNew([{ minute: 30, newSincePrevious: 7 }], 22 * 60 + 30) === 7)
+    expectedLaterNew([{ minute: 30, candidateCount: 7 }], 22 * 60 + 30) === 7)
 }
 
 // ── ③ 목록 줄의 게시 구간 · 후보 창 · 쪽 규칙 ──

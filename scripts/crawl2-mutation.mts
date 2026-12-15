@@ -48,7 +48,10 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '몫 — 목록을 계정에 다시 셈', edits: [{ file: F.table, find: "  return s.memberCheck === 'everyCycle' ? MEMBER_CHECK_REQUESTS : 0\n}", replace: "  return (s.memberCheck === 'everyCycle' ? MEMBER_CHECK_REQUESTS : 0) + (s as { maxListPages: number }).maxListPages\n}" }] },
   { name: '몫 — 목록 장부를 계정 합에 넣음', edits: [{ file: F.store, find: '  for (const id of SOURCE_IDS) {', replace: "  for (const id of [...SOURCE_IDS, ...SOURCE_IDS.map((x) => x.replace('navercafe:', 'navercafe-list:'))] as SourceId[]) {" }] },
   { name: '몫 — 어제 기록 날짜 거름 끔', edits: [{ file: F.table, find: '      && day(new Date(r.startedAt)) === yesterday)', replace: ')' }] },
-  { name: '몫 — 수집기가 회차 기록에 고르는 방식을 다시 남긴다', edits: [{ file: F.collector, find: 'markRun({ listFallback: phase.listFallback, listPages: phase.pagesRead })', replace: "markRun({ selection: 'early-comments', listFallback: phase.listFallback, listPages: phase.pagesRead })" }] },
+  { name: '몫 — 어제 기록이 A 전 판의 옛 단위 칸(newSincePrevious)도 읽는다(바꾼 첫날 쏠림)', edits: [
+    { file: F.table, find: "typeof r.candidateCount === 'number'", replace: "typeof (r.candidateCount ?? (r as { newSincePrevious?: number }).newSincePrevious) === 'number'" },
+    { file: F.table, find: 'candidateCount: r.candidateCount as number }))', replace: 'candidateCount: (r.candidateCount ?? (r as { newSincePrevious?: number }).newSincePrevious) as number }))' },
+  ] },  { name: '몫 — 수집기가 회차 기록에 고르는 방식을 다시 남긴다', edits: [{ file: F.collector, find: 'markRun({ listFallback: phase.listFallback, listPages: phase.pagesRead })', replace: "markRun({ selection: 'early-comments', listFallback: phase.listFallback, listPages: phase.pagesRead })" }] },
   // ④ 로그인 없는 창 · 막힌 회차 대체
   { name: '창 — 목록을 계정 창으로', edits: [{ file: F.lane, find: '  return { listPage: await openAnonymousPage(browser), accountPage }', replace: '  return { listPage: accountPage, accountPage }' }] },
   { name: '창 — 로그인 없는 창에 세션을 넘김', edits: [{ file: F.lane, find: "  const anon = await browser.newContext({ locale: 'ko-KR' })", replace: "  const anon = await browser.newContext({ storageState: 'session.json', locale: 'ko-KR' })" }] },

@@ -99,10 +99,11 @@ export type CollectRunRecord = {
    */
   newUniqueThinRows: number
   /**
-   * 🔴 **이 바퀴의 후보 수** — 고르는 한 줄(`pickCandidateOf`)을 지난 아직 안 연 글(2026-12-12 A · 칸 이름은 옛 그대로다).
+   * 🔴 **이 바퀴의 후보 수** — 고르는 한 줄(`pickCandidateOf`)을 지난 아직 안 연 글(2026-12-12 A).
    *    다음 날 같은 바퀴의 몫을 정하는 근거다(`expectedLaterNew`). 옛 기록에는 없다 — 모르면 없는 것이다.
+   *    🔴 A 전 판의 `newSincePrevious`(앞 바퀴 뒤 새 글)와 단위가 다르다 — 그 칸을 읽지 않는다(섞으면 바꾼 첫날 몫이 한 바퀴로 쏠린다).
    */
-  newSincePrevious?: number | null
+  candidateCount?: number | null
   /** 🔴 카페 홈 회원 확인 — `ok` 확인 성공 · `skipped` 오늘 이미 확인해 건너뜀(`needsMemberCheck`). 옛 기록에는 없다 */
   memberCheck?: 'ok' | 'skipped' | null
   /** 🔴 로그인 없는 창 목록이 막혀 그 회차만 계정 창 대체 길(`accountFallbackLaneOf`)로 돌았다. 세션 실패가 아니다 — 세션 재발급 알림을 내지 않는다 */

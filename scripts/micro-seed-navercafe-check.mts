@@ -1284,8 +1284,9 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
     COLLECTOR_CODE.includes('detailRequests += 1'))
   check('🟢 collector 가 회차 기록을 남긴다',
     COLLECTOR_CODE.includes('appendRunRecord(') && COLLECTOR_CODE.includes("finishRun('ok')"))
-  check('🔴 바퀴 몫의 근거(이 바퀴 후보 수 · 칸 이름 newSincePrevious)가 회차 기록에 남는다',
-    /markRun\(\{ listRows: listRows\.length, skippedSeen, newSincePrevious: newCount \}\)/.test(COLLECTOR_CODE))
+  check('🔴 바퀴 몫의 근거(이 바퀴 후보 수 · 칸 이름 candidateCount)가 회차 기록에 남는다 · 옛 단위 칸 이름으로 쓰지 않는다',
+    /markRun\(\{ listRows: listRows\.length, skippedSeen, candidateCount: newCount \}\)/.test(COLLECTOR_CODE)
+      && !/newSincePrevious/.test(COLLECTOR_CODE))
   check('🟢 collector 가 인증을 브라우저 앞에서 본다',
     COLLECTOR_CODE.includes('judgeAuthCookies('))
 
