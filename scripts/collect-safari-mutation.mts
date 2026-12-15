@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **Safari 수집 변이 하네스**(12-14 S1) — 방어 하나를 지운 판마다 `collect-safari-check` 가 FAIL 해야 한다.
+ * 🔴 **Safari 수집 변이 하네스**(12-14 S1 · 12-15 S2 세션 되쓰기) — 방어 하나를 지운 판마다 `collect-safari-check` 가 FAIL 해야 한다.
  *    살아남는 변이는 죽은 방어다. 지점을 못 찾은 변이(무효)도 실패다 — 겨냥 문자열이 0곳이면 그 방어는 아무도 지키지 않는다.
  *    파일을 제자리에서 바꾸므로 🔴 이 하네스가 도는 동안 같은 worktree 에서 다른 검사를 돌리지 않는다. 끝나면 원본 해시를 복원 · 확인한다.
  */
@@ -56,6 +56,19 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '멈춤 — 막힘 사유를 끝에 던지지 않음', edits: [{ file: F.collector, find: '  if (detailStop !== null) throw detailStop\n', replace: '' }] },
   { name: '멈춤 — 보호조치에 다른 카페를 열지 않음', edits: [{ file: F.collector, find: "        if (sourceIdOf(s.id) !== source) await settleRequest(sourceIdOf(s.id), at, { ok: false, cls: 'FORBIDDEN' })", replace: '        void s' }] },
   { name: '알림 — 이미 열린 차단기 회차도 알림', edits: [{ file: F.collector, find: "      const alert = e instanceof GuardedNavigationError && e.phase === 'reserve' ? undefined : BLOCK_ALERT[code]", replace: '      const alert = BLOCK_ALERT[code]' }] },
+  // ⑦ 세션 정본 되쓰기(S2 ④)
+  { name: '되쓰기 — 이번 쿠키에 인증 쿠키가 없어도 덮음', edits: [{ file: F.adapter, find: '  if (missing.length > 0) return { ok: false, reason: `인증 — 이번에 읽은 쿠키에', replace: '  if (false) return { ok: false, reason: `인증 — 이번에 읽은 쿠키에' }] },
+  { name: '되쓰기 — 합친 결과의 인증(만료)을 안 봄', edits: [{ file: F.adapter, find: '  if (!auth.ok) return { ok: false, reason: `인증 — ${auth.reason}` }', replace: '  if (false) return { ok: false, reason: `인증 — ${auth.reason}` }' }] },
+  { name: '되쓰기 — 만료가 당겨져도 덮음', edits: [{ file: F.adapter, find: 'expiryRank(next.expires) < expiryRank(c.expires)', replace: 'false' }] },
+  { name: '되쓰기 — 세션 쿠키를 끝 없음으로 보지 않음', edits: [{ file: F.adapter, find: "const expiryRank = (e: number | undefined): number => (typeof e === 'number' && e > 0 ? Math.floor(e) : Number.POSITIVE_INFINITY)", replace: "const expiryRank = (e: number | undefined): number => (typeof e === 'number' && e > 0 ? Math.floor(e) : 0)" }] },
+  { name: '되쓰기 — 지금 정본 모양을 안 봄', edits: [{ file: F.adapter, find: "  if (judgeStorageStateShape(oldText) !== 'ok') return", replace: '  if (false) return' }] },
+  { name: '되쓰기 — 600 을 맞추지 않음', edits: [{ file: F.adapter, find: '    writeFileSync(tmp, data, { mode: SESSION_FILE_MODE })\n    chmodSync(tmp, SESSION_FILE_MODE)\n', replace: '    writeFileSync(tmp, data, { mode: 0o644 })\n    chmodSync(tmp, 0o644)\n' }] },
+  { name: '되쓰기 — 직전 사본 없이 덮음', edits: [{ file: F.adapter, find: '  writeFile600Atomic(sessionBackupPathOf(path), oldBytes)\n', replace: '' }] },
+  { name: '되쓰기 — 바뀐 것이 없어도 덮음(사본이 매번 바뀜)', edits: [{ file: F.adapter, find: "  if (!plan.changed) return { written: false, reason: '바뀐 쿠키가 없다' }\n", replace: '' }] },
+  { name: '되쓰기 — 로그인 없는 단계 쿠키도 읽음', edits: [{ file: F.adapter, find: "      if (mode !== 'account') return null\n", replace: '' }] },
+  { name: '되쓰기 — 하루 지난 사본을 지우지 않음', edits: [{ file: F.adapter, find: "  if (now.getTime() - mtimeMs <= SESSION_BACKUP_KEEP_MS) return 'kept'", replace: "  return 'kept'" }] },
+  { name: '되쓰기 — 비정상 종료 회차도 되씀(닫을 때 바로 씀)', edits: [{ file: F.collector, find: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n', replace: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n      if (freshAccountCookies !== null && sessionPath !== null) writeBackSession(sessionPath, freshAccountCookies, new Date())\n' }] },
+  { name: '되쓰기 — 수집기가 사본 정리를 부르지 않음', edits: [{ file: F.collector, find: "      if (purgeSessionBackup(sessionPath, new Date()) === 'removed')", replace: '      if ((false as boolean))' }] },
 ]
 
 const sha = (f: string): string => createHash('sha256').update(readFileSync(join(ROOT, f))).digest('hex')

@@ -4,16 +4,18 @@
  *    네트워크 0 · DB 0 · Safari 0 · 운영 HOME 0 — 보호장치 장부는 임시 디렉터리(`setGuardRoot`)에만 쓴다.
  *    변이 하네스: `scripts/collect-safari-mutation.mts`.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { BREAKER, breakerOf, canRequest, newGuardState, recordFailure, recordRequest, recordSuccess } from '../src/lib/collect-guard'
 import { ACCOUNT_PROTECTION_ALERT, BLOCK_ALERT } from '../src/lib/collect-run-record'
 import { CYCLES } from '../src/lib/cycle-schedule'
+import { SESSION_BACKUP_KEEP_MS, sessionBackupPathOf } from '../src/lib/naver-session-canon'
 import { classifyNavigation, guardedNavigate, GuardedNavigationError, readGuard, resetGuardRoot, setGuardRoot } from './lib/collect-guard-store.mjs'
 import {
-  ACCOUNT_COOKIE_NAMES, cookiesForHost, inferPageBlock, isNaverHost, navigationResponseOf, SHORT_PAGE_CHARS, webDriverCookieOf, type StorageCookie,
+  ACCOUNT_COOKIE_NAMES, cookiesForHost, inferPageBlock, isNaverHost, navigationResponseOf, purgeSessionBackup, SHORT_PAGE_CHARS,
+  webDriverCookieOf, writeBackSession, type StorageCookie, type WebDriverCookie,
 } from './lib/safari-browser.mjs'
 import {
   CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_READ_BUDGET_MS, CYCLE_STARTED_AT_ENV, cafeDeadlineMs, cycleSeedOf, cycleSlotOf,
@@ -190,6 +192,89 @@ check('🔴 실행기가 씨앗 순서로 돌고 바퀴 시각 · 순번을 넘�
   /for \(const \[i, s\] of order\.entries\(\)\)/.test(runner) && /\[CYCLE_STARTED_AT_ENV\]: String\(cycleStartedAt\)/.test(runner)
   && /await new Promise\(\(r\) => setTimeout\(r, offset\)\)/.test(runner))
 check('실행기 dry-run 은 기다리지 않는다(지연은 --live 뒤)', runner.indexOf('if (!LIVE)') < runner.indexOf('setTimeout(r, offset)'))
+
+// ⑦ 세션 정본 되쓰기(S2 ④) — 임시 디렉터리 · 값은 출력하지 않는다
+console.log('\n⑦ 세션 되쓰기')
+{
+  const dir = mkdtempSync(join(tmpdir(), 'collect-safari-writeback-'))
+  const NOW = Date.UTC(2026, 11, 15, 3, 0)
+  const oldJar = [
+    { name: 'NID_AUT', value: 'a0', domain: '.naver.com', path: '/', expires: 1900000000.5, httpOnly: true, secure: true, sameSite: 'Lax' },
+    { name: 'NID_SES', value: 's0', domain: '.naver.com', path: '/', expires: -1, httpOnly: true, secure: true, sameSite: 'Lax' },
+    { name: 'NID_JKL', value: 'j0', domain: 'nid.naver.com', path: '/', expires: 1900000000, httpOnly: false, secure: true, sameSite: 'Lax' },
+  ]
+  const oldText = `${JSON.stringify({ cookies: oldJar, origins: [] }, null, 2)}\n`
+  const wdc = (name: string, value: string, expiry?: number, domain = 'naver.com'): WebDriverCookie =>
+    ({ name, value, domain, path: '/', secure: true, httpOnly: true, ...(expiry === undefined ? {} : { expiry }) })
+  const good: WebDriverCookie[] = [wdc('NID_AUT', 'a1', 1900003600), wdc('NID_SES', 's1'), wdc('NEW_ONE', 'n1', 1900000000, '.cafe.naver.com')]
+  let seq = 0
+  const fresh = (text: string): string => {
+    seq += 1
+    const p = join(dir, `s${seq}`, 'soransoran-storage-state.json')
+    mkdirSync(join(dir, `s${seq}`), { mode: 0o700 })
+    writeFileSync(p, text, { mode: 0o600 })
+    chmodSync(p, 0o600)
+    return p
+  }
+  const mode = (p: string): number => statSync(p).mode & 0o777
+  const unchanged = (p: string, text: string, r: { written: boolean }): boolean =>
+    !r.written && readFileSync(p, 'utf-8') === text && mode(p) === 0o600 && !existsSync(sessionBackupPathOf(p))
+  try {
+    // 통과 — 같은 열쇠는 값 · 만료만 바뀌고, 다른 주소 쿠키는 남고, 새 쿠키는 붙는다 · 600 · 직전 사본
+    const p1 = fresh(oldText)
+    const r1 = writeBackSession(p1, good, new Date(NOW))
+    const next = JSON.parse(readFileSync(p1, 'utf-8')) as { cookies: (StorageCookie & { sameSite?: string })[]; origins: unknown[] }
+    const by = (n: string) => next.cookies.find((c) => c.name === n)
+    check('🔴 검사 3칸을 지나면 덮는다 — 값 · 만료만 새것 · 도메인 표기 · 다른 칸 그대로 · 다른 주소 쿠키 남음 · 새 쿠키 붙음',
+      r1.written && by('NID_AUT')?.value === 'a1' && by('NID_AUT')?.expires === 1900003600 && by('NID_AUT')?.domain === '.naver.com'
+      && by('NID_AUT')?.sameSite === 'Lax' && by('NID_SES')?.value === 's1' && by('NID_SES')?.expires === -1
+      && by('NID_JKL')?.value === 'j0' && by('NEW_ONE')?.value === 'n1' && next.cookies.length === 4 && Array.isArray(next.origins))
+    check('🔴 덮은 정본 · 직전 사본이 둘 다 600 이고 사본은 옛 바이트 그대로',
+      mode(p1) === 0o600 && existsSync(sessionBackupPathOf(p1)) && mode(sessionBackupPathOf(p1)) === 0o600
+      && readFileSync(sessionBackupPathOf(p1), 'utf-8') === oldText)
+    check('🔴 되쓰기 사유에 쿠키 값이 없다', !/a1|s1|n1|a0|s0/.test(r1.reason))
+    const again = writeBackSession(p1, good, new Date(NOW))
+    check('바뀐 쿠키가 없으면 쓰지 않는다', !again.written && readFileSync(sessionBackupPathOf(p1), 'utf-8') === oldText)
+    // (f) 인증 쿠키 없음 · 만료 당겨짐 · 모양 깨짐 → 정본 바이트 불변 · 600 · 사본 0
+    const p2 = fresh(oldText)
+    check('🔴 이번에 읽은 쿠키에 NID_AUT 가 없으면 덮지 않는다(정본 바이트 불변 · 600)',
+      unchanged(p2, oldText, writeBackSession(p2, [wdc('NID_SES', 's1'), wdc('NEW_ONE', 'n1')], new Date(NOW))))
+    const p3 = fresh(oldText)
+    check('🔴 NID_AUT 만료가 앞당겨지면 덮지 않는다',
+      unchanged(p3, oldText, writeBackSession(p3, [wdc('NID_AUT', 'a1', 1800000000), wdc('NID_SES', 's1')], new Date(NOW))))
+    const p4 = fresh(oldText)
+    check('🔴 세션 쿠키(NID_SES · 끝 없음)를 날짜 있는 쿠키로 바꾸면 당겨진 것이다 — 덮지 않는다',
+      unchanged(p4, oldText, writeBackSession(p4, [wdc('NID_AUT', 'a1', 1900003600), wdc('NID_SES', 's1', 1900003600)], new Date(NOW))))
+    const broken = `${JSON.stringify({ cookies: oldJar }, null, 2)}\n`
+    const p5 = fresh(broken)
+    check('🔴 지금 정본이 storageState 모양이 아니면(origins 없음) 덮지 않는다', unchanged(p5, broken, writeBackSession(p5, good, new Date(NOW))))
+    const p6 = fresh('{ not json')
+    check('🔴 지금 정본이 깨진 JSON 이면 덮지 않는다', unchanged(p6, '{ not json', writeBackSession(p6, good, new Date(NOW))))
+    const p7 = fresh(oldText)
+    check('🔴 합친 결과의 NID_AUT 가 이미 만료면 덮지 않는다',
+      unchanged(p7, oldText, writeBackSession(p7, good, new Date(1900003600 * 1000 + 1000))))
+    // 사본 정리 — 하루 지난 사본만 지운다
+    const bak = sessionBackupPathOf(p1)
+    check('하루 안 사본은 남긴다', purgeSessionBackup(p1, new Date(NOW)) === 'kept' && existsSync(bak))
+    const old = (NOW - SESSION_BACKUP_KEEP_MS - 60_000) / 1000
+    utimesSync(bak, old, old)
+    check('🔴 하루 지난 사본은 지운다', purgeSessionBackup(p1, new Date(NOW)) === 'removed' && !existsSync(bak))
+    check('사본이 없으면 none', purgeSessionBackup(p2, new Date(NOW)) === 'none')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  // (g) 배선 — 계정 단계만 읽고 · 닫기 전에 읽고 · 정상 종료가 확정된 뒤 한 번만 쓴다
+  check('🔴 되쓰기 재료는 계정 단계일 때만 읽는다(로그인 없는 단계면 null)',
+    /async accountCookies\(\) \{\n\s+if \(mode !== 'account'\) return null/.test(adapter))
+  check('🔴 수집기는 브라우저를 닫기 전에 계정 쿠키를 읽는다',
+    /freshAccountCookies = await browser\.accountCookies\(\)\.catch\(\(\) => null\)\n\s+await browser\.close\(\)/.test(collector))
+  const wb = collector.indexOf('writeBackSession(sessionPath')
+  check('🔴 되쓰기는 한 곳 · 정상 종료가 확정된 뒤(본문 단계 막힘을 던진 뒤 · 종료 판정 실패가 끝난 뒤)',
+    collector.split('writeBackSession(').length === 2 && wb > collector.indexOf('if (detailStop !== null) throw detailStop')
+    && wb > collector.indexOf('await endWithSessionFailure(terminal,') && wb < collector.indexOf('const open = async (page: NaverPage'))
+  check('🔴 하루 지난 사본 정리는 작업 본문 정리 옆(회차 시작)', collector.indexOf('purgeSessionBackup(sessionPath') > collector.indexOf('purgeWorkingSource(new Date()')
+    && collector.indexOf('purgeSessionBackup(sessionPath') < collector.indexOf('runId: runIdOf(OPEN_ISO)'))
+}
 
 console.log(`\n${failN === 0 ? '✅' : '🔴'} Safari 수집 검사 — 통과 ${pass} · 실패 ${failN}\n`)
 process.exit(failN === 0 ? 0 : 1)

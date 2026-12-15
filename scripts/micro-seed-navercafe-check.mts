@@ -1432,7 +1432,7 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
    *    그 사이에 들어온 회차가 같은 글을 다시 열었다.
    */
   check('🔴 브라우저 닫는 finally 에서 락을 풀지 않는다', (() => {
-    const at = COLLECTOR_CODE.indexOf('if (browser) await browser.close()')
+    const at = COLLECTOR_CODE.indexOf('    if (browser) {\n      freshAccountCookies = await browser.accountCookies()')
     if (at < 0) return false
     const body = COLLECTOR_CODE.slice(at, at + 300)
     return !body.includes('releaseOwnLock') && !body.includes('releaseLock(')

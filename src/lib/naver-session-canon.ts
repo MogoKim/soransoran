@@ -32,6 +32,17 @@ export const SESSION_DIR_MODE = 0o700
 export const SESSION_FILE_MODE = 0o600
 
 /**
+ * 🔴 **되쓰기 직전 사본** (S2 ④ · 2026-12-15) — 정본 옆 같은 디렉터리 · 600 · 하나(되쓰기마다 덮는다).
+ *    하루 지나면 수집기가 지운다(자격증명 사본을 오래 두지 않는다). 되돌림은 사람이 사본을 정본 이름으로 rename 한다.
+ */
+export const SESSION_BACKUP_SUFFIX = '.before-writeback'
+export const SESSION_BACKUP_KEEP_MS = 24 * 3_600_000
+
+export function sessionBackupPathOf(sessionPath: string): string {
+  return `${sessionPath}${SESSION_BACKUP_SUFFIX}`
+}
+
+/**
  * 🔴 **worktree 안이면 안 된다.** 배포가 트리를 갈아 끼우면 사라지고,
  *    개발 트리에만 있으면 runtime 이 못 읽는다.
  */

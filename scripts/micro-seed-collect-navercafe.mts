@@ -112,7 +112,9 @@ import { loadEnvLocal, kstString } from './lib/micro-seed-time.mjs'
 import {
   accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, settleRequest,
 } from './lib/collect-guard-store.mjs'
-import { launchSafari, type SafariBrowser, type SafariPage } from './lib/safari-browser.mjs'
+import {
+  launchSafari, purgeSessionBackup, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
+} from './lib/safari-browser.mjs'
 import {
   between, cafeDeadlineMs, cycleSlotOf, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
 } from './lib/navercafe-pacing.mjs'
@@ -396,6 +398,14 @@ async function main() {
   } catch (e) {
     console.log(`  ⚠️ 작업 본문 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
   }
+  // 🔴 하루 지난 세션 되쓰기 사본을 지운다(S2 ④ · 자격증명 사본을 오래 두지 않는다). 실패는 로그 한 줄 — 회차를 막지 않는다
+  if (sessionPath !== null && sessionPath !== '') {
+    try {
+      if (purgeSessionBackup(sessionPath, new Date()) === 'removed') console.log('  세션 되쓰기 사본 정리 — 하루 지난 사본을 지웠다')
+    } catch (e) {
+      console.log(`  ⚠️ 세션 되쓰기 사본 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
+    }
+  }
   /**
    * 🔴 **회차 기록을 여기서 연다** (2026-09-10 정정).
    *
@@ -597,6 +607,8 @@ async function main() {
    *    이미 읽은 본문까지 버렸다. 멈추는 것은 같다 — 다음 요청을 보내지 않는다.
    */
   let detailStop: unknown = null
+  /** 🔴 세션 되쓰기 재료 — 브라우저를 닫기 전 계정 단계 쿠키(`accountCookies`). 쓰는 것은 회차가 정상으로 끝난 뒤 한 번(main 끝) */
+  let freshAccountCookies: WebDriverCookie[] | null = null
   /** 🔴 바퀴 예산 — 실행기가 넘긴 바퀴 시작 시각 · 순번(없으면 손 실행) */
   const slot = cycleSlotOf(process.env)
 
@@ -849,8 +861,12 @@ async function main() {
      *
      *    락은 최외곽(`main().then/catch`·`fail()`)에서 **결과가 확정된 뒤**
      *    정확히 한 번 풀린다(`releaseOwnLock` 이 `lockHandle` 을 먼저 비운다).
+     *    🔴 세션 되쓰기 재료는 닫기 전에 읽기만 한다 — 쓰는 것은 정상 종료가 확정된 뒤(main 끝 `writeBackSession`).
      */
-    if (browser) await browser.close().catch(() => {})
+    if (browser) {
+      freshAccountCookies = await browser.accountCookies().catch(() => null)
+      await browser.close().catch(() => {})
+    }
   }
 
   // 🔴 회원이 아니거나 확인할 수 없었다 — 목록·상세를 열지 않았다(상세 요청 0)
@@ -1049,6 +1065,19 @@ async function main() {
     await endWithSessionFailure(terminal, terminal === 'MEMBER_GATE'
       ? `글 ${memberGateId} 에서 본문 대신 가입 안내`
       : `상세 ${runRecord?.detailRequests ?? 0}건 · 본문 0건`)
+  }
+  /**
+   * 🔴 **세션 정본 되쓰기**(S2 ④ · 2026-12-15) — 여기 닿은 회차만 쓴다: 회원 확인 실패 · 가입 안내 · 본문 0 · 본문 단계 막힘 ·
+   *    예외는 위에서 이미 끝났다. 계정 단계 쿠키만(`accountCookies`) · (이름 · 도메인 · 경로)로 합친다.
+   *    검사 3칸(모양 · 인증 쿠키 · 만료 안 당김) 중 하나라도 실패하면 정본은 그대로다. 되쓰기 실패가 회차 결과를 바꾸지 않는다.
+   */
+  if (freshAccountCookies !== null && sessionPath !== null) {
+    try {
+      const w = writeBackSession(sessionPath, freshAccountCookies, new Date())
+      console.log(`  세션 되쓰기 ${w.written ? '🟢 했다' : '⏭ 안 했다'} — ${w.reason} (값 미출력)`)
+    } catch (e) {
+      console.log(`  ⚠️ 세션 되쓰기 실패 — ${e instanceof Error ? e.message : String(e)} (정본은 rename 전 바이트 그대로 · 회차는 계속)`)
+    }
   }
 }
 
