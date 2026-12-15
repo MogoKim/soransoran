@@ -1,14 +1,14 @@
 /**
- * 🔴 **원천 순위 정본 하나 — 검사** (canon §2.3 · 2026-12-12 A 「고르는 한 줄」)
+ * 🔴 **원천 순위 정본 하나 — 검사** (canon §2.3 · 2026-11-18 창업자 결정)
  *
- *    계약: 자격 gate 뒤 **게시 시각 최신순(날짜만 알면 구간 가운데) → 결정적 열쇠(코드 포인트)**.
- *    수집 시각 · 반응은 순서에 들어오지 않는다. `sourceAge`(기준 시각 − 원문 게시 시각의 이른 끝)는 관측값이다.
+ *    계약: 자격 gate 뒤 **수집 시각 최신순 → 결정적 열쇠(코드 포인트)**. 게시 시각 · 반응은 순서에 들어오지 않는다.
+ *    `sourceAge`(기준 시각 − 원문 게시 시각의 이른 끝)는 72시간 자격 판정의 값으로만 남는다.
  *
  *    ① 생산 경로에 두 번째 비교 구현이 없다 (정적)
  *    ② 정본 정렬이 독립 oracle 과 같다 (무작위)
  *    ③ 결정적 열쇠는 locale 이 아니라 코드 포인트다
- *    ④ 판정이 적는 나이와 정본 나이 계산이 같다 · 판정 rank 의 게시 시각은 증거의 게시 시각(날짜만이면 구간 가운데)이다
- *    ⑤ 발행 후보 줄도 정본 정렬이다 · 게시 시각은 판정과 같은 엄격 판독기로 읽는다 · 묶음 선택과 같은 순서를 낸다
+ *    ④ 판정이 적는 나이와 정본 나이 계산이 같다 · 판정 rank 의 수집 시각은 증거의 수집 시각이다
+ *    ⑤ 발행 후보 줄도 정본 정렬이다 · 수집 시각은 판정과 같은 엄격 판독기로 읽는다 · 묶음 선택과 같은 순서를 낸다
  *    ⑥ workset 이 쓴 순위 순서를 읽기에서 잃지 않는다
  *    ⑦ 11-06 반례 재생 — 판정·생성이 workset 순위를 지키면 영수증 원천이 화자 자리를 얻고 queue 결속이 남는다
  *    ⑧ 판정·생성 러너가 그 순서를 실제로 쓴다 (배선)
@@ -18,10 +18,10 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  compareReleaseRank, rankSignalOf, sortBySourceRank, sourceRankSignalOf, sourceAgeHoursAt, judgeSlotRelease,
+  compareReleaseRank, sortBySourceRank, sourceRankSignalOf, sourceAgeHoursAt, judgeSlotRelease,
   buildSourceEvidence, postedLowerBoundOf, postedWindowOfKstDay, articleIdHashOf, type ReleaseRank, type SourceRankSignal,
 } from '../src/lib/source-slot-release'
-import { readWorkset, readRunWorkset, orderByWorksetRank, WORKSET_KIND, WORKSET_VERSION } from '../src/lib/supply-workset'
+import { compareSupplyRank, readWorkset, readRunWorkset, orderByWorksetRank, WORKSET_KIND, WORKSET_VERSION } from '../src/lib/supply-workset'
 import { SUPPLY_JIT_CONTRACT, WORKSET_VERSION_JIT } from '../src/lib/supply-intent'
 import { sourceIdentityOf } from '../src/lib/source-identity'
 import { createAttemptPool } from '../src/lib/content-core/speaker-availability'
@@ -60,16 +60,13 @@ console.log('\n① 생산 경로의 원천 비교 구현은 정본 하나다')
     const body = strip(readFileSync(f, 'utf8'))
     for (const m of body.matchAll(/export function (compare\w*(?:Rank|Row|First)\w*)\s*\(/g)) defs.push(`${f}:${m[1]}`)
   }
-  const allowed = new Set(['src/lib/source-slot-release.ts:compareReleaseRank'])
+  const allowed = new Set(['src/lib/source-slot-release.ts:compareReleaseRank', 'src/lib/supply-workset.ts:compareSupplyRank'])
   const extra = defs.filter((d) => !allowed.has(d))
-  check('🔴 정본(`compareReleaseRank`) 밖에 원천 비교 함수가 없다', extra.length === 0, extra.join(', '))
-  // 🔴 (2026-12-12 M3) 정렬도 하나다 — 생산 경로가 `compareReleaseRank` 로 직접 `.sort` 하지 않는다(정본 정렬 `sortBySourceRank` 만)
-  const inlineSorts = files.filter((f) => f !== 'src/lib/source-slot-release.ts')
-    .filter((f) => /\.sort\([^)]*compareReleaseRank/.test(strip(readFileSync(f, 'utf8'))))
-  check('🔴 생산 경로에 `compareReleaseRank` 로 직접 세우는 정렬이 없다 — 정본 정렬 `sortBySourceRank` 하나', inlineSorts.length === 0, inlineSorts.join(', '))
+  check('🔴 정본(`compareReleaseRank`)과 열쇠 어댑터(`compareSupplyRank`) 밖에 원천 비교 함수가 없다', extra.length === 0, extra.join(', '))
   const workset = strip(readFileSync('src/lib/supply-workset.ts', 'utf8'))
-  check('🔴 공급 묶음 순위는 정본 정렬에 판정 rank 와 원천 열쇠만 넘긴다',
-    workset.includes("sortBySourceRank(pool.filter((c) => laneOf(c) !== 'excluded'), (c) => rankSignalOf(c.sk.rank, c.sk.key))"))
+  const adapter = workset.slice(workset.indexOf('export function compareSupplyRank'), workset.indexOf('export function compareSupplyRank') + 300)
+  check('🔴 `compareSupplyRank` 는 정본에 열쇠만 넘기는 한 줄이다',
+    /return compareReleaseRank\(\{ \.\.\.a\.rank, tieBreak: a\.key \}, \{ \.\.\.b\.rank, tieBreak: b\.key \}\)\s*\}/.test(adapter), adapter.slice(0, 200))
   const publish = strip(readFileSync('src/lib/original-post-auto-publish.ts', 'utf8'))
   check('🔴 발행 줄이 시각을 따로 파싱하지 않는다 (`autoRowSourceSignalOf` · `compareAutoRow` 없음)',
     !publish.includes('autoRowSourceSignalOf') && !publish.includes('compareAutoRow'))
@@ -79,8 +76,8 @@ console.log('\n① 생산 경로의 원천 비교 구현은 정본 하나다')
   const release = strip(readFileSync('src/lib/source-slot-release.ts', 'utf8'))
   const canon = release.slice(release.indexOf('export function compareReleaseRank'), release.indexOf('export function compareReleaseRank') + 500)
   check('🔴 정본 비교는 locale 비교를 쓰지 않는다', canon.length > 0 && !canon.includes('localeCompare'))
-  check('🔴 정본 비교의 성분은 게시 시각과 열쇠 둘뿐이다 — 수집 · 나이 · 반응 성분이 비교에 없다',
-    canon.includes('a.postedAtMs') && !/captured|ageAtSlotH|commentsPct|viewsPct|velocity/.test(canon.slice(0, canon.indexOf('\n}'))))
+  check('🔴 정본 비교의 성분은 수집 시각과 열쇠 둘뿐이다 — 나이 · 반응 성분이 비교에 없다',
+    canon.includes('a.capturedAtMs') && !/ageAtSlotH|commentsPct|viewsPct|velocity/.test(canon.slice(0, canon.indexOf('\n}'))))
 }
 
 // ─────────────────────────────────────────────────────────
@@ -116,19 +113,19 @@ console.log('\n③ 결정적 열쇠 — 코드 포인트')
 // ─────────────────────────────────────────────────────────
 {
   const rank = (tieBreak: string, o: Partial<ReleaseRank> = {}): ReleaseRank =>
-    ({ postedAtMs: 1000, ageAtSlotH: 1, commentsPct: 0.5, viewsPct: 0.5, velocity: null, tieBreak, ...o })
+    ({ capturedAtMs: 1000, ageAtSlotH: 1, commentsPct: 0.5, viewsPct: 0.5, velocity: null, tieBreak, ...o })
   // 'B'(66) < 'a'(97) — locale 비교는 'a' 를 앞에 둔다
-  check('🔴 게시 시각이 같으면 코드 포인트 순 (`B` < `a`)', compareReleaseRank(rank('B'), rank('a')) < 0)
+  check('🔴 수집 시각이 같으면 코드 포인트 순 (`B` < `a`)', compareReleaseRank(rank('B'), rank('a')) < 0)
   check('같은 열쇠면 0', compareReleaseRank(rank('x'), rank('x')) === 0)
-  check('🔴 더 늦게 게시된 글이 먼저다 — 반응이 더 낮아도 · 열쇠가 뒤여도',
-    compareReleaseRank(rank('z', { postedAtMs: 2000, commentsPct: 0, viewsPct: 0 }), rank('a', { commentsPct: 1, viewsPct: 1, velocity: 9 })) < 0)
-  check('🔴 게시 시각이 같으면 나이 · 반응은 순서를 바꾸지 못한다 — 열쇠만 가른다',
+  check('🔴 더 늦게 수집된 글이 먼저다 — 원문이 더 오래됐고 반응이 더 낮아도',
+    compareReleaseRank(rank('z', { capturedAtMs: 2000, ageAtSlotH: 60, commentsPct: 0, viewsPct: 0 }), rank('a', { ageAtSlotH: 1, commentsPct: 1, viewsPct: 1, velocity: 9 })) < 0)
+  check('🔴 수집 시각이 같으면 나이 · 반응은 순서를 바꾸지 못한다 — 열쇠만 가른다',
     compareReleaseRank(rank('a', { ageAtSlotH: 60, commentsPct: 0 }), rank('b', { ageAtSlotH: 1, commentsPct: 1, velocity: 9 })) < 0)
-  check('게시 시각을 모르면 언제나 뒤다', compareReleaseRank(rank('a', { postedAtMs: null }), rank('z')) > 0)
+  check('수집 시각을 모르면 언제나 뒤다', compareReleaseRank(rank('a', { capturedAtMs: null }), rank('z')) > 0)
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n④ 판정이 적는 나이 = 정본 나이 계산 · rank 의 게시 시각 = 증거의 게시 시각')
+console.log('\n④ 판정이 적는 나이 = 정본 나이 계산 · rank 의 수집 시각 = 증거의 수집 시각')
 // ─────────────────────────────────────────────────────────
 {
   const postedAt = '2026-11-05T21:22:00.000Z'
@@ -144,22 +141,7 @@ console.log('\n④ 판정이 적는 나이 = 정본 나이 계산 · rank 의 �
   check('🔴 판정 rank 의 ageAtSlotH 는 `sourceAgeHoursAt(게시 이른 끝, 슬롯)` 이다',
     lb !== null && v.rank.ageAtSlotH === sourceAgeHoursAt(lb.getTime(), slot.getTime()),
     `${String(v.rank.ageAtSlotH)} vs ${lb === null ? 'null' : sourceAgeHoursAt(lb.getTime(), slot.getTime())}`)
-  check('🔴 판정 rank 의 postedAtMs 는 증거의 정확한 게시 시각이다(수집 시각이 아니다) · rank 에 수집 칸이 없다',
-    v.rank.postedAtMs === Date.parse(postedAt) && !Object.keys(v.rank).some((k) => /captur/i.test(k)), JSON.stringify(v.rank))
-  // 🔴 날짜만 아는 글 — 순서 점은 [그날 00:00 KST, min(그날 끝, 수집 시각)] 의 가운데
-  const w = postedWindowOfKstDay('2026-11-05')!
-  const dayIn = judgeSlotRelease({
-    evidence: buildSourceEvidence({ sourceSite: 'navercafe:fixture', sourceArticleId: 'd1', postedAt: null, postedWindow: w, capturedAt: '2026-11-05T03:00:00.000Z' }),
-    slotAt: slot, now: slot, hardGates: { ok: true, codes: [] }, assignment: 'pending', tieBreak: 'd1',
-  })
-  const dayAfter = judgeSlotRelease({
-    evidence: buildSourceEvidence({ sourceSite: 'navercafe:fixture', sourceArticleId: 'd2', postedAt: null, postedWindow: w, capturedAt: '2026-11-05T20:00:00.000Z' }),
-    slotAt: slot, now: slot, hardGates: { ok: true, codes: [] }, assignment: 'pending', tieBreak: 'd2',
-  })
-  check('🔴 날짜만 · 그날 안 수집 → 순서 점 = (그날 00:00 + 수집 시각) / 2',
-    dayIn.rank.postedAtMs === (Date.parse(w.from) + Date.parse('2026-11-05T03:00:00.000Z')) / 2, String(dayIn.rank.postedAtMs))
-  check('🔴 날짜만 · 그날 뒤 수집 → 순서 점 = 그날 구간 가운데(수집 시각으로 늘리지 않는다)',
-    dayAfter.rank.postedAtMs === (Date.parse(w.from) + Date.parse(w.to)) / 2, String(dayAfter.rank.postedAtMs))
+  check('🔴 판정 rank 의 capturedAtMs 는 증거의 수집 시각이다', v.rank.capturedAtMs === Date.parse('2026-11-05T22:00:00.000Z'))
   check('나이는 시간 단위 · 0.001h 반올림 · 음수 없음',
     sourceAgeHoursAt(0, 2.6334 * H) === 2.633 && sourceAgeHoursAt(10 * H, 0) === 0)
 }
@@ -173,42 +155,35 @@ console.log('\n⑤ 발행 후보 줄 — 정본 정렬 · 엄격 판독')
   const gate = (id: string, capturedAt: unknown, posted: Record<string, unknown> = { postedAt: '2026-11-05T00:30:00.000Z' }): Record<string, unknown> =>
     ({ sourceEvidence: evOf(id, capturedAt, posted) })
   const sig = sourceRankSignalOf(gate('a', '2026-11-05T10:00:00.000Z'), 'a')
-  check('🔴 큐 행 신호는 증거의 게시 시각이다(수집 시각이 아니다)', sig.latestAtMs === Date.parse('2026-11-05T00:30:00.000Z') && sig.tieBreak === 'a', String(sig.latestAtMs))
-  check('🔴 evidence 를 못 읽으면 게시 시각을 모른다(뒤로 간다) — 느슨한 파싱으로 known 을 만들지 않는다',
+  check('🔴 큐 행 신호는 증거의 수집 시각이다', sig.latestAtMs === Date.parse('2026-11-05T10:00:00.000Z') && sig.tieBreak === 'a')
+  check('🔴 evidence 를 못 읽으면 수집 시각을 모른다(뒤로 간다) — 느슨한 파싱으로 known 을 만들지 않는다',
     sourceRankSignalOf({ sourceEvidence: { version: 'nope' } }, 'z').latestAtMs === null
     && sourceRankSignalOf(null, 'z').latestAtMs === null)
   const row = (id: string, gateResults: Record<string, unknown>): AutoRow => ({
     id, status: 'APPROVED', createdPostId: null, gateVerdict: 'PASS', title: `t-${id}`, body: `b-${id}`,
     gateResults, decidedAt: null, createdAt: new Date('2026-11-05T00:00:00Z'),
   } as unknown as AutoRow)
-  // 한 fixture — 🔴 수집이 늦을수록 게시는 더 이르다(수집 순서와 게시 순서가 정반대). `day` 는 날짜만 아는 글(전날 · 가장 늦게 수집 →
-  //    순서 점은 전날 구간 가운데), `tieA`·`tieB` 는 게시 시각이 같다(수집은 tieB 가 더 늦다 — 열쇠가 가른다)
+  // 한 fixture — 수집이 늦을수록 원문은 더 오래됐다. `day` 는 날짜만 아는 글(전날 · 가장 늦게 수집), `tieA`·`tieB` 는 수집 시각이 같다
   const fx: { id: string; capturedAt: string; posted: Record<string, unknown> }[] = [
     { id: 'early', capturedAt: '2026-11-05T02:00:00.000Z', posted: { postedAt: '2026-11-05T01:50:00.000Z' } },
-    { id: 'tieB', capturedAt: '2026-11-05T09:30:00.000Z', posted: { postedAt: '2026-11-05T01:00:00.000Z' } },
-    { id: 'tieA', capturedAt: '2026-11-05T05:00:00.000Z', posted: { postedAt: '2026-11-05T01:00:00.000Z' } },
-    { id: 'late', capturedAt: '2026-11-05T09:00:00.000Z', posted: { postedAt: '2026-11-04T20:00:00.000Z' } },
+    { id: 'tieB', capturedAt: '2026-11-05T05:00:00.000Z', posted: { postedAt: '2026-11-05T04:00:00.000Z' } },
+    { id: 'tieA', capturedAt: '2026-11-05T05:00:00.000Z', posted: { postedAt: '2026-11-04T20:00:00.000Z' } },
+    { id: 'late', capturedAt: '2026-11-05T09:00:00.000Z', posted: { postedAt: '2026-11-04T12:00:00.000Z' } },
     { id: 'day', capturedAt: '2026-11-05T10:00:00.000Z', posted: { postedAt: null, postedWindow: postedWindowOfKstDay('2026-11-04') } },
   ]
   const rows = [...fx.map((f) => row(f.id, gate(f.id, f.capturedAt, f.posted))), row('unk', { sourceEvidence: { version: 'nope' } })]
   const want = sortBySourceRank(rows, (r) => sourceRankSignalOf(r.gateResults, r.id)).map((r) => r.id)
-  check('🔴 발행 줄 — 게시가 늦은 글이 먼저(수집이 더 이르더라도) · 같은 게시 시각은 열쇠 · 날짜만은 구간 가운데 · 모름은 맨 뒤',
-    want.join() === 'early,tieA,tieB,late,day,unk', want.join())
-  const byCapture = [...fx].sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt)).map((f) => f.id).join()
-  check('🔴 반례 고정 — 옛 순서(수집 최신순)였다면 정반대 줄이다(이 fixture 가 두 계약을 가른다)',
-    byCapture === 'day,tieB,late,tieA,early' && byCapture !== want.filter((id) => id !== 'unk').join(), byCapture)
-  const daySig = sourceRankSignalOf(gate('day', '2026-11-05T10:00:00.000Z', { postedAt: null, postedWindow: postedWindowOfKstDay('2026-11-04') }), 'day')
-  check('🔴 큐 행 신호 — 날짜만 아는 글은 그날 구간 가운데다(수집 시각이 그날 뒤라 어린 끝은 그날 끝)',
-    daySig.latestAtMs === Date.parse('2026-11-04T03:00:00.000Z'), String(daySig.latestAtMs))
-  // 묶음 선택(`selectJitWorkset`)이 세우는 방식 그대로 — 판정 rank 와 원천 열쇠를 정본 정렬로
+  check('🔴 발행 줄 — 수집이 늦은 글이 먼저(원문이 더 오래됐어도 · 날짜만 알아도) · 같은 수집 시각은 열쇠 · 모름은 맨 뒤',
+    want.join() === 'day,late,tieA,tieB,early,unk', want.join())
+  // 묶음 선택(`selectJitWorkset`)이 세우는 방식 그대로 — 판정 rank 를 `compareSupplyRank` 로
   const slot = new Date('2026-11-05T12:00:00.000Z')
-  const picked = sortBySourceRank(fx.map((f) => ({
+  const picked = fx.map((f) => ({
     key: f.id,
     rank: judgeSlotRelease({
       evidence: evOf(f.id, f.capturedAt, f.posted), slotAt: slot, now: slot, hardGates: { ok: true, codes: [] }, assignment: 'pending', tieBreak: f.id,
     }).rank,
-  })), (x) => rankSignalOf(x.rank, x.key)).map((x) => x.key)
-  check('🔴 묶음 선택 순서(정본 정렬 · 판정 rank)가 발행 줄 순서와 같다',
+  })).sort(compareSupplyRank).map((x) => x.key)
+  check('🔴 묶음 선택 순서(`compareSupplyRank` · 판정 rank)가 발행 줄 순서와 같다',
     picked.join() === want.filter((id) => id !== 'unk').join(), `${picked.join()} vs ${want.join()}`)
   check('🔴 `selectAutoTargets` 는 순서를 따로 정하지 않고 정본 정렬 결과를 낸다 (정적)',
     /targets:\s*sortBySourceRank\(targets,\s*\(r\)\s*=>\s*sourceRankSignalOf\(r\.gateResults,\s*r\.id\)\)/

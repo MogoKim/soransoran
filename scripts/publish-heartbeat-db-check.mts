@@ -68,9 +68,8 @@ const GITHUB_ENV = markedStageEnv({
   SORAN_RELEASE_WINDOW_STAGE: 'd10', SORAN_RELEASE_WINDOW_FROM: '2026-09-23', SORAN_RELEASE_WINDOW_UNTIL: '2026-09-29',
 })
 /**
- * 🔴 원문 증거 기준 시각 — 그 후보가 **나갈 자리 시각**. 수집은 1시간 앞 · 게시는 1.2시간 앞이라 기준 −1h ~ +4.8h 의 발행에서
- *    eligible 이다(게시 뒤 N(6h) · 2026-12-12 A — 옛 「게시 4.9h 앞」은 기준 +1.1h 뒤 자리에서 만료라 절전 회수 묶음이 다 못 나간다).
- *    증거 없는 옛 fixture 는 트랜잭션이 EXPIRED 로 옮긴다(source-slot-v1).
+ * 🔴 원문 증거 기준 시각 — 그 후보가 **나갈 자리 시각**. 수집은 1시간 앞 · 게시는 6시간 앞이라 기준 −1h ~ +5h 의 발행에서
+ *    eligible 이다. 증거 없는 옛 fixture 는 트랜잭션이 EXPIRED 로 옮긴다(source-slot-v1).
  *    🔴 (2026-11-25 밤 4) 옛 기준(시나리오 날 KST 자정 하나 · 수집 = 게시 + 1.1h)은 수집 뒤 6시간 만료로 하루 내내 쓸 수 없다 —
  *       실제 공급도 그 자리 가까이에서 수집한 글을 만든다. 그래서 후보마다 **나갈 자리**를 기준으로 만든다
  *       (`wake` 는 dedupKey 순으로 고르므로 만든 순서 = 나가는 순서다 · dedupKey 는 자릿수를 맞춘다).
@@ -95,7 +94,7 @@ async function cand(): Promise<string> {
     data: {
       sourceRawContentId: raw.id, status: 'APPROVED', draftTitle: `평범한 하루 ${seq}`, draftBody: `아침에 산책을 다녀왔어요 ${seq}. 다들 어떻게 지내세요?`,
       gateVerdict: 'PASS',
-      gateResults: { holds: [], blocks: [], ...fakeEvidenceGate(evidenceAt, { id: `hb-${seq}`, ageH: 1.2, capturedAt: new Date(evidenceAt.getTime() - 3600e3) }) } as never,
+      gateResults: { holds: [], blocks: [], ...fakeEvidenceGate(evidenceAt, { id: `hb-${seq}`, capturedAt: new Date(evidenceAt.getTime() - 3600e3) }) } as never,
       promptVersion: 'p', model: 'm', decidedBy: 'founder',
       dedupKey: `hb-${String(seq).padStart(5, '0')}`, matchedPersonaId: p.id, matchedAt: new Date(),
     },

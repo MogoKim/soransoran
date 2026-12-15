@@ -43,16 +43,13 @@ const RUN = '20261008-000000'
 const RT = 'navercafe:remonterrace'
 const WG = WGANG_SOURCE_SITE
 const S1 = new Date(NOW.getTime() + 1 * H)
-// 🔴 (2026-11-25 밤 4) 둘째 자리는 +3h — (2026-12-12 A) 게시 3h 미만 원문만 덮는다(게시 뒤 N(6h))
+// 🔴 (2026-11-25 밤 4) 둘째 자리는 수집(−2.9h) 6시간 안이다 — 옛 +10h 자리는 아무도 덮지 못한다(수집 뒤 6시간)
 const S2 = new Date(NOW.getTime() + 3 * H)
 const S3 = new Date(NOW.getTime() + 30 * H)
 
 const ROW = (o: {
   id: string; site?: string; ageH?: number; posted?: Date | null; cp: number; vp?: number; axis?: 'seed' | 'raw'; title?: string; body?: string
-  /**
-   * 🔴 (2026-11-25 밤 4) 수집 시각을 직접 준다.
-   *    🔴 (2026-12-12 A) 주지 않으면 수집 = min(게시 + 1.1h, 판정 시각 − 0.9h) — 초안(수집 + 0.9h)이 판정 시각보다 미래가 아니게.
-   */
+  /** 🔴 (2026-11-25 밤 4) 수집 시각을 직접 준다 — 오래된 원문을 최근에 수집한 모양 */
   capturedAt?: Date
 }): WorksetRow => {
   const site = o.site ?? RT
@@ -65,13 +62,10 @@ const ROW = (o: {
       lane: PROVEN_LANES[0] ?? '', assetAxes: '', safetyReasons: '', bodyLength: 300, qualityFlags: [],
     },
   }])
-  const posted = o.posted === null ? null : o.posted ?? new Date(NOW.getTime() - (o.ageH ?? 4) * H)
-  const capturedAt = o.capturedAt
-    ?? (posted === null ? undefined : new Date(Math.min(posted.getTime() + 1.1 * H, NOW.getTime() - 0.9 * H)))
-  if (posted !== null && capturedAt !== undefined && capturedAt.getTime() < posted.getTime()) throw new Error(`fixture ${o.id} — 수집이 게시보다 앞선다`)
   let ev = fakeSourceEvidence(NOW, {
-    site, id: o.id, commentsPct: o.cp, postedAt: posted,
-    ...(capturedAt === undefined ? {} : { capturedAt }),
+    site, id: o.id, commentsPct: o.cp,
+    ...(o.posted === null ? { postedAt: null } : o.posted !== undefined ? { postedAt: o.posted } : { ageH: o.ageH ?? 6 }),
+    ...(o.capturedAt === undefined ? {} : { capturedAt: o.capturedAt }),
   })
   if (o.vp !== undefined) ev = { ...ev, sourceStats: { ...ev.sourceStats!, viewsPct: o.vp } }
   return { sourceArticleId: o.id, sourceSite: site, commentCount: 10, sourcePostedAt: '', sourceListedAt: '', input: input!, evidence: ev }
@@ -118,8 +112,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 {
   let seed = 7
   const rnd = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
-  // 🔴 (2026-12-12 A) 자리 +0.5h ~ +4h · 원문 게시 1.0h ~ 6.4h — 게시 뒤 N(6h) 안팎이 행 · 자리마다 섞인다
-  const allSlots = [0.5, 1, 1.5, 2, 3, 4].map((h) => new Date(NOW.getTime() + h * H))
+  const allSlots = [1, 4, 8, 12, 20, 30].map((h) => new Date(NOW.getTime() + h * H))
   let same = 0, consistent = 0, inversions = 0
   /**
    * 🔴 **알려진 불일치 한 벌(#21) — v3 판 결정 대기 · BACKLOG 1묶음(관측)** (2026-11-25 밤 4 · 메인 결정 (나))
@@ -129,21 +122,17 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
    *    드러나지 않았고, 수집 뒤 6시간 만료가 신규의 유효 창을 좁히자 "재선정만 덮는 자리"가 생겨 #21(cap 1)에서 나타났다.
    *    운영 영향: 그 회차 trace 는 검증(verify)을 못 지나 쓰이지 않는다 — 묶음 · 유료 호출 · 적재 영향 0 ·
    *    소비처 ops-shadow `freshCapacityFromTrace` 관측 칸이 null 이 된다.
-   *    🔴 표본(씨앗 · 50벌)은 바꾸지 않는다. 알려진 벌은 정확히 이 모양이어야 하고(FACTS_MISMATCH 하나 · maxFillableSlots 만
-   *       trace = 선택기 + 1 · 나머지 사실 일치 · 그 벌에 상한 밖 재선정(CAP_REACHED · retry) 이 있다), 나머지는 전부 일치해야 한다.
-   *       v3 가 이 불일치를 고치면 이 단정이 빨개진다 — 그때 지운다.
-   *    🔴 (2026-12-12 A) 게시 뒤 N(6h)으로 자리 · 원문 나이 분포를 옮겼다(옛 분포는 N 에서 아무도 유효하지 않다) — 씨앗은 그대로이고,
-   *       같은 원인의 불일치가 #26 · #40 두 벌에서 난다(옛 #21 은 이제 일치한다). #26 은 상한 9 라 덮을 목표(coverTarget)도
-   *       각자의 최대 슬롯을 따라 갈린다 — 그것도 같은 원인의 결과다(상한 ≥ 최대 슬롯이면 목표 = 최대 슬롯).
+   *    🔴 표본(씨앗 · 50벌)은 바꾸지 않는다. #21 은 정확히 이 모양이어야 하고(FACTS_MISMATCH 하나 · maxFillableSlots trace 2 ·
+   *       선택기 1 · 나머지 사실 일치), 나머지 49벌은 전부 일치해야 한다. v3 가 이 불일치를 고치면 이 단정이 빨개진다 — 그때 지운다.
    */
-  const KNOWN_TRACE_MISMATCHES = new Set([26, 40])
-  const knownOkBy = new Map<number, boolean>()
-  const knownDetails: string[] = []
+  const KNOWN_TRACE_MISMATCH = 21
+  let knownOk = false
+  let knownDetail = ''
   const seen = new Set<string>()
   const N = 50
   for (let n = 0; n < N; n += 1) {
     const rows = Array.from({ length: 30 }, (_, i) => ROW({
-      id: `rnd-${n}-${i}`, site: rnd() < 0.45 ? WG : RT, ageH: 1 + Math.floor(rnd() * 55) / 10, cp: Math.round(rnd() * 100) / 100,
+      id: `rnd-${n}-${i}`, site: rnd() < 0.45 ? WG : RT, ageH: 3 + Math.floor(rnd() * 75), cp: Math.round(rnd() * 100) / 100,
       axis: rnd() < 0.25 ? 'raw' : 'seed', title: rnd() < 0.15 ? '갱년기 열감 때문에 잠을 못 자요' : '오늘 있었던 우리 집 이야기',
     }))
     const attempted = retryOf(rows.filter(() => rnd() < 0.3), 2 + Math.floor(rnd() * 20))
@@ -155,16 +144,14 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
     const back = readSupplySelectionTrace(JSON.parse(serializeSelectionTrace(t)))
     const pickedHashes = on.plan.picked.map((r) => articleIdHashOf(r.sourceSite, r.sourceArticleId))
     const positionsOk = t.candidates.filter((c) => c.selected).every((c) => pickedHashes[c.position!] === c.sourceHash)
-    if (KNOWN_TRACE_MISMATCHES.has(n)) {
+    if (n === KNOWN_TRACE_MISMATCH) {
       const f = on.plan.jit!
-      knownDetails.push(`#${n} ${JSON.stringify({ ok: back.ok, problems: back.ok ? null : back.problems, trace: t.summary.maxFillableSlots, selector: f.maxFillableSlots })}`)
-      knownOkBy.set(n, !back.ok && back.problems.join(',') === 'FACTS_MISMATCH'
-        && t.summary.maxFillableSlots === f.maxFillableSlots + 1
-        && t.summary.coverTarget === Math.min(cap, t.summary.maxFillableSlots) && f.coverTarget === Math.min(cap, f.maxFillableSlots)
-        && t.candidates.some((c) => c.reason === 'CAP_REACHED' && c.retry !== false)
-        && t.summary.coveredSlots === f.coveredSlots
+      knownDetail = JSON.stringify({ ok: back.ok, problems: back.ok ? null : back.problems, trace: t.summary.maxFillableSlots, selector: f.maxFillableSlots })
+      knownOk = !back.ok && back.problems.join(',') === 'FACTS_MISMATCH'
+        && t.summary.maxFillableSlots === 2 && f.maxFillableSlots === 1
+        && t.summary.coverTarget === f.coverTarget && t.summary.coveredSlots === f.coveredSlots
         && t.summary.retryReserved === f.retryReserved && t.summary.rawExcluded === f.rawExcluded && t.summary.slots === f.slots
-        && t.summary.mismatches === 0 && t.summary.selected === on.plan.picked.length && positionsOk)
+        && t.summary.mismatches === 0 && t.summary.selected === on.plan.picked.length && positionsOk
     } else if (back.ok && back.version === 'v2' && t.summary.mismatches === 0 && t.summary.selected === on.plan.picked.length
       && t.summary.maxFillableSlots === on.plan.jit!.maxFillableSlots && t.summary.coveredSlots === on.plan.jit!.coveredSlots
       && positionsOk) consistent += 1
@@ -172,12 +159,10 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
     for (const c of t.candidates) seen.add(c.reason)
   }
   check(`① trace on/off — 슬롯 · 묶음 · 순서 · 제외 · JIT 사실 · digest 동일(무작위 ${N}벌)`, same === N, `${same}/${N}`)
-  const knownList = [...KNOWN_TRACE_MISMATCHES].map((k) => `#${k}`).join(' · ')
-  const rest = N - KNOWN_TRACE_MISMATCHES.size
-  check(`① 무작위 ${N}벌 중 알려진 ${knownList} 밖 ${rest}벌 trace 가 실제 선택과 어긋나지 않는다(불일치 0 · 선택 위치 · 최대 슬롯 · 덮은 슬롯 일치 · 다시 읽기 v2)`,
-    consistent === rest, `${consistent}/${rest}`)
-  check(`① 🔴 알려진 불일치 ${knownList} — 정확히 FACTS_MISMATCH · maxFillableSlots 만 trace = 선택기 + 1 · 상한 밖 재선정 있음 · 나머지 사실 일치 (v3 판 결정 대기)`,
-    knownOkBy.size === KNOWN_TRACE_MISMATCHES.size && [...knownOkBy.values()].every(Boolean), knownDetails.join(' | '))
+  check(`① 무작위 ${N}벌 중 알려진 #${KNOWN_TRACE_MISMATCH} 밖 ${N - 1}벌 trace 가 실제 선택과 어긋나지 않는다(불일치 0 · 선택 위치 · 최대 슬롯 · 덮은 슬롯 일치 · 다시 읽기 v2)`,
+    consistent === N - 1, `${consistent}/${N - 1}`)
+  check(`① 🔴 알려진 불일치 #${KNOWN_TRACE_MISMATCH} — 정확히 FACTS_MISMATCH · maxFillableSlots 만 trace 2 · 선택기 1 · 나머지 사실 일치 (v3 판 결정 대기)`,
+    knownOk, knownDetail)
   check(`② 무작위 ${N}벌 — 같은 신규/재시도 부류 안 순위 역전 0`, inversions === 0, String(inversions))
   const wanted = ['SELECTED_COVER', 'CAP_REACHED', 'RAW_NOT_AUTO_CONSUMED', 'SLOT_INELIGIBLE']
   check(`① 무작위 ${N}벌이 여러 단계를 실제로 지난다 — ${[...seen].sort().join(' · ')}`, wanted.every((w) => seen.has(w)), wanted.filter((w) => !seen.has(w)).join(','))
@@ -185,19 +170,18 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 
 // ── ② 단계 사유 · 재시도 관측 표시 ──
 {
-  // 🔴 (2026-12-12 A) 게시 뒤 N(6h) — 신규 a · b · c 는 게시 2.0~2.2h(두 자리 모두 N 안) · old 는 6.5h(어느 자리에서도 N 밖)
-  const done = ROW({ id: 'st-done', ageH: 2, cp: 0.9, title: '갱년기 열감 이야기' })
-  const raw = ROW({ id: 'st-raw', ageH: 2, cp: 0.99, axis: 'raw', site: WG })
-  const old = ROW({ id: 'st-old', ageH: 6.5, cp: 0.9 })
-  const a = ROW({ id: 'st-a', ageH: 2, cp: 0.8, site: WG })
-  const b = ROW({ id: 'st-b', ageH: 2.1, cp: 0.7 })
-  const c = ROW({ id: 'st-c', ageH: 2.2, cp: 0.6 })
-  // 🔴 재시도는 게시 2.5h — 두 자리 모두 N 안이다(만료가 아니라 상한으로 빠지는 것을 잰다)
-  const r = ROW({ id: 'st-r', ageH: 2.5, cp: 0.1 })
+  const done = ROW({ id: 'st-done', ageH: 5, cp: 0.9, title: '갱년기 열감 이야기' })
+  const raw = ROW({ id: 'st-raw', ageH: 5, cp: 0.99, axis: 'raw', site: WG })
+  const old = ROW({ id: 'st-old', ageH: 90, cp: 0.9 })
+  const a = ROW({ id: 'st-a', ageH: 4, cp: 0.8, site: WG })
+  const b = ROW({ id: 'st-b', ageH: 4, cp: 0.7 })
+  const c = ROW({ id: 'st-c', ageH: 4, cp: 0.6 })
+  // 🔴 재시도는 30h 원문을 1h 전에 수집했다 — 그 자리에 유효하다(만료가 아니라 상한으로 빠지는 것을 잰다)
+  const r = ROW({ id: 'st-r', ageH: 30, cp: 0.1, capturedAt: new Date(NOW.getTime() - 1 * H) })
   const { off, on } = sameRun({ rows: [done, raw, old, a, b, c, r], slots: [S1, S2], cap: 3, attempted: retryOf([r], 9), concluded: new Set([KEY(done)]) })
   const t = on.trace!
   const rs = (id: string, site = RT): string => byId(t, site, id)!.reason
-  check('② 끝난 원천 TERMINAL · raw RAW_NOT_AUTO_CONSUMED · 게시 뒤 N 초과 SLOT_INELIGIBLE · 상한 밖 재시도 CAP_REACHED — 서로 다른 사유',
+  check('② 끝난 원천 TERMINAL · raw RAW_NOT_AUTO_CONSUMED · 72h 초과 SLOT_INELIGIBLE · 상한 밖 재시도 CAP_REACHED — 서로 다른 사유',
     rs('st-done') === 'TERMINAL' && rs('st-raw', WG) === 'RAW_NOT_AUTO_CONSUMED' && rs('st-old') === 'SLOT_INELIGIBLE'
     && rs('st-r') === 'CAP_REACHED', `${rs('st-done')} ${rs('st-raw', WG)} ${rs('st-old')} ${rs('st-r')}`)
   check('② 신규가 상한을 채우면 재시도는 보충하지 않는다 — 신규 3 · 재시도 선택 0 · 덮기 2 · 추가 1',
@@ -206,7 +190,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
   check('② 갱년기 · wgang 단계별 집계 — 갱년기 끝난 원천 TERMINAL 1 · wgang raw 제외 1 · wgang 선택 1',
     t.summary.menopauseByReason.TERMINAL === 1 && t.summary.wgangByReason.RAW_NOT_AUTO_CONSUMED === 1 && t.summary.wgang.selected === 1)
   check('② trace on/off — 이 사례도 동일', selectionOf(off) === selectionOf(on))
-  const p5 = new Date(NOW.getTime() - 4 * H) // 🔴 (2026-12-12 A) 게시 4h — +1h 자리에 N 안
+  const p5 = new Date(NOW.getTime() - 5 * H)
   const tie = [ROW({ id: 'pf-plain', posted: p5, cp: 0.7 }), ROW({ id: 'pf-meno', posted: p5, cp: 0.7, title: '갱년기 이야기' }), ROW({ id: 'pf-wg', posted: p5, cp: 0.7, site: WG })]
   const pt = pipeline({ rows: tie, slots: [S1], cap: 1, traced: true }).trace!
   // 🔴 2026-10-19 창업자 결정: 공급 순위에서 주제·출처 선호 제거. 선택은 결정적 열쇠(sk.key) 로만 간다 —
@@ -219,7 +203,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
     pt.summary.preferenceDecided.menopause + pt.summary.preferenceDecided.wgang >= 1,
     JSON.stringify(pt.summary.preferenceDecided))
   const nt = pipeline({ rows: [ROW({ id: 'nt-hi', ageH: 3, cp: 0.9 }), ROW({ id: 'nt-lo', ageH: 4, cp: 0.9, title: '갱년기 이야기', site: WG })], slots: [S1], cap: 1, traced: true }).trace!
-  check('② 게시 시각이 다르면 rank 동률이 아니라 선호 쌍 0 — 그대로 0 으로 적는다',
+  check('② 수집 시각이 다르면 rank 동률이 아니라 선호 쌍 0 — 그대로 0 으로 적는다',
     nt.summary.preferenceDecided.menopause === 0 && nt.summary.preferenceDecided.wgang === 0)
 }
 
@@ -238,8 +222,8 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 {
   const SECRET = 'PRIVATEARTICLE998877'
   const rows = [
-    ROW({ id: SECRET, title: '비밀제목가나다 갱년기 https://cafe.naver.com/x', body: '비밀본문라마바 연락 me@example.com', ageH: 3, cp: 0.7 }),
-    ROW({ id: 'privacy-2', site: WG, ageH: 4, cp: 0.6, title: '작성자닉네임테스트 이야기' }),
+    ROW({ id: SECRET, title: '비밀제목가나다 갱년기 https://cafe.naver.com/x', body: '비밀본문라마바 연락 me@example.com', ageH: 5, cp: 0.7 }),
+    ROW({ id: 'privacy-2', site: WG, ageH: 6, cp: 0.6, title: '작성자닉네임테스트 이야기' }),
   ]
   const t = pipeline({ rows, slots: [S1], cap: 2, attempted: retryOf([rows[1]!]), traced: true }).trace!
   const body = serializeSelectionTrace(t)
@@ -252,8 +236,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 
 // ── ③ 손상 trace ──
 {
-  // 🔴 (2026-12-12 A) cr-1 은 게시 3h(+1h 자리에 N 안 · 선택) · cr-2 는 5.5h(두 자리 모두 N 밖)
-  const t = pipeline({ rows: [ROW({ id: 'cr-1', ageH: 3, cp: 0.7 }), ROW({ id: 'cr-2', ageH: 5.5, cp: 0.5 })], slots: [S1, S3], cap: 1, traced: true }).trace!
+  const t = pipeline({ rows: [ROW({ id: 'cr-1', ageH: 5, cp: 0.7 }), ROW({ id: 'cr-2', ageH: 40, cp: 0.5 })], slots: [S1, S3], cap: 1, traced: true }).trace!
   const fresh = (): Record<string, unknown> => JSON.parse(serializeSelectionTrace(t)) as Record<string, unknown>
   const cases: [string, (o: Record<string, unknown>) => void, string][] = [
     ['요약 수 변조', (o) => { (o.summary as Record<string, number>).selected += 1 }, 'SUMMARY_MISMATCH'],
@@ -288,7 +271,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 
 // ── ④ 실패가 되풀이 호출 · 중복 write 를 만들지 않는다 ──
 {
-  const t = pipeline({ rows: [ROW({ id: 'fx-1', ageH: 3, cp: 0.7 })], slots: [S1], cap: 1, traced: true }).trace!
+  const t = pipeline({ rows: [ROW({ id: 'fx-1', ageH: 5, cp: 0.7 })], slots: [S1], cap: 1, traced: true }).trace!
   let builds = 0, writes = 0
   const r1 = recordSelectionTraceSafely({ build: () => { builds += 1; throw new Error('boom 원문') }, write: () => { writes += 1 } })
   check('④ 조립 실패 — 던지지 않고 build 1 · write 0 · 오류 문구에 원문 없음', !r1.ok && r1.stage === 'build' && builds === 1 && writes === 0 && !r1.error.includes('원문'))

@@ -42,8 +42,7 @@ type PostShape = {
   followupVoices?: readonly number[]
   /** 글쓴이가 자기 글에 단 답글 수(추가 댓글 출처) */
   authorReplies?: number
-  /** 원문 게시 → 공개 간격(ms) — null 이면 정확한 게시 시각을 못 읽은 글 */
-  postedBeforeMs?: number | null
+  capturedBeforeMs?: number | null
   provenance?: 'auto' | 'broken'
   followupBroken?: boolean
   manual?: boolean
@@ -71,7 +70,7 @@ function postsOf(kstDate: string, shapes: readonly PostShape[]): EvidencePost[] 
     if (s.manual === true) comments.push({ personaId: `c${i}-m`, createdAtMs: publishedAtMs + 30 * MIN, topLevel: true, provenance: 'none' })
     return {
       postId: `${kstDate}-p${i}`, queueId: `${kstDate}-q${i}`, publishedAtMs,
-      postedAtMs: s.postedBeforeMs === null ? null : publishedAtMs - (s.postedBeforeMs ?? 90 * MIN),
+      capturedAtMs: s.capturedBeforeMs === null ? null : publishedAtMs - (s.capturedBeforeMs ?? 90 * MIN),
       unattended: true, queueRows: 1, publishLogs: 1, authorPersonaId: `a${i}`, decider: 'auto',
       personaComments: comments, release: 'STAMPED_ELIGIBLE', sourceComments: s.sourceComments === undefined ? 6 : s.sourceComments,
     }
@@ -189,18 +188,14 @@ check('설 수 있는 글 안에서 비율 이상 → PASS · 한 편 모자라�
   JSON.stringify([voicedOf(edge).codes, voicedOf(edge - 1).codes]))
 check('사람이 읽는 줄은 분모(설 수 있는 글 수)를 같이 찍는다', (evidencePlainLineOf(mixed) ?? '').includes(`타인 3명 100%(설 수 있는 글 ${bigN}편 · 통과선 60%)`))
 
-console.log('\n⑤ 결 ④ 게시→공개 — 재고 찍되, gate 가 꺼져 있는 동안 막지 않는다 (2026-12-12 A · 정확한 게시 시각만)')
-const slow = judgeDay(D, 'd30', many(N30, { postedBeforeMs: 5 * HOUR }))
+console.log('\n⑤ 결 ④ 수집→공개 — 재고 찍되, gate 가 꺼져 있는 동안 막지 않는다')
+const slow = judgeDay(D, 'd30', many(N30, { capturedBeforeMs: 5 * HOUR }))
 check('중앙값 5시간 · gate=false → PASS 이고 값은 counts 에 찍힌다',
-  LADDER_RULE.postToPublish.gate === false && slow.verdict === 'PASS' && slow.counts.postToPublishMedianH === 5 && slow.counts.postKnown === N30,
-  JSON.stringify(slow.counts))
-check('사람이 읽는 줄에 "게시→공개 5시간(재기만)" 이 찍힌다', (evidencePlainLineOf(slow) ?? '').includes('게시→공개 5시간(재기만)'))
-const noPosted = judgeDay(D, 'd30', many(N30, { postedBeforeMs: null }))
-check('정확한 게시 시각을 못 읽은 날 — 값을 지어내지 않는다(모름으로 찍힌다)',
-  noPosted.counts.postToPublishMedianH === undefined && noPosted.counts.postKnown === 0 && (evidencePlainLineOf(noPosted) ?? '').includes('게시→공개 모름'))
-const fewPosted = judgeDay(D, 'd30', [...many(Math.ceil(N30 * LADDER_RULE.postKnownShareMin) - 1), ...many(N30 - Math.ceil(N30 * LADDER_RULE.postKnownShareMin) + 1, { postedBeforeMs: null })])
-check('정확한 게시 시각을 읽은 글이 비율(postKnownShareMin)보다 적으면 중앙값을 내지 않는다',
-  fewPosted.counts.postToPublishMedianH === undefined, JSON.stringify(fewPosted.counts))
+  LADDER_RULE.collectToPublish.gate === false && slow.verdict === 'PASS' && slow.counts.collectToPublishMedianH === 5, JSON.stringify(slow.counts))
+check('사람이 읽는 줄에 "수집→공개 5시간(재기만)" 이 찍힌다', (evidencePlainLineOf(slow) ?? '').includes('수집→공개 5시간(재기만)'))
+const noCapture = judgeDay(D, 'd30', many(N30, { capturedBeforeMs: null }))
+check('수집 시각을 못 읽은 날 — 값을 지어내지 않는다(모름으로 찍힌다)',
+  noCapture.counts.collectToPublishMedianH === undefined && (evidencePlainLineOf(noCapture) ?? '').includes('수집→공개 모름'))
 
 console.log('\n⑥ 창이 닫히지 않은 글은 분모에서 빠진다')
 const justPublished = factsOf(D, 'd30', postsOf(D, [...many(29), { firstAfterMs: null, followupVoices: [] }]))
@@ -238,8 +233,8 @@ check('무결성 FAIL 은 사람이 읽는 줄에 이름으로 찍힌다', (evid
 
 console.log('\n⑧ 사람이 읽는 하루 한 줄')
 const line = evidencePlainLineOf(oneMiss) ?? ''
-check('수 · 첫 댓글 · 글당 댓글 · 계획 달성(통과선) · 타인 3명(통과선) · 게시→공개 · 판정이 한 줄에 있다',
-  line.startsWith('11-21 공개 30/30편(100%) · 첫 댓글 29/30 · 글당 댓글 5.97 · 계획 달성 99%(통과선 90%) · 타인 3명 100%(설 수 있는 글 30편 · 통과선 60%) · 게시→공개 1.5시간(재기만) → PASS'), line)
+check('수 · 첫 댓글 · 글당 댓글 · 계획 달성(통과선) · 타인 3명(통과선) · 수집→공개 · 판정이 한 줄에 있다',
+  line.startsWith('11-21 공개 30/30편(100%) · 첫 댓글 29/30 · 글당 댓글 5.97 · 계획 달성 99%(통과선 90%) · 타인 3명 100%(설 수 있는 글 30편 · 통과선 60%) · 수집→공개 1.5시간(재기만) → PASS'), line)
 
 // ─────────────────────────────────────────────────────────
 // 전이 — 올림 · 유지 · 브레이크

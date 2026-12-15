@@ -174,11 +174,11 @@ function autoJudgeOf(c: Candidate): AutoJudgeProvenance { return ajMap.get(c as 
 
 /**
  * 🔴 **적재 순서 = 원천 순위 정본** (canon §2.3 · 2026-11-28) — 생성 · 판정 · 발행과 같은 한 계약이다.
- *    게시 시각 최신 먼저(2026-12-12 A) → 같으면 결정적 열쇠(사이트 · 원문 id · 제목, 코드 포인트). 비교는 `sortBySourceRank` →
- *    `compareReleaseRank` 그대로이고, 게시 시각은 이 후보가 큐에 실을 원문 증거(`sourceEvidenceOf`)를 발행 줄과 같은
+ *    수집 시각 최신 먼저 → 같으면 결정적 열쇠(사이트 · 원문 id · 제목, 코드 포인트). 비교는 `sortBySourceRank` →
+ *    `compareReleaseRank` 그대로이고, 수집 시각은 이 후보가 큐에 실을 원문 증거(`sourceEvidenceOf`)를 발행 줄과 같은
  *    엄격 판독기(`sourceRankSignalOf`)로 읽는다 — 칸이 없거나 깨졌으면 언제나 뒤다. 파일 순서가 달라도 같은 순서다.
  *    선별(중복 · 형제는 앞이 이긴다) · 「자동 READY 우선」 두 묶음 · `--up-to` 컷이 이 순서를 앞에서부터 쓴다 —
- *    상한에 걸리면 오래전에 쓰인 후보가 잘린다.
+ *    상한에 걸리면 오래전에 수집된 후보가 잘린다.
  */
 export function fillOrderOf(rows: readonly Candidate[]): Candidate[] {
   return sortBySourceRank(rows, (c) => sourceRankSignalOf(
@@ -334,7 +334,7 @@ async function main(): Promise<void> {
       fileRows.push(r)
     }
   }
-  // 🔴 적재 순서 = 원천 순위 정본(`fillOrderOf`) — 게시 시각 최신 먼저 · 모르면 뒤 · 파일 순서가 달라도 같은 순서
+  // 🔴 적재 순서 = 원천 순위 정본(`fillOrderOf`) — 수집 시각 최신 먼저 · 모르면 뒤 · 파일 순서가 달라도 같은 순서
   const candidates = fillOrderOf(fileRows)
   const { held, missing } = readHeld(HELD_FILE)
 
