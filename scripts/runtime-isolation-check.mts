@@ -33,8 +33,11 @@ import {
   judgeCheckpointFreshness, judgePromotionFreshness, judgeSlotEvidence, parseSuccessRuns, runIdToMs,
 } from '../src/lib/runtime-evidence'
 import {
-  judgeDeploy, judgeDeployLock, judgeLockRelease, parsePersonaAssetIdentityOutput, runDeploy, type DeployEffects,
+  judgeDeploy, judgeDeployLock, judgeLockRelease, manifestBytesOf, parsePersonaAssetIdentityOutput, runDeploy,
+  type DeployEffects,
 } from '../src/lib/runtime-deploy'
+/** 🔴 배포기가 manifest 를 읽고 쓰는 **실제 함수** — fixture 도 이것을 부른다 */
+import { readManifestFile, writeManifestFile } from './lib/runtime-manifest-file.mjs'
 import { runtimePersonaAssetIdentityOf } from '../src/lib/persona-reference-digest'
 /** 🔴 보관소 이름의 정본 — 배포기와 **같은 상수**를 쓴다. 문자열을 다시 적지 않는다 */
 import { programArguments, rollbackDirOf, sameArgs } from './lib/launchd-install.mjs'
@@ -585,6 +588,11 @@ console.log('\n🔴 배포 행동 fixture (가짜 명령 · 실제 launchctl 0)'
     isolation?: boolean
     rollbackInstall?: boolean
     noPrevManifest?: boolean
+    /**
+     * 🔴 배포 전 manifest 원문 바이트. 기본은 실제 배포기가 쓴 모양(`manifestBytesOf` — 끝 줄바꿈 하나)이다.
+     *    끝 줄바꿈이 없는 원문(손으로 고친 파일 등)도 되돌림이 그대로 복원하는지 이걸로 시험한다.
+     */
+    prevManifestBytes?: string
     /** 🔴 명령 반환값과 실제 상태 변화를 **따로** 정한다 */
     unloadReturns?: Readonly<Record<string, boolean>>
     unloadEffect?: Readonly<Record<string, JobState | 'keep'>>
@@ -711,7 +719,10 @@ console.log('\n🔴 배포 행동 fixture (가짜 명령 · 실제 launchctl 0)'
     worlds.push(dir)
     const manifestFile = join(dir, 'runtime-manifest.json')
     const pinFile = join(dir, 'runtime-pinned-sha')
-    if (f.noPrevManifest !== true) writeFileSync(manifestFile, JSON.stringify({ sha: PREV }), 'utf-8')
+    // 🔴 기본 원문은 실제 배포기가 남기는 바이트처럼 **끝에 줄바꿈이 있다** — 12-15 아침 결함은 이 모양에서만 드러났다
+    if (f.noPrevManifest !== true) {
+      writeFileSync(manifestFile, f.prevManifestBytes ?? `${JSON.stringify({ sha: PREV }, null, 2)}\n`, 'utf-8')
+    }
     writeFileSync(pinFile, `${PREV}\n`, 'utf-8')
 
     const audit = f.audit ?? 'absent'
@@ -950,7 +961,8 @@ console.log('\n🔴 배포 행동 fixture (가짜 명령 · 실제 launchctl 0)'
       },
       isolationGate: () => { rec('isolation-gate'); return f.isolation !== true },
 
-      readManifest: () => (existsSync(manifestFile) ? readFileSync(manifestFile, 'utf-8') : null),
+      // 🔴 manifest 읽기·쓰기는 **배포기의 실제 함수**다 — fixture 가 실제보다 관대하면 줄바꿈 결함을 덮는다
+      readManifest: () => readManifestFile(manifestFile),
       readPin: () => { try { return readFileSync(pinFile, 'utf-8').trim() } catch { return null } },
       writeManifest: (j) => {
         rec('write-manifest')
@@ -959,7 +971,7 @@ console.log('\n🔴 배포 행동 fixture (가짜 명령 · 실제 launchctl 0)'
         if (f.quiesceDrift === 'loaded') state.set(dj, 'loaded')
         if (f.quiesceDrift === 'plist') plists.set(dj, `<plist>${dj}:new:누가 바꿨다</plist>`)
         if (f.quiesceDrift === 'unknown') driftUnknown = true
-        writeFileSync(manifestFile, j, 'utf-8'); return true
+        return writeManifestFile(manifestFile, j)
       },
       removeManifest: () => { rec('remove-manifest'); rmSync(manifestFile, { force: true }); return true },
       writePin: (sha) => { writeFileSync(pinFile, `${sha}\n`, 'utf-8'); return true },
@@ -2589,6 +2601,44 @@ console.log('\n🔴 배포 행동 fixture (가짜 명령 · 실제 launchctl 0)'
     const w2 = makeWorld({ noPrevManifest: true, gateFail: 'gate1' })
     await deploy(w2)
     check('🔴 [G] 게이트 단계에서 실패해도 manifest 는 생기지 않는다', !existsSync(w2.manifestFile))
+  }
+
+  // ── [G-2] 🔴 되돌림은 manifest **원문 바이트 그대로** (2026-12-15 아침 배포 재현) ──
+  //    쓰기 함수가 `${json}\n` 을 붙이던 판은, 끝에 `\n` 이 있는 원문을 되돌리며 `\n\n` 으로 만들었다(553 vs 552바이트).
+  //    그래서 사후 대조가 「manifest 가 이전 값이 아니다」라는 거짓 잔여를 냈다.
+  {
+    // ① 실제 쓰기 함수 — 받은 바이트를 한 글자도 바꾸지 않는다
+    const dir = mkdtempSync(join(tmpdir(), 'soran-manifest-bytes-'))
+    worlds.push(dir)
+    const file = join(dir, 'runtime-manifest.json')
+    const withNl = `${JSON.stringify({ sha: PREV }, null, 2)}\n`
+    const withoutNl = JSON.stringify({ sha: PREV }, null, 2)
+    check('🔴 [G-2] 끝에 \\n 이 있는 원문을 쓰면 파일 바이트가 원문과 같다(\\n\\n 아님)',
+      writeManifestFile(file, withNl) && readFileSync(file, 'utf-8') === withNl && readManifestFile(file) === withNl)
+    check('🔴 [G-2] 끝 줄바꿈이 없는 원문도 그대로 쓴다',
+      writeManifestFile(file, withoutNl) && readFileSync(file, 'utf-8') === withoutNl)
+    // ② 정상 경로의 새 manifest 바이트는 예전과 같다 — 2칸 들여쓴 JSON + 끝 줄바꿈 하나
+    const fresh = {
+      sha: NEXT, deployedAt: '2026-12-15T00:00:00.000Z', gates: ['g'], previousSha: PREV,
+      personaAssets: { referenceDigest: 'a'.repeat(64), supplementDigest: null },
+    }
+    const freshBytes = manifestBytesOf(fresh)
+    check('🟢 [G-2] 새 manifest 바이트는 2칸 JSON + 끝 \\n 하나다',
+      freshBytes === `${JSON.stringify(fresh, null, 2)}\n` && !freshBytes.endsWith('\n\n'))
+    check('🟢 [G-2] 새 manifest 를 쓰면 파일 바이트가 그 바이트 그대로다',
+      writeManifestFile(file, freshBytes) && readFileSync(file, 'utf-8') === freshBytes)
+
+    // ③ 배포가 manifest 를 쓴 **뒤** 실패해 되돌린다 — 끝에 \n 이 있는 원문(실제 배포기가 남기는 모양)
+    for (const [label, bytes] of [['끝 \\n 있음', withNl], ['끝 줄바꿈 없음', withoutNl]] as const) {
+      const w = makeWorld({ prevManifestBytes: bytes, loadFailAt: 1 })
+      const r = await deploy(w)
+      check(`🔴 [G-2] ${label}: 새 manifest 를 쓴 뒤 실패했다`, !r.ok && idx(w, 'write-manifest') >= 0)
+      check(`🔴 [G-2] ${label}: 되돌린 manifest 파일 바이트가 배포 전 원문과 정확히 같다`,
+        readFileSync(w.manifestFile, 'utf-8') === bytes)
+      check(`🔴 [G-2] ${label}: 「manifest 가 이전 값이 아니다」 거짓 잔여가 없다`,
+        !(r.rollback?.residual ?? []).some((x) => x.includes('manifest 가 이전 값이 아니다')))
+      check(`🔴 [G-2] ${label}: 복구가 완전하다`, r.rollback?.complete === true)
+    }
   }
 
   // ── [H] 배포 두 개가 겹친다 · 잠금 소유권 ──
