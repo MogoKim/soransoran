@@ -8,7 +8,10 @@
  *   (`cycle-schedule.ts` 의 `CYCLES`)에 떠서 `collect-sources.ts` 의 카페를 **차례로** 부른다.
  *
  * 🔴 카페마다 수집기 프로세스를 새로 띄운다 — 한 카페가 실패(세션 · 차단 · 오류)해도 다음 카페는 돈다.
- *    실패는 숨기지 않는다: 하나라도 실패하면 exit 1 이다. 이 바퀴의 본문 수는 수집기가 목록을 본 뒤 정한다.
+ *    실패는 숨기지 않는다: 하나라도 실패하면 exit 1 이다.
+ * 🔴 **읽는 수 = 이 바퀴 공개 자리 × k**(S2 ① · `collect-sources.cycleReadTarget`). 실행기가 이 바퀴 R 을 정해
+ *    남은 R 과 아직 안 돈 카페를 env 로 넘기고, 카페가 끝날 때마다 그 카페가 실제로 연 본문(회차 기록 `detailRequests`)만큼 줄인다.
+ *    카페 몫과 후보 · 하루 상한으로 자르는 것은 수집기가 목록을 본 뒤 한다.
  * 🔴 **사람의 바퀴**(12-14) — 카페 순서와 시작 지연(0~2분)을 KST 날짜 · 시각 씨앗으로 정한다(`lib/navercafe-pacing.mts`).
  *    같은 날 같은 바퀴는 같은 값이라 기록으로 되짚을 수 있다. 바퀴 시작 시각 · 순번을 env 로 넘겨 수집기가
  *    읽기 예산(공급 +15분 앞)을 카페마다 나눈다. Safari 는 세션이 하나라 카페는 한 번에 하나다(앞 카페가 닫은 뒤 다음).
@@ -19,10 +22,15 @@
  */
 import { spawnSync } from 'node:child_process'
 
-import { COLLECT_SOURCES, overheadPerCycle, detailCeilingPerDay, ACCOUNT_DAILY_REQUESTS, laneOf, listDailyRequestsOf } from '../src/lib/collect-sources'
-import { CYCLES, cycleLabel } from '../src/lib/cycle-schedule'
 import {
-  CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_STARTED_AT_ENV, cycleSeedOf, seededRandom, shuffledBy, startOffsetMs,
+  COLLECT_SOURCES, overheadPerCycle, detailCeilingPerDay, ACCOUNT_DAILY_REQUESTS, laneOf, listDailyRequestsOf,
+  cycleReadTarget, cycleSeatsOf, detailRequestsSince, kstMinuteOf, READ_SEAT_STAGE, READS_PER_SEAT, sourceIdOf,
+} from '../src/lib/collect-sources'
+import { collapseByRunId } from '../src/lib/collect-run-record'
+import { CYCLES, cycleIndexAt, cycleLabel } from '../src/lib/cycle-schedule'
+import { readRunRecords } from './lib/collect-run-store.mjs'
+import {
+  CAFE_COUNT_ENV, CAFE_INDEX_ENV, CAFES_AFTER_ENV, CYCLE_STARTED_AT_ENV, cycleSeedOf, READ_LEFT_ENV, seededRandom, shuffledBy, startOffsetMs,
 } from './lib/navercafe-pacing.mjs'
 
 const LIVE = process.argv.slice(2).includes('--live')
@@ -36,6 +44,9 @@ for (const s of COLLECT_SOURCES) {
     + ` · 계정 하루 ${s.dailyRequests}건(바퀴당 회원 확인 최대 ${overheadPerCycle(s)} · 본문 상한 ${detailCeilingPerDay(s)}/day)`
     + ` · 로그인 없는 창 목록 하루 ${listDailyRequestsOf(s)}건`)
 }
+console.log(`  읽는 수  바퀴마다 공개 자리 × ${READS_PER_SEAT}(자리 단계 ${READ_SEAT_STAGE}) — `
+  + `${CYCLES.map((c, i) => `${cycleLabel(c.minute)} ${cycleSeatsOf(i)}→${cycleReadTarget(i)}`).join(' · ')}`
+  + ` · 하루 ${CYCLES.reduce((n, _c, i) => n + cycleReadTarget(i), 0)}편`)
 
 if (!LIVE) {
   console.log('\n🟡 dry-run 이다 — 네트워크 0 · DB 0 · 파일 write 0 · 실제로 돌리려면 --live\n')
@@ -47,7 +58,10 @@ const seed = cycleSeedOf(new Date(cycleStartedAt))
 const rand = seededRandom(seed)
 const order = shuffledBy(COLLECT_SOURCES, rand)
 const offset = startOffsetMs(rand)
-console.log(`\n  씨앗 ${seed} (KST) · 순서 ${order.map((s) => s.id).join(' → ')} · 시작 지연 ${Math.round(offset / 1000)}초`)
+const cycleIdx = cycleIndexAt(kstMinuteOf(new Date(cycleStartedAt)))
+let readLeft = cycleIdx === null ? 0 : cycleReadTarget(cycleIdx)
+console.log(`\n  씨앗 ${seed} (KST) · 순서 ${order.map((s) => s.id).join(' → ')} · 시작 지연 ${Math.round(offset / 1000)}초`
+  + ` · 이 바퀴 읽는 수 ${readLeft}(자리 ${cycleIdx === null ? 0 : cycleSeatsOf(cycleIdx)} × ${READS_PER_SEAT})`)
 await new Promise((r) => setTimeout(r, offset))
 
 const failed: string[] = []
@@ -56,8 +70,15 @@ for (const [i, s] of order.entries()) {
   console.log(`\n── ${s.id} 시작 — npx ${args.join(' ')}`)
   const r = spawnSync('npx', args, {
     stdio: 'inherit',
-    env: { ...process.env, [CYCLE_STARTED_AT_ENV]: String(cycleStartedAt), [CAFE_INDEX_ENV]: String(i), [CAFE_COUNT_ENV]: String(order.length) },
+    env: {
+      ...process.env, [CYCLE_STARTED_AT_ENV]: String(cycleStartedAt), [CAFE_INDEX_ENV]: String(i), [CAFE_COUNT_ENV]: String(order.length),
+      [READ_LEFT_ENV]: String(readLeft), [CAFES_AFTER_ENV]: order.slice(i + 1).map((x) => x.id).join(','),
+    },
   })
+  // 🔴 남은 읽는 수는 그 카페가 **실제로 연** 본문만큼 준다 — 덜 읽은 카페의 몫은 뒤 카페에게 간다(실패한 카페도 연 만큼 뺀다)
+  const spent = detailRequestsSince(collapseByRunId(readRunRecords(sourceIdOf(s.id))), cycleStartedAt)
+  readLeft = Math.max(0, readLeft - spent)
+  console.log(`  ▸ ${s.id} 본문 ${spent}편 — 이 바퀴 남은 읽는 수 ${readLeft}`)
   if (r.status !== 0) {
     failed.push(s.id)
     console.log(`\n🟡 ${s.id} 실패 (exit ${String(r.status)}) — 다음 카페는 계속한다`)

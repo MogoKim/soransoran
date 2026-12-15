@@ -24,7 +24,7 @@
  *    이것은 자연화이지 우회가 아니다. UA 위장 · 자동화 표시 숨기기 · IP/계정 바꾸기 · robots 무시는 하지 않는다.
  *
  * 🔴 **원천 한 줄을 돈다.** 카페 · 게시판 · 하루 요청 수는 `src/lib/collect-sources.ts` 의 그 줄이고,
- *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 남은 예산 · 고를 수 있는 글).
+ *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 이 바퀴 공개 자리 × k 가운데 이 카페 몫 · 고를 수 있는 글 · 하루 상한).
  * 🔴 **고르는 한 줄(2026-12-12 A)**: 목록은 로그인 없는 창(`navercafe-list:<cafe>` 장부 · 50줄 쪽 · 후보 창이 덮일 때까지) →
  *    회원 확인 → 댓글 ≥1 · 쓴 지 N 안인 글을 게시 최신순으로 골라 그 순서로 본문을 연다(계정 창 · `pickCandidateOf`).
  *    목록 단계는 `lib/navercafe-list-lane.mts`.
@@ -86,11 +86,13 @@ import {
   BODY_RETRY_MAX, RUN_RECORD_DIR,
 } from './lib/collect-run-store.mjs'
 import {
-  ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf, cyclesAfterMinute, expectedLaterNew, findSource,
+  ACCOUNT_DAILY_REQUESTS, cafeReadShare, candidatesOfCycle, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf, cycleReadTarget,
+  cyclesAfterMinute, findSource,
   inCandidateWindow, kstMinuteOf, laneOf, listSourceIdOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, pickCandidateOf, sourceIdOf,
-  type CollectLane, type GuardSourceId, type ListRowTiming,
+  type CafeId, type CollectLane, type GuardSourceId, type ListRowTiming,
 } from '../src/lib/collect-sources'
 import { ELIGIBILITY_WINDOW_MS } from '../src/lib/source-slot-release'
+import { CYCLES, cycleIndexAt } from '../src/lib/cycle-schedule'
 import { LoginWallStop, openAnonymousPage, openLanePages, runListPhase } from './lib/navercafe-list-lane.mjs'
 import { previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
 import {
@@ -117,7 +119,7 @@ import {
   launchSafari, purgeSessionBackup, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
 } from './lib/safari-browser.mjs'
 import {
-  between, cafeDeadlineMs, cycleDeadlineMs, cycleSlotOf, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
+  between, cafeDeadlineMs, cycleDeadlineMs, cycleSlotOf, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs, readQuotaSlotOf,
 } from './lib/navercafe-pacing.mjs'
 import { budgetOf, describeGuard } from '../src/lib/collect-guard'
 import { validateStageRecoveryReceiptIdentityEnv } from './lib/stage-recovery-intent.mjs'
@@ -346,7 +348,7 @@ async function main() {
       console.log(`  보호장치 ${describeGuard(lg, Date.now())} · 남은 예산 ${budgetOf(lg).remaining}건 (로그인 없는 창 · 403·429 차단기는 두 창이 같이 본다)`)
     }
   }
-  console.log(`  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(${PLANNED_LANE.pageSize}줄 · 쪽에 후보 창 밖 글이 있으면 멈춤) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 후보 수)`)
+  console.log(`  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(${PLANNED_LANE.pageSize}줄 · 쪽에 후보 창 밖 글이 있으면 멈춤) · 본문 수는 목록을 본 뒤 정한다(자리 × k 의 이 카페 몫 · 후보 수 · 하루 상한)`)
   console.log(`  리듬   목록 ${LIST_DWELL_MS[0] / 1000}~${LIST_DWELL_MS[1] / 1000}초 · 글 열기 전 ${OPEN_GAP_MS[0] / 1000}~${OPEN_GAP_MS[1] / 1000}초`
     + ' · 읽은 뒤 글 길이만큼 머묾(바퀴 예산 안 · lib/navercafe-pacing) · 본문 연달아 빔 '
     + `${EMPTY_BODY_STOP}편이면 멈춤 · 브라우저 Safari`)
@@ -711,13 +713,28 @@ async function main() {
     const nowAt = new Date()
     const nowMinute = kstMinuteOf(nowAt)
     const used = readGuard(GUARD_SOURCE, nowAt).requestsToday
+    /**
+     * 🔴 **이 카페 몫**(S2 ①) — 이 바퀴 R(공개 자리 × k)에서 앞 카페가 연 만큼 뺀 남은 R 을 이 카페와 아직 안 돈 카페가
+     *    어제 같은 바퀴 후보 비율로 나눈다. 손 실행(env 없음)은 지금 바퀴 R 을 모든 카페와 나눈다.
+     */
+    const cycleAt = new Date(slot.cycleStartedAtMs ?? nowAt.getTime())
+    const cycleIdx = cycleIndexAt(kstMinuteOf(cycleAt))
+    const readSlot = readQuotaSlotOf(process.env)
+    const readLeft = readSlot?.readLeft ?? (cycleIdx === null ? 0 : cycleReadTarget(cycleIdx))
+    const shareCafes: CafeId[] = [cafe!.id, ...(readSlot?.cafesAfter ?? COLLECT_SOURCES.map((s) => s.id))
+      .filter((id) => id !== CAFE_ID).map((id) => findSource(id)?.id).filter((id): id is CafeId => id !== undefined)]
+    const weights = shareCafes.map((id) => (cycleIdx === null ? null
+      : candidatesOfCycle(cycleHistoryOf(collapseByRunId(readRunRecords(sourceIdOf(id))), cycleAt), CYCLES[cycleIdx]!.minute)))
+    const readShare = cafeReadShare({ readLeft, weights })
     const q = cycleDetailQuota({
       dailyLimit: cafe!.dailyRequests, usedToday: used,
       accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: accountUsedToday(nowAt),
       cyclesAfter: cyclesAfterMinute(nowMinute), overheadPerCycle: overheadPerCycle(cafe!),
-      newCount, expectedLater: expectedLaterNew(cycleHistoryOf(collapseByRunId(readRunRecords(GUARD_SOURCE)), nowAt), nowMinute),
+      newCount, readShare,
     })
-    console.log(`  ▸ 바퀴 몫 ${q.quota}건 — ${q.reason} (오늘 사용 ${used}/${cafe!.dailyRequests} · 남은 바퀴 몫 ${q.reserve})`)
+    console.log(`  ▸ 바퀴 몫 ${q.quota}건 — ${q.reason} (남은 읽는 수 ${readLeft}${readSlot === null ? ' · 손 실행' : ''}`
+      + ` · 어제 같은 바퀴 후보 ${weights.map((w) => (w === null ? '?' : String(w))).join('/')}`
+      + ` · 오늘 사용 ${used}/${cafe!.dailyRequests} · 남은 바퀴 몫 ${q.reserve})`)
 
     const skippedSeen = eligible.filter((r) => doneIds.has(r.sourceArticleId)).length
     const plan = planAutoFetch(

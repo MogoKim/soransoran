@@ -110,6 +110,21 @@ export function fitDwellMs(natural: number, input: { nowMs: number; deadlineMs: 
   return Math.max(DWELL_FLOOR_MS, Math.min(natural, Math.floor(share)))
 }
 
+/**
+ * 🔴 실행기 → 수집기 env(S2 ①) — 이 바퀴 **남은 읽는 수**(R_left · 앞 카페가 실제로 연 본문을 뺀 값)와
+ *    **아직 안 돈 카페 id**(쉼표). 수집기가 이 둘로 이 카페 몫을 정한다(`collect-sources.cafeReadShare`).
+ */
+export const READ_LEFT_ENV = 'SORAN_COLLECT_READ_LEFT'
+export const CAFES_AFTER_ENV = 'SORAN_COLLECT_CAFES_AFTER'
+
+/** env → 읽는 수 자리. 남은 읽는 수가 숫자가 아니면 null — 수집기는 손 실행으로 보고 지금 바퀴 R 을 모든 카페와 나눈다 */
+export function readQuotaSlotOf(env: Record<string, string | undefined>): { readLeft: number; cafesAfter: string[] } | null {
+  const v = env[READ_LEFT_ENV]
+  if (v === undefined || !/^\d+$/.test(v)) return null
+  const cafesAfter = (env[CAFES_AFTER_ENV] ?? '').split(',').map((x) => x.trim()).filter((x) => x.length > 0)
+  return { readLeft: Number(v), cafesAfter }
+}
+
 /** env → 바퀴 자리(숫자가 아니면 손 실행으로 본다) */
 export function cycleSlotOf(env: Record<string, string | undefined>): { cycleStartedAtMs: number | null; cafeIndex: number; cafeCount: number } {
   const n = (v: string | undefined): number | null => (v !== undefined && /^\d+$/.test(v) ? Number(v) : null)

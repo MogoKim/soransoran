@@ -100,7 +100,7 @@ export type CollectRunRecord = {
   newUniqueThinRows: number
   /**
    * 🔴 **이 바퀴의 후보 수** — 고르는 한 줄(`pickCandidateOf`)을 지난 아직 안 연 글(2026-12-12 A).
-   *    다음 날 같은 바퀴의 몫을 정하는 근거다(`expectedLaterNew`). 옛 기록에는 없다 — 모르면 없는 것이다.
+   *    다음 날 같은 바퀴에서 카페 사이 몫을 나누는 비율이다(`collect-sources.candidatesOfCycle`). 옛 기록에는 없다 — 모르면 없는 것이다.
    *    🔴 A 전 판의 `newSincePrevious`(앞 바퀴 뒤 새 글)와 단위가 다르다 — 그 칸을 읽지 않는다(섞으면 바꾼 첫날 몫이 한 바퀴로 쏠린다).
    */
   candidateCount?: number | null
