@@ -18,8 +18,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
-  ciStateOf, deployWindow, EXIT, FIRST_APPLY_NIGHT_KST, judgeApplyNight, minuteLabel, nextTickGap, nightDateOf, parseNightArgs,
-  prNumberOf, type BranchMeasure, type CiRun, type NightArgs, type NightReport,
+  CATCHUP_TICK_LABELS, ciStateOf, deployWindow, EXIT, FIRST_APPLY_NIGHT_KST, judgeApplyNight, judgeQuiet, minuteLabel, nextTickGap, nightDateOf,
+  parseNightArgs, prNumberOf, QUIET_CATCHUP_GAP_SEC, QUIET_MIN_GAP_SEC, type BranchMeasure, type Slot, type CiRun, type NightArgs, type NightReport,
 } from '../src/lib/night-deploy'
 import {
   installChanges, parseInstallPlan, readState, runNight, stateDirOf, stateFileOf,
@@ -100,7 +100,7 @@ function makeWorld(opts: { contractBump?: boolean; prisma?: boolean; lastMergeUp
   const agentDir = join(base, 'LaunchAgents')
   mkdirSync(agentDir)
   // 예약: 발행 10분마다 · 댓글 :07/:27/:47 · 공급 22:35 · 간격 job 60초(달력 없음)
-  writeFileSync(join(agentDir, 'com.soransoran.original-post-runner.plist'), plistOf('com.soransoran.original-post-runner', Array.from({ length: 144 }, (_, i) => [Math.floor(i / 6), (i % 6) * 10] as [number, number])))
+  writeFileSync(join(agentDir, 'com.soransoran.original-post-runner.plist'), plistOf('com.soransoran.original-post-runner', Array.from({ length: 288 }, (_, i) => [Math.floor(i / 12), (i % 12) * 5] as [number, number])))
   writeFileSync(join(agentDir, 'com.soransoran.persona-comment-runner.plist'), plistOf('com.soransoran.persona-comment-runner', Array.from({ length: 72 }, (_, i) => [Math.floor(i / 3), 7 + (i % 3) * 20] as [number, number])))
   writeFileSync(join(agentDir, 'com.soransoran.supply-process.plist'), plistOf('com.soransoran.supply-process', [[22, 35]]))
   writeFileSync(join(agentDir, `${INTERVAL_JOB}.plist`), plistOf(INTERVAL_JOB, []))
@@ -213,6 +213,45 @@ try {
     && ciStateOf([run(1, 's', 'completed', 'success', '2026-12-10T10:00:00Z'), run(2, 's', 'completed', 'cancelled', '2026-12-10T11:00:00Z')]).state === 'green')
   check('다음 회차 — 정각 직후 90초 안은 0초(11-28 경계)', nextTickGap([{ label: 'p', hour: 23, minute: 20 }], 23 * 3600 + 20 * 60 + 3)?.gapSec === 0)
   check('다음 회차 — 자정 넘어 이어 센다', nextTickGap([{ label: 'c', hour: 1, minute: 0 }], 23 * 3600 + 50 * 60)?.gapSec === 70 * 60)
+  {
+    // ── 틈은 job 종류로 가른다(12-14 밤 NOGO) ──
+    const q = (gap: number, catchUp: number | null) => judgeQuiet({
+      running: [], missing: [], pendingFirstComments: 0,
+      gap: { gapSec: gap, who: 'navercafe-collect' }, catchUpGap: catchUp === null ? null : { gapSec: catchUp, who: 'original-post-runner' },
+    }, true)
+    check('틈 — 시각 job 6분 · 따라잡는 job 150초면 통과', q(QUIET_MIN_GAP_SEC, QUIET_CATCHUP_GAP_SEC).ok)
+    check('🔴 틈 — 따라잡는 job 이 150초 안이면 아니다(배포기가 job 을 내리기 전에 회차가 뜬다)', !q(QUIET_MIN_GAP_SEC, QUIET_CATCHUP_GAP_SEC - 1).ok)
+    check('🔴 틈 — 시각 job 이 6분 안이면 아니다(수집 · 공급 · 결정 회차를 놓친다)', !q(QUIET_MIN_GAP_SEC - 1, 10_000).ok)
+    check('틈 — 설치된 따라잡는 job 이 없으면 그 조건은 없다', q(QUIET_MIN_GAP_SEC, null).ok)
+    // 따라잡는 job 목록 = 템플릿 label 대조는 `runtime-isolation-check` ⑧ 에 있다(템플릿 의존이 깊어 이 검사의 변이 사본에 넣지 않는다)
+    check('따라잡는 job 목록 — 발행 · 감사 · 댓글 셋', CATCHUP_TICK_LABELS.length === 3 && CATCHUP_TICK_LABELS.includes('original-post-runner'))
+    // 🔴 12-14 호스트 설치본 예약표 그대로 — 하루 30초 칸마다 판정을 재 본다
+    const at = (label: string, hm: [number, number][]): Slot[] => hm.map(([hour, minute]) => ({ label, hour, minute }))
+    const every = (step: number, offset = 0): [number, number][] => Array.from({ length: 1440 / step }, (_, i) => [Math.floor((i * step + offset) / 60), (i * step + offset) % 60] as [number, number])
+    const cycles: [number, number][] = [[1, 0], [4, 0], [6, 30], [8, 20], [10, 0], [11, 20], [12, 20], [13, 20], [15, 20], [17, 20], [18, 20], [20, 20], [22, 20], [23, 50]]
+    const strict = [
+      ...at('navercafe-collect', cycles),
+      ...at('supply-process', [[1, 15], [4, 15], [6, 45], [8, 35], [10, 15], [11, 35], [12, 35], [13, 35], [15, 35], [17, 35], [18, 35], [20, 35], [22, 35], [0, 5]]),
+      ...at('stage-controller', [[2, 50], [3, 10], [3, 30], [3, 45], [3, 48]]),
+    ]
+    const catchUp = [...at('original-post-runner', every(5)), ...at('auto-ready-audit', every(30, 10)), ...at('persona-comment-runner', every(20, 7))]
+    const win = deployWindow()
+    let oldPass = 0
+    let newPass = 0
+    let inWin = 0
+    let unsafe = 0
+    for (let t = 0; t < 86400; t += 30) {
+      if ((nextTickGap([...strict, ...catchUp], t)?.gapSec ?? 0) >= QUIET_MIN_GAP_SEC) oldPass += 1
+      const ok = q(nextTickGap(strict, t)!.gapSec, nextTickGap(catchUp, t)!.gapSec).ok
+      if (!ok) continue
+      newPass += 1
+      if (t >= win.start * 60 && t < win.end * 60) inWin += 1
+      if (strict.some((s) => { const d = ((s.hour * 60 + s.minute) * 60 - t + 86400) % 86400; return d < QUIET_MIN_GAP_SEC })) unsafe += 1
+    }
+    check('🔴 5분 발행 예약표에서 옛 규칙(모든 job 6분)은 하루 한 번도 통과하지 못한다 — 12-14 밤 NOGO 재현', oldPass === 0, `${oldPass}`)
+    check('🔴 새 규칙은 배포 창 안에 틈이 있다', inWin > 0, `창 ${inWin} · 하루 ${newPass}`)
+    check('🔴 새 규칙이 통과한 칸 어디에도 시각 job 회차가 6분 안에 없다', unsafe === 0, `${unsafe}`)
+  }
   check('인자 — PR 없음 · 모르는 갈래 · 모르는 인자 거절', !parseNightArgs(['--plan']).ok && !parseNightArgs(['--plan', '--prs=1', '--expect=css']).ok && !parseNightArgs(['--plan', '--prs=1', '--force']).ok)
   {
     const plan = parseInstallPlan(INSTALL_PLAN_OK.replace(`${'com.soransoran.persona-comment-runner'.padEnd(42)} 최신`, `${'com.soransoran.persona-comment-runner'.padEnd(42)} 교체`))

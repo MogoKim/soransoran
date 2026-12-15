@@ -263,10 +263,24 @@ export function judgeBranches(computed: Readonly<Record<Branch, BranchMeasure>>,
 }
 
 // ─────────────────────────────────────────────────────────
-// 틈 — 쓰기 job 전부 쉼 · 다음 달력 회차까지 6분 · 첫 댓글 대기 0 (옛 common.sh:190-217)
+// 틈 — 쓰기 job 전부 쉼 · 다음 달력 회차(job 종류별) · 첫 댓글 대기 0 (옛 common.sh:190-217)
 // ─────────────────────────────────────────────────────────
-/** 배포 앞 틈 — 옛 run-deploy.sh:70 `wait_quiet DEPLOY_LABELS 360` */
+/**
+ * 🔴 **틈은 job 종류로 가른다** (2026-12-14 밤 NOGO 고침).
+ *    옛 판은 모든 달력 job 의 다음 회차 ≥ 360s 였다(30분 · 10분 발행 시절). 12-12 설치로 발행이 5분(288)이 된 뒤
+ *    그 순간은 하루 어디에도 없다 — 12-14 밤 배포 래퍼가 22:46~23:50 내내 기다리다 NOGO 했다(쓰기 0).
+ *    배포기는 apply 직전 「도는 회차 0」을 다시 재고 job 을 전부 내린 뒤 교체한다(`runtime-deploy.ts` pre-unload-recheck) —
+ *    교체 중 끼어들기는 없다. 틈이 지킬 것은 「내려가 있는 동안 지나간 회차」뿐이다.
+ *    · 시각 job(수집 · 공급 · 결정) — 놓치면 그 바퀴 · 그날 결정이 빈다 → 다음 회차 ≥ `QUIET_MIN_GAP_SEC`
+ *    · 따라잡는 job(`CATCHUP_TICK_LABELS`) — 놓친 회차를 다음 회차가 메운다(발행 catch-up · 감사 멱등 · 첫 댓글은 대기 0 이 따로 지킨다)
+ *      → 다음 회차가 배포기가 job 을 내리기까지보다 넉넉히 뒤면 된다 → `QUIET_CATCHUP_GAP_SEC`
+ */
+/** 시각 job 의 다음 회차까지 — 12-12 apply 실측 3분 22초 + 여유 (옛 run-deploy.sh:70 `wait_quiet DEPLOY_LABELS 360`) */
 export const QUIET_MIN_GAP_SEC = 360
+/** 따라잡는 job 의 다음 회차까지 — 배포기 시작 → job 내림(12-14 stage 실측 50초)의 3배 · 90초 방금-지남 아래 5분 주기 최대 210s */
+export const QUIET_CATCHUP_GAP_SEC = 150
+/** 🔴 따라잡는 job(접두사 뺀 label) — 템플릿 상수와 같은지 `night-deploy-check` 가 본다 */
+export const CATCHUP_TICK_LABELS: readonly string[] = ['original-post-runner', 'auto-ready-audit', 'persona-comment-runner']
 /** 정각 직후 이 초 안의 회차는 「방금 떴거나 뜨는 중」 — 옛 common.sh:47 (11-28 23:20:03 경계 사고) */
 export const JUST_FIRED_SEC = 90
 export type Slot = { label: string; hour: number; minute: number }
@@ -288,21 +302,28 @@ export type QuietInput = {
   running: readonly string[] | null
   /** 빠진(unloaded) job */
   missing: readonly string[]
+  /** 시각 job 의 다음 회차 · null = 예약표를 못 읽음(fail-closed) */
   gap: { gapSec: number; who: string } | null
+  /** 따라잡는 job 의 다음 회차 · null = 설치된 따라잡는 job 이 없다(지킬 회차 없음) */
+  catchUpGap: { gapSec: number; who: string } | null
   /** 첫 댓글 대기(판정 창 안 · 댓글 0 Persona 글 수) · null = 못 읽음 */
   pendingFirstComments: number | null
 }
 export function judgeQuiet(q: QuietInput, blocking: boolean): Check {
-  const name = '쓰기 틈(job 쉼 · 다음 회차 6분 · 첫 댓글 대기 0)'
+  const name = `쓰기 틈(job 쉼 · 시각 job ${QUIET_MIN_GAP_SEC / 60}분 · 따라잡는 job ${QUIET_CATCHUP_GAP_SEC}초 · 첫 댓글 대기 0)`
   const ref = 'common.sh:190-217 wait_quiet · run-deploy.sh:70-71'
   if (q.running === null) return fail('E12', name, 'QUIET_UNREADABLE', 'launchctl 판독 실패 — fail-closed', ref, blocking)
   if (q.missing.length > 0) return fail('E12', name, 'JOB_MISSING', `빠진 job ${q.missing.join(' · ')}`, ref, blocking)
   if (q.running.length > 0) return fail('E12', name, 'JOB_RUNNING', `도는 job ${q.running.join(' · ')}`, ref, blocking)
   if (q.gap === null) return fail('E12', name, 'TICK_UNREADABLE', '설치본 예약표를 읽지 못했다 — fail-closed', ref, blocking)
-  if (q.gap.gapSec < QUIET_MIN_GAP_SEC) return fail('E12', name, 'NEXT_TICK_CLOSE', `다음 회차 ${q.gap.who} 까지 ${q.gap.gapSec}s < ${QUIET_MIN_GAP_SEC}s`, ref, blocking)
+  if (q.gap.gapSec < QUIET_MIN_GAP_SEC) return fail('E12', name, 'NEXT_TICK_CLOSE', `시각 job ${q.gap.who} 까지 ${q.gap.gapSec}s < ${QUIET_MIN_GAP_SEC}s`, ref, blocking)
+  if (q.catchUpGap !== null && q.catchUpGap.gapSec < QUIET_CATCHUP_GAP_SEC) {
+    return fail('E12', name, 'NEXT_TICK_CLOSE', `따라잡는 job ${q.catchUpGap.who} 까지 ${q.catchUpGap.gapSec}s < ${QUIET_CATCHUP_GAP_SEC}s`, ref, blocking)
+  }
   if (q.pendingFirstComments === null) return fail('E12', name, 'PENDING_UNREADABLE', '첫 댓글 대기를 읽지 못했다 — fail-closed', ref, blocking)
   if (q.pendingFirstComments > 0) return fail('E12', name, 'FIRST_COMMENT_PENDING', `첫 댓글 대기 ${q.pendingFirstComments}`, ref, blocking)
-  return pass('E12', name, `다음 회차 ${q.gap.who} 까지 ${q.gap.gapSec}s · 첫 댓글 대기 0`, ref, blocking)
+  const catchUp = q.catchUpGap === null ? '따라잡는 job 없음' : `따라잡는 job ${q.catchUpGap.who} 까지 ${q.catchUpGap.gapSec}s`
+  return pass('E12', name, `시각 job ${q.gap.who} 까지 ${q.gap.gapSec}s · ${catchUp} · 첫 댓글 대기 0`, ref, blocking)
 }
 
 // ─────────────────────────────────────────────────────────

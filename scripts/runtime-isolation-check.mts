@@ -44,6 +44,8 @@ import { PUBLISH_RUNNER_LABEL } from './lib/original-post-runner-template'
 /** 🔴 감사 러너 label · 렌더 입력 형식의 정본 */
 import { AUDIT_RUNNER_LABEL } from './lib/auto-ready-audit-template'
 import { COMMENT_RUNNER_LABEL } from './lib/persona-comment-runner-template'
+/** 🔴 배포 틈에서 따라잡는 job 목록의 정본 — 템플릿 label 과 대조한다 */
+import { CATCHUP_TICK_LABELS } from '../src/lib/night-deploy'
 import { OPS_SHADOW_OBSERVER_LABEL, RUNNER_RECOVER_LABEL, STAGE_CONTROLLER_LABEL } from './lib/ops-loop-templates'
 /** 🔴 배포기가 잠시 멈출 job 목록의 정본 — 배포기와 **같은 상수** */
 import { DEPLOY_QUIESCE_JOBS, DEPLOY_QUIESCE_READER_JOBS, DEPLOY_QUIESCE_WRITER_JOBS } from './lib/runtime-quiesce-jobs'
@@ -1711,6 +1713,10 @@ console.log('\n🔴 배포 행동 fixture (가짜 명령 · 실제 launchctl 0)'
     check('🔴 [Q] 🔴 **발행 러너를 RUNTIME_JOBS 에 넣지 않았다**',
       !RUNTIME_JOBS.includes(PUBLISH_RUNNER_LABEL) && RUNTIME_JOBS.length === 2)
     check('🔴 [Q] 🔴 **퇴역 job 으로 취급하지 않는다**', !RETIRED_JOBS.includes(PUBLISH_RUNNER_LABEL))
+    // 🔴 12-14 밤 NOGO — 배포 틈의 「따라잡는 job」은 발행 · 감사 · 댓글 템플릿 label 그대로다(`src/lib/night-deploy.ts` CATCHUP_TICK_LABELS)
+    check('🔴 [Q] 배포 틈의 따라잡는 job = 발행 · 감사 · 댓글 템플릿 label',
+      [PUBLISH_RUNNER_LABEL, AUDIT_RUNNER_LABEL, COMMENT_RUNNER_LABEL].map((l) => l.replace(/^com\.soransoran\./, '')).sort().join(',')
+        === [...CATCHUP_TICK_LABELS].sort().join(','))
     check('🔴 [Q] 🔴 **활성화 스위치를 요구하지 않는다**',
       !Object.keys(JOB_ENV_REQUIREMENTS).includes(PUBLISH_RUNNER_LABEL))
     check('🔴 [Q] 🔴 **label 을 새로 적지 않고 정본을 쓴다**', (() => {
