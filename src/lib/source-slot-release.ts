@@ -54,7 +54,7 @@ const HOUR_MS = 3_600_000
  *    수집(목록 후보 · `micro-seed-collect-navercafe`) · 슬롯 판정(`judgeSlotRelease`) · 이월 셈(`carryLoadableAt`) ·
  *    이월 기한(`CARRY_OVER_LOOKBACK_MS`) · 큐 읽기 범위(`queueReadFromOf`)가 이 값 하나를 `withinEligibilityWindow` 로 읽는다.
  *    시계 시각은 게시 시각의 어린 끝이다(`postedSpanOf`). 🔴 한도를 바꾸는 일은 이 한 자리다 — 부르는 쪽이 숫자를 다시 적지 않는다.
- *    TODO(메인): N₀ = 12-06~12 게시→공개 p95
+ *    N = 6h — 2026-12-06~12 공개 295편의 게시→공개 p95 6.18h(중앙 2.85h · 6h 안 95%) · 2026-12-15 운영 DB 읽기 전용 측정.
  */
 export const ELIGIBILITY_WINDOW_MS = 6 * HOUR_MS
 
