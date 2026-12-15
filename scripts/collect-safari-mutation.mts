@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **Safari 수집 변이 하네스**(12-14 S1 · 12-15 S2 세션 되쓰기) — 방어 하나를 지운 판마다 `collect-safari-check` 가 FAIL 해야 한다.
+ * 🔴 **Safari 수집 변이 하네스**(12-14 S1 · 12-15 S2 세션 되쓰기 · 바퀴 마감) — 방어 하나를 지운 판마다 `collect-safari-check` 가 FAIL 해야 한다.
  *    살아남는 변이는 죽은 방어다. 지점을 못 찾은 변이(무효)도 실패다 — 겨냥 문자열이 0곳이면 그 방어는 아무도 지키지 않는다.
  *    파일을 제자리에서 바꾸므로 🔴 이 하네스가 도는 동안 같은 worktree 에서 다른 검사를 돌리지 않는다. 끝나면 원본 해시를 복원 · 확인한다.
  */
@@ -18,6 +18,7 @@ const F = {
   store: 'scripts/lib/collect-guard-store.mts',
   collector: 'scripts/micro-seed-collect-navercafe.mts',
   runner: 'scripts/micro-seed-navercafe-run.mts',
+  lib: 'scripts/lib/micro-seed-navercafe.mts',
 }
 const CHECK = 'scripts/collect-safari-check.mts'
 type Edit = { file: string; find: string; replace: string }
@@ -69,6 +70,13 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '되쓰기 — 하루 지난 사본을 지우지 않음', edits: [{ file: F.adapter, find: "  if (now.getTime() - mtimeMs <= SESSION_BACKUP_KEEP_MS) return 'kept'", replace: "  return 'kept'" }] },
   { name: '되쓰기 — 비정상 종료 회차도 되씀(닫을 때 바로 씀)', edits: [{ file: F.collector, find: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n', replace: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n      if (freshAccountCookies !== null && sessionPath !== null) writeBackSession(sessionPath, freshAccountCookies, new Date())\n' }] },
   { name: '되쓰기 — 수집기가 사본 정리를 부르지 않음', edits: [{ file: F.collector, find: "      if (purgeSessionBackup(sessionPath, new Date()) === 'removed')", replace: '      if ((false as boolean))' }] },
+  // ⑧ 바퀴 마감 하나(S2 ⑤)
+  { name: '마감 — 상세 단계가 바퀴 마감을 안 봄', edits: [{ file: F.collector, find: '      if (Date.now() > readUntilMs) {', replace: '      if ((false as boolean)) {' }] },
+  { name: '마감 — 마감에 그 자리에서 던짐(읽은 글 버림)', edits: [{ file: F.collector, find: '        detailStop = new Error(`실행 timeout — 바퀴 마감', replace: '        throw new Error(`실행 timeout — 바퀴 마감' }] },
+  { name: '마감 — 카페마다 지금부터 새 시계(옛 카페당 timeout)', edits: [{ file: F.collector, find: 'const readUntilMs = cycleDeadlineMs({ nowMs: Date.now(), cycleStartedAtMs: slot.cycleStartedAtMs })', replace: 'const readUntilMs = cycleDeadlineMs({ nowMs: Date.now(), cycleStartedAtMs: null })' }] },
+  { name: '마감 — 목록 단계가 다른 시계를 봄', edits: [{ file: F.collector, find: 'timedOut: () => Date.now() > readUntilMs,', replace: 'timedOut: () => Date.now() > readUntilMs + 150_000,' }] },
+  { name: '마감 — 헬퍼가 바퀴 시작을 무시', edits: [{ file: F.pacing, find: '  return (input.cycleStartedAtMs ?? input.nowMs) + CYCLE_READ_BUDGET_MS', replace: '  return input.nowMs + CYCLE_READ_BUDGET_MS' }] },
+  { name: '마감 — 락 TTL 이 마무리 여유를 잃음', edits: [{ file: F.lib, find: 'export const LOCK_MAX_AGE_MS = 2 * CYCLE_READ_BUDGET_MS + 5 * 60_000', replace: 'export const LOCK_MAX_AGE_MS = 2 * CYCLE_READ_BUDGET_MS' }] },
 ]
 
 const sha = (f: string): string => createHash('sha256').update(readFileSync(join(ROOT, f))).digest('hex')

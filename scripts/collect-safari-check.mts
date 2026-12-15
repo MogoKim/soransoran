@@ -18,7 +18,7 @@ import {
   webDriverCookieOf, writeBackSession, type StorageCookie, type WebDriverCookie,
 } from './lib/safari-browser.mjs'
 import {
-  CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_READ_BUDGET_MS, CYCLE_STARTED_AT_ENV, cafeDeadlineMs, cycleSeedOf, cycleSlotOf,
+  CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_READ_BUDGET_MS, CYCLE_STARTED_AT_ENV, cafeDeadlineMs, cycleDeadlineMs, cycleSeedOf, cycleSlotOf,
   DWELL_FLOOR_MS, DWELL_JITTER, DWELL_MAX_MS, DWELL_MIN_MS, fitDwellMs, readDwellMs, seededRandom, shuffledBy,
   START_OFFSET_MAX_MS, startOffsetMs,
 } from './lib/navercafe-pacing.mjs'
@@ -116,6 +116,27 @@ check('실행기 env 를 그대로 읽는다', (() => {
   const s = cycleSlotOf({ [CYCLE_STARTED_AT_ENV]: '1000', [CAFE_INDEX_ENV]: '2', [CAFE_COUNT_ENV]: '4' })
   return s.cycleStartedAtMs === 1000 && s.cafeIndex === 2 && s.cafeCount === 4
 })())
+// 🔴 S2 ⑤ — 실행 시계는 바퀴 마감 하나다(옛 카페당 15분 timeout 지움)
+check('바퀴 마감 = 바퀴 시작 + 예산(손 실행은 지금 + 예산)',
+  cycleDeadlineMs({ nowMs: 9_000, cycleStartedAtMs: 1_000 }) === 1_000 + CYCLE_READ_BUDGET_MS
+  && cycleDeadlineMs({ nowMs: 9_000, cycleStartedAtMs: null }) === 9_000 + CYCLE_READ_BUDGET_MS)
+check('🔴 마지막 카페 몫의 끝 = 바퀴 마감(두 시계가 어긋나지 않는다)',
+  cafeDeadlineMs({ nowMs: 5_000, cycleStartedAtMs: 1_000, cafeIndex: 3, cafeCount: 4 })
+    === cycleDeadlineMs({ nowMs: 5_000, cycleStartedAtMs: 1_000 }))
+{
+  const collector = text('scripts/micro-seed-collect-navercafe.mts')
+  const detailLoop = collector.slice(collector.indexOf('for (const [idx, id] of plan.picked.entries())'))
+  check('🔴 수집기 실행 시계는 바퀴 마감 하나다(카페당 timeout 상수가 없다)',
+    /const readUntilMs = cycleDeadlineMs\(\{ nowMs: Date\.now\(\), cycleStartedAtMs: slot\.cycleStartedAtMs \}\)/.test(collector)
+    && !/RUN_TIMEOUT_MS/.test(collector) && !/RUN_TIMEOUT_MS/.test(text('scripts/lib/micro-seed-navercafe.mts')))
+  check('🔴 목록 단계도 같은 마감을 본다', /timedOut: \(\) => Date\.now\(\) > readUntilMs,/.test(collector))
+  check('🔴 상세 단계 — 마감이 지나면 새 글을 열지 않고 읽은 글을 남긴다(던지지 않고 멈춘 뒤 끝에서 던진다)',
+    /^\s*for \(const \[idx, id\] of plan\.picked\.entries\(\)\) \{\n\s*if \(Date\.now\(\) > readUntilMs\) \{\n(\s*\/\/.*\n)?\s*detailStop = new Error\(`실행 timeout[^\n]*\n[^\n]*\n\s*break\n/m.test(collector)
+    && detailLoop.indexOf('if (Date.now() > readUntilMs)') < detailLoop.indexOf('detailRequests += 1'))
+  check('🔴 락 TTL 은 바퀴 예산에서 끌어낸 30분이다',
+    /export const LOCK_MAX_AGE_MS = 2 \* CYCLE_READ_BUDGET_MS \+ 5 \* 60_000/.test(text('scripts/lib/micro-seed-navercafe.mts'))
+    && 2 * CYCLE_READ_BUDGET_MS + 5 * 60_000 === 30 * 60_000)
+}
 const seedA = cycleSeedOf(new Date(Date.UTC(2026, 11, 14, 13, 20)))
 check('바퀴 씨앗은 KST 날짜 · 시각', seedA === '2026-12-14T22:20')
 const a1 = seededRandom(seedA)

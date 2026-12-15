@@ -15,7 +15,11 @@
  * 🔴 이것은 자연화이지 우회가 아니다. 요청 수 · 하루 상한 · 차단기는 그대로다(늘리지 않는다).
  */
 
-/** 🔴 바퀴 시작(실행기 시작)부터 읽기를 끝낼 시각 — 공급 +15분 앞 2.5분 여유. 시작 지연도 이 안이다 */
+/**
+ * 🔴 바퀴 시작(실행기 시작)부터 읽기를 끝낼 시각 — 공급 +15분 앞 2.5분 여유. 시작 지연도 이 안이다.
+ * 🔴 **시계는 이것 하나다**(S2 ⑤ · 2026-12-15 — 옛 카페당 15분 실행 timeout 상수를 지웠다): 바퀴 마감(`cycleDeadlineMs`)이
+ *    머묾을 맞추는 카페 몫 · 목록 · 본문을 새로 여는 마감 · 락 TTL(`LOCK_MAX_AGE_MS`) · 복구 손 실행 한도가 전부 이 값에서 나온다.
+ */
 export const CYCLE_READ_BUDGET_MS = 12.5 * 60_000
 /** 바퀴 시작 지연 상한 — 날짜 · 바퀴 씨앗으로 0~2분 */
 export const START_OFFSET_MAX_MS = 2 * 60_000
@@ -80,12 +84,19 @@ export function readDwellMs(chars: number, rand: () => number): number {
 }
 
 /**
- * 🔴 이 카페가 읽기를 끝낼 시각 — 바퀴 예산의 남은 몫을 **남은 카페 수로 나눈다**(앞 카페가 늦으면 뒤 카페 몫이 준다).
- *    env 가 없으면(손으로 한 카페만 돌림) 지금부터 바퀴 예산 전부다.
+ * 🔴 **바퀴 마감 시각** — 바퀴 시작 + 읽기 예산. 이 시각이 지나면 목록 · 본문을 새로 열지 않는다(읽은 글은 남긴다).
+ *    env 가 없으면(손 실행 · 복구 수집) 지금부터 바퀴 예산 전부다.
+ */
+export function cycleDeadlineMs(input: { nowMs: number; cycleStartedAtMs: number | null }): number {
+  return (input.cycleStartedAtMs ?? input.nowMs) + CYCLE_READ_BUDGET_MS
+}
+
+/**
+ * 🔴 이 카페가 읽기를 끝낼 시각 — 바퀴 마감까지 남은 몫을 **남은 카페 수로 나눈다**(앞 카페가 늦으면 뒤 카페 몫이 준다).
+ *    머묾을 맞추는 데만 쓴다(`fitDwellMs`) — 새 요청을 멈추는 선은 바퀴 마감 하나다.
  */
 export function cafeDeadlineMs(input: { nowMs: number; cycleStartedAtMs: number | null; cafeIndex: number; cafeCount: number }): number {
-  const start = input.cycleStartedAtMs ?? input.nowMs
-  const end = start + CYCLE_READ_BUDGET_MS
+  const end = cycleDeadlineMs(input)
   const left = Math.max(1, input.cafeCount - input.cafeIndex)
   return input.nowMs + Math.max(0, end - input.nowMs) / left
 }

@@ -19,7 +19,8 @@
  * 🔴 **이미지를 가져오지 않는다.** 텍스트만 남긴다.
  *
  * 🔴 **사람 속도로 읽는다**(12-14) — 글을 연 뒤 글 길이만큼 머문다(초당 10자 · 20~90초). 바퀴 예산(공급 +15분 앞) 안에서만
- *    늘리고, 모자라면 머묾을 줄인다 — 글을 버리지 않는다(`lib/navercafe-pacing.mts`). 카페 순서 · 시작 지연은 실행기가 날짜 씨앗으로 정한다.
+ *    늘리고, 모자라면 머묾을 줄인다 — 글을 버리지 않는다(`lib/navercafe-pacing.mts`). 바퀴 마감(시작 + 예산 · 실행 시계 하나)이
+ *    지나면 새 글을 열지 않는다 — 읽은 글은 남기고, 남은 고른 글은 다음 바퀴가 다시 본다. 카페 순서 · 시작 지연은 실행기가 날짜 씨앗으로 정한다.
  *    이것은 자연화이지 우회가 아니다. UA 위장 · 자동화 표시 숨기기 · IP/계정 바꾸기 · robots 무시는 하지 않는다.
  *
  * 🔴 **원천 한 줄을 돈다.** 카페 · 게시판 · 하루 요청 수는 `src/lib/collect-sources.ts` 의 그 줄이고,
@@ -39,7 +40,7 @@
  *   dry-run 기본     --live 가 없으면 브라우저를 열지 않는다
  *   kill switch      SORAN_NAVERCAFE_COLLECT_ENABLED=true 가 아니면 --live 가 무시된다
  *   전용 세션        SORAN_NAVERCAFE_SESSION_PATH · 🔴 우나어 세션 재사용은 코드가 막는다
- *   락파일           /tmp/soransoran-navercafe.lock · TTL 30분 > 실행 timeout 15분
+ *   락파일           /tmp/soransoran-navercafe.lock · TTL 30분(바퀴 예산 두 배 + 5분) > 바퀴 마감(시작 + 12.5분)
  *   하루 상한        카페마다 · 수집 계정 전체(`ACCOUNT_DAILY_REQUESTS`) — 보호장치가 요청마다 본다
  *
  * 사용법
@@ -66,7 +67,7 @@ import {
   pickArticleImageCount, ARTICLE_IMAGE_SELECTOR, ARTICLE_STICKER_SCOPE,
   judgeSession, parseArticleId, judgeStorageStateShape,
   ARTICLE_URL,
-  LOCK_PATH, LOCK_MAX_AGE_MS, RUN_TIMEOUT_MS,
+  LOCK_PATH, LOCK_MAX_AGE_MS,
   SESSION_PATH_ENV, KILL_SWITCH_ENV,
   normalizeCount,
   safeFrameLabel, diagnoseEmptyList, summarizeProbes, judgeLockRelease, type FrameProbe,
@@ -116,7 +117,7 @@ import {
   launchSafari, purgeSessionBackup, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
 } from './lib/safari-browser.mjs'
 import {
-  between, cafeDeadlineMs, cycleSlotOf, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
+  between, cafeDeadlineMs, cycleDeadlineMs, cycleSlotOf, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
 } from './lib/navercafe-pacing.mjs'
 import { budgetOf, describeGuard } from '../src/lib/collect-guard'
 import { validateStageRecoveryReceiptIdentityEnv } from './lib/stage-recovery-intent.mjs'
@@ -565,7 +566,7 @@ async function main() {
   }
 
   /**
-   * 🔴 **원자적으로 잡는다.** TTL(30분) > 실행 timeout(15분) —
+   * 🔴 **원자적으로 잡는다.** TTL(30분) > 바퀴 마감(시작 + 12.5분 · `cycleDeadlineMs`) —
    *    짧으면 아직 도는 작업을 죽은 것으로 본다.
    *    `exists → stat → append` 방식은 셋 사이에 끼어들 틈이 있었다.
    */
@@ -592,7 +593,6 @@ async function main() {
 
   console.log(`  🔴 실제 수집 · run ${RUN_ID}`)
   console.log(`     목록 ${OUT_LIST}\n`)
-  const started = Date.now()
   const collected: CollectedCandidate[] = []
   /** 🔴 본문 칸의 사진 수 — 글 id 별(모르면 null). 분류 · 얇은 행이 같은 값을 받는다 */
   const imagesById = new Map<string, number | null>()
@@ -611,6 +611,8 @@ async function main() {
   let freshAccountCookies: WebDriverCookie[] | null = null
   /** 🔴 바퀴 예산 — 실행기가 넘긴 바퀴 시작 시각 · 순번(없으면 손 실행) */
   const slot = cycleSlotOf(process.env)
+  /** 🔴 **바퀴 마감 — 실행 시계는 이것 하나다**(S2 ⑤). 지나면 목록 · 본문을 새로 열지 않는다(손 실행은 지금 + 바퀴 예산) */
+  const readUntilMs = cycleDeadlineMs({ nowMs: Date.now(), cycleStartedAtMs: slot.cycleStartedAtMs })
 
   try {
     // 🔴 의존성 실패도 terminal record 를 남긴다 (배포·설치 문제로 읽혀야 한다 — safaridriver 꺼짐 · 원격 자동화 꺼짐 · 다른 세션)
@@ -660,7 +662,7 @@ async function main() {
       readList: (page, pageNo, lane) => readList(page, CAFE_ID, pageNo, lane),
       timingOf, memberCheck,
       now: () => new Date(listedAtIso), pause: () => sleep(between(LIST_DWELL_MS, Math.random)),
-      log: (line) => console.log(line), timedOut: () => Date.now() - started > RUN_TIMEOUT_MS,
+      log: (line) => console.log(line), timedOut: () => Date.now() > readUntilMs,
     })
     const lane = phase.lane
     const items = phase.items
@@ -763,7 +765,12 @@ async function main() {
      */
     let emptyInRow = 0
     for (const [idx, id] of plan.picked.entries()) {
-      if (Date.now() - started > RUN_TIMEOUT_MS) throw new Error('실행 timeout')
+      if (Date.now() > readUntilMs) {
+        // 🔴 바퀴 마감 — 새 글을 열지 않는다. 읽은 글은 아래에서 남긴 뒤 던진다(남은 고른 글은 원장에 없어 다음 바퀴가 다시 본다)
+        detailStop = new Error(`실행 timeout — 바퀴 마감을 넘겼다(읽은 ${bodyRows}편은 남긴다 · 남은 ${plan.picked.length - idx}편은 다음 바퀴)`)
+        console.log(`  ⏱ 바퀴 마감 — 상세 요청을 멈춘다(읽은 ${bodyRows}편은 남긴다 · 남은 ${plan.picked.length - idx}편은 다음 바퀴)`)
+        break
+      }
       await sleep(between(OPEN_GAP_MS, Math.random))
       // 🔴 상세를 **실제로 연 횟수**를 센다
       detailRequests += 1
@@ -1068,7 +1075,7 @@ async function main() {
   }
   /**
    * 🔴 **세션 정본 되쓰기**(S2 ④ · 2026-12-15) — 여기 닿은 회차만 쓴다: 회원 확인 실패 · 가입 안내 · 본문 0 · 본문 단계 막힘 ·
-   *    예외는 위에서 이미 끝났다. 계정 단계 쿠키만(`accountCookies`) · (이름 · 도메인 · 경로)로 합친다.
+   *    바퀴 마감 · 예외는 위에서 이미 끝났다. 계정 단계 쿠키만(`accountCookies`) · (이름 · 도메인 · 경로)로 합친다.
    *    검사 3칸(모양 · 인증 쿠키 · 만료 안 당김) 중 하나라도 실패하면 정본은 그대로다. 되쓰기 실패가 회차 결과를 바꾸지 않는다.
    */
   if (freshAccountCookies !== null && sessionPath !== null) {
