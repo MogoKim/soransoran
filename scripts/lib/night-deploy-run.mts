@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync
 import { join } from 'node:path'
 
 import {
-  BRANCHES, deployWindow, EXIT, fail, humanLines, inWindow, judgeApplyNight, judgeBranches, judgeCi, judgePrs, judgeQuiet,
+  BRANCHES, CATCHUP_TICK_LABELS, deployWindow, EXIT, fail, humanLines, inWindow, judgeApplyNight, judgeBranches, judgeCi, judgePrs, judgeQuiet,
   kstOf, minuteLabel, nextTickGap, nightDateOf, pass, prNumberOf, verdictOf,
   type Branch, type BranchMeasure, type Check, type CiAlt, type CiRun, type MainCommit, type NightArgs, type NightReport, type Slot,
 } from '../../src/lib/night-deploy'
@@ -251,6 +251,7 @@ export function observeQuiet(d: NightDeps): Parameters<typeof judgeQuiet>[0] {
   const missing: string[] = []
   let unreadable = false
   const slots: Slot[] = []
+  const catchUpSlots: Slot[] = []
   for (const label of d.jobs) {
     const installed = readInstalled(d.paths.agentDir, label)
     if (installed === null) continue // 🔴 설치되지 않은 job 은 배포도 설치하지 않는다(runtime-quiesce-jobs 머리) — 틈 판정 밖
@@ -258,12 +259,16 @@ export function observeQuiet(d: NightDeps): Parameters<typeof judgeQuiet>[0] {
     if (pr.loaded === null || pr.running === null) { unreadable = true; continue }
     if (!pr.loaded) { missing.push(label); continue }
     if (pr.running) running.push(label)
-    for (const s of calendarSlots(installed)) slots.push({ label: label.replace(/^com\.soransoran\./, ''), hour: s.hour, minute: s.minute })
+    const bare = label.replace(/^com\.soransoran\./, '')
+    // 🔴 따라잡는 job 은 따로 센다(`CATCHUP_TICK_LABELS` · 12-14 밤 NOGO) — 시각 job 의 6분 틈에 5분 발행이 끼면 틈이 영영 없다
+    const into = CATCHUP_TICK_LABELS.includes(bare) ? catchUpSlots : slots
+    for (const s of calendarSlots(installed)) into.push({ label: bare, hour: s.hour, minute: s.minute })
   }
   return {
     running: unreadable ? null : running,
     missing,
     gap: nextTickGap(slots, kstOf(d.nowMs()).secondOfDay),
+    catchUpGap: nextTickGap(catchUpSlots, kstOf(d.nowMs()).secondOfDay),
     pendingFirstComments: d.host.pendingFirstComments(),
   }
 }

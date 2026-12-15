@@ -61,6 +61,7 @@ import {
  *    배포 동안만 잠시 멈춘다. `RUNTIME_JOBS` 에 넣지 않는 이유가 그것이다.
  */
 import { DEPLOY_QUIESCE_JOBS } from './lib/runtime-quiesce-jobs'
+import { readManifestFile, writeManifestFile } from './lib/runtime-manifest-file.mjs'
 import { readRuntimeGate, sealSnapshot, takeSourceSnapshot } from './lib/source-snapshot.mjs'
 
 const RUNTIME_ROOT = join(homedir(), 'Documents', 'soransoran-runtime')
@@ -492,17 +493,10 @@ const fx: DeployEffects = {
   // 🔴 ops-loop 소유 job 의 원문 불일치만 유예한다 — strict 재검은 ops-loop-install --apply 가 한다
   isolationGate: () => act('npx', ['tsx', 'scripts/runtime-isolation-check.mts', '--require-runtime', '--defer-ops-loop-templates']),
 
-  readManifest: () => (existsSync(MANIFEST_FILE) ? readFileSync(MANIFEST_FILE, 'utf-8') : null),
+  readManifest: () => readManifestFile(MANIFEST_FILE),
   readPin: () => { try { return readFileSync(PIN_FILE, 'utf-8').trim() } catch { return null } },
-  writeManifest: (json) => {
-    try {
-      // 🔴 원자적으로 쓴다 — 반쯤 쓰인 manifest 를 다음 검사가 읽지 않게
-      const tmp = `${MANIFEST_FILE}.tmp-${process.pid}`
-      writeFileSync(tmp, `${json}\n`, { encoding: 'utf-8', mode: 0o600 })
-      renameSync(tmp, MANIFEST_FILE)
-      return true
-    } catch { return false }
-  },
+  // 🔴 받은 바이트 그대로 원자적으로 쓴다 — 줄바꿈을 붙이지 않는다(되돌림은 읽어 둔 원문을 넘긴다)
+  writeManifest: (bytes) => writeManifestFile(MANIFEST_FILE, bytes),
   removeManifest: () => { try { rmSync(MANIFEST_FILE, { force: true }); return true } catch { return false } },
   writePin: (sha) => { try { writeFileSync(PIN_FILE, `${sha}\n`, { encoding: 'utf-8', mode: 0o600 }); return true } catch { return false } },
 

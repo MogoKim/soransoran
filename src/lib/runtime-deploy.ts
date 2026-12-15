@@ -24,6 +24,11 @@ export type RuntimeManifest = {
   personaAssets: RuntimePersonaAssetIdentity
 }
 
+/** 🔴 새 manifest 파일 바이트의 정본 — 2칸 들여쓴 JSON + 끝 줄바꿈 하나. 쓰기 효과는 이 바이트를 그대로 쓴다 */
+export function manifestBytesOf(manifest: RuntimeManifest): string {
+  return `${JSON.stringify(manifest, null, 2)}\n`
+}
+
 export type DeployGate = { ok: true } | { ok: false; code: string; reason: string }
 
 const HEX64 = /^[0-9a-f]{64}$/
@@ -349,7 +354,12 @@ export type DeployEffects = {
   readManifest: () => string | null
   /** 🔴 복구 사후 대조용 — pin 이 정말 이전 값으로 돌아왔는가 */
   readPin: () => string | null
-  writeManifest: (json: string) => boolean
+  /**
+   * 🔴 **받은 바이트를 그대로 쓴다** — 직렬화·줄바꿈 추가를 하지 않는다.
+   *    새 manifest 는 `manifestBytesOf` 로 만든 바이트를, 되돌림은 `readManifest` 로 읽어 둔 원문을 넘긴다.
+   *    (2026-12-15 아침: 쓰기가 `\n` 을 덧붙여 되돌린 원문 끝이 `\n\n` 이 됐고, 사후 대조가 거짓 잔여를 냈다)
+   */
+  writeManifest: (bytes: string) => boolean
   removeManifest: () => boolean
   writePin: (sha: string) => boolean
 
@@ -794,6 +804,7 @@ export async function runDeploy(input: {
       // 🔴 원래 없었으면 **새로 쓴 것을 지운다** — 성공하지 않았는데 기록이 남으면 안 된다
       if (!fx.removeManifest()) residual.push('새 manifest 제거 실패 — 배포되지 않았는데 기록이 남았다')
     } else if (!fx.writeManifest(prevManifest)) {
+      // 🔴 ↑ 읽어 둔 원문 바이트 그대로 — 다시 직렬화하거나 줄바꿈을 붙이면 ⓖ 대조가 거짓 잔여를 낸다
       residual.push('이전 manifest 복원 실패')
     }
     if (!fx.writePin(prevSha)) residual.push('pin 복원 실패')
@@ -915,7 +926,7 @@ export async function runDeploy(input: {
     personaAssets,
   }
   steps.push('write-manifest')
-  if (!fx.writeManifest(JSON.stringify(manifest, null, 2))) return failWith('manifest', 'manifest 기록 실패')
+  if (!fx.writeManifest(manifestBytesOf(manifest))) return failWith('manifest', 'manifest 기록 실패')
   if (!fx.writePin(input.target)) return failWith('manifest', 'pin 기록 실패')
 
   for (const l of input.jobs) {
