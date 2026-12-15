@@ -19,6 +19,7 @@ import {
 } from './lib/safari-browser.mjs'
 import {
   CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_READ_BUDGET_MS, CYCLE_STARTED_AT_ENV, cafeDeadlineMs, cycleDeadlineMs, cycleSeedOf, cycleSlotOf,
+  deadlineStopFailed,
   DWELL_FLOOR_MS, DWELL_JITTER, DWELL_MAX_MS, DWELL_MIN_MS, fitDwellMs, readDwellMs, seededRandom, shuffledBy,
   START_OFFSET_MAX_MS, startOffsetMs,
 } from './lib/navercafe-pacing.mjs'
@@ -130,9 +131,21 @@ check('🔴 마지막 카페 몫의 끝 = 바퀴 마감(두 시계가 어긋나�
     /const readUntilMs = cycleDeadlineMs\(\{ nowMs: Date\.now\(\), cycleStartedAtMs: slot\.cycleStartedAtMs \}\)/.test(collector)
     && !/RUN_TIMEOUT_MS/.test(collector) && !/RUN_TIMEOUT_MS/.test(text('scripts/lib/micro-seed-navercafe.mts')))
   check('🔴 목록 단계도 같은 마감을 본다', /timedOut: \(\) => Date\.now\(\) > readUntilMs,/.test(collector))
-  check('🔴 상세 단계 — 마감이 지나면 새 글을 열지 않고 읽은 글을 남긴다(던지지 않고 멈춘 뒤 끝에서 던진다)',
-    /^\s*for \(const \[idx, id\] of plan\.picked\.entries\(\)\) \{\n\s*if \(Date\.now\(\) > readUntilMs\) \{\n(\s*\/\/.*\n)?\s*detailStop = new Error\(`실행 timeout[^\n]*\n[^\n]*\n\s*break\n/m.test(collector)
+  const deadlineBranch = detailLoop.slice(detailLoop.indexOf('if (Date.now() > readUntilMs) {'), detailLoop.indexOf('await sleep(between(OPEN_GAP_MS'))
+  const verdictAt = collector.indexOf('if (deadlineStopFailed({ deadlineLeft, bodyRows: runRecord?.bodyRows ?? 0 })) {')
+  check('🔴 상세 단계 — 마감이 지나면 새 글을 열지 않고 멈춘다(열지 못한 고른 글 수를 관측 칸에 남긴다)',
+    /^\s*for \(const \[idx, id\] of plan\.picked\.entries\(\)\) \{\n\s*if \(Date\.now\(\) > readUntilMs\) \{\n(\s*\/\/.*\n)?\s*deadlineLeft = plan\.picked\.length - idx\n\s*markRun\(\{ deadlineLeft \}\)\n[^\n]*\n\s*break\n/m.test(collector)
     && detailLoop.indexOf('if (Date.now() > readUntilMs)') < detailLoop.indexOf('detailRequests += 1'))
+  check('🔴 (e) 본문을 읽고 마감에 멈춘 회차는 정상 종료 — 실패 판정이 아니다 · 막힘 변수(detailStop)를 쓰지 않는다',
+    deadlineStopFailed({ deadlineLeft: 1, bodyRows: 2 }) === false && !/detailStop|throw/.test(deadlineBranch))
+  check('🔴 (e) 마감 판정은 읽은 글을 파일로 남긴 뒤 · 막힘을 던진 뒤 · 종료 판정 앞이고, 되쓰기는 그 뒤다',
+    verdictAt > collector.indexOf('if (collected.length > 0) {') && verdictAt > collector.indexOf('if (detailStop !== null) throw detailStop')
+      && verdictAt < collector.indexOf('const terminal = judgeCollectTerminal(') && collector.indexOf('writeBackSession(sessionPath') > verdictAt)
+  check('🔴 (f) 본문 0편으로 마감에 걸리면 실패다(조용히 넘기지 않는다)',
+    deadlineStopFailed({ deadlineLeft: 3, bodyRows: 0 }) === true
+      && /if \(deadlineStopFailed\(\{ deadlineLeft, bodyRows: runRecord\?\.bodyRows \?\? 0 \}\)\) \{\n\s*throw new Error\(`실행 timeout — 바퀴 마감/.test(collector))
+  check('마감에 안 걸렸으면 마감 실패가 아니다', deadlineStopFailed({ deadlineLeft: null, bodyRows: 0 }) === false)
+  check('🔴 회차 기록에 마감 관측 칸이 있다', /deadlineLeft\?: number \| null/.test(text('src/lib/collect-run-record.ts')))
   check('🔴 락 TTL 은 바퀴 예산에서 끌어낸 30분이다',
     /export const LOCK_MAX_AGE_MS = 2 \* CYCLE_READ_BUDGET_MS \+ 5 \* 60_000/.test(text('scripts/lib/micro-seed-navercafe.mts'))
     && 2 * CYCLE_READ_BUDGET_MS + 5 * 60_000 === 30 * 60_000)
@@ -198,7 +211,7 @@ check('🔴 수집기는 Safari 로 뜬다 — Playwright · Chrome 경로 0',
   /await launchSafari\(/.test(collector) && !/loadChromium|PLAYWRIGHT_SPECS|browserLaunchOptions|BROWSER_CHANNEL_ENV/.test(collector))
 check('🔴 본문 연달아 빔 2편이면 멈춘다', /const EMPTY_BODY_STOP = 2\n/.test(collector)
   && /if \(emptyInRow >= EMPTY_BODY_STOP\) \{[\s\S]{0,200}break/.test(collector) && /\n      emptyInRow = 0\n/.test(collector))
-check('🔴 본문 단계에서 막히면 다음 요청 없이 멈추고, 읽은 글을 남긴 뒤 던진다',
+check('🔴 (g) 본문 단계에서 막히면(403 등) 다음 요청 없이 멈추고, 읽은 글을 남긴 뒤 던진다 — 마감과 달리 실패다',
   /detailStop = e\n[\s\S]{0,200}break/.test(collector)
   && collector.indexOf('if (detailStop !== null) throw detailStop') > collector.indexOf('if (collected.length > 0) {')
   && collector.indexOf('if (detailStop !== null) throw detailStop') < collector.indexOf('const terminal = judgeCollectTerminal('))

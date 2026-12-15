@@ -92,6 +92,14 @@ export function cycleDeadlineMs(input: { nowMs: number; cycleStartedAtMs: number
 }
 
 /**
+ * 🔴 **바퀴 마감으로 멈춘 회차가 실패인가** — 본문을 한 편도 못 읽었을 때만이다. 마감은 카페 넷이 나눠 쓰는 정상 경로라
+ *    한 편이라도 읽었으면 정상 종료다(읽은 글은 남고 남은 고른 글은 다음 바퀴가 본다). 마감에 안 걸렸으면(null) 실패가 아니다.
+ */
+export function deadlineStopFailed(input: { deadlineLeft: number | null; bodyRows: number }): boolean {
+  return input.deadlineLeft !== null && input.bodyRows === 0
+}
+
+/**
  * 🔴 이 카페가 읽기를 끝낼 시각 — 바퀴 마감까지 남은 몫을 **남은 카페 수로 나눈다**(앞 카페가 늦으면 뒤 카페 몫이 준다).
  *    머묾을 맞추는 데만 쓴다(`fitDwellMs`) — 새 요청을 멈추는 선은 바퀴 마감 하나다.
  */

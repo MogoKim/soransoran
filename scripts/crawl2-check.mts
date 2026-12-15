@@ -11,10 +11,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
-  accountFallbackLaneOf, ACCOUNT_DAILY_REQUESTS, cafeReadShare, candidatesOfCycle, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf,
+  accountFallbackLaneOf, ACCOUNT_DAILY_REQUESTS, cafeReadShare, COLLECT_SOURCES, cycleDetailQuota,
   cycleReadTarget, cyclesAfterMinute, detailCeilingPerDay, findSource, inCandidateWindow, laneOf, LIST_PAGE_SIZE, listDailyRequestsOf, listRowSpanOf,
   listSourceIdOf, memberChecksPerDay, overheadPerCycle, pickCandidateOf, readNextPage, SOURCE_IDS, sourceIdOf,
-  type CollectLane, type CycleRunLite, type GuardSourceId, type ListRowTiming,
+  type CollectLane, type GuardSourceId, type ListRowTiming,
 } from '../src/lib/collect-sources'
 import { ELIGIBILITY_WINDOW_MS, postedSpanOf, postedWindowOfKstDay } from '../src/lib/source-slot-release'
 import { CYCLES } from '../src/lib/cycle-schedule'
@@ -48,7 +48,6 @@ const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(
 const COLLECTOR = strip(readFileSync('scripts/micro-seed-collect-navercafe.mts', 'utf8'))
 const LANE = strip(readFileSync('scripts/lib/navercafe-list-lane.mts', 'utf8'))
 const SUPPLY = strip(readFileSync('scripts/lib/micro-seed-supply.mts', 'utf8'))
-const remon = findSource('remonterrace')!
 const miz = findSource('miznett')!
 
 /** 목록 줄 — 시각 라벨을 목록을 본 시각 기준으로 푼다(수집기와 같은 함수) */
@@ -215,7 +214,7 @@ console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 
           dailyLimit: s.dailyRequests, usedToday: readGuard(acc, at).requestsToday,
           accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: accountUsedToday(at),
           cyclesAfter: cyclesAfterMinute(c.minute + 1), overheadPerCycle: overheadPerCycle(s),
-          newCount: 120, readShare: cafeReadShare({ readLeft, weights: COLLECT_SOURCES.slice(si).map(() => null) }),
+          newCount: 120, readShare: cafeReadShare({ readLeft, cafesLeft: COLLECT_SOURCES.length - si }),
         })
         for (let i = 0; i < q.quota; i += 1) { await guardedNavigate({ url: 'b', source: acc, now: () => at, goto: ok }); tally.body += 1 }
         readLeft = Math.max(0, readLeft - q.quota)
@@ -241,55 +240,8 @@ console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 
     rmSync(dir, { recursive: true, force: true })
   }
 
-  // 🔴 어제 기록 — 예약 · ok · 숫자 · 어제(KST)만 · 칸은 A 단위 후보 수(`candidateCount`) 하나(파일에서 읽은 그대로의 모양).
-  //    A 전 판의 칸(`newSincePrevious` 앞 바퀴 뒤 새 글 · `selection`)은 단위가 달라 읽지 않는다 — 섞으면 바꾼 첫날 몫이 한 카페로 쏠린다.
-  const today01 = kst('2026-12-06', '01:00')
-  const yAt = (minute: number): string => new Date(kst('2026-12-05', '00:00').getTime() + minute * 60_000 + 60_000).toISOString()
-  const yRec = (minute: number, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
-    trigger: 'schedule', status: 'ok', startedAt: yAt(minute), candidateCount: 15, ...extra,
-  })
-  const R01 = cycleReadTarget(0)
-
-  // (가) 바꾼 첫날 — 어제 기록은 전부 A 전 판의 모양이다(옛 단위 칸 15 · selection)
-  const oldRuns = JSON.parse(JSON.stringify(CYCLES.map((c, i) => ({
-    trigger: 'schedule', status: 'ok', startedAt: yAt(c.minute),
-    newSincePrevious: 15, selection: i % 2 === 0 ? 'newest' : 'early-comments',
-  })))) as CycleRunLite[]
-  const oldHist = cycleHistoryOf(oldRuns, today01)
-  const oldW = candidatesOfCycle(oldHist, CYCLES[0]!.minute)
-  check('🔴 바꾼 첫날 — A 전 판 기록(옛 단위 칸만)은 읽지 않는다 → 빈 배열 → 그 카페 w 모름(null)',
-    oldHist.length === 0 && oldW === null, JSON.stringify(oldHist))
-  const even = cafeReadShare({ readLeft: R01, weights: [oldW, 500, 500, 500] })
-  check('🔴 바꾼 첫날 01:00 카페 몫은 고르게 = ⌈R ÷ 4⌉ — 다른 카페 기록이 커도 쏠리지 않는다',
-    even === Math.ceil(R01 / 4), `${even} / R ${R01}`)
-
-  // (나) 둘째 날부터 — 어제 기록에 A 단위 칸이 있다 → 카페 사이 비율대로
-  const runs = JSON.parse(JSON.stringify([
-    ...CYCLES.map((c) => yRec(c.minute)),
-    { ...yRec(CYCLES[3]!.minute), startedAt: new Date(today01.getTime() - 60_000).toISOString(), candidateCount: 500 }, // 오늘(00:59 KST)
-    yRec(CYCLES[4]!.minute, { trigger: 'manual', candidateCount: 500 }),
-    yRec(CYCLES[5]!.minute, { status: 'failed', candidateCount: 500 }),
-    yRec(CYCLES[6]!.minute, { candidateCount: null }),
-    { trigger: 'schedule', status: 'ok', startedAt: yAt(CYCLES[8]!.minute), newSincePrevious: 500 }, // 같은 날 남은 A 전 판 기록
-    { ...yRec(CYCLES[7]!.minute), startedAt: new Date(kst('2026-12-04', '12:00').getTime()).toISOString(), candidateCount: 500 }, // 그제
-  ])) as CycleRunLite[]
-  const hist = cycleHistoryOf(runs, today01)
-  check('🔴 어제 예약 · ok · 후보 수 칸 기록만 읽는다 — 오늘 · 그제 · 수동 · 실패 · 숫자 없음 · A 전 판 칸은 빠진다',
-    hist.length === CYCLES.length && hist.every((h) => h.candidateCount === 15), JSON.stringify(hist.map((h) => h.candidateCount)))
-  const w = candidatesOfCycle(hist, CYCLES[0]!.minute)
-  check('어제 같은 바퀴(01:00) 후보 수가 그 카페 w 가 된다', w === 15, String(w))
-  const share = cafeReadShare({ readLeft: R01, weights: [w, 45] })
-  const first = cycleDetailQuota({
-    dailyLimit: remon.dailyRequests, usedToday: 1, accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: 3,
-    cyclesAfter: cyclesAfterMinute(61), overheadPerCycle: overheadPerCycle(remon), newCount: 150, readShare: share,
-  })
-  check('🔴 둘째 날 01:00 몫 = ⌈R × w ÷ Σw⌉ · 후보 수 · 남은 본문을 넘지 않는다',
-    share === Math.ceil((R01 * 15) / (15 + 45)) && first.quota === share
-      && first.quota <= 150 && first.quota <= first.detailLeft && first.quota < detailCeilingPerDay(remon),
-    `${first.quota} / 몫 ${share} · R ${R01} · ${first.reason}`)
-  check('🔴 수집기가 어제 기록을 고르는 방식 없이 읽는다 · 회차 기록에 selection 을 남기지 않는다',
-    /cycleHistoryOf\(collapseByRunId\(readRunRecords\(sourceIdOf\(id\)\)\), cycleAt\)/.test(COLLECTOR)
-      && /markRun\(\{ listFallback: phase\.listFallback, listPages: phase\.pagesRead \}\)/.test(COLLECTOR)
+  check('🔴 수집기가 회차 기록에 고르는 방식(selection)을 남기지 않는다',
+    /markRun\(\{ listFallback: phase\.listFallback, listPages: phase\.pagesRead \}\)/.test(COLLECTOR)
       && !/\bselection\b/.test(COLLECTOR)
       && !/\bselection\b/.test(strip(readFileSync('src/lib/collect-run-record.ts', 'utf8'))))
 }

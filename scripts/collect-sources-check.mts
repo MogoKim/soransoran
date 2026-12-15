@@ -2,7 +2,7 @@
  * 수집 원천 · 바퀴 몫 검사 — 🔴 동작을 잰다. 네트워크 0 · DB 0 · 카페 요청 0
  *
  *   ① 하루 바퀴(14)를 어떻게 돌아도(최악 포함) 카페 하루 상한 · 계정 전체 상한을 넘지 않는다
- *   ② 읽는 수 = 이 바퀴 공개 자리 × k — 후보가 적으면 전부 · 카페 사이는 어제 같은 바퀴 후보 비율 · 하루 상한은 천장
+ *   ② 읽는 수 = 이 바퀴 공개 자리 × k — 후보가 적으면 전부 · 카페 사이는 고르게(덜 읽은 몫은 뒤 카페로) · 하루 상한은 천장
  *   ③ 목록 줄의 게시 구간 · 후보 창(쓴 지 N 안 · 공개 쪽과 같은 함수) · 쪽 규칙(전부 창 안이면 다음 쪽)
  *   ④ 보호장치가 계정 전체 상한을 본다 · 403 · 429 · 로그인 화면이 각자의 코드로 남는다
  *   ⑤ 상세 원장의 사유 칸 — 옛 줄은 사유 없음으로 읽힌다
@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
-  accountFallbackLaneOf, ACCOUNT_DAILY_REQUESTS, cafeReadShare, candidatesOfCycle, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf,
+  accountFallbackLaneOf, ACCOUNT_DAILY_REQUESTS, cafeReadShare, COLLECT_SOURCES, cycleDetailQuota,
   cycleReadTarget, cycleSeatsOf, cyclesAfterMinute, detailCeilingPerDay, detailRequestsSince, inCandidateWindow, laneOf, listRowSpanOf,
   MEMBER_CHECK_REQUESTS, memberChecksPerDay, overheadPerCycle, pickCandidateOf, READ_SEAT_STAGE, READS_PER_SEAT, readNextPage,
   sourceIdOf, SOURCE_IDS, type CollectSourceRow, type CycleRunLite, type ListRowTiming,
@@ -151,45 +151,51 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
   check('후보 0 이면 0', cycleDetailQuota({ ...base, newCount: 0, readShare: 20 }).quota === 0)
   check('몫 0 이면 0(다른 카페 몫)', cycleDetailQuota({ ...base, newCount: 30, readShare: 0 }).quota === 0)
 
-  // 카페 사이 — 어제 같은 바퀴 후보 비율 · 모르면 고르게 · 남은 R 로 뒤 카페가 받는다
-  check('어제 비율대로 — 20 × 30 ÷ (30 + 10) = 15', cafeReadShare({ readLeft: 20, weights: [30, 10] }) === 15)
-  check('🔴 (c) 어제 기록이 하나라도 없으면 카페 사이 고르게 — ⌈20 ÷ 4⌉ = 5',
-    cafeReadShare({ readLeft: 20, weights: [null, 5, 50, 5] }) === 5 && cafeReadShare({ readLeft: 20, weights: [30, null, 10, 10] }) === 5)
-  check('어제 후보가 전부 0 이어도 고르게', cafeReadShare({ readLeft: 20, weights: [0, 0, 0, 0] }) === 5)
-  check('마지막 카페는 남은 R 전부', cafeReadShare({ readLeft: 9, weights: [3] }) === 9 && cafeReadShare({ readLeft: 9, weights: [null] }) === 9)
-  check('남은 R 0 이면 0', cafeReadShare({ readLeft: 0, weights: [5, 5] }) === 0)
+  // 카페 사이 — 고르게 하나 · 덜 읽은 몫은 남은 R 로 뒤 카페가 받는다
+  check('🔴 (a) 남은 R 20 · 남은 카페 4 → 5', cafeReadShare({ readLeft: 20, cafesLeft: 4 }) === 5)
+  check('🔴 (c) 마지막 카페는 남은 R 전부', cafeReadShare({ readLeft: 9, cafesLeft: 1 }) === 9 && cafeReadShare({ readLeft: 13, cafesLeft: 1 }) === 13)
+  check('남은 R 0 이면 0 · 나머지는 올림', cafeReadShare({ readLeft: 0, cafesLeft: 2 }) === 0 && cafeReadShare({ readLeft: 13, cafesLeft: 4 }) === 4)
   {
-    // 🔴 (d) 앞 카페가 덜 읽으면 뒤 카페 몫이 커진다 — 실행기가 실제로 연 본문만큼만 R 을 줄인다
+    // 🔴 (b) 앞 카페가 2 만 읽으면 다음 카페 = ⌈18 ÷ 3⌉ = 6 — 실행기가 실제로 연 본문만큼만 R 을 줄인다
+    let left = 20
+    const first = cafeReadShare({ readLeft: left, cafesLeft: 4 })
+    left -= 2
+    const second = cafeReadShare({ readLeft: left, cafesLeft: 3 })
+    const runner = readFileSync('scripts/micro-seed-navercafe-run.mts', 'utf8')
+    check('🔴 (b) 앞 카페가 2 만 읽으면 다음 카페 몫 = ⌈18 ÷ 3⌉ = 6 · 실행기가 실제로 연 본문만큼 R 을 줄인다',
+      first === 5 && second === 6
+        && /const spent = detailRequestsSince\(collapseByRunId\(readRunRecords\(sourceIdOf\(s\.id\)\)\), cycleStartedAt\)\n\s*readLeft = Math\.max\(0, readLeft - spent\)/.test(runner),
+      `${first} → ${second}`)
+  }
+  {
+    // 바퀴 하나 모의 — 카페마다 후보가 다르다(1 · 30 · 30 · 30). 덜 읽은 몫은 뒤 카페가 받아 바퀴 합이 R 을 채운다
     const R = cycleReadTarget(12, 'd50')
     const cands = [1, 30, 30, 30]
     let left = R
-    const shares: number[] = []
     let opened = 0
     for (let k = 0; k < cands.length; k += 1) {
-      const share = cafeReadShare({ readLeft: left, weights: cands.slice(k).map(() => null) })
-      const q = cycleDetailQuota({ ...base, newCount: cands[k]!, readShare: share }).quota
-      shares.push(share)
+      const q = cycleDetailQuota({ ...base, newCount: cands[k]!, readShare: cafeReadShare({ readLeft: left, cafesLeft: cands.length - k }) }).quota
       opened += q
       left = Math.max(0, left - q)
     }
-    check('🔴 (d) 앞 카페가 1편만 읽으면 뒤 카페 몫이 고르게(5)보다 커지고, 바퀴 합은 R 을 넘지 않고 R 을 채운다',
-      shares[0] === 5 && shares[1]! > 5 && opened === R, `${shares.join(' ')} · 합 ${opened}/${R}`)
+    check('🔴 바퀴 합은 R 을 넘지 않고 R 을 채운다(앞 카페가 1편만 읽어도)', opened === R, `${opened}/${R}`)
+  }
+  {
+    const collector = readFileSync('scripts/micro-seed-collect-navercafe.mts', 'utf8')
+    check('🔴 (d) 손 실행(env 없음)은 지금 바퀴 R ÷ 전체 카페 수',
+      cafeReadShare({ readLeft: cycleReadTarget(12, 'd50'), cafesLeft: COLLECT_SOURCES.length }) === 5
+        && /const readLeft = readSlot\?\.readLeft \?\? \(cycleIdx === null \? 0 : cycleReadTarget\(cycleIdx\)\)/.test(collector)
+        && /const cafesLeft = 1 \+ \(readSlot\?\.cafesAfter \?\? COLLECT_SOURCES\.map\(\(s\) => s\.id\)\)\n\s*\.filter\(\(id\) => id !== CAFE_ID && findSource\(id\) !== null\)\.length/.test(collector))
   }
   {
     const runs: CycleRunLite[] = [
-      { trigger: 'schedule', status: 'ok', startedAt: '2026-12-15T13:21:00.000Z', detailRequests: 6 },
-      { trigger: 'schedule', status: 'failed', startedAt: '2026-12-15T13:22:00.000Z', detailRequests: 2 },
-      { trigger: 'schedule', status: 'ok', startedAt: '2026-12-15T11:21:00.000Z', detailRequests: 9 },
+      { startedAt: '2026-12-15T13:21:00.000Z', detailRequests: 6 },
+      { startedAt: '2026-12-15T13:22:00.000Z', detailRequests: 2 },
+      { startedAt: '2026-12-15T11:21:00.000Z', detailRequests: 9 },
     ]
     check('🔴 실행기 차감 — 이 바퀴 시작 뒤 연 본문(실패 회차 포함) · 앞 바퀴는 빼지 않는다',
       detailRequestsSince(runs, Date.parse('2026-12-15T13:20:00.000Z')) === 8)
   }
-  // 🔴 감기(`cycleOfMinute`) — 00:30 에 시작한 회차 기록은 전날 23:50 바퀴다(옛 22:20 아님)
-  check('🔴 00:30 에 시작한 회차 기록은 23:50 바퀴로 읽힌다(23:50 바퀴 후보 7 · 22:20 바퀴 기록 없음)',
-    candidatesOfCycle([{ minute: 30, candidateCount: 7 }], 23 * 60 + 50) === 7 && candidatesOfCycle([{ minute: 30, candidateCount: 7 }], 22 * 60 + 20) === null)
-  check('🔴 (c) 어제 기록에 후보 수 칸이 없으면 그 카페 w 는 모른다(null)',
-    candidatesOfCycle(cycleHistoryOf([{ trigger: 'schedule', status: 'ok', startedAt: '2026-12-14T13:21:00.000Z' }], new Date('2026-12-15T13:20:00.000Z')), 22 * 60 + 20) === null
-      && candidatesOfCycle(cycleHistoryOf([{ trigger: 'schedule', status: 'ok', startedAt: '2026-12-14T13:21:00.000Z', candidateCount: 12 }], new Date('2026-12-15T13:20:00.000Z')), 22 * 60 + 20) === 12)
   // 🔴 (2026-12-07 Fable 판정 3 조건 6) 23:55 에 오늘 남은 수집 바퀴는 0 · 23:49 에는 23:50 하나
   check('🔴 23:55 의 「남은 수집 바퀴」 = 0 · 23:49 = 1(23:50)', cyclesAfterMinute(23 * 60 + 55) === 0 && cyclesAfterMinute(23 * 60 + 49) === 1,
     `${cyclesAfterMinute(23 * 60 + 55)} · ${cyclesAfterMinute(23 * 60 + 49)}`)
@@ -207,12 +213,11 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
       && /\[READ_LEFT_ENV\]: String\(readLeft\), \[CAFES_AFTER_ENV\]: order\.slice\(i \+ 1\)\.map\(\(x\) => x\.id\)\.join\(','\)/.test(runner))
   check('🔴 실행기가 카페마다 실제로 연 본문만큼 R 을 줄인다',
     /const spent = detailRequestsSince\(collapseByRunId\(readRunRecords\(sourceIdOf\(s\.id\)\)\), cycleStartedAt\)\n\s*readLeft = Math\.max\(0, readLeft - spent\)/.test(runner))
-  check('🔴 수집기가 남은 R 을 어제 같은 바퀴 후보 비율로 나눈 몫을 쓴다',
-    /const readShare = cafeReadShare\(\{ readLeft, weights \}\)/.test(collector) && /newCount, readShare,\n/.test(collector)
-      && /const readLeft = readSlot\?\.readLeft \?\? \(cycleIdx === null \? 0 : cycleReadTarget\(cycleIdx\)\)/.test(collector)
-      && /candidatesOfCycle\(cycleHistoryOf\(collapseByRunId\(readRunRecords\(sourceIdOf\(id\)\)\), cycleAt\), CYCLES\[cycleIdx\]!\.minute\)/.test(collector))
-  check('🔴 옛 하루 예산 비례 몫이 남아 있지 않다(남은 바퀴 예상 · 마지막 바퀴 전부)',
-    !/expectedLater/.test(sourcesCode) && !/expectedLater/.test(collector) && !/남은 예산을 다 쓴다/.test(sourcesCode))
+  check('🔴 수집기가 남은 R 을 남은 카페 수로 고르게 나눈 몫을 쓴다',
+    /const readShare = cafeReadShare\(\{ readLeft, cafesLeft \}\)/.test(collector) && /newCount, readShare,\n/.test(collector))
+  check('🔴 옛 몫 규칙이 남아 있지 않다(하루 예산 비례 · 마지막 바퀴 전부 · 어제 후보 비율 가중)',
+    !/expectedLater/.test(sourcesCode) && !/expectedLater/.test(collector) && !/남은 예산을 다 쓴다/.test(sourcesCode)
+      && !/candidatesOfCycle|cycleHistoryOf|weights/.test(sourcesCode) && !/candidatesOfCycle|cycleHistoryOf|weights/.test(collector))
 }
 
 // ── ③ 목록 줄의 게시 구간 · 후보 창 · 쪽 규칙 ──

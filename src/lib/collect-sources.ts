@@ -366,58 +366,22 @@ export function cycleSeatsOf(i: number, stage: RuntimeStage = READ_SEAT_STAGE): 
   }, 0)
 }
 
-/** 🔴 **이 바퀴 총 읽는 수 R** = ⌈자리 × k⌉ — 카페 넷이 나눠 읽는다(`cafeReadShare`). 모르는 바퀴는 0 */
+/** 🔴 **이 바퀴 총 읽는 수 R** = ⌈자리 × k⌉ — 카페 넷이 고르게 나눠 읽는다(`cafeReadShare`). 모르는 바퀴는 0 */
 export function cycleReadTarget(i: number, stage: RuntimeStage = READ_SEAT_STAGE): number {
   return Math.ceil(cycleSeatsOf(i, stage) * READS_PER_SEAT)
 }
 
-/** 회차 기록 가운데 몫 계산이 읽는 칸 — `collect-run-record` 의 `CollectRunRecord` 와 같은 모양 */
-export type CycleRunLite = {
-  trigger: string; status: string; startedAt: string
-  candidateCount?: number | null
-  detailRequests?: number
-}
+/** 회차 기록 가운데 실행기 차감이 읽는 칸 — `collect-run-record` 의 `CollectRunRecord` 와 같은 모양 */
+export type CycleRunLite = { startedAt: string; detailRequests?: number }
 
 /**
- * 🔴 **어제(KST) 예약 바퀴들이 본 후보 수**(`candidateCount` — 고르는 한 줄을 지난 아직 안 연 글).
- *    옛 기록에는 이 칸이 없어 바뀐 첫날은 빈 배열 → 카페 사이 고르게 나뉜다(옛 `newSincePrevious` 는 단위가 달라 읽지 않는다).
- *    되돌린 날은 옛 코드가 `newSincePrevious` 만 읽으므로 이 판의 기록이 걸러져 그날도 고르게 나뉜다.
+ * 🔴 **이 카페의 몫** = ⌈남은 R ÷ (이 카페 + 아직 안 돈 카페 수)⌉ — 카페 사이는 고르게 하나다(2026-12-15 메인 결정).
+ *    앞 카페가 덜 읽으면 실행기가 남은 R 을 덜 줄여 뒤 카페 몫이 커지고, 마지막 카페는 남은 R 전부다.
+ *    카페 순서는 바퀴마다 날짜 · 시각 씨앗으로 섞이므로(`navercafe-pacing.shuffledBy`) 덜 읽은 몫이 한 카페에 쏠리지 않는다.
  */
-export function cycleHistoryOf(runs: readonly CycleRunLite[], at: Date): { minute: number; candidateCount: number }[] {
-  const day = (d: Date): string => new Date(d.getTime() + 9 * 3_600_000).toISOString().slice(0, 10)
-  const yesterday = day(new Date(at.getTime() - 86_400_000))
-  return runs
-    .filter((r) => r.trigger === 'schedule' && r.status === 'ok' && typeof r.candidateCount === 'number'
-      && day(new Date(r.startedAt)) === yesterday)
-    .map((r) => ({ minute: kstMinuteOf(new Date(r.startedAt)), candidateCount: r.candidateCount as number }))
-}
-
-/** 어제 같은 바퀴(시작 분 `cycleMinute`)에 그 카페가 본 후보 수 — 기록이 없으면 null(카페 사이 고르게) */
-export function candidatesOfCycle(history: readonly { minute: number; candidateCount: number }[], cycleMinute: number): number | null {
-  const n = history.find((h) => cycleOfMinute(h.minute) === cycleMinute)?.candidateCount
-  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : null
-}
-
-/** 그 분에 시작한 회차가 속한 바퀴의 시작 분 — 01:00 전(00:00~00:59)은 전날 마지막 바퀴(23:50) · 23:50~23:59 도 23:50 바퀴 */
-function cycleOfMinute(minute: number): number {
-  let hit = CYCLES[CYCLES.length - 1]!.minute
-  for (const c of CYCLES) if (c.minute <= minute) hit = c.minute
-  return hit
-}
-
-/**
- * 🔴 **이 카페의 몫** = ⌈남은 R × 이 카페 w ÷ 남은 카페 w 합⌉. `weights[0]` 이 이 카페, 뒤가 아직 안 돈 카페들이다.
- *    w = 어제 같은 바퀴 그 카페 후보 수(`candidatesOfCycle`). 하나라도 모르면(null) · 합이 0 이면 고르게 나눈다.
- *    앞 카페가 덜 읽으면 실행기가 남은 R 을 덜 줄여 뒤 카페 몫이 커진다.
- */
-export function cafeReadShare(input: { readLeft: number; weights: readonly (number | null)[] }): number {
+export function cafeReadShare(input: { readLeft: number; cafesLeft: number }): number {
   const left = Math.max(0, Math.floor(input.readLeft))
-  const n = input.weights.length
-  if (left === 0 || n === 0) return 0
-  const known = input.weights.every((w) => typeof w === 'number' && Number.isFinite(w) && w >= 0)
-  const sum = known ? (input.weights as number[]).reduce((a, b) => a + b, 0) : 0
-  if (!known || sum <= 0) return Math.ceil(left / n)
-  return Math.ceil((left * (input.weights[0] as number)) / sum)
+  return left === 0 ? 0 : Math.ceil(left / Math.max(1, Math.floor(input.cafesLeft)))
 }
 
 /** 그 카페가 이 바퀴(시작 `sinceMs` 이후)에 실제로 연 본문 수 — 실행기가 남은 R 을 줄일 때 쓴다 */

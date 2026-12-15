@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **카페 표 · 회원 확인 · 출처 이름 · 공급 계약 2 · 읽는 수(S2 ①) 변이 하네스** (12-02 지시서 07 · 12-15 S2) — 방어 하나를 지운 판마다
+ * 🔴 **카페 표 · 회원 확인 · 출처 이름 · 공급 계약 2 · 읽는 수(S2 ① · 카페 사이 고르게) 변이 하네스** (12-02 지시서 07 · 12-15 S2) — 방어 하나를 지운 판마다
  *    그 방어를 지키는 검사가 FAIL 해야 한다. 살아남는 변이는 죽은 방어다. 지점을 못 찾은 변이(무효)도 실패다 —
  *    겨냥 문자열이 0곳이면 그 방어는 아무도 지키지 않는다. 끝나면 원본 해시를 복원 · 확인한다.
  */
@@ -102,22 +102,20 @@ const MUTATIONS: { name: string; check: string; edits: Edit[] }[] = [
   { name: '몫 — 옛 「오늘 마지막 바퀴는 남은 예산을 다 쓴다」 되살림', check: CHECK.sources,
     edits: [{ file: F.table, find: "  if (detailLeft === 0) return out(0, `남은 본문 예산 0 (남은 ${budgetLeft} · 남은 바퀴 몫 ${reserve})`)\n",
       replace: "  if (detailLeft === 0) return out(0, `남은 본문 예산 0 (남은 ${budgetLeft} · 남은 바퀴 몫 ${reserve})`)\n  if (i.cyclesAfter <= 0) return out(Math.min(newCount, detailLeft), 'x')\n" }] },
-  { name: '카페 사이 — 모르는 w 를 0 으로 보고 비율대로', check: CHECK.sources,
-    edits: [{ file: F.table, find: "  const known = input.weights.every((w) => typeof w === 'number' && Number.isFinite(w) && w >= 0)",
-      replace: '  const known = true' }] },
-  { name: '카페 사이 — 어제 비율을 보지 않고 늘 고르게', check: CHECK.sources,
-    edits: [{ file: F.table, find: '  return Math.ceil((left * (input.weights[0] as number)) / sum)', replace: '  return Math.ceil(left / n)' }] },
-  { name: '카페 사이 — 23:50 바퀴 감기 없이 어제 기록을 찾는다', check: CHECK.sources,
-    edits: [{ file: F.table, find: '  const n = history.find((h) => cycleOfMinute(h.minute) === cycleMinute)?.candidateCount',
-      replace: '  const n = history.find((h) => h.minute >= cycleMinute)?.candidateCount' }] },
+  { name: '카페 사이 (a) — 남은 카페 수로 나누지 않는다(남은 R 전부)', check: CHECK.sources,
+    edits: [{ file: F.table, find: '  return left === 0 ? 0 : Math.ceil(left / Math.max(1, Math.floor(input.cafesLeft)))', replace: '  return left === 0 ? 0 : left + 0 * input.cafesLeft' }] },
+  { name: '카페 사이 (c) — 남은 카페 수를 하나 더 센다(마지막 카페가 남은 R 을 다 못 받는다)', check: CHECK.sources,
+    edits: [{ file: F.table, find: '  return left === 0 ? 0 : Math.ceil(left / Math.max(1, Math.floor(input.cafesLeft)))', replace: '  return left === 0 ? 0 : Math.ceil(left / (Math.max(1, Math.floor(input.cafesLeft)) + 1))' }] },
+  { name: '카페 사이 (d) — 손 실행이 이 카페 하나로 나눈다(R 전부)', check: CHECK.sources,
+    edits: [{ file: F.collector, find: '    const cafesLeft = 1 + (readSlot?.cafesAfter ?? COLLECT_SOURCES.map((s) => s.id))', replace: '    const cafesLeft = 1 + (readSlot?.cafesAfter ?? [])' }] },
   { name: '차감 — 앞 바퀴 회차까지 뺀다', check: CHECK.sources,
     edits: [{ file: F.table, find: '    return Number.isFinite(at) && at >= sinceMs && typeof d', replace: '    return Number.isFinite(at) && typeof d' }] },
-  { name: '실행기 — 카페가 끝나도 남은 R 을 줄이지 않는다', check: CHECK.sources,
+  { name: '실행기 (b) — 카페가 끝나도 남은 R 을 줄이지 않는다', check: CHECK.sources,
     edits: [{ file: F.cafeRunner, find: '  readLeft = Math.max(0, readLeft - spent)\n', replace: '' }] },
   { name: '실행기 — 안 돈 카페를 넘기지 않는다', check: CHECK.sources,
     edits: [{ file: F.cafeRunner, find: "[CAFES_AFTER_ENV]: order.slice(i + 1).map((x) => x.id).join(',')", replace: "[CAFES_AFTER_ENV]: ''" }] },
   { name: '수집기 — 몫 대신 남은 R 전부를 쓴다', check: CHECK.sources,
-    edits: [{ file: F.collector, find: '    const readShare = cafeReadShare({ readLeft, weights })', replace: '    const readShare = readLeft + 0 * weights.length' }] },
+    edits: [{ file: F.collector, find: '    const readShare = cafeReadShare({ readLeft, cafesLeft })', replace: '    const readShare = readLeft + 0 * cafesLeft' }] },
   { name: '실행기 env — 깨진 남은 R 도 숫자로 읽는다', check: CHECK.sources,
     edits: [{ file: F.pacing, find: "  if (v === undefined || !/^\\d+$/.test(v)) return null", replace: '  if (v === undefined) return null' }] },
   // 회복 수집

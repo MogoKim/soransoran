@@ -75,7 +75,8 @@ for (const [i, s] of order.entries()) {
       [READ_LEFT_ENV]: String(readLeft), [CAFES_AFTER_ENV]: order.slice(i + 1).map((x) => x.id).join(','),
     },
   })
-  // 🔴 남은 읽는 수는 그 카페가 **실제로 연** 본문만큼 준다 — 덜 읽은 카페의 몫은 뒤 카페에게 간다(실패한 카페도 연 만큼 뺀다)
+  // 🔴 남은 읽는 수는 그 카페가 **실제로 연** 본문만큼 준다 — 덜 읽은 카페의 몫은 뒤 카페에게 간다(실패한 카페도 연 만큼 뺀다).
+  //    카페 순서가 바퀴마다 씨앗으로 섞이므로 그 몫이 한 카페에 쏠리지 않는다
   const spent = detailRequestsSince(collapseByRunId(readRunRecords(sourceIdOf(s.id))), cycleStartedAt)
   readLeft = Math.max(0, readLeft - spent)
   console.log(`  ▸ ${s.id} 본문 ${spent}편 — 이 바퀴 남은 읽는 수 ${readLeft}`)
