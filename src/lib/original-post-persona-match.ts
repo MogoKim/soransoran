@@ -1143,7 +1143,7 @@ export type BatchPlan = {
  *    흔들리지는 않으므로, `eligibleCount` 가 persona 추가로 변해도 발행량은 줄지 않는다.
  *
  * 🔴 발행 순서와는 다른 이야기다. 실제로 나갈 한 건은 `pickPublishTarget` 이 원천 순위 정본
- *    (가장 최근에 수집된 글이 먼저)으로 세운 줄에서 따로 고른다.
+ *    (가장 최근에 게시된 글이 먼저)으로 세운 줄에서 따로 고른다.
  */
 export function batchOrder(
   a: { eligibleCount: number; gateVerdict: string; createdAt: number; queueId: string },

@@ -1773,8 +1773,9 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
    *      · 대기 시간 · 단계는 각 자리 안의 순위를 바꾸지 않는다
    */
   const NOW = new Date('2026-09-23T05:00:00Z')
-  // 🔴 (2026-09-30) 순서는 정본 rank(원천 상대 백분위)다 — 옛 댓글 수 순서를 백분위로 옮겨 싣는다
-  const row = (id: string, comments: number, ageH = 6) => ({
+  // 🔴 (2026-12-12 A) 순서는 정본 rank — 게시 최신순이다(반응 백분위는 순서에 들지 않는다). 자격은 게시 뒤 N(6h) 안.
+  //    그래서 각 행의 게시 나이를 따로 준다 — 신규는 4.0~4.4h · 재시도는 4.8h~(신규보다 오래된 원문)
+  const row = (id: string, comments: number, ageH: number) => ({
     sourceArticleId: id, sourceSite: 'navercafe:remonterrace',
     commentCount: comments, sourcePostedAt: new Date(NOW.getTime() - ageH * 3600e3).toISOString(), sourceListedAt: '',
     input: { sourceArticleId: id, title: `요즘 김치 담그기 어떠신가요 ${id}`,
@@ -1787,7 +1788,7 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
   const ago = (h: number) => NOW.getTime() - h * 3600e3
   const plan = (limit: number, attempted: Map<string, { atMs: number }>, fresh: string[]) =>
     selectWorkset({
-      rows: [...fresh.map((f, i) => row(f, 50 - i)), ...[...attempted.keys()].map((k, i) => row(k, 40 - i))],
+      rows: [...fresh.map((f, i) => row(f, 50 - i, 4 + i / 10)), ...[...attempted.keys()].map((k, i) => row(k, 40 - i, 4.8 + i / 10))],
       humanDecided: EMPTY_HUMAN_DECISIONS, queuePending: new Set<string>(), queuedSources: EMPTY_SOURCE_KEYS, carriedOver: EMPTY_SOURCE_KEYS,
       concluded: new Set<string>(), attempted: new Map([...attempted].map(([k, v]) => [sourceKeyOf(RT_SITE, k), v])) as never,
       releaseOf, limit, runId: 'r1', takenAt: NOW,
@@ -1796,7 +1797,7 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
   const att = new Map([['old-1', { atMs: ago(30) }], ['old-2', { atMs: ago(5) }]])
   const p5 = plan(5, att, ['new-1', 'new-2', 'new-3', 'new-4', 'new-5'])
   const ids5 = p5.workset.sources.map((s) => s.sourceArticleId)
-  check('🔴 재시도 예약석이 없다 — 같은 신선도에서는 반응이 높은 신규 다섯 건',
+  check('🔴 재시도 예약석이 없다 — 더 신선한 신규 다섯 건이 자리를 다 쓴다',
     ids5.join(',') === 'new-1,new-2,new-3,new-4,new-5', JSON.stringify(ids5))
   check('🔴 재시도 대기 시간을 바꿔도 선택은 바뀌지 않는다', (() => {
     const reversed = new Map([['old-1', { atMs: ago(1) }], ['old-2', { atMs: ago(30) }]])
@@ -1805,7 +1806,7 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
   })())
   check('🔴 신규가 자리를 다 못 채우면 재시도가 남은 칸을 쓴다',
     plan(5, att, ['new-1']).workset.sources.map((s) => s.sourceArticleId).length > 1)
-  check('🔴 다음 회차 즉시 선택은 보장되지 않는다 — 같은 신선도면 반응이 높은 신규가 가져간다', (() => {
+  check('🔴 다음 회차 즉시 선택은 보장되지 않는다 — 더 신선한 신규가 가져간다', (() => {
     const one = plan(1, new Map([['old-2', { atMs: ago(1) }]]), ['new-1'])
     return one.workset.sources.map((s) => s.sourceArticleId).length === 1 && one.workset.sources.map((s) => s.sourceArticleId)[0] === 'new-1'
   })())
@@ -1814,7 +1815,7 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
     return one.workset.sources.map((s) => s.sourceArticleId)[0] === 'new-1'
   })())
   check('🔴 신규/재시도 신분과 무관하게 더 신선한 원문이 자리 하나를 가져간다', (() => {
-    const freshOld = row('new-old', 99, 20)
+    const freshOld = row('new-old', 99, 5.5)
     const retryNew = row('old-new', 1, 4)
     const one = selectWorkset({
       rows: [freshOld, retryNew], humanDecided: EMPTY_HUMAN_DECISIONS,
@@ -1826,7 +1827,7 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
   })())
   check('🔴 `concluded` 에 들어간 원천은 다시 뽑히지 않는다', (() => {
     const p2 = selectWorkset({
-      rows: [row('done-1', 99), row('new-1', 10)],
+      rows: [row('done-1', 99, 4), row('new-1', 10, 5)],
       humanDecided: EMPTY_HUMAN_DECISIONS, queuePending: new Set<string>(), queuedSources: EMPTY_SOURCE_KEYS, carriedOver: EMPTY_SOURCE_KEYS,
       concluded: new Set([sourceKeyOf(RT_SITE, 'done-1')]), attempted: new Map() as never,
       releaseOf, limit: 5, runId: 'r1', takenAt: NOW,

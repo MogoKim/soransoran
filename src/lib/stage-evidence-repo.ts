@@ -12,7 +12,7 @@
  *             🔴 추가 댓글 표식만 있는 댓글은 `followup*` 로 따로 분류한다(`personaCommentProvenanceOf` · 2026-10-13)
  *    · 감사   그날 고른 감사 + 그날 글의 감사(postId·queueId 로 표본 소속 대조) — 판정이 끝났는가만 읽는다.
  *             결함·시한·재시도는 controller 품질 신호가 같은 표를 직접 본다
- *    · 수집   Queue `gateResults` 의 원문 증거 `capturedAt` — 수집에서 공개까지 걸린 시간의 출발점
+ *    · 게시   Queue `gateResults` 의 원문 증거 `postedAt`(정확한 ISO 만) — 게시에서 공개까지 걸린 시간의 출발점 (2026-12-12 A)
  *    · 도장   Queue `gateResults.release` — 발행 트랜잭션이 같은 트랜잭션에서 남긴 source-slot-v1 도장(조항 ⑦).
  *             🔴 도장 시각이 **그 글의 발행 기록 시각과 정확히 같아야** 증명이다(`publishEventAtOf` · `releaseStampCheck`)
  *    · 공개 시각 🔴 발행 기록(`PersonaActivityLog.createdAt` — 상한 정본과 같은 칸)이다. Post 시각을 쓰지 않는다
@@ -94,7 +94,7 @@ export async function readStageEvidenceFacts(db: PrismaClient, i: {
   const logsOf = (postId: string): typeof logs => logs.filter((l) => l.targetId === postId)
   const deciderOfPost = new Map<string, PostDecider>()
   const queueIdOfPost = new Map<string, string>()
-  const capturedAtOfPost = new Map<string, number>()
+  const postedAtOfPost = new Map<string, number>()
   // 🔴 원천 댓글 수 판독 재료 — 러너 · 발행 트랜잭션과 같은 판독(`persona-thread-source`) · PUBLISHED 큐 행만. 통과선(계획 달성률)의 분모가 된다
   const threadSourceOf = threadSourceByPost(queue.filter((q) => q.status === 'PUBLISHED'))
   for (const q of queue) {
@@ -103,8 +103,10 @@ export async function readStageEvidenceFacts(db: PrismaClient, i: {
     deciderOfPost.set(q.createdPostId!, deciderOf(q.decidedBy))
     queueIdOfPost.set(q.createdPostId!, q.id)
     const source = readSourceEvidence(q.gateResults)
-    const capturedAt = source.ok && source.record.capturedAt !== null ? Date.parse(source.record.capturedAt) : Number.NaN
-    if (Number.isFinite(capturedAt)) capturedAtOfPost.set(q.createdPostId!, capturedAt)
+    // 🔴 게시→공개는 정확한 게시 시각만 잰다(정규 ISO) — 날짜만 아는 원문은 재지 않는다(시각을 지어내지 않는다)
+    const postedIso = source.ok ? source.record.postedAt : null
+    const postedAt = postedIso === null ? Number.NaN : Date.parse(postedIso)
+    if (Number.isFinite(postedAt) && new Date(postedAt).toISOString() === postedIso) postedAtOfPost.set(q.createdPostId!, postedAt)
     // 🔴 도장 시각 = 그 글의 발행 기록 시각이어야 한다 — 같은 트랜잭션의 같은 사건
     releaseOfPost.set(q.createdPostId!, releaseStampStatusOf(q.gateResults, publishEventAtOf(allLogs.filter((l) => l.targetId === q.createdPostId))))
   }
@@ -164,7 +166,7 @@ export async function readStageEvidenceFacts(db: PrismaClient, i: {
       postId: p.id,
       queueId: queueIdOfPost.get(p.id) ?? null,
       publishedAtMs,
-      capturedAtMs: capturedAtOfPost.get(p.id) ?? null,
+      postedAtMs: postedAtOfPost.get(p.id) ?? null,
       // 🔴 발행 기록이 여럿이면 전부 표식이 있어야 무인이다 — 중복은 아래 DUP_PUBLISH_LOG 가 따로 잡는다
       unattended: mine.length > 0 && mine.every((l) => l.decidedBy === UNATTENDED_PUBLISH_DECIDED_BY),
       queueRows: queueOf.get(p.id) ?? 0,

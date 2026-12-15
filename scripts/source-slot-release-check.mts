@@ -21,8 +21,9 @@ import { join } from 'node:path'
 import {
   buildSourceEvidence, compareReleaseRank, judgeSlotRelease, matchOpportunitiesToSlots, percentileOf,
   observationBucketOf, readSourceEvidence, releaseStampCheck, releaseStampStatusOf, releaseStampOf, publishEventAtOf, sourceStatsSnapshot, velocityOf,
-  describeRelease, parseEvidence, relativePosition,
-  CAPTURE_AGE_LIMIT_HOURS, EXPIRING_REASONS, RELEASE_CONTRACT, SOURCE_AGE_LIMIT_HOURS, SOURCE_EVIDENCE_KEY, SOURCE_EVIDENCE_VERSION, SOURCE_STATS_METHOD,
+  describeRelease, parseEvidence, relativePosition, postedWindowOfKstDay,
+  ELIGIBILITY_WINDOW_MS, EXPIRING_REASONS, OBSERVATION_AGE_EDGES_H, OBSERVATION_HORIZON_HOURS, RELEASE_CONTRACT, RELEASE_REASONS,
+  SOURCE_EVIDENCE_KEY, SOURCE_EVIDENCE_VERSION, SOURCE_STATS_METHOD,
   type ListObservation, type SlotOpportunity, type SourceEvidenceRecord,
 } from '../src/lib/source-slot-release'
 import { prepareCandidates, type QueueCandidate } from '../src/lib/supply-candidates'
@@ -106,20 +107,23 @@ console.log('\n① 오래된 원문을 오늘 수집 · 오늘 초안')
   check('🔴 🔴 **16일 전 원문 + 오늘 수집 · 오늘 초안 → SOURCE_TOO_OLD_AT_SLOT · ineligible · 만료 사유**',
     v.verdict === 'ineligible' && v.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT' && v.expires)
   const draftAgeH = (NOW.getTime() - Date.parse(e.draftedAt!)) / H
-  check('🔴 옛 판정이었다면(초안 시각 = sourceCapturedAt) 나이 < 72h 로 "hot" 이었다 — 그 오판을 재현한다', draftAgeH < SOURCE_AGE_LIMIT_HOURS)
-  check('🔴 경계 — 71.9h eligible · 72h ineligible (시간 단위 · floor 없음)',
-    judge(ev({ posted: hoursAgo(71.9) })).verdict !== 'ineligible' && judge(ev({ posted: hoursAgo(72) })).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT')
+  check('🔴 옛 판정이었다면(초안 시각 = sourceCapturedAt) 나이 < N(6h) 로 eligible 이었다 — 그 오판을 재현한다', draftAgeH * H < ELIGIBILITY_WINDOW_MS)
+  check('🔴 경계 — 게시 5.99h eligible · 6h SOURCE_TOO_OLD_AT_SLOT (시간 단위 · floor 없음 · 끝 열림)',
+    judge(ev({ posted: hoursAgo(5.99) })).verdict === 'eligible' && judge(ev({ posted: hoursAgo(6) })).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${judge(ev({ posted: hoursAgo(5.99) })).verdict} · ${judge(ev({ posted: hoursAgo(6) })).reasons.join()}`)
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n② 최근이지만 반응 증거 없음')
+console.log('\n② 최근이지만 반응 증거 없음 — 🔴 반응은 자격이 아니다(2026-12-12 A)')
 {
   const v = judge(ev({ views: null, comments: null }))
-  check('🔴 🔴 **최근 원문인데 수집 때 반응 관측이 없다 → RESPONSE_UNOBSERVED · unknown · 만료 사유**',
-    v.verdict === 'unknown' && v.reasons[0] === 'RESPONSE_UNOBSERVED' && v.expires)
+  check('🔴 🔴 **최근 원문인데 수집 때 반응 관측이 없다 → eligible · 만료 아님 · 백분위 null(반응은 순위 관측값일 뿐)**',
+    v.verdict === 'eligible' && v.reasons.length === 0 && !v.expires && v.rank.commentsPct === null && v.rank.viewsPct === null, JSON.stringify(v.reasons))
   const noStats = judge(buildSourceEvidence({ ...readBack(ev()), sourceStats: null }))
-  check('🔴 반응은 있는데 같은 원천 비교 표본이 없다 → RESPONSE_UNNORMALIZED(raw 수로 비교하지 않는다)',
-    noStats.reasons[0] === 'RESPONSE_UNNORMALIZED' && noStats.verdict === 'unknown')
+  check('🔴 반응은 있는데 같은 원천 비교 표본이 없다 → eligible · 백분위 null(raw 수를 백분위로 쓰지 않는다)',
+    noStats.verdict === 'eligible' && noStats.rank.commentsPct === null && noStats.rank.viewsPct === null, JSON.stringify(noStats.reasons))
+  check('🔴 반응 사유 코드는 판정 사유 목록에 없다(자격 축이 아니다)',
+    !(RELEASE_REASONS as readonly string[]).some((r) => /^RESPONSE_/.test(r)) && !(EXPIRING_REASONS as readonly string[]).some((r) => /^RESPONSE_/.test(r)))
   const noDriver = judge(ev({ driver: null }))
   check('🔴 참여 동력 없음 → DRIVER_UNKNOWN · unknown', noDriver.reasons[0] === 'DRIVER_UNKNOWN' && noDriver.verdict === 'unknown')
   check('🔴 생성 전(공급 묶음)에는 동력 · 배정이 아직 없다 — pending 으로 eligible 이 된다(같은 함수)',
@@ -142,12 +146,15 @@ console.log('\n③ 원천 규모 차이로 raw 조회수 왜곡')
   check('🔴 원천마다 따로 백분위를 낸다 — 작은 카페 상위 글의 댓글 백분위가 큰 카페 중간 글보다 높다',
     (smallTop.rank.commentsPct ?? 0) > (bigMid.rank.commentsPct ?? 1),
     `small ${smallTop.rank.commentsPct} · big ${bigMid.rank.commentsPct}`)
-  check('🔴 원천 규모도 반응 백분위도 순서를 정하지 않는다 — 같은 수집 시각이면 열쇠(`b` < `s`)가 가른다',
-    smallTop.rank.capturedAtMs === bigMid.rank.capturedAtMs
+  check('🔴 원천 규모도 반응 백분위도 순서를 정하지 않는다 — 같은 게시 시각이면 열쇠(`b` < `s`)가 가른다',
+    smallTop.rank.postedAtMs !== null && smallTop.rank.postedAtMs === bigMid.rank.postedAtMs
     && compareReleaseRank({ ...smallTop.rank, tieBreak: 'b' }, { ...bigMid.rank, tieBreak: 's' }) < 0
     && compareReleaseRank({ ...smallTop.rank, tieBreak: 's' }, { ...bigMid.rank, tieBreak: 'b' }) > 0)
   check('관측 나이 구간 — <3h · 3-6h · 6-12h · 12-24h · 24-72h · 그 밖 null',
     observationBucketOf(1) === '<3h' && observationBucketOf(4) === '3-6h' && observationBucketOf(30) === '24-72h' && observationBucketOf(80) === null)
+  check('🔴 72h 는 관측 구간의 끝일 뿐이다(자격 N 과 다른 값) — 구간 라벨 `24-72h` 그대로',
+    OBSERVATION_HORIZON_HOURS === 72 && OBSERVATION_AGE_EDGES_H[OBSERVATION_AGE_EDGES_H.length - 1] === OBSERVATION_HORIZON_HOURS
+    && OBSERVATION_HORIZON_HOURS * H !== ELIGIBILITY_WINDOW_MS)
   check('🔴 다른 관측 나이 구간은 비교 모집단이 아니다 — 7h 관측 글은 <3h 표본으로 백분위를 내지 않는다',
     sourceStatsSnapshot({ sourceKey: 'navercafe:big', articleKey: 'x', postedAt: iso(hoursAgo(8)), observedAt: iso(hoursAgo(1)), comments: 5, views: 5, sample, at: NOW })?.n === 0)
   check('percentileOf — 표본 없으면 null · 중앙 순위', percentileOf(3, []) === null && percentileOf(2, [1, 2, 3]) === 0.5)
@@ -172,8 +179,8 @@ console.log('\n④ 한 번 관측을 velocity 로 해석 시도')
 // ─────────────────────────────────────────────────────────
 console.log('\n⑤ 선택 때 유효했지만 슬롯 전 가치 소멸')
 {
-  // 🔴 목록에서는 게시 1시간 뒤에 봤다(<3h 구간) — 수집은 나중이다
-  const e = ev({ posted: hoursAgo(70), listed: hoursAgo(69) })
+  // 🔴 목록에서는 게시 1시간 뒤에 봤다(<3h 구간) — 수집은 나중이다. 게시 4h 전 → 지금 eligible · 3시간 뒤(7h) 밖
+  const e = ev({ posted: hoursAgo(4), listed: hoursAgo(3) })
   const planned = judge(e, NOW)
   const atSlot = judge(e, new Date(NOW.getTime() + 3 * H))
   check('🔴 🔴 **지금(계획) eligible → 3시간 뒤 슬롯에서는 SOURCE_TOO_OLD_AT_SLOT · 만료 사유** (교체 대상)',
@@ -190,27 +197,59 @@ console.log('\n⑤ 선택 때 유효했지만 슬롯 전 가치 소멸')
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑤-b 🔴 수집 뒤 6시간 만료 (2026-11-19 창업자 확정 · 2026-11-25 밤 4)')
+console.log('\n⑤-b 🔴 게시 뒤 N(6h) 만료 — 고르는 한 줄 (2026-12-12 A · 수집 시각은 자격 · 순서에 안 들어간다)')
 {
-  // 🔴 정책 값 6 을 숫자로 고정한다 — 상수를 바꾸면 이 줄과 아래 경계가 함께 빨개진다
-  check('🔴 정책 값 — 수집 뒤 6시간', CAPTURE_AGE_LIMIT_HOURS === 6, String(CAPTURE_AGE_LIMIT_HOURS))
-  const cap = hoursAgo(0.9)
-  const e = ev({ posted: hoursAgo(2), captured: cap })
-  const at = (h: number): Date => new Date(cap.getTime() + h * H)
+  // 🔴 정책 값 6h 를 숫자로 고정한다 — 상수를 바꾸면 이 줄과 아래 경계가 함께 빨개진다
+  check('🔴 정책 값 — N = 6시간', ELIGIBILITY_WINDOW_MS === 6 * H, String(ELIGIBILITY_WINDOW_MS))
+  const posted = hoursAgo(2)
+  const e = ev({ posted, captured: hoursAgo(0.9) })
+  const at = (h: number): Date => new Date(posted.getTime() + h * H)
   const edge = judge(e, at(6))
-  check('🔴 🔴 **경계 — 수집 뒤 5.99h 슬롯은 eligible · 정확히 6h 슬롯은 CAPTURED_TOO_OLD_AT_SLOT · ineligible · 만료 사유**',
+  check('🔴 🔴 **경계 — 게시 뒤 5.99h 슬롯은 eligible · 정확히 6h 슬롯은 SOURCE_TOO_OLD_AT_SLOT · ineligible · 만료 사유**',
     judge(e, at(5.99)).verdict === 'eligible'
-    && edge.verdict === 'ineligible' && edge.reasons[0] === 'CAPTURED_TOO_OLD_AT_SLOT' && edge.expires,
+    && edge.verdict === 'ineligible' && edge.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT' && edge.expires,
     `${judge(e, at(5.99)).verdict} · ${edge.verdict} ${edge.reasons.join()}`)
-  check('🔴 6시간 사유는 닫힌 만료 사유 목록에 있다', EXPIRING_REASONS.includes('CAPTURED_TOO_OLD_AT_SLOT'))
-  // 게시는 72시간 안이어도 수집이 늙으면 만료다 — 72시간과 다른 축(게시 8h · 수집 7h 전)
-  const lateCapture = judge(ev({ posted: hoursAgo(8), listed: hoursAgo(7.5), captured: hoursAgo(7), drafted: hoursAgo(6.5) }))
-  check('🔴 🔴 **원문은 72h 안(8h)이어도 수집 뒤 7h 지난 지금 슬롯 → CAPTURED_TOO_OLD_AT_SLOT**',
-    lateCapture.verdict === 'ineligible' && lateCapture.reasons[0] === 'CAPTURED_TOO_OLD_AT_SLOT', JSON.stringify(lateCapture.reasons))
-  // 원문 72시간 · 수집 6시간을 둘 다 넘기면 기존 사유가 먼저다 — 두 축이 서로를 가리지 않는다
-  const both = judge(ev({ posted: hoursAgo(80), listed: hoursAgo(79), captured: hoursAgo(78) }))
-  check('🔴 원문 72h · 수집 6h 를 둘 다 넘기면 원문 나이 사유가 먼저다(기존 사유 그대로)',
-    both.verdict === 'ineligible' && both.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT')
+  check('🔴 N 사유는 닫힌 만료 사유 목록에 있다', EXPIRING_REASONS.includes('SOURCE_TOO_OLD_AT_SLOT'))
+  // 🔴 수집 시각은 자격 시계가 아니다 — 게시가 같고 수집만 다른 두 기록은 같은 경계(게시 + 6h)에서 갈린다
+  const p5 = hoursAgo(5)
+  const lateCap = ev({ posted: p5, listed: hoursAgo(0.2), captured: hoursAgo(0.1), drafted: hoursAgo(0.05) })
+  const earlyCap = ev({ posted: p5, listed: hoursAgo(4.95), captured: hoursAgo(4.9), drafted: hoursAgo(0.05) })
+  const atP = (h: number): Date => new Date(p5.getTime() + h * H)
+  check('🔴 🔴 **수집이 방금이어도(게시 5h · 수집 0.1h 전) 게시 뒤 6h 슬롯 → SOURCE_TOO_OLD_AT_SLOT** (수집 뒤로는 5.1h)',
+    judge(lateCap, atP(5.99)).verdict === 'eligible' && judge(lateCap, atP(6)).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${judge(lateCap, atP(5.99)).verdict} · ${judge(lateCap, atP(6)).reasons.join()}`)
+  check('🔴 수집이 이르든 늦든 같은 판정 — 경계 앞뒤 결과가 같다',
+    judge(earlyCap, atP(5.99)).verdict === 'eligible' && judge(earlyCap, atP(6)).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT')
+  // 🔴 날짜만 아는 원문 — 자격은 어린 끝(min(그날 끝, 수집 시각))으로 잰다
+  const day = '2026-10-01' // KST — 00:00 KST = 2026-09-30T15:00Z · 다음 날 00:00 KST = 2026-10-01T15:00Z
+  const w = postedWindowOfKstDay(day)!
+  const dayEv = (captured: Date): SourceEvidenceRecord => buildSourceEvidence({
+    postedAt: null, postedWindow: w, listedAt: iso(new Date(captured.getTime() - 0.1 * H)), capturedAt: iso(captured),
+    sourceSite: 'navercafe:big', sourceArticleId: 'D1', response: null, observations: [], sourceStats: null,
+    participationDriver: '동력', draftedAt: null,
+  })
+  // 그날 안(09:00 KST)에 수집 — 어린 끝 = 수집 시각(00:00Z) · 슬롯 판정 시각 NOW(00:30Z)
+  const capInDay = new Date('2026-10-01T00:00:00.000Z')
+  const jd = (e2: SourceEvidenceRecord, slot: Date, now: Date) => judgeSlotRelease({
+    evidence: e2, slotAt: slot, now, hardGates: { ok: true, codes: [] }, assignment: { ok: true }, tieBreak: 'x' })
+  const inDay = dayEv(capInDay)
+  check('🔴 🔴 **날짜만 · 그날 안 수집 — 수집 뒤 5.99h 슬롯 eligible · 6h SOURCE_TOO_OLD** (늙은 끝 00:00 은 이미 9h 전이어도 막지 않는다)',
+    jd(inDay, new Date(capInDay.getTime() + 5.99 * H), NOW).verdict === 'eligible'
+    && jd(inDay, new Date(capInDay.getTime() + 6 * H), NOW).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${jd(inDay, new Date(capInDay.getTime() + 5.99 * H), NOW).reasons.join()} · ${jd(inDay, new Date(capInDay.getTime() + 6 * H), NOW).reasons.join()}`)
+  // 다음 날 수집 — 어린 끝 = 그날 끝(15:00Z) · 수집 시각이 아니다
+  const nextNow = new Date('2026-10-01T18:00:00.000Z')
+  const afterDay = dayEv(new Date('2026-10-01T17:00:00.000Z'))
+  const dayEnd = Date.parse(w.to)
+  check('🔴 🔴 **날짜만 · 다음 날 수집 — 어린 끝은 그날 끝: 그날 끝 + 5.99h eligible · + 6h SOURCE_TOO_OLD** (수집 시각으로 늘리지 않는다)',
+    jd(afterDay, new Date(dayEnd + 5.99 * H), nextNow).verdict === 'eligible'
+    && jd(afterDay, new Date(dayEnd + 6 * H), nextNow).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${jd(afterDay, new Date(dayEnd + 5.99 * H), nextNow).reasons.join()} · ${jd(afterDay, new Date(dayEnd + 6 * H), nextNow).reasons.join()}`)
+  check('🔴 날짜만 — 순서 점은 구간 가운데(그날 00:00 과 어린 끝의 가운데) · 기록 나이는 늙은 끝',
+    jd(inDay, NOW, NOW).rank.postedAtMs === (Date.parse(w.from) + capInDay.getTime()) / 2
+    && jd(afterDay, nextNow, nextNow).rank.postedAtMs === (Date.parse(w.from) + dayEnd) / 2
+    && jd(inDay, NOW, NOW).rank.ageAtSlotH === (NOW.getTime() - Date.parse(w.from)) / H,
+    `${jd(inDay, NOW, NOW).rank.postedAtMs} · ${jd(inDay, NOW, NOW).rank.ageAtSlotH}`)
   // 🔴 사람 승인 행에도 같은 판정이다(창업자 결정 11-24 ②) — 계획 함수는 lane 을 보지 않는다
   const human: QueueCandidate = {
     queueId: 'h6', title: 't', body: 'b', gateVerdict: 'PASS', createdAt: 0, assignedPersonaCode: null,
@@ -218,19 +257,20 @@ console.log('\n⑤-b 🔴 수집 뒤 6시간 만료 (2026-11-19 창업자 확정
   }
   const h1 = prepareCandidates({ candidates: [human], personas: [], at: at(5) })
   const h2 = prepareCandidates({ candidates: [human], personas: [], at: at(6.5) })
-  check('🔴 🔴 **사람 승인 후보도 수집 뒤 6시간 슬롯에서 held(CAPTURED_TOO_OLD_AT_SLOT · expires)**',
-    h1.held.length === 0 && h2.held[0]?.hold === 'CAPTURED_TOO_OLD_AT_SLOT' && h2.held[0]?.expires === true,
+  check('🔴 🔴 **사람 승인 후보도 게시 뒤 N 넘은 슬롯에서 held(SOURCE_TOO_OLD_AT_SLOT · expires)**',
+    h1.held.length === 0 && h2.held[0]?.hold === 'SOURCE_TOO_OLD_AT_SLOT' && h2.held[0]?.expires === true,
     JSON.stringify(h2.held))
 }
 
 // ─────────────────────────────────────────────────────────
 console.log('\n⑥ 이미 비용 쓴 draft vs 더 좋은 현재 후보')
 {
-  const drafted = judge(ev({ id: 'd', views: 150, comments: 3, drafted: hoursAgo(20), posted: hoursAgo(40) }))
+  const drafted = judge(ev({ id: 'd', views: 150, comments: 3, drafted: hoursAgo(0.8), posted: hoursAgo(4) }))
   const fresh = judge(ev({ id: 'f', views: 900, comments: 18, drafted: null, posted: hoursAgo(2) }))
-  const undrafted = judge(ev({ id: 'd', views: 150, comments: 3, drafted: null, posted: hoursAgo(40) }))
+  const undrafted = judge(ev({ id: 'd', views: 150, comments: 3, drafted: null, posted: hoursAgo(4) }))
   check('🔴 🔴 **초안이 이미 있다는 사실은 순서에 들어가지 않는다 — 초안 유무만 다른 두 판정의 순위가 같다**',
-    compareReleaseRank(drafted.rank, undrafted.rank) === 0 && fresh.verdict === 'eligible')
+    drafted.verdict === 'eligible' && compareReleaseRank(drafted.rank, undrafted.rank) === 0 && fresh.verdict === 'eligible')
+  check('🔴 게시가 더 최신인 후보가 먼저다(비용 쓴 초안보다)', compareReleaseRank(fresh.rank, drafted.rank) < 0)
   check('🔴 rank 성분에 초안 시각 · 비용 칸이 없다', !Object.keys(drafted.rank).some((k) => /draft|cost|usd/i.test(k)))
   check('🔴 만료 사유 목록에 hard gate · Persona 가 없다(구제 레인 없음 · 사유가 정해져 있다)',
     !EXPIRING_REASONS.includes('HARD_GATE') && !EXPIRING_REASONS.includes('NO_PERSONA_AT_SLOT'))
@@ -257,8 +297,8 @@ console.log('\n⑦ 원문 시각 없음 · 손상 · 미래 · capture 이후')
 console.log('\n⑧ deferred 가 증명일 안에 안 풀림 · ⑨ Persona voice/cadence 슬롯 부족')
 {
   /**
-   * 🔴 (2026-11-25 밤 4) 원천 하나는 수집 뒤 6시간 안의 자리에만 걸린다 — d3 증명일 세 자리(09:30 · 13:30 · 19:00)를
-   *    한 증거로 덮을 수 없다. 이 반례는 배정 유예 · 같은 날 Persona 짝짓기를 재므로 **수집 6시간 안의 세 자리**로 잰다.
+   * 🔴 (2026-12-12 A) 원천 하나는 게시 뒤 N(6h) 안의 자리에만 걸린다 — d3 증명일 세 자리(09:30 · 13:30 · 19:00)를
+   *    한 증거로 덮을 수 없다. 이 반례는 배정 유예 · 같은 날 Persona 짝짓기를 재므로 **게시 뒤 N 안의 세 자리**로 잰다.
    */
   const e = ev({ posted: hoursAgo(1) })
   const slots = [0, 2, 4].map((h) => new Date(NOW.getTime() + h * H))
@@ -557,15 +597,17 @@ console.log('\n⑭ 🔴 (Lane B) 작은 표본 정규화 — 신뢰도가 없으
       participationDriver: '동력', draftedAt: iso(hoursAgo(0.5)),
     }))
   const s0 = snap([], 5, 50)
-  check('🔴 표본 0 → 백분위 null · RESPONSE_UNNORMALIZED(unknown)', s0.n === 0 && s0.commentsPct === null && verdictOf(s0, 5, 50).reasons[0] === 'RESPONSE_UNNORMALIZED')
+  /** 🔴 (2026-12-12 A) 반응은 자격이 아니다 — 신뢰도 없는 표본은 백분위 null(순위 관측값 없음)이고 판정은 eligible 이다 */
+  const plain = (v: ReturnType<typeof verdictOf>): boolean => v.verdict === 'eligible' && v.rank.commentsPct === null && v.rank.viewsPct === null
+  check('🔴 표본 0 → 백분위 null · 판정 eligible(자격 영향 0)', s0.n === 0 && s0.commentsPct === null && plain(verdictOf(s0, 5, 50)))
   const sSelf = snap([obs(0, 5, 50, me)], 5, 50)
-  check('🔴 🔴 **표본이 자기 자신 1건 → 자기 제외 n=0 · UNKNOWN** (앞판: 백분위 0.5 · eligible)',
-    sSelf.n === 0 && sSelf.commentsPct === null && verdictOf(sSelf, 5, 50).verdict === 'unknown')
+  check('🔴 🔴 **표본이 자기 자신 1건 → 자기 제외 n=0 · 백분위 null** (앞판: 백분위 0.5) · 판정 eligible',
+    sSelf.n === 0 && sSelf.commentsPct === null && plain(verdictOf(sSelf, 5, 50)))
   const s1 = snap([obs(1, 3, 30)], 5, 50)
-  check('🔴 표본 1건(남) → 분포에 모양이 없다 · null · UNKNOWN', s1.n === 1 && s1.commentsPct === null && s1.viewsPct === null && verdictOf(s1, 5, 50).verdict === 'unknown')
+  check('🔴 표본 1건(남) → 분포에 모양이 없다 · 백분위 null · 판정 eligible', s1.n === 1 && s1.commentsPct === null && s1.viewsPct === null && plain(verdictOf(s1, 5, 50)))
   const same = [1, 2, 3, 4, 5, 6].map((i) => obs(i, 0, 10))
   const sSame = snap(same, 0, 10)
-  check('🔴 🔴 **표본 전원 같은 값(댓글 0 · 조회 10) → null · UNKNOWN** (앞판: 0.5)', sSame.commentsPct === null && sSame.viewsPct === null && verdictOf(sSame, 0, 10).verdict === 'unknown')
+  check('🔴 🔴 **표본 전원 같은 값(댓글 0 · 조회 10) → 백분위 null** (앞판: 0.5) · 판정 eligible', sSame.commentsPct === null && sSame.viewsPct === null && plain(verdictOf(sSame, 0, 10)))
   check('🔴 같은 값 표본에서 후보만 크다 — 자리가 정의되지 않는다(크다고 1.0 을 주지 않는다)', snap(same, 9, 99).commentsPct === null)
   const spread = [0, 1, 2, 3, 4, 5, 6, 7].map((c, i) => obs(i, c, c * 10))
   const withExtreme = [...spread, obs(99, 100_000, 9_999_999)]
@@ -576,18 +618,19 @@ console.log('\n⑭ 🔴 (Lane B) 작은 표본 정규화 — 신뢰도가 없으
   check('조회만 있다 → 조회 백분위로 정규화 · eligible · 댓글 백분위 null', vOnly.verdict === 'eligible' && vOnly.rank.commentsPct === null && vOnly.rank.viewsPct !== null)
   const cOnly = verdictOf(snap(spread.map((o) => ({ ...o, views: null })), 5, null), 5, null)
   check('댓글만 있다 → 댓글 백분위로 정규화 · eligible', cOnly.verdict === 'eligible' && cOnly.rank.commentsPct !== null && cOnly.rank.viewsPct === null)
-  check('🔴 조회 · 댓글 모두 모르고 순위만 있다 → RESPONSE_UNOBSERVED (자리는 반응이 아니다)',
-    judge(buildSourceEvidence({
-      postedAt: posted, listedAt: seen, capturedAt: seen, sourceSite: 'navercafe:t', sourceArticleId: 'me',
-      response: { views: null, comments: null, listRank: 1, listPage: 1, observedAt: seen }, sourceStats: snap(spread, null, null), participationDriver: '동력',
-    })).reasons[0] === 'RESPONSE_UNOBSERVED')
+  const rankOnly = judge(buildSourceEvidence({
+    postedAt: posted, listedAt: seen, capturedAt: seen, sourceSite: 'navercafe:t', sourceArticleId: 'me',
+    response: { views: null, comments: null, listRank: 1, listPage: 1, observedAt: seen }, sourceStats: snap(spread, null, null), participationDriver: '동력',
+  }))
+  check('🔴 조회 · 댓글 모두 모르고 순위만 있다 → 백분위 null(자리는 반응이 아니다) · 판정 eligible', plain(rankOnly), JSON.stringify(rankOnly.reasons))
   const once = verdictOf(snap(spread, 4, 40), 4, 40, [{ observedAt: seen, views: 40, comments: 4 }])
   const twice = verdictOf(snap(spread, 4, 40), 4, 40, [{ observedAt: iso(hoursAgo(1.5)), views: 20, comments: 2 }, { observedAt: seen, views: 40, comments: 4 }])
   check('반복 관측 1회 → velocity null · 판정은 그대로(eligible)', once.verdict === 'eligible' && once.rank.velocity === null)
   check('반복 관측 2회 → velocity 4/h (관측값 — 순서에는 쓰지 않는다)', twice.verdict === 'eligible' && twice.rank.velocity === 4
     && compareReleaseRank(twice.rank, once.rank) === 0)
   const legacy = { ...snap(spread, 4, 40), method: undefined } as unknown as ReturnType<typeof snap>
-  check('🔴 🔴 **정규화 판이 없는(옛) 스냅샷 → RESPONSE_UNNORMALIZED** — 자기 포함 0.5 를 믿지 않는다', verdictOf(legacy, 4, 40).reasons[0] === 'RESPONSE_UNNORMALIZED')
+  check('🔴 🔴 **정규화 판이 없는(옛) 스냅샷도 자격에 영향 0** — eligible · 순서는 게시 시각만(반응 같은 새 판과 순위 같음)',
+    verdictOf(legacy, 4, 40).verdict === 'eligible' && compareReleaseRank(verdictOf(legacy, 4, 40).rank, once.rank) === 0)
   check('스냅샷은 지금 정규화 판을 적는다', snap(spread, 4, 40).method === SOURCE_STATS_METHOD)
   check('relativePosition — 값 없음 · 한 점 분포 → null · 두 값 이상이면 백분위',
     relativePosition(null, [1, 2]) === null && relativePosition(3, [2, 2]) === null && relativePosition(2, [1, 3]) === 0.5)

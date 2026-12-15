@@ -136,13 +136,18 @@ async function row(o: {
   })
   return q.id
 }
-/** 🔴 기준 시각 `at` 에서 수집 `capturedAgoH` 시간 전 · 게시 그 1시간 앞의 증거 */
-const ev = (at: Date, capturedAgoH: number): Record<string, unknown> => {
-  const captured = new Date(at.getTime() - capturedAgoH * H)
-  return { holds: [], blocks: [], ...fakeEvidenceGate(at, { id: `${TAG}-ev-${seq + 1}`, capturedAt: captured, postedAt: new Date(captured.getTime() - H) }) }
+/**
+ * 🔴 기준 시각 `at` 에서 게시 `postedAgoH` 시간 전의 증거 (2026-12-12 A · 자격은 게시 뒤 N).
+ *    수집은 늘 최근(at − min(1h, 게시 나이 − 0.05h) · 게시 뒤) — 옛 「수집 뒤 6시간」 이었다면 eligible 이었을 행이 만료로 닫히는지 본다.
+ *    🔴 수집이 0.9h 보다 가까우면 초안(수집 + 0.9h)이 판정 시각보다 미래가 되어 EVIDENCE_INVALID 로 닫힌다 — 그 모양은 실제에 없다.
+ */
+const ev = (at: Date, postedAgoH: number): Record<string, unknown> => {
+  const posted = new Date(at.getTime() - postedAgoH * H)
+  const captured = new Date(at.getTime() - Math.min(1, postedAgoH - 0.05) * H)
+  return { holds: [], blocks: [], ...fakeEvidenceGate(at, { id: `${TAG}-ev-${seq + 1}`, capturedAt: captured, postedAt: posted }) }
 }
-const machineGate = (at: Date, capturedAgoH: number): Record<string, unknown> => ({
-  ...ev(at, capturedAgoH), [QUALITY_CONTRACT_KEY]: currentQualityContract(),
+const machineGate = (at: Date, postedAgoH: number): Record<string, unknown> => ({
+  ...ev(at, postedAgoH), [QUALITY_CONTRACT_KEY]: currentQualityContract(),
   autoDraft: {
     provenance: MACHINE_PROFILE.envelopeProvenance, sourceDecision: MACHINE_PROFILE.sourceDecision,
     draftRuleVersion: MACHINE_PROFILE.envelopeRuleVersion,
@@ -183,11 +188,11 @@ async function main(): Promise<void> {
   console.log('① 러너 프로세스 — 만료 사유 행이 그 틱에 EXPIRED · 사유 · 도장 (dry-run 은 쓰기 0)')
   const T1 = RUN_AT
   const created = new Date(T1.getTime() - 5 * 60_000)
-  const A = await row({ gate: ev(T1, 7), createdAt: created })                          // 수집 7h 전 → CAPTURED_TOO_OLD_AT_SLOT
+  const A = await row({ gate: ev(T1, 7), createdAt: created })                          // 게시 7h 전(수집 1h 전) → SOURCE_TOO_OLD_AT_SLOT
   const B = await row({ gate: { holds: [], blocks: [] }, createdAt: created })          // 증거 없음 → EVIDENCE_MISSING
-  const C = await row({ gate: ev(T1, 1), createdAt: created })                          // 수집 1h 전 → eligible
+  const C = await row({ gate: ev(T1, 1), createdAt: created })                          // 게시 1h 전 → eligible
   const L = await row({ kind: 'legacy', gate: ev(T1, 30), createdAt: created })         // 선택기 PROFILE 거절 — 이 경로로 안 닿는다
-  const M = await row({ kind: 'machine', gate: machineGate(T1, 8), createdAt: created }) // 기계 형식(founder 확인) · 수집 8h 전
+  const M = await row({ kind: 'machine', gate: machineGate(T1, 8), createdAt: created }) // 기계 형식(founder 확인) · 게시 8h 전
   const before0 = await Promise.all([A, B, C, L, M].map(q))
 
   const dry = runRunner(T1, ['--trigger=manual'])
@@ -201,22 +206,22 @@ async function main(): Promise<void> {
   const run1 = runRunner(T1, APPLY_MANUAL)
   const supAfter = await snapshot(prisma, { env: STAGE_ENV, now: T1 })
   const [a1, b1, c1, l1, m1] = await Promise.all([A, B, C, L, M].map(q))
-  check('🔴 🔴 **--apply 한 틱 — 수집 7h 행 EXPIRED · RELEASE_EXPIRED:CAPTURED_TOO_OLD_AT_SLOT · 도장(ineligible · 회차 시각)**',
-    run1.code === 0 && a1.status === 'EXPIRED' && a1.declineReason === `${RELEASE_EXPIRED_PREFIX}CAPTURED_TOO_OLD_AT_SLOT`
-    && stampOf(a1)?.verdict === 'ineligible' && JSON.stringify(stampOf(a1)?.reasons) === '["CAPTURED_TOO_OLD_AT_SLOT"]'
+  check('🔴 🔴 **--apply 한 틱 — 게시 7h(수집 1h) 행 EXPIRED · RELEASE_EXPIRED:SOURCE_TOO_OLD_AT_SLOT · 도장(ineligible · 회차 시각)**',
+    run1.code === 0 && a1.status === 'EXPIRED' && a1.declineReason === `${RELEASE_EXPIRED_PREFIX}SOURCE_TOO_OLD_AT_SLOT`
+    && stampOf(a1)?.verdict === 'ineligible' && JSON.stringify(stampOf(a1)?.reasons) === '["SOURCE_TOO_OLD_AT_SLOT"]'
     && stampOf(a1)?.slotAt === T1.toISOString() && a1.createdPostId === null,
     `${run1.code} ${JSON.stringify({ s: a1.status, r: a1.declineReason, st: stampOf(a1) })}\n${run1.out.slice(-1200)}`)
   check('🔴 🔴 **증거 없는 사람 승인 행 EXPIRED · RELEASE_EXPIRED:EVIDENCE_MISSING · 도장(unknown)**',
     b1.status === 'EXPIRED' && b1.declineReason === `${RELEASE_EXPIRED_PREFIX}EVIDENCE_MISSING` && stampOf(b1)?.verdict === 'unknown',
     JSON.stringify({ s: b1.status, r: b1.declineReason }))
-  check('🔴 기계 형식(founder 확인) 행도 같은 길 — EXPIRED · CAPTURED_TOO_OLD_AT_SLOT · 결정자 그대로',
-    m1.status === 'EXPIRED' && m1.declineReason === `${RELEASE_EXPIRED_PREFIX}CAPTURED_TOO_OLD_AT_SLOT` && m1.decidedBy === MACHINE_REVIEWED_BY,
+  check('🔴 기계 형식(founder 확인) 행도 같은 길 — EXPIRED · SOURCE_TOO_OLD_AT_SLOT · 결정자 그대로',
+    m1.status === 'EXPIRED' && m1.declineReason === `${RELEASE_EXPIRED_PREFIX}SOURCE_TOO_OLD_AT_SLOT` && m1.decidedBy === MACHINE_REVIEWED_BY,
     JSON.stringify({ s: m1.status, r: m1.declineReason, by: m1.decidedBy }))
   check('러너 줄 — 이 틱 만료 전이 3건 · 기존 ⌛ 만료 예정 줄 유지', transitionsOf(run1.out) === 3 && run1.out.includes('만료 예정(사람이 살리는 칸이 아니다)'),
     run1.out.split('\n').filter((l) => l.includes('⌛')).join(' | '))
   console.log('\n② 안 건드림 — eligible · 선택기 밖 · 만료가 아닌 사유')
-  check('🔴 🔴 **eligible 행(수집 1h) — APPROVED · updatedAt 그대로**', untouched(c1, before0[2]!) && c1.status === 'APPROVED')
-  check('🔴 선택기 PROFILE 거절 행(legacy · 수집 30h) — 이 경로로 안 닿는다(그대로)', untouched(l1, before0[3]!) && l1.status === 'APPROVED')
+  check('🔴 🔴 **eligible 행(게시 1h) — APPROVED · updatedAt 그대로**', untouched(c1, before0[2]!) && c1.status === 'APPROVED')
+  check('🔴 선택기 PROFILE 거절 행(legacy · 게시 30h) — 이 경로로 안 닿는다(그대로)', untouched(l1, before0[3]!) && l1.status === 'APPROVED')
   check('🔴 발행 0 — Post 수 그대로(수동 트리거 · 쓰기는 큐 상태뿐)', (await posts()) === postsAtStart)
   {
     // 🔴 Persona 배정 사유 · hard gate — 정본 판정에서 만료 사유가 아니다(`expires=false`). held 로 넘겨도 쓰지 않는다
@@ -365,14 +370,14 @@ async function main(): Promise<void> {
       r1.code === 0 && r2.code === 0 && x1.status === 'EXPIRED' && x2.status === 'EXPIRED' && actual >= 2 && moved === actual,
       `${r1.code}/${r2.code} 실제 ${actual} · 옮김 ${transitionsOf(r1.out)}+${transitionsOf(r2.out)} · 경쟁 ${racedOf(r1.out)}+${racedOf(r2.out)}`)
     console.log(`     (관측: 실제 전이 ${actual} · 옮김 ${transitionsOf(r1.out)}+${transitionsOf(r2.out)} · 경쟁 skip ${racedOf(r1.out)}+${racedOf(r2.out)})`)
-    // 🔴 운영 트리거(local) — 같은 ③-e 를 지난다. ① 의 eligible 행 C 는 수집 뒤 7h(T1 + 6h)에 만료 사유가 된다
+    // 🔴 운영 트리거(local) — 같은 ③-e 를 지난다. ① 의 eligible 행 C 는 게시 뒤 7h(T1 + 6h)에 만료 사유가 된다
     const T4 = new Date(RUN_AT.getTime() + 6 * H)
     const c4before = await q(C)
     const run4 = runRunner(T4, APPLY_LOCAL)
     const c4 = await q(C)
-    check('🔴 🔴 **운영 트리거(--trigger=local) — 앞 틱에 eligible 이던 행이 수집 뒤 6시간을 넘긴 틱에 EXPIRED**',
+    check('🔴 🔴 **운영 트리거(--trigger=local) — 앞 틱에 eligible 이던 행이 게시 뒤 N 을 넘긴 틱에 EXPIRED**',
       run4.code === 0 && c4before.status === 'APPROVED' && c4.status === 'EXPIRED'
-      && c4.declineReason === `${RELEASE_EXPIRED_PREFIX}CAPTURED_TOO_OLD_AT_SLOT` && stampOf(c4)?.slotAt === T4.toISOString(),
+      && c4.declineReason === `${RELEASE_EXPIRED_PREFIX}SOURCE_TOO_OLD_AT_SLOT` && stampOf(c4)?.slotAt === T4.toISOString(),
       `${run4.code} ${JSON.stringify({ s: c4.status, r: c4.declineReason })}\n${run4.out.slice(-1200)}`)
     const run5 = runRunner(T4, APPLY_LOCAL)
     check('🔴 다음 틱 — 이미 옮긴 행은 다시 읽히지 않는다(⌛ 되풀이 0 · 전이 0)',
