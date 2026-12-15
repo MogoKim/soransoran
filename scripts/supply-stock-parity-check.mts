@@ -70,7 +70,7 @@ const gateOfMark = (m: ContractMark): Record<string, unknown> => {
 function fixture(o: {
   rejected?: { id: string; code: RejectCode }[]
   targets?: string[]
-  held?: { id: string; hold: 'SOURCE_TOO_OLD_AT_SLOT' | 'POSTED_MISSING' | 'EVIDENCE_MISSING' | 'DRIVER_UNKNOWN' }[]
+  held?: { id: string; hold: 'SOURCE_TOO_OLD_AT_SLOT' | 'CAPTURED_TOO_OLD_AT_SLOT' | 'POSTED_MISSING' | 'EVIDENCE_MISSING' }[]
   ready?: string[]
   deferred?: string[]
   exceptions?: string[]
@@ -162,16 +162,12 @@ console.log('① 재고 분류 — 정본 결과를 나누기만 한다 · 칸�
     c.counts.autoReadyPending === 4 && review.slice(0, 4).every((r) => wip(c, r.id)))
   check('🔴 자동 예외 4건은 qualityQuarantine — 발행 0 · WIP 0',
     c.counts.qualityQuarantine === 4 && review.slice(4).every((r) => !wip(c, r.id)))
-  check('🔴 슬롯에서 게시 뒤 N 초과는 releaseIneligible — 발행 재고가 아니다', same(c.ids.releaseIneligible, ['ttl']) && !c.ids.publishableNow.includes('ttl'))
+  check('🔴 슬롯에서 원문 72h 초과는 releaseIneligible — 발행 재고가 아니다', same(c.ids.releaseIneligible, ['ttl']) && !c.ids.publishableNow.includes('ttl'))
   check('🔴 🔴 **원천 가치 없는 행은 WIP 를 점유하지 않는다**', !wip(c, 'ttl'))
-  // 🔴 (2026-12-12 A) 나이 초과는 게시 뒤 N 하나만 원천 가치 없음 칸이다 — "모름" 칸으로 보내면 다음 칸 해제 · 진단이 사유를 잃는다
-  const old6 = classifyStock(fixture({ targets: ['old6'], held: [{ id: 'old6', hold: 'SOURCE_TOO_OLD_AT_SLOT' }] }))
-  check('🔴 🔴 **게시 뒤 N(SOURCE_TOO_OLD_AT_SLOT) 하나만 있는 재고 → releaseIneligible · releaseUnknown 0 · WIP 아님**',
-    same(old6.ids.releaseIneligible, ['old6']) && old6.counts.releaseUnknown === 0 && !wip(old6, 'old6'))
-  // 그 밖의 판정 제외(동력 모름 등)는 나이가 아니다 — releaseUnknown
-  const drv = classifyStock(fixture({ targets: ['drv'], held: [{ id: 'drv', hold: 'DRIVER_UNKNOWN' }] }))
-  check('🔴 나이가 아닌 제외(DRIVER_UNKNOWN)는 releaseUnknown — releaseIneligible 로 세지 않는다',
-    same(drv.ids.releaseUnknown, ['drv']) && drv.counts.releaseIneligible === 0, JSON.stringify(drv.counts))
+  // 🔴 (2026-11-25 밤 4) 수집 뒤 6시간도 원천 가치 없음 칸이다 — "모름" 칸으로 보내면 다음 칸 해제 · 진단이 사유를 잃는다
+  const cap6 = classifyStock(fixture({ targets: ['cap6'], held: [{ id: 'cap6', hold: 'CAPTURED_TOO_OLD_AT_SLOT' }] }))
+  check('🔴 🔴 **수집 뒤 6시간(CAPTURED_TOO_OLD_AT_SLOT) → releaseIneligible · WIP 아님**',
+    same(cap6.ids.releaseIneligible, ['cap6']) && cap6.counts.releaseUnknown === 0 && !wip(cap6, 'cap6'))
   check('legacy → profileMismatch · gate → gateBlocked', same(c.ids.profileMismatch, ['legacy']) && same(c.ids.gateBlocked, ['gate']))
   check('🔴 legacy · gate 탈락은 WIP 가 아니다', !wip(c, 'legacy') && !wip(c, 'gate'))
   const total = STOCK_BUCKETS.reduce((n, b) => n + c.counts[b], 0)

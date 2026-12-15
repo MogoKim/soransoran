@@ -69,7 +69,7 @@ const MUTATIONS: { name: string; check: string; edits: Edit[] }[] = [
     edits: [{ file: F.demand, find: '    const upTo = fillUpToOf(policy.upTo, workset.limit + Math.max(0, policy.upTo - policy.buy))',
       replace: '    const upTo = fillUpToOf(policy.upTo, workset.limit)' }] },
   { name: '계약 2 — 이월 고르기를 옛 「오래된 파일부터」로', check: CHECK.process,
-    edits: [{ file: F.carry, find: '  const ranked = sortBySourceRank(ok, (x) => ({ latestAtMs: latestPostedMsOf(x.sources), tieBreak: x.name }))',
+    edits: [{ file: F.carry, find: '  const ranked = sortBySourceRank(ok, (x) => ({ latestAtMs: latestCapturedMsOf(x.sources), tieBreak: x.name }))',
       replace: '  const ranked = [...ok].sort((a, b) => a.runId.localeCompare(b.runId))' }] },
   { name: '계약 2 — 이월 수에 만료를 빼지 않는다', check: CHECK.process,
     edits: [{ file: F.carry, find: '  return Math.max(0, Math.min(pick.cut, fresh))', replace: '  return Math.max(0, pick.cut)' }] },

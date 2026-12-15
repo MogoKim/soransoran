@@ -30,7 +30,7 @@ const MUTATIONS: Mutation[] = [
   M('하루 통과로 올림', TABLE, 'consecutiveDays: 2,', 'consecutiveDays: 1,'),
   M('첫 댓글 비율을 절반으로', TABLE, 'firstCommentRatio: 0.95,', 'firstCommentRatio: 0.5,'),
   M('첫 댓글 창을 처리 여유 10분으로', TABLE, 'FIRST_COMMENT_DELAY_MAX_MS + 60_000,', 'FIRST_COMMENT_DELAY_MAX_MS + 600_000,'),
-  M('게시→공개를 막는 칸으로 켬', TABLE, 'gate: false as boolean', 'gate: true as boolean'),
+  M('수집→공개를 막는 칸으로 켬', TABLE, 'gate: false as boolean', 'gate: true as boolean'),
   // 사다리 — 올림 조건
   M('다른 단계의 통과를 연속으로 셈', LADDER, 'if (d.kstDate !== expect || d.release !== open) break', 'if (d.kstDate !== expect) break'),
   M('통과가 아닌 날도 연속으로 셈', LADDER, "if (e === null || e.verdict !== 'PASS' || e.kstDate !== d.kstDate || e.stage !== d.release) break",

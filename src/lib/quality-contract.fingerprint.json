@@ -2,7 +2,7 @@
   "version": "quality-v36",
   "digest": "69261f461af55e7ac9f5bd395eaaf1848bd474dc895a3a01569d5258b5459144",
   "files": {
-    "src/lib/quality-contract.ts": "767f2013138beb2e5b8ee1c022bf0cad5c08eb11be886bb3bebbfa4275e6ca2a",
+    "src/lib/quality-contract.ts": "d3835e3d0fc260d26ce0b4edc66d1052b419bbf0859087f8e4b5968970fdedaf",
     "src/lib/semantic-summary-codes.ts": "50b05bd3570e2745c5538a31bf4d858e690bbcdcfc969e477c68c89badddbdcc",
     "src/lib/content-core/draft-life-gates.ts": "6efb5807d24a8b087cb7180ce6c7c083fc4ebd0090fe9b26dacd446df27089a9",
     "src/lib/content-core/review.ts": "cfa6d53b5efe22189764d720327e4a1530357b05ae0b9369130dcf5061890f6a",
@@ -14,7 +14,7 @@
     "src/lib/supply-schedule-contract.ts": "38d1cb70a61cd2101c34861cdc3161d073f725bb3a02f72fffaa60d7802b617f",
     "src/lib/draft-originality.ts": "9242a0d004b58641595ed11648c7b85be4c14f19b5d3d6582d4982701a182fa6",
     "src/lib/persona-self-age.ts": "1949bdf3bfc6d4be5e2a82c7ec770ef8a9a3b699b371718918b0842a99652001",
-    "src/lib/original-post-persona-match.ts": "6ebc7038cc5b55c9940336e7fc40a2212a98e86d29164f1d05406cf3e8f4216d",
+    "src/lib/original-post-persona-match.ts": "0084e33bb4f999ad8484699919f69f7ffd7df952641bf953c108d11f1486c90e",
     "scripts/lib/content-core-run.mts": "1c7ac3482a95bf6d55ca220974fd22d1f6bb247cd675431a9073180ce34aaf15",
     "scripts/lib/content-core-prompts.mts": "af132d26792bedc460373448c48df21dbce9757990703ba598595a05b2ad9154",
     "src/lib/auto-ready-quality-cohort.ts": "80ca4176a4c40e54119235ec807c0b3cf5407f081f1e88bea8936951cfd8a75c",
@@ -36,10 +36,20 @@
     "src/lib/content-core/source-form.ts": "745c753cb228581e39a3dadedaf48f50012b540727eff833532e70a1c61c86fc"
   },
   "acknowledgement": {
-    "kind": "behaviorUnchanged",
-    "reason": "주석: 작업 본문 수명 상수 이름 갱신(WORKING_SOURCE_TTL_MS) · 발행 순서 설명을 게시 시각으로 · 고르는 한 줄 A",
+    "kind": "bump",
+    "reason": "판 quality-v35 → quality-v36",
     "changedFiles": [
-      "src/lib/original-post-persona-match.ts"
+      "src/lib/quality-contract.ts",
+      "src/lib/content-core/draft-life-gates.ts",
+      "src/lib/content-core/pipeline.ts",
+      "src/lib/content-core/evidence.ts",
+      "src/lib/original-post-persona-match.ts",
+      "scripts/lib/content-core-prompts.mts",
+      "src/lib/auto-ready-semantic-audit.ts",
+      "src/lib/content-core/material-contract.ts",
+      "src/lib/content-core/speaker.ts",
+      "src/lib/content-core/family-specifics.ts",
+      "src/lib/content-core/source-form.ts"
     ]
   }
 }

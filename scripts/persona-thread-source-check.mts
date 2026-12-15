@@ -138,7 +138,7 @@ const MIN = 60_000
   const day = '2026-12-17'
   const pubAt = Date.parse(`${day}T09:00:00+09:00`)
   const post = (id: string, src: number | null, actual: number): EvidencePost => ({
-    postId: id, queueId: `q-${id}`, publishedAtMs: pubAt, postedAtMs: pubAt - 3_600_000, unattended: true, queueRows: 1, publishLogs: 1,
+    postId: id, queueId: `q-${id}`, publishedAtMs: pubAt, capturedAtMs: pubAt - 3_600_000, unattended: true, queueRows: 1, publishLogs: 1,
     authorPersonaId: 'pA', decider: 'auto', release: 'STAMPED_ELIGIBLE', sourceComments: src,
     personaComments: Array.from({ length: actual }, (_, i) => ({
       personaId: `p${i}`, createdAtMs: pubAt + (5 + i * 20) * MIN, topLevel: i === 0, provenance: i === 0 ? 'auto' as const : 'followup' as const,

@@ -25,7 +25,7 @@ import {
 } from '../src/lib/supply-fill-retry'
 import { planBoundedCommonPhase, planCarryOverFill, runFileName, type Pending } from '../src/lib/supply-process'
 import { qualityContractDigest } from '../src/lib/quality-contract'
-import { ELIGIBILITY_WINDOW_MS } from '../src/lib/source-slot-release'
+import { CAPTURE_AGE_LIMIT_HOURS } from '../src/lib/source-slot-release'
 import { planCarryOver, planPostRunCarryOver } from './lib/fill-carry-over.mjs'
 
 type Check = (label: string, ok: boolean, detail?: string) => void
@@ -132,7 +132,7 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
     files: files.map((f) => ({ name: f.name, candidates: 2, loaded: 2 - f.cut, skipped: {}, cut: f.cut })),
   })
   /**
-   * 🔴 (2026-11-25 밤 4 · 2026-12-12 A) 이월 기한 = 고르는 창 N(6h) — 옛 24시간 fixture 의 7h · 6.5h · 6h 회차(A · L · K)는 6시간 안으로 옮겼다
+   * 🔴 (2026-11-25 밤 4) 이월 기한 = 수집 뒤 6시간 — 옛 24시간 fixture 의 7h · 6.5h · 6h 회차(A · L · K)는 6시간 안으로 옮겼다
    *    (이월해야 하는 실패 회차라는 뜻은 그대로다). 24시간이면 이월됐을 6.5h 회차(M)가 이제 STALE 인 것을 따로 본다.
    */
   const A = rid(5.9) /* 09-27 06:21 UTC — 실측 회차 모양(fill 실패) */; const B = rid(30); const C = rid(5); const D = rid(4)
@@ -141,7 +141,7 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
   const runs: CarryRunRecord[] = [
     { runId: A, stages: st('failed') },                  // 옛 기록 · fill 실패 → 이월
     { runId: B, stages: st('failed') },                  // 기한 밖
-    { runId: M, stages: st('failed') },                  // 🔴 24h 면 이월 · N(6h) 기한 밖
+    { runId: M, stages: st('failed') },                  // 🔴 24h 면 이월 · 6h 기한 밖
     { runId: C, stages: st('ok') },                      // 옛 기록 · fill ok → 끝냄
     { runId: D, stages: st('failed') },                  // fill 실패 — 뒤 회차 E 가 이월로 끝냈다
     { runId: E, stages: st('ok'), fill: { ok: true, inputs: [cf(E).name, cf(D).name], report: rep([{ name: cf(E).name, cut: 0 }, { name: cf(D).name, cut: 0 }]) } },
@@ -170,7 +170,7 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
       : sel.rejected.find((r) => r.name === `auto-draft-${runId}.candidates.json`)?.code ?? '?'
   check('[FR] 🔴 fill 실패한 앞 회차 파일(옛 기록)을 이월한다', codeOf(A) === 'PICK', codeOf(A))
   check('[FR] 🔴 기한 밖(30h)은 얹지 않는다 (STALE)', codeOf(B) === 'STALE', codeOf(B))
-  check('[FR] 🔴 🔴 **N(6h)을 넘긴 6.5h 회차 파일은 얹지 않는다 (STALE · 옛 24h 기한이면 이월이었다)**', codeOf(M) === 'STALE', codeOf(M))
+  check('[FR] 🔴 🔴 **수집 뒤 6시간을 넘긴 6.5h 회차 파일은 얹지 않는다 (STALE · 옛 24h 기한이면 이월이었다)**', codeOf(M) === 'STALE', codeOf(M))
   check('[FR] 🔴 fill 이 끝난 옛 기록 파일은 얹지 않는다 (COMPLETED)', codeOf(C) === 'COMPLETED', codeOf(C))
   check('[FR] 🔴 뒤 회차가 이월로 끝낸 파일은 다시 얹지 않는다 (COMPLETED)', codeOf(D) === 'COMPLETED', codeOf(D))
   check('[FR] 새 기록 · 컷 0 → 끝냄', codeOf(E) === 'COMPLETED', codeOf(E))
@@ -185,76 +185,64 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
   check('[FR] 못 읽은 파일 · 0건 파일 · 다른 이름은 얹지 않는다',
     codeOf(rid(0.5)) === 'UNREADABLE' && codeOf(rid(0.25)) === 'EMPTY'
     && sel.rejected.some((r) => r.name === 'publish-candidates-x.json' && r.code === 'NAME'))
-  check('[FR] 게시 시각을 모르는 파일끼리는 파일 이름 순(결정적 열쇠)', sel.picked.map((p) => p.runId).join(',') === [A, L, K, F].join(','), sel.picked.map((p) => p.runId).join(','))
+  check('[FR] 수집 시각을 모르는 파일끼리는 파일 이름 순(결정적 열쇠)', sel.picked.map((p) => p.runId).join(',') === [A, L, K, F].join(','), sel.picked.map((p) => p.runId).join(','))
   {
-    // 🔴 (2026-12-12 A) 이월 파일 넷 — 늦은 회차일수록 후보 수집도 늦다(t1 < t2 < t3 < t4). 그러나 게시 순서는 다르다:
-    //    R4[0] 이 가장 최근에 쓰인 글(4.6h 전)이고 R4[3] 이 가장 오래된 글(5.8h 전)이다. 옛 「최신 수집」 이면 R4[3] · R4[2] · R4[1] 이 뽑혔다
+    // 🔴 이월 파일 넷 — 늦은 회차일수록 후보 수집도 늦다(t1 < t2 < t3 < t4). 옛 「오래된 파일부터」면 t1 · t2 · t3 이 뽑혔다
     const iso = (h: number): string => new Date(NOW_MS - h * 3_600_000).toISOString()
     const R4 = [rid(4), rid(3), rid(2), rid(1)]
     const capOf = [iso(4.5), iso(3.5), iso(2.5), iso(1.5)] // R4[0] 의 후보가 가장 오래전 수집(t1)
-    const postOf = [iso(4.6), iso(5.5), iso(5.0), iso(5.8)] // 게시는 R4[0] 가 가장 최근
-    const withCap = (runId: string, cap: string | null, posted: string | null, n = 3): CarryCandidateFile => ({
-      ...cf(runId, good, n), sources: Array.from({ length: n }, (_, i) => ({ sourceSite: 'navercafe:wgang', sourceArticleId: `${runId}-${i}`, capturedAt: cap, postedAt: posted })),
+    const withCap = (runId: string, cap: string | null, n = 3): CarryCandidateFile => ({
+      ...cf(runId, good, n), sources: Array.from({ length: n }, (_, i) => ({ sourceSite: 'navercafe:wgang', sourceArticleId: `${runId}-${i}`, capturedAt: cap })),
     })
     const unknownRun = rid(0.75)
     const r = selectCarryOver({
-      // 게시 시각 모름 — 수집은 가장 최근(0.8h 전)이어도 맨 뒤다
-      files: [...R4.map((id, i) => withCap(id, capOf[i]!, postOf[i]!)), withCap(unknownRun, iso(0.8), null)],
+      files: [...R4.map((id, i) => withCap(id, capOf[i]!)), withCap(unknownRun, null)],
       runs: [...R4, unknownRun].map((id) => ({ runId: id, stages: st('ok'), fill: { ok: true, inputs: [], report: rep([{ name: cf(id).name, cut: 3 }]) } })),
       currentRunId: cur, nowMs: NOW_MS,
     })
-    check('[FR] 🔴 🔴 **이월 파일 넷 중 최신 게시 셋이 뽑힌다**(정본 compareReleaseRank — 수집이 더 최신인 파일보다 게시가 최신인 파일이 먼저)',
-      r.picked.map((x) => x.runId).join(',') === [R4[0], R4[2], R4[1]].join(','), r.picked.map((x) => x.runId).join(','))
-    check('[FR] 🔴 가장 오래전 게시(R4[3] · 수집은 가장 최근) · 게시 시각 모름은 OVER_MAX — 모름은 맨 뒤',
-      r.rejected.filter((x) => x.code === 'OVER_MAX').map((x) => x.name).join(',') === [cf(R4[3]!).name, cf(unknownRun).name].join(','),
+    check('[FR] 🔴 🔴 **이월 파일 넷 중 최신 수집 셋이 뽑힌다**(정본 compareReleaseRank — 최신 수집 먼저)',
+      r.picked.map((x) => x.runId).join(',') === [R4[3], R4[2], R4[1]].join(','), r.picked.map((x) => x.runId).join(','))
+    check('[FR] 🔴 가장 오래전 수집(t1) · 수집 시각 모름은 OVER_MAX — 모름은 맨 뒤',
+      r.rejected.filter((x) => x.code === 'OVER_MAX').map((x) => x.name).join(',') === [cf(R4[0]!).name, cf(unknownRun).name].join(','),
       JSON.stringify(r.rejected))
     // 🔴 적재될 수 있는 이월 수(`loadable`) = 마지막 보고의 cut 중 만료 전
     const one = (file: CarryCandidateFile, run: CarryRunRecord): number =>
       selectCarryOver({ files: [file], runs: [run], currentRunId: cur, nowMs: NOW_MS }).picked[0]?.loadable ?? -1
     const id = rid(1)
-    const fresh = withCap(id, iso(1), iso(1.2))
+    const fresh = withCap(id, iso(1))
     const runCut = (cut: number): CarryRunRecord => ({ runId: id, stages: st('ok'), fill: { ok: true, inputs: [], report: rep([{ name: cf(id).name, cut }]) } })
     check('[FR] 🔴 보고의 cut 3 · 셋 다 만료 전 → 이월 3', one(fresh, runCut(3)) === 3, String(one(fresh, runCut(3))))
     check('[FR] 🔴 cut 1 → 이월 1(이미 적재된 후보는 세지 않는다)', one(fresh, runCut(1)) === 1)
-    const mixed: CarryCandidateFile = { ...fresh, sources: [...fresh.sources!.slice(0, 2), { ...fresh.sources![2]!, capturedAt: iso(0.5), postedAt: iso(6.5) }] }
-    check('[FR] 🔴 이월 셋 중 하나가 게시 뒤 N(6h)을 넘겼다(수집은 0.5h 전) → 이월 2', one(mixed, runCut(3)) === 2, String(one(mixed, runCut(3))))
-    const noPost: CarryCandidateFile = { ...fresh, sources: [...fresh.sources!.slice(0, 2), { ...fresh.sources![2]!, postedAt: null }] }
-    check('[FR] 🔴 게시 시각을 모르는 후보(날짜만 · 옛 파일)는 세지 않는다 → 이월 2(덜 사지 않는다)', one(noPost, runCut(3)) === 2, String(one(noPost, runCut(3))))
+    const mixed: CarryCandidateFile = { ...fresh, sources: [...fresh.sources!.slice(0, 2), { ...fresh.sources![2]!, capturedAt: iso(6.5) }] }
+    check('[FR] 🔴 이월 셋 중 하나가 수집 뒤 6시간을 넘겼다 → 이월 2', one(mixed, runCut(3)) === 2, String(one(mixed, runCut(3))))
     check('[FR] 🔴 적재 보고가 없으면(적재 실패) 이월 0 — 모르면 덜 사지 않는다',
       one(fresh, { runId: id, stages: st('failed'), fill: { ok: false, inputs: [], report: null } }) === 0)
-    // 🔴 2026-12-03 04:15 사고 재현 — 22:35 수집(22:20 게시) 이월 3건을 회차 시각(5.7h)으로 세어 「덮는다」 → 만료 · 05:00~06:40 재고 0
-    //    (2026-12-12 A) 이제 셈은 게시 시각으로 한다 — 같은 모양은 더 일찍 만료다
+    // 🔴 2026-12-03 04:15 사고 재현 — 22:35 수집 이월 3건을 회차 시각(5.7h)으로 세어 「덮는다」 → 04:30 틱에 만료 · 05:00~06:40 재고 0
     {
       const at = (hhmm: string): number => Date.parse(`2026-12-03T${hhmm}:00+09:00`)
       const now0415 = at('04:15')
       const capIso = new Date(Date.parse('2026-12-02T22:35:00+09:00')).toISOString()
-      const postIso = new Date(Date.parse('2026-12-02T22:20:00+09:00')).toISOString()
-      const pick = { cut: 3, sources: [0, 1, 2].map((i) => ({ sourceSite: 'navercafe:remonterrace', sourceArticleId: `x${i}`, capturedAt: capIso, postedAt: postIso })) }
+      const pick = { cut: 3, sources: [0, 1, 2].map((i) => ({ sourceSite: 'navercafe:remonterrace', sourceArticleId: `x${i}`, capturedAt: capIso })) }
       const slots = [at('05:00'), at('05:50'), at('06:40')].map((t) => new Date(t))
-      check('[FR] 🔴 12-03 04:15 재현 — 지금 기준(게시 뒤 5.92h)으로는 3(옛 셈 · 이 숫자로 새로 사지 않았다)', carryLoadableAt(pick, now0415, now0415) === 3)
+      check('[FR] 🔴 12-03 04:15 재현 — 지금 기준으로는 3(옛 셈 · 이 숫자로 새로 사지 않았다)', carryLoadableAt(pick, now0415, now0415) === 3)
       const r = carriedForSlots([pick], slots, now0415)
       check('[FR] 🔴 🔴 12-03 04:15 재현 — 마지막 빈 자리(06:40) 기준 이월 0 → 수요 3 을 새로 산다',
         r.carried === 0 && r.atMs === at('06:40'), JSON.stringify(r))
-      const fresh0100 = { cut: 3, sources: [0, 1, 2].map((i) => ({
-        sourceSite: 'navercafe:miznett', sourceArticleId: `y${i}`, capturedAt: new Date(at('01:02')).toISOString(), postedAt: new Date(at('01:00')).toISOString(),
-      })) }
-      check('[FR] 🔴 01:00 게시 · 01:02 수집 이월은 06:40 자리까지 N 안 → 그대로 3(덜 사는 길은 남는다)', carriedForSlots([fresh0100], slots, now0415).carried === 3)
-      const capIn = new Date(at('04:00')).toISOString()
-      check('[FR] 🔴 경계 — 자리 시각 − 게시 = 정확히 6h 면 만료(발행 러너 `withinEligibilityWindow` 와 같은 식 · 수집은 04:00 으로 최근)',
-        carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'e', capturedAt: capIn, postedAt: new Date(at('00:40')).toISOString() }] }, now0415, at('06:40')) === 0
-        && carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'e', capturedAt: capIn, postedAt: new Date(at('00:40') + 1000).toISOString() }] }, now0415, at('06:40')) === 1)
+      const fresh0100 = { cut: 3, sources: [0, 1, 2].map((i) => ({ sourceSite: 'navercafe:miznett', sourceArticleId: `y${i}`, capturedAt: new Date(at('01:02')).toISOString() })) }
+      check('[FR] 🔴 01:02 수집 이월은 06:40 자리까지 6h 안 → 그대로 3(덜 사는 길은 남는다)', carriedForSlots([fresh0100], slots, now0415).carried === 3)
+      check('[FR] 🔴 경계 — 자리 시각 − 수집 = 정확히 6h 면 만료(발행 러너 `< 6h` 와 같은 식)',
+        carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'e', capturedAt: new Date(at('00:40')).toISOString() }] }, now0415, at('06:40')) === 0
+        && carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'e', capturedAt: new Date(at('00:40') + 1000).toISOString() }] }, now0415, at('06:40')) === 1)
       check('[FR] 🔴 빈 자리가 없으면 지금 기준(모의 · 수요 없음)', carriedForSlots([pick], [], now0415).atMs === now0415)
-      check('[FR] 🔴 수집 시각이 지금보다 뒤면 세지 않는다(자리 시각이 더 뒤여도 · 게시는 N 안이어도)',
-        carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'f', capturedAt: new Date(now0415 + 60_000).toISOString(), postedAt: new Date(now0415 - 60_000).toISOString() }] }, now0415, at('06:40')) === 0)
-      check('[FR] 🔴 수집 시각을 모르면 세지 않는다(게시는 N 안이어도)',
-        carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'g', capturedAt: null, postedAt: new Date(now0415 - 60_000).toISOString() }] }, now0415, at('06:40')) === 0)
+      check('[FR] 🔴 수집 시각이 지금보다 뒤면 세지 않는다(자리 시각이 더 뒤여도)',
+        carryLoadableAt({ cut: 1, sources: [{ sourceSite: 's', sourceArticleId: 'f', capturedAt: new Date(now0415 + 60_000).toISOString() }] }, now0415, at('06:40')) === 0)
     }
   }
   const capped = selectCarryOver({ files, runs, currentRunId: cur, nowMs: NOW_MS })
   check(`[FR] 🔴 한 회차 이월은 ${CARRY_OVER_MAX_FILES}개까지 — 넘친 것은 OVER_MAX(다음 회차)`,
     capped.picked.length === CARRY_OVER_MAX_FILES && capped.rejected.filter((r) => r.code === 'OVER_MAX').length === 1)
-  check('[FR] 🔴 기한 기본값은 6h — 고르는 창 N 과 같은 값 하나(`ELIGIBILITY_WINDOW_MS`)',
-    CARRY_OVER_LOOKBACK_MS === 6 * 3_600_000 && CARRY_OVER_LOOKBACK_MS === ELIGIBILITY_WINDOW_MS)
+  check('[FR] 🔴 기한 기본값은 6h — 수집 뒤 만료와 같은 값 하나(`CAPTURE_AGE_LIMIT_HOURS`)',
+    CARRY_OVER_LOOKBACK_MS === 6 * 3_600_000 && CARRY_OVER_LOOKBACK_MS === CAPTURE_AGE_LIMIT_HOURS * 3_600_000)
   {
     // 🔴 경계 — 정확히 6h 는 기한 안(`nowMs − 회차 > 기한` 이 STALE) · 6h 를 1초라도 넘기면 STALE
     const edgeIn = rid(6)
@@ -342,16 +330,13 @@ export async function runFillRetryChecks(check: Check): Promise<void> {
         && p.staleCount === 1, JSON.stringify(p))
       w(`auto-draft-${cur}.candidates.json`, {
         qualityContractDigest: qualityContractDigest(),
-        candidates: [{ sourceSite: 'fixture', sourceArticleId: 'current-candidate', sourceCapturedAt: '2026-09-27T11:00:00.000Z', sourcePostedAt: '2026-09-27T10:30:00.000Z' }],
+        candidates: [{ sourceSite: 'fixture', sourceArticleId: 'current-candidate' }],
       })
       w(runFileName(cur), { runId: cur, stages: st('failed') })
       const postRun = planPostRunCarryOver({ dataDir: T, nowMs: NOW_MS })
       check('[FR] 🔴 회차 후 inventory는 방금 만든 미적재 후보를 다음 회차 이월로 본다',
         postRun.picked.some((x) => x.runId === cur && x.sources.some((s) => s.sourceArticleId === 'current-candidate')),
         JSON.stringify(postRun.picked))
-      check('[FR] 🔴 실제 후보 파일에서 게시 시각(`sourcePostedAt`) · 수집 시각을 그대로 읽는다(이월 셈 · 순위의 재료)',
-        postRun.picked.some((x) => x.runId === cur && x.sources.some((s) => s.postedAt === '2026-09-27T10:30:00.000Z' && s.capturedAt === '2026-09-27T11:00:00.000Z')),
-        JSON.stringify(postRun.picked.map((x) => x.sources)))
       rmSync(join(T, `auto-draft-${cur}.candidates.json`))
       rmSync(join(T, runFileName(cur)))
       // 그 회차를 이월로 끝낸 기록이 생기면 다음 회차는 다시 얹지 않는다
