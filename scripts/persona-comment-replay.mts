@@ -48,6 +48,8 @@ import { priceOf } from '../src/lib/llm-pricing'
 import { COMMENT_CALL_SHAPE } from '../src/lib/persona-comment-cost'
 import { buildPromptFromInput, formForInput } from './lib/persona-comment-bridge'
 import { firstPostOrdinalOf, threadPlanOf } from '../src/lib/persona-thread-plan'
+import { threadSourceForPost } from '../src/lib/persona-thread-target'
+import { judgePostAuthor } from '../src/lib/persona-comment-release'
 import { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } from '../src/lib/persona-thread-source'
 import { followupInputPostOf } from './lib/persona-comment-followup-run.mjs'
 import { gateInputOf, sourceTextsOf, type GateContext } from './lib/persona-comment-targets'
@@ -304,6 +306,9 @@ async function replay(): Promise<void> {
       where: { id: { in: postIds } },
       select: {
         id: true, title: true, content: true, boardType: true, personaId: true, authorId: true, sourceSite: true, publishAt: true, createdAt: true, ...POST_VISIBILITY_SELECT,
+        // 🔴 작성자 유형(`judgePostAuthor`) — 실회원 글의 대화 크기(3)를 회차·발행 트랜잭션과 같은 판독으로 세운다
+        source: true, operatorWriterId: true, persona: { select: { code: true } },
+        author: { select: { providerId: true, isAdmin: true, _count: { select: { accounts: true } } } },
         comments: { select: { id: true, parentId: true, createdAt: true, isDeleted: true, commentOrigin: true, personaId: true, authorId: true, content: true } },
       },
     })
@@ -370,7 +375,11 @@ async function replay(): Promise<void> {
         liveComments: liveComments.map((c) => ({ id: c.id, commentOrigin: String(c.commentOrigin), personaId: c.personaId, authorId: c.authorId })),
         contentOf, seat: { ordinal, target, speaker },
         persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: post.personaId, postAuthorId: post.authorId, ownPostTitles,
-        firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(post.id, sourceCommentCountOf(threadSourceOf.get(post.id) ?? null))),
+        firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(post.id, threadSourceForPost(judgePostAuthor({
+          authorPersonaCode: post.persona?.code ?? null, authorOperatorWriterId: post.operatorWriterId, source: post.source,
+          authorRealMember: { accountCount: post.author._count.accounts, providerId: post.author.providerId },
+          authorIsAdmin: post.author.isAdmin, visibility: pickPostVisibility(post),
+        }).kind, sourceCommentCountOf(threadSourceOf.get(post.id) ?? null)))),
       })
       const built = buildCommentInput({
         persona: {

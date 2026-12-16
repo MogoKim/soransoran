@@ -64,7 +64,7 @@ export type AutogenVerdict = {
 const NEUTRAL_POST: PlannerPost = {
   id: 'autogen-neutral', status: 'PUBLISHED', authorPersonaCode: null,
   memberComments: 0, personaComments: 0, personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [],
-  publishedAtMs: Date.UTC(2026, 8, 29), onHold: false, operatorWritten: false,
+  publishedAtMs: Date.UTC(2026, 8, 29), onHold: false, operatorWritten: false, memberCrisis: null,
   title: '오늘 하루', body: '날이 선선해졌네요',
 }
 

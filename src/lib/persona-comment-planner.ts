@@ -95,6 +95,12 @@ export type PlannerPost = {
    */
   operatorWritten: boolean | null
   /**
+   * 🔴 **실회원 글의 위기 신호**(자해·자살 · 정본 `judgeCrisisSignal`) — 걸린 갈래 메모. 실회원 글이 아니거나 신호가 없으면 null
+   *    (2026-12-16 창업자 결정 · C-2). 있으면 자동 첫 댓글을 열지 않는다 — 유료 호출 전에 뺀다 · 창업자에게 알린다.
+   *    만드는 곳은 `memberPostCrisisOf` 하나다(첫 댓글 대상 · 추가 댓글 러너가 같은 함수).
+   */
+  memberCrisis: string | null
+  /**
    * 🔴 생활사 판정에 쓰는 글의 제목·본문.
    *
    *    옛 판은 `conflictingPostIds: []` 를 **실행 코드에서 고정**해 두었다 —
@@ -148,6 +154,8 @@ export type PlanBlockCode =
   | 'POST_HOLD_UNKNOWN'
   | 'POST_OPERATOR_WRITTEN'
   | 'POST_OPERATOR_UNKNOWN'
+  /** 🔴 실회원 글에 위기 신호가 있다 — 자동으로 달지 않는다(창업자 알림) */
+  | 'POST_MEMBER_CRISIS'
   | 'POST_PUBLISHED_AT_UNKNOWN'
   | 'POST_TOO_OLD'
   | 'PERSONA_NOT_ACTIVE'
@@ -263,6 +271,9 @@ export function judgePlannerPost(post: PlannerPost, nowMs: number): PlanBlock[] 
       code: 'POST_OPERATOR_WRITTEN',
       message: '창업자가 직접 쓴 글이다 — 자동 배정 대상이 아니다',
     })
+  }
+  if (post.memberCrisis !== null) {
+    blocks.push({ code: 'POST_MEMBER_CRISIS', message: `실회원 글에 위기 신호(${post.memberCrisis}) — 자동 댓글을 열지 않는다 · 창업자에게 알린다` })
   }
   if (post.publishedAtMs === null) {
     blocks.push({ code: 'POST_PUBLISHED_AT_UNKNOWN', message: '공개 시각을 읽지 못했다 — 제외한다(fail-closed)' })

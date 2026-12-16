@@ -35,6 +35,15 @@ const MUTATIONS: Mutation[] = [
     to: 'return Math.min(THREAD_SIZE_CAP, Math.round(sourceComments * THREAD_SOURCE_K))' },
   { name: '🔴 원천 수 모름을 옛 평균으로 지어낸다(null → 6)', mod: 'target',
     from: '|| sourceComments < 0) return 1\n', to: '|| sourceComments < 0) return 6\n' },
+  // ── 실회원 글 크기(2026-12-16 · C-2) ──
+  { name: '🔴 실회원 글 크기를 바꾼다(3 → 5)', mod: 'target', from: 'export const MEMBER_POST_THREAD_SIZE = 3\n', to: 'export const MEMBER_POST_THREAD_SIZE = 5\n' },
+  { name: '🔴 크기 식이 실회원 표지를 안 본다(→ 1)', mod: 'target',
+    from: '  if (sourceComments === MEMBER_POST_SOURCE) return MEMBER_POST_THREAD_SIZE\n', to: '' },
+  { name: '🔴 실회원 글에 표지를 안 붙인다(원천 수 그대로)', mod: 'target',
+    from: "  return authorKind === 'member' ? MEMBER_POST_SOURCE : sourceComments\n", to: '  return sourceComments\n' },
+  { name: '🔴 운영자 이름 글도 실회원 크기로 센다', mod: 'target',
+    from: "  return authorKind === 'member' ? MEMBER_POST_SOURCE : sourceComments\n",
+    to: "  return authorKind === 'member' || authorKind === 'operator' ? MEMBER_POST_SOURCE : sourceComments\n" },
   // ── 계획 ──
   { name: '🔴 계획이 크기 식을 안 쓴다(원천 + 1)', mod: 'plan',
     from: '  const size = threadSizeOf(sourceComments)\n', to: '  const size = threadSizeOf(sourceComments === null ? null : sourceComments + 1)\n' },

@@ -260,7 +260,7 @@ console.log('③ 댓글 분산 planner')
   const post = (o: Partial<PlannerPost> & { id: string }): PlannerPost => ({
     status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
     personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: day(1), onHold: false,
-    operatorWritten: false,
+    operatorWritten: false, memberCrisis: null,
     title: '오늘 날씨 이야기', body: '비가 와서 무릎이 시큰합니다', ...o,
   })
   const persona = (o: Partial<PlannerPersona> & { code: string }): PlannerPersona => ({
@@ -1976,7 +1976,7 @@ console.log('⑩ 실회원 정본 — judgeRealMember 하나만')
   const post = (o: Partial<PlannerPost> = {}): PlannerPost => ({
     id: 'x', status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
     personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: NOW - 86_400_000, onHold: false,
-    operatorWritten: false,
+    operatorWritten: false, memberCrisis: null,
     title: '날씨', body: '비가 온다', ...o,
   })
   const pers = (probe: PlannerPersona['realMember']): PlannerPersona => ({
@@ -3989,6 +3989,34 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     m1.targets[0]?.target.input.persona.identity !== null
     && m1.targets[0]?.target.input.persona.lifeStage === '자녀 대학생')
 
+  /**
+   * 🔴 실회원 글(2026-12-16 창업자 결정 · C-2) — 가입인사도 연다(짧은 본문이 입력·관문에서 깨지지 않는다) ·
+   *    실회원 글의 위기 신호는 유료 호출 전에 뺀다 · Persona · 자동 글의 가입인사 제외와 위기 판정 범위는 그대로
+   */
+  {
+    const member = { ...post, source: 'USER', authorPersonaCode: null, author: { providerId: 'kakao', isAdmin: false, accountCount: 1 }, comments: [] }
+    const run = (p: SourcePost) => materializeTargets({ source: makeSource({ posts: async () => [p] }), limit: 5, nowMs: NOW, windowMs: 7 * DAY })
+    const skipCodes = (m: Awaited<ReturnType<typeof run>>, id: string): string[] =>
+      m.plan.skipped.filter((s) => s.postId === id).flatMap((s) => s.blocks.map((b) => b.code))
+    const greet = await run({ ...member, id: 'mg', category: '가입인사', title: '안녕하세요', content: '반가워요' })
+    check('🔴 실회원 가입인사 — 첫 댓글 대상이 된다(짧은 본문도 입력이 깨지지 않는다 · 관문 입력 완비)',
+      greet.targets.length === 1 && greet.blockedInputs.length === 0 && greet.targets[0]?.target.input.post.bodyDigest === '반가워요'
+      && greet.targets[0]?.fieldsComplete === true && greet.memberPosts.ids.join() === 'mg')
+    const personaGreet = await run({ ...post, id: 'pg', category: '가입인사' })
+    check('🔴 Persona 글의 가입인사는 그대로 뺀다(POST_ON_HOLD) · 실회원 글로 세지 않는다',
+      personaGreet.targets.length === 0 && skipCodes(personaGreet, 'pg').includes('POST_ON_HOLD') && personaGreet.memberPosts.ids.length === 0)
+    const crisisText = '요즘은 정말 죽고 싶다는 생각만 들어요'
+    const crisis = await run({ ...member, id: 'mc', content: crisisText })
+    check('🔴 위기 신호가 든 실회원 글 — 유료 호출 전에 뺀다(POST_MEMBER_CRISIS) · 위기 목록에 그 글 하나',
+      crisis.targets.length === 0 && skipCodes(crisis, 'mc').includes('POST_MEMBER_CRISIS')
+      && crisis.memberPosts.crisis.length === 1 && crisis.memberPosts.crisis[0]?.postId === 'mc')
+    const crisisTitle = await run({ ...member, id: 'mt', title: '죽고 싶어요', content: '그냥 그래요' })
+    check('🔴 위기 신호는 제목에서도 잰다', skipCodes(crisisTitle, 'mt').includes('POST_MEMBER_CRISIS'))
+    const personaCrisis = await run({ ...post, id: 'pc', content: crisisText })
+    check('Persona 글은 이 판정 밖이다(범위 그대로 — 실회원 글만)',
+      !skipCodes(personaCrisis, 'pc').includes('POST_MEMBER_CRISIS') && personaCrisis.memberPosts.crisis.length === 0)
+  }
+
   /** 🔴 삭제는 live 자리는 돌려주지만 같은 Persona의 재등장은 허용하지 않는다. */
   {
     const deletedHistory = await materializeTargets({
@@ -5221,7 +5249,7 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
   const mkPost = (o: Partial<PlannerPost> & { id: string }): PlannerPost => ({
     status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
     personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [],
-    publishedAtMs: NOW - 3_600_000, onHold: false, operatorWritten: false,
+    publishedAtMs: NOW - 3_600_000, onHold: false, operatorWritten: false, memberCrisis: null,
     title: '요즘 잠이 잘 안 와요', body: '새벽에 자꾸 깹니다', ...o,
   })
   const mkPersona = (code: string, o: Partial<PlannerPersona> = {}): PlannerPersona => ({

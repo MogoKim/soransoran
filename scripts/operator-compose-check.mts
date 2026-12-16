@@ -243,7 +243,7 @@ console.log('\n══════ ⑥ 🔴 회귀 — 수동 작성 전후 자�
   const post = (id: string, o: Partial<PlannerPost> = {}): PlannerPost => ({
     id, status: 'PUBLISHED', authorPersonaCode: 'P09', memberComments: 0, personaComments: 0,
     personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: NOW - 3_600_000,
-    onHold: false, operatorWritten: false,
+    onHold: false, operatorWritten: false, memberCrisis: null,
     title: '요즘 잠이 잘 안 와요', body: '새벽에 자꾸 깹니다', ...o,
   })
   const persona = (code: string): PlannerPersona => ({

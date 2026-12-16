@@ -40,6 +40,7 @@ import { keyStatus, type ProviderModel } from './lib/voice-m3-provider.mjs'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 
 const WANT_SHADOW = process.argv.includes('--shadow')
+// 🔴 옛 `--call`(실회원 글로 외부 모델을 부르지 않는다) 자리 — 2026-12-16 창업자 승인 · 처리방침 5항으로 풀었다. 이 shadow 는 그대로 호출 0 이다
 const MODEL: ProviderModel = 'claude-haiku-4.5'
 const OUT = 'tmp/persona-comment-shadow.json'
 /** 🔴 본문 요약 길이. 원문 전문을 프롬프트로 보내지 않는다 */

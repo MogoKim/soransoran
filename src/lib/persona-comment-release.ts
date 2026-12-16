@@ -92,6 +92,7 @@ export function judgeModelGate(input: {
  *    Persona 글 · 관리자 글 · 자동 생성 글 · 실회원 글(2026-12-12 창업자 결정 C-2 — 실회원 글에도 같은 엔진으로 댓글을 단다)이다.
  *    실회원 원문은 고치지 않는다 · 따로 보관하지 않는다 · 말투 재료로 쓰지 않는다. 답하려고 읽는다.
  *    외부 커뮤니티 원문 · 운영자 직접 글 · 확인하지 못한 글은 막는다 — 모르는 채로 내보내는 것이 가장 위험하다.
+ * 🔴 실회원 글의 외부 전송: 2026-12-16 창업자 승인 · 처리방침 5항. 범위는 제목 + 본문 앞 600자(첫 댓글 `digestChars` · 추가 댓글 `DIGEST_CHARS`)다.
  */
 export type PostAuthorKind =
   | 'persona'
@@ -222,6 +223,7 @@ export function judgePostAuthor(f: PostAuthorFacts | null): AuthorVerdict {
     // 🔴 `unknown` 이어도 `real` 이 true 다 — 확인하지 못한 계정은 실회원으로 확정하지 않고 막는다
     return real.unknown
       ? { kind: 'unknown', externalSendAllowed: false, reason: `작성자 유형 불명 — ${real.reason}` }
+      // 2026-12-16 창업자 승인 · 처리방침 5항 — 실회원 글의 외부 전송(제목 + 본문 앞 600자)
       : { kind: 'member', externalSendAllowed: true, reason: '실회원이 쓴 글이다 — 답하려고 읽는다(고치지 · 보관하지 않는다)' }
   }
   // ⑥ 실회원도 Persona 도 관리자도 아닌 계정 — `source` 로 마지막 판단
@@ -233,6 +235,8 @@ export function judgePostAuthor(f: PostAuthorFacts | null): AuthorVerdict {
     reason: '작성자 유형을 확정하지 못했다 — 보내지 않는다(fail-closed)',
   }
 }
+
+// 🔴 옛 `MEMBER_POST_EXTERNAL_SEND_POLICY`(실회원 글 외부 전송 금지) 자리 — 2026-12-16 창업자 승인 · 처리방침 5항으로 풀었다(C-2)
 
 // ─────────────────────────────────────────────────────────
 // ③ 공개 release 조건

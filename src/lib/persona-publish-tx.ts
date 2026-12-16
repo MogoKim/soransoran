@@ -32,6 +32,7 @@ import { judgePostAuthor } from './persona-comment-release'
 import { pickPostVisibility, POST_VISIBILITY_SELECT } from './post-visibility'
 import { OPEN_STATUSES } from './persona-comment-queue'
 import { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } from './persona-thread-source'
+import { threadSourceForPost } from './persona-thread-target'
 
 /**
  * 후보 발행 트랜잭션 — 🔴 실제 write 가 일어나는 유일한 함수
@@ -444,6 +445,11 @@ export async function publishCandidateTx(
         }))
         // 🔴 그날 단계는 consumer 가 넣은 결정 env 로만 — 러너·트랜잭션은 결정 표를 직접 읽지 않는다(두 번째 판독 금지)
         const runtimeStage = followupStageOf(decisionStageEnv(process.env), now).stage
+        const postAuthor = judgePostAuthor({
+          authorPersonaCode: post.persona?.code ?? null, authorOperatorWriterId: post.operatorWriterId, source: post.source,
+          authorRealMember: { accountCount: post.author._count.accounts, providerId: post.author.providerId },
+          authorIsAdmin: post.author.isAdmin, visibility: pickPostVisibility(post),
+        })
         const fu = judgeFollowupPublish({
           switch: readFollowupSwitch(process.env),
           commentStage: stage.stage,
@@ -455,13 +461,10 @@ export async function publishCandidateTx(
             postId: post.id, publishedAtMs: postPublishedAtMs, postStatus: post.status,
             authorPersonaId: post.personaId, postAuthorId: post.authorId, memberBlocks,
             // 🔴 작성자 유형은 러너와 같은 정본(`judgePostAuthor`) — 외부 원문 · 운영자 · 불명 글에는 잇지 않는다
-            externalSendAllowed: judgePostAuthor({
-              authorPersonaCode: post.persona?.code ?? null, authorOperatorWriterId: post.operatorWriterId, source: post.source,
-              authorRealMember: { accountCount: post.author._count.accounts, providerId: post.author.providerId },
-              authorIsAdmin: post.author.isAdmin, visibility: pickPostVisibility(post),
-            }).externalSendAllowed,
+            externalSendAllowed: postAuthor.externalSendAllowed,
             comments, hasOpenQueue: false,
-            sourceComments: sourceCommentCountOf(threadSourceByPost(sourceRows).get(post.id) ?? null),
+            // 🔴 대화 크기 재료 — 러너와 같은 함수(`threadSourceForPost`) · 실회원 글은 크기 3
+            sourceComments: threadSourceForPost(postAuthor.kind, sourceCommentCountOf(threadSourceByPost(sourceRows).get(post.id) ?? null)),
           },
           candidatePersonaId: row.persona.id,
           otherOpenQueue: otherOpen > 0,

@@ -55,6 +55,7 @@ import {
 import {
   PLAN_MIN_GAP_MS, THREAD_DEADLINE_MS, planSlotAt, threadPlanOf, unitOf, type PlanSeatKind,
 } from './persona-thread-plan'
+import type { ThreadSource } from './persona-thread-target'
 import type { PersonaCommentProvenance } from './stage-evidence'
 import type { DecisionStageEnv } from './scale-runtime'
 import { RUNTIME_STAGES, isRuntimeStage, type RuntimeStage } from './scale-profile'
@@ -220,9 +221,10 @@ export type FollowupPostFacts = {
   hasOpenQueue: boolean | null
   /**
    * 🔴 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글을 낸 원글 큐 행의 원천 증거). 계획 크기가 이것이다(`threadSizeOf`).
-   *    기본값이 없다 — 생성 판정과 발행 트랜잭션이 같은 조회(`THREAD_SOURCE_QUEUE_SELECT`)로 읽어 넘긴다. 큐 행이 없는 글은 null(첫 댓글만)
+   *    기본값이 없다 — 생성 판정과 발행 트랜잭션이 같은 조회(`THREAD_SOURCE_QUEUE_SELECT`)로 읽어 넘긴다. 큐 행이 없는 글은 null(첫 댓글만).
+   *    🔴 실회원 글은 `MEMBER_POST_SOURCE`(크기 3) — 두 곳 모두 `threadSourceForPost(작성자 유형, 원천 수)` 하나로 만든다
    */
-  sourceComments: number | null
+  sourceComments: ThreadSource
 }
 
 /** `hook` 은 계획이 이 자리에 준 모양(반응 역할)이다 */

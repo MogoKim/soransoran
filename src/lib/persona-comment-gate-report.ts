@@ -410,3 +410,6 @@ export function judgeGateInputs(input: {
     willNotRun,
   }
 }
+
+// 🔴 옛 `REAL_POST_EXTERNAL_CALL_ALLOWED`(실회원 글로 외부 모델을 부르지 않는다) 자리 — 2026-12-16 창업자 승인 · 처리방침 5항으로 풀었다(C-2).
+//    범위는 제목 + 본문 앞 600자다. 판정은 작성자 유형 정본(`judgePostAuthor`) 하나다.

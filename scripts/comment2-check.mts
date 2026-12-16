@@ -283,7 +283,7 @@ console.log('\n⑥ 첫 댓글 planner — 반박 0(글 1,000개 모의)')
   const NOW = Date.parse('2026-12-04T14:00:00+09:00')
   const posts: PlannerPost[] = Array.from({ length: 1000 }, (_, i) => ({
     id: `c2-p${i}`, status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
-    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: NOW - 3_600_000 - i * 1000, onHold: false, operatorWritten: false,
+    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: NOW - 3_600_000 - i * 1000, onHold: false, operatorWritten: false, memberCrisis: null,
     title: '지어낸 글 제목', body: '지어낸 글 본문이에요',
   }))
   const personas: PlannerPersona[] = Array.from({ length: 12 }, (_, i) => ({

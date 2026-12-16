@@ -181,6 +181,10 @@ const RUN_MUTATIONS: Mutation[] = [
   { name: '🔴 러너가 위기 신호 자리를 빼지 않는다(호출 제거 · 조건 3)', from: '      const h = holdCrisisPeopleSeats(v, f.comments, (id) => contentOf.get(id))\n', to: '      const h = { go: v, peopleSeats: 0, people: [] as string[], held: [] as { commentId: string; note: string }[] }\n' },
   { name: '🔴 러너가 관측 줄을 0 일 때 안 찍는다(조건 4)', from: '  lines.push(`실회원 답 자리 ${peopleSeatsSeen}', to: '  if (peopleSeatsSeen > 0) lines.push(`실회원 답 자리 ${peopleSeatsSeen}' },
   { name: '🔴 러너가 답 적재를 안 센다(조건 4)', from: 'peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 1', to: 'peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 0' },
+  { name: '🔴 러너가 위기 신호 실회원 글을 건너뛰지 않는다(C-2 결정 c)', from: "        postCrisisHolds.push({ lane: 'member-post', postId: p.id, targetId: p.id, note: crisis })\n        continue\n", to: "        postCrisisHolds.push({ lane: 'member-post', postId: p.id, targetId: p.id, note: crisis })\n" },
+  { name: '🔴 러너가 실회원 글 관측 줄을 0 일 때 안 찍는다(C-2 조건 g)', from: '  lines.push(`추가 댓글 · 실회원 글 대상 ${memberPostsSeen}', to: '  if (memberPostsSeen > 0) lines.push(`추가 댓글 · 실회원 글 대상 ${memberPostsSeen}' },
+  { name: '🔴 러너가 실회원 글 적재를 안 센다(C-2 조건 g)', from: '      if (memberPostIds.has(input.post.id)) memberPostEnqueued += 1\n', to: '' },
+  { name: '🔴 러너가 실회원 글 위기를 알리지 않는다', from: 'await deps.crisisNotify(allCrisisHolds)', to: 'await deps.crisisNotify(crisisHolds)' },
 ]
 
 const dir = mkdtempSync(join(tmpdir(), 'followup-mut-'))
