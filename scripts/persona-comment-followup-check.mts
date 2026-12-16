@@ -16,7 +16,7 @@
  *      깨진 출처로도 보지 않는다 · bootstrap-auto 상한 1 이 활성화 선행조건임을 실행으로 드러낸다
  *   ⑥ 본문 중복 · Queue 도장
  *   ⑫-2 활동 시간 — 새 사람 자리만 카드 activeHours(KST [시작, 끝))로 거른다 · null 통과 · 글쓴이 자리 무시 · 씨앗 불변
- *   ⑱ 실회원 대화(C-1) — Persona 에게 온 말에만 그 Persona 가 답 · 마감은 그 댓글 시각 · 차단 · 실회원끼리 · 감사 · 정체 물음 ·
+ *   ⑱ 실회원 대화(C-1) — Persona 에게 온 말에는 그 Persona · 글에 바로 단 말에는 글쓴 Persona 가 답 · 마감은 그 댓글 시각 · 차단 · 실회원끼리 · 감사 · 정체 물음 ·
  *      답 간격은 그 말 시각에서도 · 위기 신호 말에는 답하지 않음(유료 호출 전 · 알림 한 번) · 관측 줄
  *
  * 🔴 변이 시험(`persona-comment-followup-mutation.mts`)이 `FOLLOWUP_MODULE` 로 변이 모듈을 주입한다.
@@ -341,7 +341,12 @@ function simulate(opts: {
   for (const [postId, rows] of perPost) {
     const persona = rows.filter((r) => r.commentOrigin === 'PERSONA').sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     if (persona.length > M.FOLLOWUP_TOTAL_PER_POST_MAX) violations.push(`${postId} Persona ${persona.length}건`)
-    if (persona.length > threadPlanOf(postId, sourceOf(postId)).size) violations.push(`${postId} 계획 ${threadPlanOf(postId, sourceOf(postId)).size}건을 넘겼다`)
+    // 실사용자에게 단 답은 계획이 닫혀도 선다(답 자리는 계획 밖 · C-1) — 계획 상한은 답이 아닌 Persona 댓글로 잰다
+    const planned = persona.filter((r) => {
+      const parent = r.parentId === null ? undefined : rows.find((x) => x.id === r.parentId)
+      return !(parent !== undefined && (parent.commentOrigin === 'MEMBER' || parent.commentOrigin === 'GUEST'))
+    })
+    if (planned.length > threadPlanOf(postId, sourceOf(postId)).size) violations.push(`${postId} 계획 ${threadPlanOf(postId, sourceOf(postId)).size}건을 넘겼다`)
     // 🔴 글쓴이 아닌 사람은 두 번까지 — 두 번째는 답글이다(새 댓글을 또 달지 않는다)
     for (const who of new Set(persona.filter((r) => r.personaId !== author.get(postId)).map((r) => r.personaId))) {
       const mine = persona.filter((r) => r.personaId === who)
@@ -360,8 +365,11 @@ function simulate(opts: {
       const parent = rows.find((x) => x.id === r.parentId)
       const grand = parent?.parentId == null ? undefined : rows.find((x) => x.id === parent.parentId)
       if (parent === undefined) violations.push(`${postId} 고아 답글`)
-      // 🔴 실사용자 댓글에 답했다면 그 댓글은 이 Persona 에게 온 말이어야 한다(C-1)
-      else if (parent.commentOrigin !== 'PERSONA' && grand?.personaId !== r.personaId) violations.push(`${postId} Persona 에게 오지 않은 실회원 댓글에 답함`)
+      // 🔴 실사용자 댓글에 답했다면 그 댓글은 이 Persona 에게 온 말이어야 한다(C-1) —
+      //    Persona 댓글에 단 말이면 그 Persona, 글에 바로 단 말(최상위)이면 글쓴 Persona(2026-12-16)
+      else if (parent.commentOrigin !== 'PERSONA'
+        && grand?.personaId !== r.personaId
+        && !(parent.parentId == null && r.personaId === author.get(postId))) violations.push(`${postId} Persona 에게 오지 않은 실회원 댓글에 답함`)
       else if (parent.personaId === r.personaId) violations.push(`${postId} 자기 댓글에 답함`)
     }
   }
@@ -493,9 +501,20 @@ function simulate(opts: {
   check('④ 실회원 글 불변식 위반 0', withMembers.violations.length === 0, withMembers.violations.slice(0, 3).join(' · '))
   // 🔴 실회원 댓글 수로 추가를 줄이거나 끊지 않는다(C-1) — 실회원 댓글이 1~3건 있어도 상한이 남으면 계획을 다 채운다
   const roomyMembers = simulate({ posts: 10, salt: 'd10', profile: fx.profiles.approvedD100, stage: 'd100', members: () => 3 })
+  // 실사용자에게 단 답(글에 바로 단 말에 글쓴 Persona 가 답한 것 · 2026-12-16)은 계획 자리 밖이다 — 계획 자리만 센다
+  const isPeopleAnswer = (rows: readonly FollowupModule.FollowupCommentRow[], r: FollowupModule.FollowupCommentRow): boolean => {
+    const parent = r.parentId === null ? undefined : rows.find((x) => x.id === r.parentId)
+    return parent !== undefined && (parent.commentOrigin === 'MEMBER' || parent.commentOrigin === 'GUEST')
+  }
+  // 답도 Persona 댓글이라 계획 순번을 쓴다 — 전체는 계획에 닿고(줄지 않는다), 답이 아닌 댓글은 계획을 넘지 않는다
   const roomyMemberCounts = [...roomyMembers.perPost.values()].map((rows) => rows.filter((r) => r.commentOrigin === 'PERSONA').length)
+  const roomyAnswers = [...roomyMembers.perPost.values()].map((rows) => rows.filter((r) => r.commentOrigin === 'PERSONA' && isPeopleAnswer(rows, r)).length)
   check('④ 🔴 실회원 댓글 3건 글도 자기 계획을 다 채운다(실회원 수로 줄지 않는다)',
-    roomyMembers.violations.length === 0 && roomyMemberCounts.every((n, i) => n === sizes[i]), `실제 ${roomyMemberCounts.join(',')} · 계획 ${sizes.join(',')}`)
+    roomyMembers.violations.length === 0
+      && roomyMemberCounts.every((n, i) => n >= sizes[i]! && n - roomyAnswers[i]! <= sizes[i]!),
+    `실제 ${roomyMemberCounts.join(',')} · 계획 ${sizes.join(',')} · 답 ${roomyAnswers.join(',')} · ${roomyMembers.violations.slice(0, 2).join(' · ')}`)
+  check('④ 🔴 Persona 글에 바로 단 실회원 말 3건 — 글쓴 Persona 가 답한다(글쓴이 상한 안에서만)',
+    roomyAnswers.some((n) => n > 0) && roomyAnswers.every((n) => n <= PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX), roomyAnswers.join(','))
 
 }
 
@@ -738,13 +757,15 @@ const normalizeDiffers = (a: string, b: string): boolean => {
       M.followupSeatsOf(freshForAuthor, 4).seats.every((x) => x.speaker.kind !== 'author') && !second.ok, second.blockers.join(' | '))
   }
   {
-    // 🔴 Persona 에게 오지 않은 실회원 댓글(최상위)에는 글쓴이도 답글을 달지 않는다
+    // 🔴 글에 바로 단 실회원 말(최상위)은 글쓴이에게 온 말 — 글쓴 Persona 의 답만 서고, 다른 Persona 는 대신 답하지 않는다(2026-12-16)
     const withMember: FollowupModule.FollowupPostFacts = {
       ...post,
       comments: [...post.comments, { ...post.comments[0]!, id: 'm1', parentId: null, commentOrigin: 'MEMBER', personaId: null, authorId: 'u1', createdAt: new Date(T0 + 5 * MIN), provenance: null }],
     }
     const v = pub({ post: withMember, editDiff: M.followupEditDiffOf({ ...st, parentCommentId: 'm1' } as FollowupModule.FollowupStamp) })
-    check('⑦ 🔴 Persona 에게 오지 않은 실회원 댓글(최상위)에 글쓴이 답글 → 막음', !v.ok && v.blockers.some((b) => b.includes('자리가 아니다')), v.blockers.join(' | '))
+    check('⑦ 🟢 글에 바로 단 실회원 말에 글쓴 Persona 답글 → 발행', v.ok, v.blockers.join(' | '))
+    const other = pub({ post: withMember, candidatePersonaId: 'pC', editDiff: M.followupEditDiffOf({ ...st, parentCommentId: 'm1' } as FollowupModule.FollowupStamp) })
+    check('⑦ 🔴 글에 바로 단 실회원 말에 글쓴이 아닌 Persona 답글 → 막음', !other.ok, other.blockers.join(' | '))
   }
   {
     // 🔴 글에 답(새 최상위 댓글) — 이 글에 아직 없는 사람만
@@ -1523,7 +1544,7 @@ const normalizeDiffers = (a: string, b: string): boolean => {
     files.length > 50 && importers.length === 0, `읽은 파일 ${files.length} · import ${importers.map((f) => f.split('/src/')[1]).join(', ') || '0'}`)
 }
 
-// ═════════ ⑱ 실회원 대화(C-1 · 2026-12-12) — Persona 에게 온 말에만 그 Persona 가 답한다 ═════════
+// ═════════ ⑱ 실회원 대화(C-1 · 2026-12-12) — Persona 에게 온 말에는 그 Persona · 글에 바로 단 말에는 글쓴 Persona 가 답한다 ═════════
 {
   const first: FxComment = { id: 'c1', atMin: 10, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }
   const f = (comments: FxComment[], post: FxScenario['post'] = {}) => factsOf(FX_POST, { post, comments })
@@ -1549,10 +1570,51 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   // 2 · 「마지막 말이 실회원이면 멈춤」 · 실회원 수로 줄이기를 지웠다 — 계획의 자리는 그대로 선다
   const top = (id: string, min: number): FxComment => ({ id, atMin: min, origin: 'MEMBER', member: `u-${id}` })
   const lastMember = M.judgeFollowupPost(f([first, top('m1', 30)]), at(200))
-  check('⑱ 🔴 마지막 말이 실회원(최상위)이어도 계획의 자리는 선다', lastMember.verdict === 'GO' && !lastMember.answersPeople, `${lastMember.verdict} · ${lastMember.reason}`)
+  check('⑱ 🔴 마지막 말이 실회원(최상위)이어도 계획의 자리는 선다(답 자리와 함께)',
+    lastMember.verdict === 'GO' && lastMember.seats.some((s) => s.target.kind !== 'reply' || s.target.commentId !== 'm1'), `${lastMember.verdict} · ${lastMember.reason}`)
   const threeMembers = M.judgeFollowupPost(f([first, top('m1', 20), top('m2', 25), top('m3', 30)]), at(200))
   check('⑱ 🔴 실회원 댓글 3건 글에도 계획의 자리는 선다(실회원 수로 끊지 않는다)', threeMembers.verdict === 'GO', `${threeMembers.verdict} · ${threeMembers.reason}`)
-  check('⑱ Persona 에게 오지 않은 실회원 말(최상위)에는 답 자리가 없다', seatsOf(f([first, top('m1', 30)]), 200) === '')
+
+  // 2-b · 🔴 Persona 글에 바로 단 말(최상위)은 글쓴이에게 온 말 — 글쓴 Persona 가 답한다(2026-12-16 · 운영 실측 4건 전부 최상위)
+  check('⑱ 🔴 Persona 글에 바로 단 실회원 말 → 글쓴 Persona(pA)가 답하는 자리 · 먼저 선다',
+    seatsOf(f([first, top('m1', 30)]), 200) === 'm1/author:pA'
+    && lastMember.verdict === 'GO' && lastMember.answersPeople && lastMember.target.kind === 'reply' && lastMember.target.commentId === 'm1'
+    && lastMember.speaker.kind === 'author' && lastMember.speaker.personaId === 'pA', seatsOf(f([first, top('m1', 30)]), 200))
+  check('⑱ 글에 바로 단 비회원 말에도 글쓴 Persona 가 답한다', seatsOf(f([first, { id: 'g1', atMin: 30, origin: 'GUEST' }]), 200) === 'g1/author:pA')
+  check('⑱ 🔴 글쓴이가 Persona 가 아닌 글(실회원 글)에는 최상위 답 자리가 없다',
+    seatsOf({ ...f([first, top('m1', 30)]), authorPersonaId: null }, 200) === '')
+  const authorFull: FxComment[] = Array.from({ length: PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX }, (_, i): FxComment =>
+    ({ id: `aa${i}`, atMin: 11 + i, parent: 'c1', origin: 'PERSONA', persona: 'pA', provenance: 'followup' }))
+  check('⑱ 🔴 글쓴이 횟수 상한이 찼으면 최상위 답 자리를 열지 않는다(다른 Persona 로 바꾸지 않는다)',
+    seatsOf(f([first, ...authorFull, top('m1', 30)]), 200) === ''
+    && seatsOf(f([first, ...authorFull.slice(1), top('m1', 30)]), 200) === 'm1/author:pA')
+  check('⑱ 🔴 그 회원이 글쓴 Persona 를 차단했으면 최상위 답 자리가 없다',
+    seatsOf(f([first, top('m1', 30)], { blocks: { 'u-m1': ['pA'] } }), 200) === ''
+    && seatsOf(f([first, top('m1', 30)], { blocks: { 'u-m1': ['pB'] } }), 200) === 'm1/author:pA')
+  const justNow = M.judgeFollowupPost(f([first, top('m1', 300)]), at(301))
+  check('⑱ 최상위 말도 마감은 그 말 시각에서 · 최소 간격 — 방금 단 말에는 아직 답하지 않는다',
+    !(justNow.verdict === 'GO' && justNow.target.kind === 'reply' && justNow.target.commentId === 'm1')
+    && seatsOf(f([first, top('m1', 30)]), 30 + M.FOLLOWUP_POST_AGE_MAX_MS / MIN + 1) === '')
+  {
+    const topGo = M.judgeFollowupPost(f([first, top('m1', 30)]), at(200))
+    if (topGo.verdict === 'GO') {
+      const topPost = f([first, top('m1', 30)])
+      const held = M.holdCrisisPeopleSeats(topGo, topPost.comments, (id) => (id === 'm1' ? '요즘은 정말 죽고 싶다는 생각만 들어요' : undefined))
+      check('⑱ 🔴 최상위 말의 위기 신호도 같은 판정으로 걸린다(held · 관측 분모 1)',
+        held.held.length === 1 && held.held[0]!.commentId === 'm1' && held.peopleSeats === 1
+        && (held.go === null || held.go.seats.every((s) => s.target.kind !== 'reply' || s.target.commentId !== 'm1')))
+      const tStamp = M.stampOf(FX_POST, topGo)
+      const tFacts: FollowupModule.FollowupPublishFacts = {
+        switch: { enabled: true, reason: 'on' }, commentStage: 'bootstrap-auto', actor: 'automation', queueStatus: 'PENDING',
+        dedupKey: topGo.key, editDiff: M.followupEditDiffOf(tStamp), post: topPost, candidatePersonaId: 'pA', otherOpenQueue: false,
+        profile: fx.profiles.approved, runtimeStage: 'd10', followupsTodayInTx: 0, personaFollowupsTodayInTx: 0, nowMs: at(210),
+      }
+      const tOk = M.judgeFollowupPublish(tFacts)
+      check('⑱ 🔴 발행 — 최상위 말에 글쓴 Persona 의 답 → 같은 함수로 인정 · 발행', tOk.ok && tStamp.parentCommentId === 'm1', tOk.blockers.join(' | '))
+      const tOther = M.judgeFollowupPublish({ ...tFacts, candidatePersonaId: 'pB' })
+      check('⑱ 🔴 발행 — 최상위 말에 글쓴이 아닌 Persona 로 바꾼 행 → 막음', !tOther.ok, tOther.blockers.join(' | '))
+    } else check('⑱ 🔴 최상위 답 자리 GO', false, `${topGo.verdict} · ${topGo.reason}`)
+  }
 
   // 3 · 마감은 그 댓글 시각에서 — 글 공개 뒤 대화 마감이 지나도 답한다 · 그 댓글에서 마감이 지나면 끝
   const late = (min: number): FxComment => ({ id: 'mL', atMin: min, parent: 'c1', origin: 'MEMBER', member: 'u1' })
@@ -1633,6 +1695,26 @@ const normalizeDiffers = (a: string, b: string): boolean => {
       { id: 'r1', personaId: who, parentId: 'm1', commentOrigin: 'PERSONA', isDeleted: false, createdAtMs: at(80), reportedAtMs: null, provenance: 'followup' as const },
     ],
   }) as EvidencePost
+  // 🔴 최상위 실사용자 말에 글쓴 Persona(pA)가 답했다 — 감사가 대상 무효로 보면 추가 댓글 전체가 멈춘다
+  const topHist = (who: string) => ({
+    ...hist(who),
+    personaComments: [
+      { personaId: 'pB', createdAtMs: at(10), topLevel: true, provenance: 'auto' as const },
+      { personaId: who, createdAtMs: at(80), topLevel: false, provenance: 'followup' as const },
+    ],
+    conversationComments: [
+      { id: 'c1', personaId: 'pB', parentId: null, commentOrigin: 'PERSONA', isDeleted: false, createdAtMs: at(10), reportedAtMs: null, provenance: 'auto' as const },
+      { id: 'm1', personaId: null, parentId: null, commentOrigin: 'MEMBER', isDeleted: false, createdAtMs: at(60), reportedAtMs: null, provenance: null },
+      { id: 'r1', personaId: who, parentId: 'm1', commentOrigin: 'PERSONA', isDeleted: false, createdAtMs: at(80), reportedAtMs: null, provenance: 'followup' as const },
+    ],
+  }) as EvidencePost
+  const auditTop = judgeConversationAudit([topHist('pA')])
+  const auditTopOther = judgeConversationAudit([topHist('pB')])
+  const auditTopMemberPost = judgeConversationAudit([{ ...topHist('pB'), authorPersonaId: null }])
+  check('⑱ 🔴 감사 — 최상위 실사용자 말에 글쓴 Persona 가 답했다 → PASS(FOLLOWUP_SELF · 대상 무효 0)', auditTop.verdict === 'PASS', auditTop.codes.join(','))
+  check('⑱ 🔴 감사 — 최상위 말에 글쓴이 아닌 Persona 가 답했다 · 글쓴이가 Persona 가 아닌 글 → FAIL(대상 무효)',
+    auditTopOther.codes.includes('FOLLOWUP_TARGET_INVALID') && auditTopMemberPost.codes.includes('FOLLOWUP_TARGET_INVALID'),
+    `${auditTopOther.codes.join(',')} / ${auditTopMemberPost.codes.join(',')}`)
   const auditOk = judgeConversationAudit([hist('pB')])
   const auditGuest = judgeConversationAudit([hist('pB', 'GUEST')])
   const auditOther = judgeConversationAudit([hist('pC')])
@@ -1706,6 +1788,8 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   check('⑱ 🔴 첫 댓글 회차 — 실회원 글 관측 줄을 늘 찍고 위기 글은 같은 알림 주입으로 보낸다',
     loopLib.includes('\n  lines.push(memberLine)\n') && loopLib.includes("lane: 'member-post' as const")
     && readFileSync(join(here, 'persona-comment-loop.mts'), 'utf-8').split('crisisNotify: makeCrisisNotify(join(commentLoopLedgerDir(), CRISIS_ALERT_STATE_FILE))').length - 1 === 2)
+  check('⑱ 🔴 러너 후보 조회 — Persona 글에 바로 단 실사용자 말이 마감 안이면 글 마감이 지나도 다시 읽는다',
+    runSrc18.includes("{ personaId: { not: null }, comments: { some: {\n          commentOrigin: { in: ['MEMBER', 'GUEST'] }, isDeleted: false, createdAt: { gte: since, lte: now }, parentId: null,"))
   check('⑱ 🔴 정기 회차 진입점이 위기 알림을 운영 회차에만 준다',
     readFileSync(join(here, 'persona-comment-loop.mts'), 'utf-8').includes('...(LIVE ? { crisisNotify: makeCrisisNotify(join(commentLoopLedgerDir(), CRISIS_ALERT_STATE_FILE)) } : {}),'))
   // 알림 — 같은 대상 한 번 · 원문 0

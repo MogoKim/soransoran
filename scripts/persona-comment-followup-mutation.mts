@@ -170,6 +170,9 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 이틀 전 표식을 어제로 받음', from: 'const yesterday = kstDateString(new Date(now.getTime() - 864e5))', to: 'const yesterday = kstDateString(new Date(now.getTime() - 2 * 864e5))' },
   { name: '정본 밖 단계 허용', from: 'if (!isRuntimeStage(d.release) || !isRuntimeStage(d.capacity)) return', to: 'if (false) return' },
   { name: '🔴 공개 > 천장 허용', from: 'if (RUNTIME_STAGES.indexOf(d.release) > RUNTIME_STAGES.indexOf(d.capacity)) {', to: 'if (false) {' },
+  // 🔴 2026-12-16 — Persona 글에 바로 단 실사용자 말(최상위)에는 글쓴 Persona 가 답한다
+  { name: '🔴 최상위 실사용자 말에 답 자리를 열지 않는다(옛 식)', from: '        if (author === null) return []\n        who = author\n', to: '        return []\n' },
+  { name: '🔴 글쓴이가 Persona 가 아닌 글에도 최상위 답 자리를 연다', from: '        if (author === null) return []\n        who = author\n', to: '        who = author as string\n' },
 ]
 
 /**
@@ -185,6 +188,7 @@ const RUN_MUTATIONS: Mutation[] = [
   { name: '🔴 러너가 실회원 글 관측 줄을 0 일 때 안 찍는다(C-2 조건 g)', from: '  lines.push(`추가 댓글 · 실회원 글 대상 ${memberPostsSeen}', to: '  if (memberPostsSeen > 0) lines.push(`추가 댓글 · 실회원 글 대상 ${memberPostsSeen}' },
   { name: '🔴 러너가 실회원 글 적재를 안 센다(C-2 조건 g)', from: '      if (memberPostIds.has(input.post.id)) memberPostEnqueued += 1\n', to: '' },
   { name: '🔴 러너가 실회원 글 위기를 알리지 않는다', from: 'await deps.crisisNotify(allCrisisHolds)', to: 'await deps.crisisNotify(crisisHolds)' },
+  { name: '🔴 러너 후보 조회가 최상위 실사용자 말이 온 Persona 글을 다시 읽지 않는다', from: '        { personaId: { not: null }, comments: { some: {\n', to: '        { personaId: { equals: \'__none__\' }, comments: { some: {\n' },
 ]
 
 const dir = mkdtempSync(join(tmpdir(), 'followup-mut-'))

@@ -206,9 +206,12 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     '삭제·신고된 대상', '안전 우회', '예산 우회']
   out.push(['canon 이 답글 안전 불변식 여덟 가지를 적는다', invariants.every((t) => d100Goal.includes(t))])
   // 🔴 2026-12-12 창업자 결정(C-1) — Persona 에게 온 실회원 말에는 그 Persona 가 답한다 · 옛 「물러서기 · 마지막 말 멈춤」 문장은 남지 않는다
-  out.push(['canon 이 실회원 대화를 적는다 — Persona 에게 온 말에만 그 Persona 가 답하고 실회원 원문을 고치지·보관하지·말투 재료로 쓰지 않는다',
+  //    2026-12-16 — 글에 바로 단 말에는 글쓴 Persona 가 답한다 · 옛 「Persona 에게 온 말에만」 문장은 남지 않는다
+  out.push(['canon 이 실회원 대화를 적는다 — Persona 에게 온 말에는 그 Persona, 글에 바로 단 말에는 글쓴 Persona 가 답하고 실회원 원문을 고치지·보관하지·말투 재료로 쓰지 않는다',
     d100Goal.includes('실회원 원문을 고치지 않는다 · 따로 보관하지 않는다 · 말투 재료로 쓰지 않는다. 답하려고 읽는다.')
-    && d100Goal.includes('Persona 에게 온 말에만 답한다') && d100Goal.includes('정체(AI 인지 · 사람인지)를 묻는 말에는 답하지 않는다')
+    && d100Goal.includes('Persona 에게 온 말에 답한다') && d100Goal.includes('글에 바로 단 말에는 글쓴 Persona 가 답한다')
+    && !d100Goal.includes('Persona 에게 온 말에만 답한다')
+    && d100Goal.includes('정체(AI 인지 · 사람인지)를 묻는 말에는 답하지 않는다')
     && !d100Goal.includes('추가 댓글을 1건까지만 단다') && !d100Goal.includes('마지막 말이 실회원이면 멈춘다')
     && !activeTextOf(d100Goal).includes('reply-worthiness')])
   // ④ source-to-slot 판정과 용어

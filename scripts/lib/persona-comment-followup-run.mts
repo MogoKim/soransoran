@@ -480,6 +480,10 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
           commentOrigin: { in: ['MEMBER', 'GUEST'] }, isDeleted: false, createdAt: { gte: since, lte: now },
           parent: { is: { commentOrigin: 'PERSONA' } },
         } } },
+        // 🔴 Persona 글에 바로 단 실사용자 말(글쓴 Persona 가 답한다 · 2026-12-16) — 글 마감이 지나도 그 말의 마감 안이면 다시 읽는다
+        { personaId: { not: null }, comments: { some: {
+          commentOrigin: { in: ['MEMBER', 'GUEST'] }, isDeleted: false, createdAt: { gte: since, lte: now }, parentId: null,
+        } } },
       ],
     },
     select: { id: true, personaId: true, authorId: true, publishAt: true, createdAt: true, status: true, title: true, content: true },
