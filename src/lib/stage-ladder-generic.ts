@@ -430,7 +430,7 @@ export function readyCapacityOf(
  *    UNKNOWN. 둘 다 올리지 않는다. 예측 5코드는 `forecastWarnings`, 공급 비용 추정은 `warnings` 로만 낸다 — 판정에 들지 않는다.
  *      · 하루 목표 · 슬롯 — 러너 프로필(`profileOf`) · Persona 하한 — `ladder-table`
  *      · 필요 READY — `replenishmentOf`(목표 + 실측 손실 보충 구간) · 공급 용량 — 회차당 묶음 × 하루 정기 회차 수
- *    지연(원천 게시→공개)은 counts 에 찍기만 한다 — 수집→공개는 하루 판정(`stage-evidence`)이 잰다.
+ *    지연(원천 게시→공개)은 counts 에 찍기만 한다 — 하루 판정(`stage-evidence`)도 같은 게시→공개를 잰다.
  */
 export function judgeNextPreflight(
   stage: GenericStage,

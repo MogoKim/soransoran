@@ -211,7 +211,7 @@ export function parseListHtml(html: string): ListItem[] {
  *
  *    앞판은 목록 줄에 댓글 수 · 수집 시각만 남겼다 — 게시 시각 · 목록 시각 · 조회수 · 자리가 없어서
  *    82cook 원천은 하류에서 전부 `POSTED_MISSING`(운영 artifact 136/136) 이었고, 목록 관측 읽기도
- *    `navercafe-*` 파일 이름만 알아 82cook 표본이 0 이었다(`RESPONSE_UNNORMALIZED` · 재현).
+ *    `navercafe-*` 파일 이름만 알아 82cook 표본이 0 이었다(정규화 표본 없음 · 재현).
  *    이제 같은 칸(`sourceListedAt` · `sourcePostedAt` · `sourceViewCount` · `sourcePage` · `sourceRankOnPage` ·
  *    `sourceCommentCountRead`)을 남긴다 — 원천이 달라도 **같은 sourceEvidence 계약**으로 읽힌다.
  *

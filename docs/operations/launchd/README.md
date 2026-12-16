@@ -173,23 +173,28 @@ plist 는 계속 돌지만 수집이 일어나지 않는다.
   템플릿은 손으로 고치지 않는다: 바퀴를 바꾸면 `npm run launchd:collect-template -- --write` 로 다시 만들고,
   `launchd:template-check` 가 "파일 == 생성 결과" 를 본다.
 - **무엇을**: [`src/lib/collect-sources.ts`](../../../src/lib/collect-sources.ts) 의 `COLLECT_SOURCES` — 카페마다 한 줄
-  (카페 번호 · 고르는 방식 `selection` · 게시판 · 목록 최대 쪽 · 하루 요청 상한 · 호칭 낱말 · 되돌림용 `newest` 칸)과
+  (카페 번호 · 게시판 · 목록 최대 쪽 · 하루 요청 상한 · 호칭 낱말 · 출처 이름 · 회원 확인 주기)과
   수집 계정 전체 하루 상한(`ACCOUNT_DAILY_REQUESTS`).
   카페를 더하는 일은 **이 배열에 한 줄 + 수집 계정 가입**이다. job 수는 그대로다.
 - **차례로**: runner(`micro-seed-navercafe-run.mts`)가 카페마다 수집기 프로세스를 띄운다. 잠금이 하나라 같은 시각에
   두 job 을 올리면 뒤쪽이 `LOCK_BUSY` 였다 — 그래서 job 하나다. 한 카페가 실패해도 다음 카페는 돈다(실패는 exit 1).
-- **어느 창으로**: `early-comments`(지금 네 카페 전부)는 목록을 로그인 없는 별도 창에서 50줄 쪽으로 읽고, 회원 확인 · 본문만
+- **어느 창으로**: 네 카페 전부 목록을 로그인 없는 별도 창에서 50줄 쪽으로 읽고, 회원 확인 · 본문만
   수집 계정 창으로 연다(순서 목록 → 회원 확인 → 본문). 목록 요청은 `navercafe-list:<cafe>` 로 따로 센다(하루 바퀴 수 × 쪽 상한).
-  로그인 없는 목록이 막힌 회차(로그인 화면 · 빈 목록 · 403/429)는 그 카페만 옛 길(계정 창 · `newest` 칸 게시판 1쪽)로 돌고
-  회차 기록에 `listFallback: LIST_ANON_BLOCKED` 가 남는다. 되돌림은 표의 `selection` 한 칸을 `newest` 로.
-- **얼마나**: 바퀴의 본문 수는 수집기가 목록을 본 뒤 정한다(`cycleDetailQuota`) — 남은 하루 예산(남은 바퀴마다 회원 확인 ·
-  계정 창 목록(`newest` 만) · 본문 1건을 먼저 뗀다)을 "이 바퀴 후보 : 어제 같은 고르는 방식 바퀴들이 본 후보" 비율로 나눈다.
-  하루 14바퀴가 어떻게 돌아도 카페 상한 · 계정 상한을 넘지 않는다(`collect:sources-check` 가 최악의 경우까지 잰다).
-  목록은 1쪽부터, 그 쪽의 가장 오래된 일반 글이 후보 창(앞 바퀴 목록 시각 − 1시간 · 최대 4시간)보다 새로우면 다음 쪽.
-  본문은 쓴 지 1시간 넘은 후보를 시간당 댓글 순으로 골라 역순(가장 좋은 글 마지막)으로 연다.
+  로그인 없는 목록이 막힌 회차(로그인 화면 · 빈 목록 · 403/429)는 그 카페만 같은 게시판을 계정 창으로 1쪽 읽고
+  (`accountFallbackLaneOf` · 같은 고르는 한 줄을 지난다) 회차 기록에 `listFallback: LIST_ANON_BLOCKED` 가 남는다.
+- **얼마나**: 바퀴의 본문 수는 수집기가 목록을 본 뒤 정한다(`cycleDetailQuota`) — 남은 하루 예산(남은 바퀴마다 매 회차
+  회원 확인 · 본문 1건을 먼저 뗀다)을 "이 바퀴 후보 : 어제 같은 바퀴들이 본 후보(회차 기록 `candidateCount`)" 비율로 나눈다.
+  어제 기록에 그 칸이 없으면 고르게 나눈다. 하루 14바퀴가 어떻게 돌아도 카페 상한 · 계정 상한을 넘지 않는다
+  (`collect:sources-check` 가 최악의 경우까지 잰다).
+  목록은 1쪽부터, 그 쪽의 일반 글이 전부 후보 창(쓴 지 N 안 · `ELIGIBILITY_WINDOW_MS`) 안이면 다음 쪽.
+  본문은 댓글 ≥1 · 쓴 지 N 안인 후보(`pickCandidateOf`)를 게시 최신순으로 골라 그 순서대로 연다.
 - **열기 전에 보기**: 배포 전 로그인 없는 창 목록만 확인하려면 `--live --list-probe` — 목록 최대 2쪽 · 본문 · 회원 확인 · 파일 · 회차 기록 0.
 - **남기는 것**: 버린 글은 상세 원장에 사유 코드(`reasons`), 목록 단계 제외는 로그 한 줄(▸ 고정 글 · 이미 연 글 · 한자 제목 · 몫 밖),
-  차단은 회차 기록에 `HTTP_403` · `HTTP_429` · `LOGIN_WALL`(로그인 화면) 로 남고 사람을 부른다.
+  차단은 회차 기록에 `HTTP_403` · `HTTP_429` · `LOGIN_WALL`(로그인 화면) 로 남는다. 403 은 40분 뒤 한 편으로 스스로 시험하고(사람 해제 없음),
+  네이버 계정 보호조치 화면은 모든 카페를 함께 멈추고 창업자에게 본인 확인을 알린다. 본문이 연달아 2편 비면 그 카페는 그 회차를 멈춘다.
+- **어떻게 읽나**(2026-12-14): 브라우저는 **Safari 하나**다(`scripts/lib/safari-browser.mts` · 수집기가 `/usr/bin/safaridriver` 를 직접 띄운다).
+  실행기가 카페 순서 · 시작 지연(0~2분)을 KST 날짜 · 시각 씨앗으로 정하고, 수집기는 글을 연 뒤 글 길이만큼 머문다
+  (초당 10자 · 20~90초 · 바퀴 예산 = 시작 +12.5분 · `scripts/lib/navercafe-pacing.mts`).
 
 무엇을 할지 보려면 `--live` 없이 돌린다 (네트워크 0 · DB 0):
 
@@ -339,12 +344,12 @@ job 은 계속 돌지만 무엇이 밀려 있는지만 읽고 끝난다.
       launchd 가 띄운 회차만 trigger=schedule 이다(XPC_SERVICE_NAME).
       🔴 --scout 는 상세 요청이 0이라 예약 성공 증거가 되지 못한다
 
-② 브라우저 — 🔴 추가 설치가 필요 없다 (PR-S2-b-3 정정)
-   playwright-core 는 이미 devDependency 이고, 기본값은 설치된 Google Chrome
-   (channel: 'chrome') 이라 브라우저 바이너리를 받지 않는다.
-   ⚠️ 앞선 문서는 "의존성이 아니다 · npm i -D playwright" 라고 적었다 — 사실이 아니었다.
-   번들 chromium 을 쓰려면 SORAN_BROWSER_CHANNEL=chromium + 별도 설치가 필요하다
-   (playwright-core@1.62.1 은 rev 1234 를 기대하는데 로컬 캐시에는 1208 · 1217 뿐이다).
+② 브라우저 — 🔴 Safari (2026-12-14 · Chrome 자동화 요청이 403 을 받아 바꿨다). 설치 0 · 호스트에서 한 번 켠다
+   sudo safaridriver --enable                     (관리자 암호 · 한 번)
+   Safari ▸ 설정 ▸ 고급 「메뉴 막대에서 개발자용 메뉴 보기」 → 개발자용 ▸ 「원격 자동화 허용」
+   🔴 설정을 바꾼 뒤 Safari 를 ⌘Q 로 끝내고 다시 연다 — 그 전에는 세션이 timeout 난다(12-14 실측 3회)
+   launchd 가 띄운 수집기가 safaridriver 를 직접 띄운다(따로 띄우는 job 없음 · 12-14 14:05 실측).
+   Safari 자동화 세션은 하나뿐이다 — 수집 중에 다른 자동화(손 시험)를 붙이면 그 회차가 RUNTIME_DEPENDENCY 로 끝난다.
 
 ③ 첫 live 를 사람이 한 번 본다
    npx tsx scripts/micro-seed-collect-navercafe.mts --source=remonterrace --live

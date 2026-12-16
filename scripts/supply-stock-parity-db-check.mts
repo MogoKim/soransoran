@@ -165,8 +165,8 @@ async function main(): Promise<void> {
     })).id)
   }
   /**
-   * 🔴 사람이 고른 글 — 원문 게시 시각은 `postedAt`(증거 기록). 40일 전 원문은 예정 슬롯에서 72h 를 넘겼다
-   *    (2026-09-30 · 옛 TTL 28일 대신 정본 `SOURCE_AGE_LIMIT_HOURS`).
+   * 🔴 사람이 고른 글 — 원문 게시 시각은 `postedAt`(증거 기록). 40일 전 원문은 예정 슬롯에서 고르는 창 N 을 넘겼다
+   *    (2026-09-30 · 옛 TTL 28일 → 2026-12-12 A 정본 `ELIGIBILITY_WINDOW_MS`).
    */
   const humanRow = async (postedAt: Date, title: string, body: string, capturedAt?: Date) => {
     const r = await raw(`${AUTOFILL_SITE_PREFIX}fixture`, postedAt)
@@ -416,13 +416,13 @@ async function main(): Promise<void> {
     check('🔴 🔴 **경계 1분 밖에 생긴 APPROVED 행은 읽지 않는다(죽은 행 재조회 0)**', !read.has(outsideId))
     check('🔴 🔴 **경계 1분 안에 생긴 행은 읽는다 — 시계 오차만큼 넉넉히 읽는다**', read.has(insideId))
     check('대기열 수 = 읽은 행 수 — 읽기 범위가 셈에도 같다', loaded.queueTotal === loaded.allRows.length)
-    // 🔴 범위 안에 생겼어도 수집이 6시간을 넘겼으면 만료다 — 사람 승인 행에도 같다(창업자 결정 11-24 ②)
-    const lateHumanId = await humanRow(new Date(NOW.getTime() - 7 * H), '늦게 고른 사람 글', '어제 저녁 이야기를 오늘 골랐어요. 다들 어떠세요?',
-      new Date(NOW.getTime() - 6.5 * H))
+    // 🔴 범위 안에 생겼어도 게시 뒤 N(6h)을 넘겼으면 만료다 — 수집이 최근이어도 · 사람 승인 행에도 같다(창업자 결정 11-24 ② · 2026-12-12 A)
+    const lateHumanId = await humanRow(new Date(NOW.getTime() - 6.5 * H), '늦게 고른 사람 글', '새벽 이야기를 아침에 골랐어요. 다들 어떠세요?',
+      new Date(NOW.getTime() - 1 * H))  // 🔴 수집 1h 전 — 초안(수집 + 0.9h)이 판정 시각보다 미래가 아니다
     const pub = await publisherView(prisma, envOf('d1', 'd5'))
     const held = pub.plan.prepared.held.find((h) => h.queueId === lateHumanId)
-    check('🔴 🔴 **사람 승인 행 · 수집 6.5시간 전 → 읽히지만 held(CAPTURED_TOO_OLD_AT_SLOT) · releaseIneligible · WIP 아님**',
-      held?.hold === 'CAPTURED_TOO_OLD_AT_SLOT' && pub.classification.ids.releaseIneligible.includes(lateHumanId)
+    check('🔴 🔴 **사람 승인 행 · 게시 6.5시간 · 수집 1시간 전 → 읽히지만 held(SOURCE_TOO_OLD_AT_SLOT) · releaseIneligible · WIP 아님**',
+      held?.hold === 'SOURCE_TOO_OLD_AT_SLOT' && pub.classification.ids.releaseIneligible.includes(lateHumanId)
       && !pub.classification.personaWipIds.includes(lateHumanId), JSON.stringify(held))
     // 발행 이력 — 8일 경계
     const p05 = personas.find((p) => p.code === 'P05')!

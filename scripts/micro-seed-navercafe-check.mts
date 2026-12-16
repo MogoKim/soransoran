@@ -40,7 +40,7 @@ import { writeJsonlAtomic } from './lib/atomic-jsonl.mjs'
 import { isNaverCafeSource } from './lib/micro-seed-supply.mjs'
 import { assessCandidate } from './lib/micro-seed-quality.mjs'
 // 🔴 원천 · 시각 정본 — fixture 도 손으로 적은 표가 아니라 정본을 본다
-import { COLLECT_SLOTS, COLLECT_SOURCES, dailyRequestsOf, findSource, overheadPerCycle, sourceIdOf } from '../src/lib/collect-sources'
+import { accountFallbackLaneOf, COLLECT_SLOTS, COLLECT_SOURCES, dailyRequestsOf, findSource, overheadPerCycle, sourceIdOf } from '../src/lib/collect-sources'
 import {
   isTooOpen, judgeStorageStateShape, NAVER_SESSION_FILE,
   SESSION_DIR_MODE, SESSION_FILE_MODE,
@@ -147,8 +147,9 @@ check('randomDelay 상한 ≈ base×1.5', randomDelay(1000, 0.8, 1.5, () => 1) =
 check('중간값이 범위 안', (() => { const v = randomDelay(4000, 0.8, 1.5, () => 0.5); return v >= 3200 && v <= 6000 })())
 check('🔴 jitter 가 실제로 있다 (고정이 아니다)',
   randomDelay(1000, 0.8, 1.5, () => 0) !== randomDelay(1000, 0.8, 1.5, () => 1))
-check('🔴 collector 가 매 요청에 randomDelay 를 쓴다',
-  (COLLECTOR.match(/sleep\(randomDelay\(/g) ?? []).length >= 3)
+// 🔴 12-14 Safari: 수집기의 간격은 읽기 리듬(lib/navercafe-pacing)이다 — 목록 · 회원 확인 · 글 열기 앞 · 읽은 뒤 머묾(경계는 collect-safari-check)
+check('🔴 collector 가 매 요청 앞뒤로 사람 리듬을 쓴다',
+  (COLLECTOR.match(/sleep\(between\(/g) ?? []).length >= 4 && /await sleep\(dwell\)/.test(COLLECTOR_CODE))
 check('🔴 UA 위장을 하지 않는다',
   !/Mozilla|Chrome\/|userAgent/i.test(COLLECTOR_CODE) && !/Mozilla|Chrome\//i.test(LIB_CODE),
   '자연화는 사람 속도이지 신원 위장이 아니다')
@@ -182,7 +183,7 @@ console.log('\n⑤ 세션 — 🔴 우나어 재사용 금지')
     /SORAN_NAVERCAFE_SESSION_PATH/.test(LIB)
       && !/password|passwd/i.test(LIB_CODE) && !/password|passwd/i.test(COLLECTOR_CODE))
   check('🔴 collector 가 브라우저보다 세션을 먼저 본다',
-    COLLECTOR_CODE.indexOf('judgeSession(') < COLLECTOR_CODE.indexOf('loadChromium('),
+    COLLECTOR_CODE.indexOf('judgeSession(') > 0 && COLLECTOR_CODE.indexOf('judgeSession(') < COLLECTOR_CODE.indexOf('await launchSafari('),
     '브라우저를 먼저 열면 우나어 세션으로도 창이 뜬다')
 }
 
@@ -252,11 +253,14 @@ check('🔴 popular-sync 를 이식하지 않았다',
 check('🔴 GHA 에서 돌지 않는다고 명시한다', /LOCAL ONLY/.test(COLLECTOR) && /GHA 에서 돌리지 않는다/.test(COLLECTOR))
 check('🔴 dry-run 이 기본이다', /const LIVE = argv\.includes\('--live'\)/.test(COLLECTOR) && /const live = LIVE && enabled/.test(COLLECTOR))
 check(`🔴 kill switch 가 --live 를 무시할 수 있다`, new RegExp(KILL_SWITCH_ENV).test(COLLECTOR))
-check('🔴 Playwright 를 정적으로 import 하지 않는다',
-  !/^import .*from ['"]playwright(-core)?['"]/m.test(COLLECTOR_CODE) && /await import\(/.test(COLLECTOR_CODE),
+// 🔴 12-14: 수집기 브라우저는 Safari 하나다(lib/safari-browser) — Playwright · Chrome 을 부르지 않는다
+check('🔴 브라우저는 --live 경로에서만 뜬다 — Safari 어댑터는 import 만으로 아무것도 띄우지 않는다',
+  !/from ['"]playwright(-core)?['"]/.test(COLLECTOR_CODE) && /await launchSafari\(/.test(COLLECTOR_CODE)
+    && !/^(const|let) [^\n]*spawn\(/m.test(readFileSync('scripts/lib/safari-browser.mts', 'utf-8')),
   'dry-run · fixture · typecheck 가 브라우저 없이 돌아야 한다')
-check('🔴 모듈을 못 찾으면 조용히 넘어가지 않고 안내하며 멈춘다',
-  /Playwright 를 찾지 못했다/.test(COLLECTOR) && /playwright-core/.test(COLLECTOR),
+check('🔴 Safari 를 못 띄우면 조용히 넘어가지 않고 안내하며 멈춘다(RUNTIME_DEPENDENCY)',
+  /브라우저를 띄우지 못했다/.test(COLLECTOR) && /'RUNTIME_DEPENDENCY'\)\)/.test(COLLECTOR)
+    && /sudo safaridriver --enable/.test(readFileSync('scripts/lib/safari-browser.mts', 'utf-8')),
   '안내가 없으면 실패 원인이 브라우저인지 세션인지 알 수 없다')
 check('🔴 salt 없이는 댓글 DOM read 0 · 저장 0이다',
   /if \(evidenceSalt\.ok\) \{\s*const readComments/.test(COLLECTOR_CODE)
@@ -375,9 +379,10 @@ console.log('\n⑫ Playwright — 🔴 playwright-core 가 이미 있다 (PR-S2-
 // ─────────────────────────────────────────────────────────
 check('모듈 후보에 playwright-core 가 있다', PLAYWRIGHT_SPECS.includes('playwright-core'))
 check('playwright 를 먼저 본다', PLAYWRIGHT_SPECS[0] === 'playwright')
-check('🔴 collector 가 playwright 만 찾지 않는다',
-  /PLAYWRIGHT_SPECS/.test(COLLECTOR_CODE) && !/const spec = 'playwright'/.test(COLLECTOR_CODE),
-  '있는 모듈을 없다고 말하던 코드다')
+// 🔴 12-14: 수집기는 Playwright 를 쓰지 않는다(Safari). 아래 후보 목록 · 채널은 손으로 돌리는 옛 도구(세션 발급 · 상세 재조회)만 쓴다 — S3 정리
+check('🔴 collector 는 Playwright · Chrome 경로를 쓰지 않는다',
+  !/PLAYWRIGHT_SPECS|loadChromium|browserLaunchOptions|BROWSER_CHANNEL_ENV/.test(COLLECTOR_CODE),
+  '수집기에 두 브라우저가 섞이면 어느 쪽이 요청했는지 알 수 없다')
 check('헬퍼도 같은 후보 목록을 쓴다', /PLAYWRIGHT_SPECS/.test(SETUP_CODE))
 check('🔴 설치 안내가 브라우저 바이너리를 강요하지 않는다',
   !/playwright install chromium/.test(COLLECTOR_CODE) && !/playwright install chromium/.test(SETUP_CODE),
@@ -821,11 +826,12 @@ console.log('\n㉑ 원천 목록 — 🔴 카페마다 한 줄 · 게시판 하�
   check('활성 카페는 레몬테라스 · 미즈넷 · 파우더룸 · 우아한 갱년기 넷', ids.join(',') === 'remonterrace,miznett,cosmania,wgang', ids.join(' · '))
   const j = findSource('remonterrace')!
   const w = findSource('wgang')!
-  // 🔴 12-05 수집 재설계 — `early-comments` 는 50줄 쪽 상한(레몬 6 · 나머지 2) · `newest`(되돌림)는 옛 1쪽 그대로
-  check('🔴 쫑알쫑알 menuId=23 · 1쪽부터 읽는다(새벽 글을 새벽에) · 50줄 쪽 상한 6 · newest 는 1쪽', j.menuId === '23' && j.maxListPages === 6
-    && j.newest.menuId === '23' && j.newest.maxListPages === 1)
-  check('🔴 유머 게시판(menuId=56)은 수집하지 않는다', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56' && String(c.newest.menuId) !== '56'))
-  check('우갱 전체글보기 menuId=0 · 50줄 쪽 상한 2 · newest 1쪽(하루 40)', w.menuId === '0' && w.maxListPages === 2 && w.newest.maxListPages === 1 && w.dailyRequests === 40)
+  // 🔴 12-05 수집 재설계 — 50줄 쪽 상한(레몬 6 · 나머지 2). 2026-12-12 A — 목록이 막힌 회차만 같은 게시판 계정 창 1쪽(`accountFallbackLaneOf`)
+  const jFallback = accountFallbackLaneOf(j)
+  check('🔴 쫑알쫑알 menuId=23 · 1쪽부터 읽는다(새벽 글을 새벽에) · 50줄 쪽 상한 6 · 막힌 회차 대체는 같은 게시판 1쪽', j.menuId === '23' && j.maxListPages === 6
+    && jFallback.menuId === '23' && jFallback.maxListPages === 1, JSON.stringify(jFallback))
+  check('🔴 유머 게시판(menuId=56)은 수집하지 않는다 — 대체 길도', COLLECT_SOURCES.every((c) => String(c.menuId) !== '56' && String(accountFallbackLaneOf(c).menuId) !== '56'))
+  check('우갱 전체글보기 menuId=0 · 50줄 쪽 상한 2 · 대체 1쪽(하루 40)', w.menuId === '0' && w.maxListPages === 2 && accountFallbackLaneOf(w).maxListPages === 1 && w.dailyRequests === 40)
   check('URL 이 신형 menuId 경로다',
     boardListUrl(j, 3) === 'https://cafe.naver.com/f-e/cafes/10298136/menus/23?viewType=L&page=3', boardListUrl(j, 3))
   check('우갱 cafeNo 가 다르다', boardListUrl(w, 1).includes('29349320'))
@@ -1278,8 +1284,9 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
     COLLECTOR_CODE.includes('detailRequests += 1'))
   check('🟢 collector 가 회차 기록을 남긴다',
     COLLECTOR_CODE.includes('appendRunRecord(') && COLLECTOR_CODE.includes("finishRun('ok')"))
-  check('🔴 바퀴 몫의 근거(앞 바퀴 뒤 새 글)가 회차 기록에 남는다',
-    /markRun\(\{ listRows: listRows\.length, skippedSeen, newSincePrevious: newCount \}\)/.test(COLLECTOR_CODE))
+  check('🔴 바퀴 몫의 근거(이 바퀴 후보 수 · 칸 이름 candidateCount)가 회차 기록에 남는다 · 옛 단위 칸 이름으로 쓰지 않는다',
+    /markRun\(\{ listRows: listRows\.length, skippedSeen, candidateCount: newCount \}\)/.test(COLLECTOR_CODE)
+      && !/newSincePrevious/.test(COLLECTOR_CODE))
   check('🟢 collector 가 인증을 브라우저 앞에서 본다',
     COLLECTOR_CODE.includes('judgeAuthCookies('))
 
@@ -1415,7 +1422,7 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
   check('🔴 세션 검사보다 먼저 기록한다', recAt > 0 && recAt < idx('judgeSession({'))
   check('🔴 인증 검사보다 먼저 기록한다', recAt < idx('judgeAuthCookies('))
   check('🔴 락 획득보다 먼저 기록한다', recAt < idx('acquireLock(LOCK_PATH'))
-  check('🔴 브라우저 로드보다 먼저 기록한다', recAt < idx('loadChromium()'))
+  check('🔴 브라우저 로드보다 먼저 기록한다', recAt < idx('await launchSafari('))
 
   /** ③ 락을 쥐고 죽지 않는다 */
   /**
@@ -1953,28 +1960,30 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
   // collector 배선 — 🔴 실제 경로가 위 판정을 부르는가
   const homeAt = COLLECTOR_CODE.indexOf('await open(accountPage, CAFE_HOME_URL(CAFE_ID), GUARD_SOURCE)')
   // 🔴 COLLECTOR_CODE 는 주석을 지운 코드다 — 목록 단계의 첫 실제 줄을 기준점으로 쓴다
-  //    12-05: 회원 확인은 목록 단계(`runListPhase`) 안에서 불린다 — `newest` 는 목록 앞 · `early-comments` 는 로그인 없는 목록 뒤 · 둘 다 본문 앞
+  //    12-05: 회원 확인은 목록 단계(`runListPhase`) 안에서 불린다 — 로그인 없는 목록 뒤 · 막힌 회차의 계정 창 대체 목록 앞 · 본문 앞
   const listAt = COLLECTOR_CODE.indexOf('const phase = await runListPhase({')
   const firstDetailAt = COLLECTOR_CODE.indexOf('detailRequests += 1')
   const LANE_CODE = readFileSync('scripts/lib/navercafe-list-lane.mts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
-  check('🔴 ② 회원 확인이 상세보다 먼저다(newest 는 목록보다도 먼저) → 실패하면 상세 요청 0',
+  const laneMemberAt = LANE_CODE.indexOf('await d.memberCheck()')
+  check('🔴 ② 회원 확인이 상세보다 먼저다 · 목록 단계에서 한 번 — 로그인 없는 목록 뒤 · 계정 창 대체 목록 앞 → 실패하면 상세 요청 0',
     homeAt > 0 && listAt > homeAt && firstDetailAt > listAt
     && /if \(stop !== null\) throw new MembershipStop\(stop, membership\)/.test(COLLECTOR_CODE.slice(homeAt, listAt))
     && /const stop = membershipFailureCode\(membership\)/.test(COLLECTOR_CODE.slice(homeAt, listAt))
-    && /if \(d\.selection === 'newest'\) \{\s*await d\.memberCheck\(\)/.test(LANE_CODE)
-    && (LANE_CODE.match(/await d\.memberCheck\(\)/g) ?? []).length === 2)
+    && (LANE_CODE.match(/await d\.memberCheck\(\)/g) ?? []).length === 1
+    && laneMemberAt > LANE_CODE.indexOf('anon = await readPages(d.listPage')
+    && laneMemberAt < LANE_CODE.indexOf('await readPages(d.accountPage'))
   // ⑨ 홈 확인도 보호장치를 지난다 — raw goto 금지
   check('🔴 ⑨ 카페 홈 요청이 보호장치를 지나는 open() 안에 있다',
     /await open\(accountPage, CAFE_HOME_URL\(CAFE_ID\), GUARD_SOURCE\)/.test(COLLECTOR_CODE)
-    && /const open = async \(page: NaverPage, url: string, source: GuardSourceId\): Promise<void> => \{\s*await guardedNavigate\(\{/.test(COLLECTOR_CODE))
+    && /const open = async \(page: NaverPage, url: string, source: GuardSourceId\): Promise<void> => \{\s*try \{\s*await guardedNavigate\(\{/.test(COLLECTOR_CODE))
   check('🔴 ⑨ 수집기의 page.goto 는 전부 guardedNavigate 의 goto 콜백 안에만 있다', (() => {
     const at = [...COLLECTOR_CODE.matchAll(/page\.goto\(/g)].map((m) => m.index!)
-    return at.length >= 1 && at.every((i) => COLLECTOR_CODE.slice(Math.max(0, i - 40), i).includes('goto: async (u) => (await '))
+    return at.length >= 1 && at.every((i) => COLLECTOR_CODE.slice(Math.max(0, i - 40), i).includes('goto: (u) => '))
   })())
   check('🔴 ⑨ 매 회차 회원 확인 카페는 그 요청이 바퀴마다 남겨 두는 몫에 들어가고 · 하루 1번 카페는 들어가지 않는다',
-    // 🔴 12-05: 계정 창 몫에 목록이 들어가는 것은 `newest` 뿐이다 — `early-comments` 목록은 로그인 없는 창 장부다
-    COLLECT_SOURCES.every((c) => overheadPerCycle(c) === (c.memberCheck === 'everyCycle' ? 1 : 0) + (String(c.selection) === 'newest' ? c.newest.maxListPages : 0)
-      && overheadPerCycle(c, 'newest') === (c.memberCheck === 'everyCycle' ? 1 : 0) + c.newest.maxListPages))
+    // 🔴 12-05: 목록은 로그인 없는 창 장부라 계정 창 몫이 아니다(막힌 회차의 대체 목록 1쪽은 바퀴 몫 밖의 예외)
+    COLLECT_SOURCES.every((c) => overheadPerCycle(c) === (c.memberCheck === 'everyCycle' ? 1 : 0))
+      && COLLECT_SOURCES.some((c) => c.memberCheck === 'everyCycle') && COLLECT_SOURCES.some((c) => c.memberCheck === 'daily'))
   check('🔴 회원 확인 실패는 브라우저를 닫은 직후 끝낸다',
     /if \(membershipStop !== null\) \{\s*await endWithSessionFailure\(membershipStop\.code/.test(COLLECTOR_CODE))
   check('🔴 MembershipStop 외 예외는 다시 던진다(삼키지 않는다)',

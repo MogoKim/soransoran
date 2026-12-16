@@ -18,9 +18,10 @@ const H = 3_600_000
 
 /**
  * 🔴 기준 시각 `at` 에서 **ageH 시간 전** 게시된 원문 · 반응 관측 · 원천 상대 표본 · 참여 동력이 있는 기록.
- *    기본 ageH=6 — 수집 = 게시 + 1.1h = 기준 − 4.9h.
- *    🔴 (2026-11-25 밤 4) 수집 뒤 6시간 만료 — 기본 기록은 **기준 시각 뒤 1.1시간까지만** eligible 이다(그 뒤 자리는
- *       `CAPTURED_TOO_OLD_AT_SLOT`). 하루 여러 자리를 한 기록이 덮는 모양은 이제 실제에 없다 — fixture 도 만들지 않는다.
+ *    기본 ageH=4.9 — 수집 = 게시 + 1.1h = 기준 − 3.8h.
+ *    🔴 (2026-12-12 A) 게시 뒤 N(6h) 만료 — 기본 기록은 **기준 시각 뒤 1.1시간까지만** eligible 이다(그 뒤 자리는
+ *       `SOURCE_TOO_OLD_AT_SLOT`). 옛 기본(게시 6h 전 · 수집 뒤 6h 만료)과 같은 자리 수를 덮는다.
+ *       하루 여러 자리를 한 기록이 덮는 모양은 실제에 없다 — fixture 도 만들지 않는다.
  *       오래된 원문을 최근에 수집한 모양은 `capturedAt` 으로 준다(원문 나이 · 수집 나이를 따로 시험할 때).
  */
 export function fakeSourceEvidence(at: Date, opts: {
@@ -34,8 +35,10 @@ export function fakeSourceEvidence(at: Date, opts: {
    *    게시 시각은 목록보다 앞이어야 한다(부르는 쪽이 지킨다 — 어기면 판정이 POSTED_AFTER_CAPTURE 로 막는다).
    */
   capturedAt?: Date
+  /** 🔴 목록 관측 댓글 수 — 대화 크기(원천 × k)를 시험할 때만 준다(기본 8 · `null` 이면 모름) */
+  responseComments?: number | null
 } = {}): SourceEvidenceRecord {
-  const ageH = opts.ageH ?? 6
+  const ageH = opts.ageH ?? 4.9
   const posted = opts.postedAt instanceof Date ? opts.postedAt : new Date(at.getTime() - ageH * H)
   const captured = opts.capturedAt ?? new Date(posted.getTime() + 1.1 * H)
   const listed = new Date(captured.getTime() - 0.1 * H)
@@ -44,7 +47,7 @@ export function fakeSourceEvidence(at: Date, opts: {
   return buildSourceEvidence({
     postedAt: opts.postedAt === null ? null : posted.toISOString(), listedAt: listed.toISOString(), capturedAt: captured.toISOString(),
     sourceSite: site, sourceArticleId: opts.id ?? 'fixture', dedupKey: `${site}|${opts.id ?? 'fixture'}`,
-    response: { views: 200, comments: 8, listRank: 2, listPage: 1, observedAt: listed.toISOString() },
+    response: { views: 200, comments: opts.responseComments === undefined ? 8 : opts.responseComments, listRank: 2, listPage: 1, observedAt: listed.toISOString() },
     observations: [],
     sourceStats: {
       basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: site, bucket: '<3h', n: 10, commentsPct: opts.commentsPct ?? 0.7, viewsPct: 0.6,

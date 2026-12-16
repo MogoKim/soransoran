@@ -156,6 +156,8 @@ function dayFacts(kstDate: string, stage: RuntimeStage, count: number = profileO
     return {
       postId, queueId: `q-${kstDate}-${i}`, publishedAtMs: t, unattended: true,
       queueRows: 1, publishLogs: 1, authorPersonaId: `a-${i}`, decider: 'auto', release: 'STAMPED_ELIGIBLE',
+      // 🔴 원천 댓글 6 = 계획 6(리듬 P1) — 첫 댓글 1 + 추가 5 로 다 채운 글
+      sourceComments: 6,
       personaComments: [
         { personaId: `c-${i}-0`, createdAtMs: t + firstCommentDelayMs(postId) + 30_000, topLevel: true, provenance: 'auto' },
         ...[1, 2, 3, 4, 5].map((k) => ({ personaId: `c-${i}-${k}`, createdAtMs: t + (k + 1) * 20 * 60_000, topLevel: true, provenance: 'followup' as const })),

@@ -16,7 +16,7 @@
  *       · 공급 회차 슬롯  `supplyRunSlotMinuteOf`(supply-schedule-contract)
  *       · 글당 대화 상한  `PERSONA_COMMENTS_PER_POST_MAX`(10 · 구조 상한이지 할당량이 아니다)
  *       · 신선 원천 용량  선택 권위(`selectWorkset` → `judgeSlotRelease`)가 슬롯마다 남긴 판정(`slotAgesH[i]`)에서만 센다 —
- *                         나이 · 72h 를 여기서 다시 판정하지 않는다. 형식은 정본 판독기(`readSupplySelectionTrace`)가 본다
+ *                         나이 · 고르는 창 N 을 여기서 다시 판정하지 않는다. 형식은 정본 판독기(`readSupplySelectionTrace`)가 본다
  *    🔴 단계 이름(D20·D30…)으로 분기하지 않는다 — 봉투는 숫자만 받는다(하네스가 단계 리터럴 0 을 ratchet 한다).
  *
  *    🔴 **이 PR 이 판정하지 않는 두 경계** (Codex 결정 대기 — 보고서 참조):

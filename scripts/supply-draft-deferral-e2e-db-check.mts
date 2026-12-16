@@ -73,7 +73,9 @@ const birthdayKst = (y: number): number => Date.parse(`${y}-${bm}-${bd}T00:00:00
 while (birthdayKst(year) - wall < 7 * 864e5) year += 1
 const RUN_AT = new Date(birthdayKst(year) - 500)
 /**
- * 🔴 (2026-09-30 · source-slot-v1) 원천 시각은 회차 시각 기준이다 — 게시 6h 전 · 목록 관측 1.1h 전 · 수집 1h 전.
+ * 🔴 (2026-09-30 · source-slot-v1) 원천 시각은 회차 시각 기준이다 — 게시 1.5h 전 · 목록 관측 1.1h 전 · 수집 1h 전.
+ * 🔴 (2026-12-12 A) 자격은 게시 뒤 N(6h) — 게시 1.5h 전이면 ⑤ 의 08:10 자리(회차 04:15 뒤 3h55m)에서 5.4h 로 eligible 이다.
+ *    옛 「게시 6h 전」은 그 자리에서 9.9h 라 생성 전 판정이 묶음을 비운다.
  *    고정 날짜(2026-09-27)를 쓰면 회차가 그 72h 뒤일 때 원천이 전부 SOURCE_TOO_OLD_AT_SLOT 이 되어
  *    생성 전 판정이 묶음을 비운다(이 검사가 보려는 여력 대기 경로에 닿지 않는다).
  * 🔴 (2026-11-25 밤 4) 수집 뒤 6시간 · 지평 = 지금 창 끝 + 다음 창 첫 자리 — 원천은 **그 회차** 1시간 전에 수집했고,
@@ -82,7 +84,7 @@ const RUN_AT = new Date(birthdayKst(year) - 500)
  */
 type SrcTimes = { posted: string; listed: string; captured: string; listFile: string }
 const srcTimesAt = (runAt: Date): SrcTimes => ({
-  posted: new Date(runAt.getTime() - 6 * 3_600_000).toISOString(),
+  posted: new Date(runAt.getTime() - 1.5 * 3_600_000).toISOString(),
   listed: new Date(runAt.getTime() - 1.1 * 3_600_000).toISOString(),
   captured: new Date(runAt.getTime() - 1 * 3_600_000).toISOString(),
   listFile: new Date(runAt.getTime() - 1.1 * 3_600_000).toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-'),
@@ -642,7 +644,7 @@ async function duplicateSourceRunner(
   check('🔴 1회차가 후보를 실제로 적재했다 (가짜 provider · 격리 DB)', loaded1.length > 0, [...q1.entries()].map(([k, n]) => `${k}:${n}`).join(' '))
   check('🔴 🔴 **원천마다 큐 행 ≤ 1 — 중복 0**', [...q1.values()].every((n) => n === 1), [...q1.entries()].map(([k, n]) => `${k}:${n}`).join(' '))
 
-  // 🔴 (2026-11-25 밤 4) 2회차는 1시간 뒤(22:35 · 같은 날) — 원천이 수집 6시간 안이라 남은 원천을 실제로 다시 고를 수 있다
+  // 🔴 (2026-11-25 밤 4) 2회차는 1시간 뒤(22:35 · 같은 날) — 원천이 게시 뒤 N(6h) 안이라 남은 원천을 실제로 다시 고를 수 있다
   const r2At = new Date(r1At.getTime() + 1 * 3600e3)
   const r2 = runOnce(r2At)
   const ids2 = r2.ws?.sources.map((s) => s.sourceArticleId) ?? []
