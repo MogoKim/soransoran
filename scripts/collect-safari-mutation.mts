@@ -67,7 +67,7 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '되쓰기 — 지금 정본 모양을 안 봄', edits: [{ file: F.adapter, find: "  if (judgeStorageStateShape(oldText) !== 'ok') return", replace: '  if (false) return' }] },
   { name: '되쓰기 — 600 을 맞추지 않음', edits: [{ file: F.adapter, find: '    writeFileSync(tmp, data, { mode: SESSION_FILE_MODE })\n    chmodSync(tmp, SESSION_FILE_MODE)\n', replace: '    writeFileSync(tmp, data, { mode: 0o644 })\n    chmodSync(tmp, 0o644)\n' }] },
   { name: '되쓰기 — 직전 사본 없이 덮음', edits: [{ file: F.adapter, find: '  writeFile600Atomic(sessionBackupPathOf(path), oldBytes)\n', replace: '' }] },
-  { name: '되쓰기 — 바뀐 것이 없어도 덮음(사본이 매번 바뀜)', edits: [{ file: F.adapter, find: "  if (!plan.changed) return { written: false, reason: '바뀐 쿠키가 없다' }\n", replace: '' }] },
+  { name: '되쓰기 — 바뀐 것이 없어도 덮음(사본이 매번 바뀜)', edits: [{ file: F.adapter, find: '  if (!plan.changed) return { written: false, reason: `바뀐 쿠키가 없다${kept}` }\n', replace: '' }] },
   { name: '되쓰기 — 로그인 없는 단계 쿠키도 읽음', edits: [{ file: F.adapter, find: "      if (mode !== 'account') return null\n", replace: '' }] },
   { name: '되쓰기 — 하루 지난 사본을 지우지 않음', edits: [{ file: F.adapter, find: "  if (now.getTime() - mtimeMs <= SESSION_BACKUP_KEEP_MS) return 'kept'", replace: "  return 'kept'" }] },
   { name: '되쓰기 — 비정상 종료 회차도 되씀(닫을 때 바로 씀)', edits: [{ file: F.collector, find: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n', replace: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n      if (freshAccountCookies !== null && sessionPath !== null) writeBackSession(sessionPath, freshAccountCookies, new Date())\n' }] },
