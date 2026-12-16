@@ -16,6 +16,7 @@ import {
 import type { ListFallbackCode } from '../../src/lib/collect-run-record'
 import { GuardedNavigationError } from './collect-guard-store.mjs'
 import { boardListUrl, diagnoseEmptyList, summarizeProbes, type FrameProbe, type NaverListItem } from './micro-seed-navercafe.mjs'
+import { CycleDeadlineStop } from './navercafe-pacing.mjs'
 
 /** 🔴 글 · 목록 대신 네이버 로그인 화면이 열렸다 — 계정 창이면 세션이 풀린 것(`LOGIN_WALL`) · 로그인 없는 창이면 목록이 막힌 것 */
 export class LoginWallStop extends Error {
@@ -92,7 +93,8 @@ export async function runListPhase<P>(d: ListPhaseDeps<P>): Promise<ListPhaseRes
     const probes: FrameProbe[] = []
     let pagesRead = 0
     for (let p = 1; ; p += 1) {
-      if (d.timedOut()) throw new Error('실행 timeout')
+      // 🔴 바퀴 마감 뒤에는 목록을 새로 열지 않는다 — 본문 0편 마감이라 NETWORK 가 아니다(`CycleDeadlineStop` → OTHER)
+      if (d.timedOut()) throw new CycleDeadlineStop('실행 timeout — 바퀴 마감 뒤라 목록을 열지 않았다')
       try {
         await d.navigate(page, boardListUrl({ cafeNo: d.cafe.cafeNo, menuId: lane.menuId, pageSize: lane.pageSize }, p), source)
       } catch (e) {

@@ -19,6 +19,8 @@ const F = {
   collector: 'scripts/micro-seed-collect-navercafe.mts',
   runner: 'scripts/micro-seed-navercafe-run.mts',
   lib: 'scripts/lib/micro-seed-navercafe.mts',
+  record: 'src/lib/collect-run-record.ts',
+  lane: 'scripts/lib/navercafe-list-lane.mts',
 }
 const CHECK = 'scripts/collect-safari-check.mts'
 type Edit = { file: string; find: string; replace: string }
@@ -69,6 +71,9 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '되쓰기 — 로그인 없는 단계 쿠키도 읽음', edits: [{ file: F.adapter, find: "      if (mode !== 'account') return null\n", replace: '' }] },
   { name: '되쓰기 — 하루 지난 사본을 지우지 않음', edits: [{ file: F.adapter, find: "  if (now.getTime() - mtimeMs <= SESSION_BACKUP_KEEP_MS) return 'kept'", replace: "  return 'kept'" }] },
   { name: '되쓰기 — 비정상 종료 회차도 되씀(닫을 때 바로 씀)', edits: [{ file: F.collector, find: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n', replace: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n      if (freshAccountCookies !== null && sessionPath !== null) writeBackSession(sessionPath, freshAccountCookies, new Date())\n' }] },
+  { name: '되쓰기 ③-가 — 날짜 있는 인증 쿠키를 만료 없는 새 쿠키로 덮음(예고가 꺼짐)', edits: [{ file: F.adapter, find: "  const keptDated = freshStorage.filter((c) => datedAuthKeys.has(cookieKeyOf(c)) && !(typeof c.expires === 'number' && c.expires > 0))", replace: '  const keptDated: StorageCookie[] = []' }] },
+  { name: '되쓰기 — 실패 회차(본문 0)에도 사본을 지움', edits: [{ file: F.adapter, find: '  return input.loggedIn && input.bodyRows >= 1', replace: '  return input.loggedIn' }] },
+  { name: '되쓰기 — 수집기가 사본 정리 조건 없이 지움', edits: [{ file: F.collector, find: '\n    && sessionBackupPurgeAllowed({ loggedIn: freshAccountCookies !== null, bodyRows: runRecord?.bodyRows ?? 0 })) {', replace: ') {' }] },
   { name: '되쓰기 — 수집기가 사본 정리를 부르지 않음', edits: [{ file: F.collector, find: "      if (purgeSessionBackup(sessionPath, new Date()) === 'removed')", replace: '      if ((false as boolean))' }] },
   // ⑧ 바퀴 마감 하나(S2 ⑤)
   { name: '마감 — 상세 단계가 바퀴 마감을 안 봄', edits: [{ file: F.collector, find: '      if (Date.now() > readUntilMs) {', replace: '      if ((false as boolean)) {' }] },
@@ -77,7 +82,11 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '마감 (e) — 마감 멈춤을 막힘 변수로 다시 묶음(끝에서 던짐)', edits: [{ file: F.collector, find: '        markRun({ deadlineLeft })\n', replace: "        markRun({ deadlineLeft })\n        detailStop = new Error('실행 timeout')\n" }] },
   { name: '마감 (e) — 관측 칸을 남기지 않음', edits: [{ file: F.collector, find: '        markRun({ deadlineLeft })\n', replace: '' }] },
   { name: '마감 (f) — 본문 0편 마감도 정상 종료', edits: [{ file: F.pacing, find: '  return input.deadlineLeft !== null && input.bodyRows === 0', replace: '  return input.deadlineLeft !== null && input.bodyRows < 0' }] },
-  { name: '마감 (f) — 본문 0편 마감에 던지지 않음', edits: [{ file: F.collector, find: '    throw new Error(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편', replace: '    console.log(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편' }] },
+  { name: '마감 (f) — 본문 0편 마감에 던지지 않음', edits: [{ file: F.collector, find: '    throw new CycleDeadlineStop(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편', replace: '    console.log(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편' }] },
+  { name: '마감 (f) — 본문 0편 마감을 NETWORK 로 적음', edits: [{ file: F.record, find: "  if (input.cycleDeadline === true) return 'OTHER'\n", replace: '' }] },
+  { name: '마감 (f) — 수집기가 마감 예외를 실패 코드에 넘기지 않음', edits: [{ file: F.collector, find: '      cycleDeadline: e instanceof CycleDeadlineStop,\n', replace: '' }] },
+  { name: '마감 (f) — 목록 단계 마감이 보통 예외(NETWORK)', edits: [{ file: F.lane, find: "throw new CycleDeadlineStop('실행 timeout — 바퀴 마감 뒤라", replace: "throw new Error('실행 timeout — 바퀴 마감 뒤라" }] },
+  { name: '마감 — 끝나지 않은 회차 나이가 옛 15분 리터럴', edits: [{ file: F.record, find: 'export const RUN_STARTED_STALE_MS = 12.5 * 60_000 + 5 * 60_000', replace: 'export const RUN_STARTED_STALE_MS = 15 * 60_000' }] },
   { name: '마감 (g) — 403 막힘을 마감처럼 정상 종료로', edits: [{ file: F.collector, find: '          detailStop = e\n', replace: '          deadlineLeft = 1\n' }] },
   { name: '마감 — 카페마다 지금부터 새 시계(옛 카페당 timeout)', edits: [{ file: F.collector, find: 'const readUntilMs = cycleDeadlineMs({ nowMs: Date.now(), cycleStartedAtMs: slot.cycleStartedAtMs })', replace: 'const readUntilMs = cycleDeadlineMs({ nowMs: Date.now(), cycleStartedAtMs: null })' }] },
   { name: '마감 — 목록 단계가 다른 시계를 봄', edits: [{ file: F.collector, find: 'timedOut: () => Date.now() > readUntilMs,', replace: 'timedOut: () => Date.now() > readUntilMs + 150_000,' }] },

@@ -6,8 +6,9 @@
  *   사람은 글자를 읽는다. 그래서 글을 연 뒤 **글 길이만큼 머문다**(초당 10자 · 20~90초 · ±30%).
  *   그런데 공급은 수집 시작 +15분에 돈다(`SUPPLY_AFTER_COLLECT_MINUTES`) — 늦게 읽은 글은 그 바퀴 공급을 놓친다.
  *   그래서 머무는 시간은 **바퀴 예산 안에서만** 늘린다: 실행기가 바퀴 시작 시각을 넘기고, 카페마다 남은 예산을
- *   남은 카페 수로 나눈 몫 안에 남은 글을 맞춘다. 🔴 예산이 모자라면 머무는 시간을 줄인다 — **글을 버리지 않는다**
- *   (고른 글은 순위 순 — 게시 최신 먼저 — 으로 연다. 자르면 순위 끝의 고른 글이 빠진다).
+ *   남은 카페 수로 나눈 몫 안에 남은 글을 맞춘다. 🔴 예산이 모자라면 먼저 머무는 시간을 줄인다(하한 8초). 그래도 바퀴 마감
+ *   (바퀴 시작 +12.5분 · 카페 넷이 함께 쓴다)에 닿으면 새 글을 열지 않는다 — 읽은 글은 남기고, 못 연 고른 글은 버리지 않고
+ *   다음 바퀴가 다시 본다(고른 글은 순위 순 — 게시 최신 먼저 — 으로 열므로 넘어가는 것은 순위 끝의 글이다 · S2 ⑤).
  *
  *   날짜 · 바퀴마다 다른 시작 지연(0~2분)과 카페 순서는 **씨앗 난수**로 정한다 — 같은 날 같은 바퀴는 같은 값이라 기록으로 되짚을 수 있다.
  *
@@ -98,6 +99,13 @@ export function cycleDeadlineMs(input: { nowMs: number; cycleStartedAtMs: number
 export function deadlineStopFailed(input: { deadlineLeft: number | null; bodyRows: number }): boolean {
   return input.deadlineLeft !== null && input.bodyRows === 0
 }
+
+/**
+ * 🔴 **바퀴 마감으로 본문 0편에 멈춘 회차의 예외**(12-16 판정 결함 4) — 상세 단계(`deadlineStopFailed`)와 목록 단계(마감 뒤 목록 시작) 둘 다 이것을 던진다.
+ *    수집기는 이 예외를 `failureCodeOf({ cycleDeadline: true })` 로 넘겨 `OTHER` 로 적는다 — 글자의 `timeout` 때문에
+ *    `NETWORK`(연결 · 응답 실패)와 섞이지 않게 한다. 메시지 「실행 timeout — 바퀴 마감 …」은 로그를 세는 쪽을 위해 그대로 둔다.
+ */
+export class CycleDeadlineStop extends Error {}
 
 /**
  * 🔴 이 카페가 읽기를 끝낼 시각 — 바퀴 마감까지 남은 몫을 **남은 카페 수로 나눈다**(앞 카페가 늦으면 뒤 카페 몫이 준다).

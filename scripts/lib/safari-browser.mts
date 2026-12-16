@@ -168,7 +168,8 @@ export function mergeStorageCookies(
 const expiryRank = (e: number | undefined): number => (typeof e === 'number' && e > 0 ? Math.floor(e) : Number.POSITIVE_INFINITY)
 
 export type SessionWriteBackPlan =
-  | { ok: true; changed: boolean; text: string; updated: number; added: number }
+  /** `keptDated` — 만료 날짜를 지키려고 덮지 않은 인증 쿠키 이름(③-가) · 값은 없다 */
+  | { ok: true; changed: boolean; text: string; updated: number; added: number; keptDated: string[] }
   | { ok: false; reason: string }
 
 /**
@@ -176,6 +177,9 @@ export type SessionWriteBackPlan =
  *    ① 모양 — 지금 파일이 storageState 모양(`judgeStorageStateShape`) — 합친 결과는 그 모양을 그대로 잇는다
  *    ② 인증 — 이번에 읽은 쿠키에 계정 쿠키(NID_AUT · NID_SES)가 있고, 합친 결과가 `judgeAuthCookies` 를 지난다
  *    ③ 만료 — 계정 쿠키의 만료가 지금 파일보다 당겨지지 않는다(세션 쿠키는 끝이 없다고 본다)
+ *    ③-가 만료 날짜 — 지금 파일의 계정 쿠키에 만료 **날짜**가 있는데 새 쿠키에 만료가 없으면(-1 · 세션 쿠키) **그 쿠키는 덮지 않는다**
+ *         (옛 값 · 옛 만료를 남기고 이름을 `keptDated` 에 적는다). ③ 은 -1 을 「끝 없음」으로 봐서 이 방향을 통과시킨다 —
+ *         그러면 정본에서 날짜가 사라져 `judgeSessionExpiry` 가 그 쿠키를 빼고 세고 「세션 만료 7일 전」 알림이 조용히 꺼진다(12-16 판정 결함 1).
  *    막는 사고: 깨졌거나 로그아웃된 · 곧 끝나는 쿠키가 정본을 덮어 다음 바퀴 전부가 로그인 화면(LOGIN_WALL)이 된다.
  *    🔴 값은 반환 · 사유 어디에도 담지 않는다 — 이름과 수만.
  */
@@ -185,7 +189,12 @@ export function planSessionWriteBack(oldText: string, fresh: readonly WebDriverC
   const missing = ACCOUNT_COOKIE_NAMES.filter((n) => !freshNames.has(n))
   if (missing.length > 0) return { ok: false, reason: `인증 — 이번에 읽은 쿠키에 ${missing.join(' · ')} 가 없다` }
   const parsed = JSON.parse(oldText) as Record<string, unknown> & { cookies: unknown[] }
-  const merged = mergeStorageCookies(parsed.cookies, fresh.filter((c) => isStorageCookie(c)).map(storageCookieOf))
+  const freshStorage = fresh.filter((c) => isStorageCookie(c)).map(storageCookieOf)
+  // ③-가 — 날짜 있는 계정 쿠키를 만료 없는 새 쿠키로 덮지 않는다(그 쿠키만 옛 값 그대로 · 나머지는 합친다)
+  const datedAuthKeys = new Set(parsed.cookies.filter(isStorageCookie)
+    .filter((c) => ACCOUNT_COOKIE_NAMES.includes(c.name) && typeof c.expires === 'number' && c.expires > 0).map(cookieKeyOf))
+  const keptDated = freshStorage.filter((c) => datedAuthKeys.has(cookieKeyOf(c)) && !(typeof c.expires === 'number' && c.expires > 0))
+  const merged = mergeStorageCookies(parsed.cookies, freshStorage.filter((c) => !keptDated.includes(c)))
   // 합친 결과는 지금 파일의 다른 칸(origins)을 그대로 두고 쿠키만 늘거나 바뀐다 — ① 을 지난 파일이면 쓸 바이트도 같은 모양이다
   const text = `${JSON.stringify({ ...parsed, cookies: merged.cookies }, null, 2)}\n`
   const mergedCookies = merged.cookies.filter(isStorageCookie)
@@ -201,7 +210,7 @@ export function planSessionWriteBack(oldText: string, fresh: readonly WebDriverC
   }
   return {
     ok: true, changed: JSON.stringify(parsed.cookies) !== JSON.stringify(merged.cookies),
-    text, updated: merged.updated, added: merged.added,
+    text, updated: merged.updated, added: merged.added, keptDated: [...new Set(keptDated.map((c) => c.name))],
   }
 }
 
@@ -227,13 +236,26 @@ export function writeBackSession(path: string, fresh: readonly WebDriverCookie[]
   const oldBytes = readFileSync(path)
   const plan = planSessionWriteBack(oldBytes.toString('utf-8'), fresh, now.getTime())
   if (!plan.ok) return { written: false, reason: plan.reason }
-  if (!plan.changed) return { written: false, reason: '바뀐 쿠키가 없다' }
+  // 🔴 ③-가 로 남긴 쿠키는 이름만 사유에 적는다(수집기가 이 사유를 로그 한 줄로 찍는다 · 값 미출력)
+  const kept = plan.keptDated.length > 0
+    ? ` · 만료 날짜 유지 ${plan.keptDated.join(' · ')} — 새 쿠키에 만료가 없어 덮지 않았다`
+    : ''
+  if (!plan.changed) return { written: false, reason: `바뀐 쿠키가 없다${kept}` }
   writeFile600Atomic(sessionBackupPathOf(path), oldBytes)
   writeFile600Atomic(path, plan.text)
-  return { written: true, reason: `검사 3칸 통과 · 바꿈 ${plan.updated} · 더함 ${plan.added}` }
+  return { written: true, reason: `검사 3칸 통과 · 바꿈 ${plan.updated} · 더함 ${plan.added}${kept}` }
 }
 
-/** 🔴 하루 지난 되쓰기 사본을 지운다 — 자격증명 사본을 오래 두지 않는다. 없으면 'none' */
+/**
+ * 🔴 **사본 정리는 이번 회차가 로그인 상태로 본문을 1편 이상 읽었을 때만**(12-16 판정 결함 6) — 그 회차가 지금 정본이 살아 있다는 증거다.
+ *    막는 사고: 실패 회차에서도 지우면 세션이 깨진 채 하루가 지났을 때 되돌릴 사본이 사라진다.
+ *    `loggedIn` = 계정 단계 쿠키를 읽었다(`accountCookies` 가 null 이 아니다).
+ */
+export function sessionBackupPurgeAllowed(input: { loggedIn: boolean; bodyRows: number }): boolean {
+  return input.loggedIn && input.bodyRows >= 1
+}
+
+/** 🔴 하루 지난 되쓰기 사본을 지운다 — 자격증명 사본을 오래 두지 않는다. 없으면 'none' · 부르는 조건은 `sessionBackupPurgeAllowed` */
 export function purgeSessionBackup(path: string, now: Date): 'removed' | 'kept' | 'none' {
   const bak = sessionBackupPathOf(path)
   let mtimeMs: number

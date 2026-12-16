@@ -115,10 +115,10 @@ import {
   accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, settleRequest,
 } from './lib/collect-guard-store.mjs'
 import {
-  launchSafari, purgeSessionBackup, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
+  launchSafari, purgeSessionBackup, sessionBackupPurgeAllowed, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
 } from './lib/safari-browser.mjs'
 import {
-  between, cafeDeadlineMs, cycleDeadlineMs, cycleSlotOf, deadlineStopFailed, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
+  between, cafeDeadlineMs, CycleDeadlineStop, cycleDeadlineMs, cycleSlotOf, deadlineStopFailed, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
   readQuotaSlotOf,
 } from './lib/navercafe-pacing.mjs'
 import { budgetOf, describeGuard } from '../src/lib/collect-guard'
@@ -401,14 +401,7 @@ async function main() {
   } catch (e) {
     console.log(`  ⚠️ 작업 본문 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
   }
-  // 🔴 하루 지난 세션 되쓰기 사본을 지운다(S2 ④ · 자격증명 사본을 오래 두지 않는다). 실패는 로그 한 줄 — 회차를 막지 않는다
-  if (sessionPath !== null && sessionPath !== '') {
-    try {
-      if (purgeSessionBackup(sessionPath, new Date()) === 'removed') console.log('  세션 되쓰기 사본 정리 — 하루 지난 사본을 지웠다')
-    } catch (e) {
-      console.log(`  ⚠️ 세션 되쓰기 사본 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
-    }
-  }
+  // (세션 되쓰기 사본 정리는 회차 끝 — 되쓰기 바로 뒤 · 로그인 상태로 본문을 읽은 회차만. 12-16 판정 결함 6)
   /**
    * 🔴 **회차 기록을 여기서 연다** (2026-09-10 정정).
    *
@@ -1084,7 +1077,7 @@ async function main() {
   if (detailStop !== null) throw detailStop
   // 🔴 마감에 걸렸는데 본문을 한 편도 못 읽었으면 실패다 — 한 편도 못 읽은 바퀴를 조용히 넘기지 않는다
   if (deadlineStopFailed({ deadlineLeft, bodyRows: runRecord?.bodyRows ?? 0 })) {
-    throw new Error(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편 · 남은 ${deadlineLeft ?? 0}편은 다음 바퀴)`)
+    throw new CycleDeadlineStop(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편 · 남은 ${deadlineLeft ?? 0}편은 다음 바퀴)`)
   }
   const terminal = judgeCollectTerminal({
     memberGateId,
@@ -1107,6 +1100,19 @@ async function main() {
       console.log(`  세션 되쓰기 ${w.written ? '🟢 했다' : '⏭ 안 했다'} — ${w.reason} (값 미출력)`)
     } catch (e) {
       console.log(`  ⚠️ 세션 되쓰기 실패 — ${e instanceof Error ? e.message : String(e)} (정본은 rename 전 바이트 그대로 · 회차는 계속)`)
+    }
+  }
+  /**
+   * 🔴 하루 지난 세션 되쓰기 사본을 지운다(S2 ④ · 자격증명 사본을 오래 두지 않는다) — **로그인 상태로 본문을 1편 이상 읽은 회차만**
+   *    (`sessionBackupPurgeAllowed` · 12-16 판정 결함 6). 실패 회차는 위에서 이미 끝났고 여기 닿지 않는다 — 깨진 세션으로 하루가 지나도
+   *    되돌릴 사본이 남는다. 되쓰기 뒤라 방금 쓴 사본은 하루 안이라 남는다. 실패는 로그 한 줄 — 회차를 막지 않는다.
+   */
+  if (sessionPath !== null && sessionPath !== ''
+    && sessionBackupPurgeAllowed({ loggedIn: freshAccountCookies !== null, bodyRows: runRecord?.bodyRows ?? 0 })) {
+    try {
+      if (purgeSessionBackup(sessionPath, new Date()) === 'removed') console.log('  세션 되쓰기 사본 정리 — 하루 지난 사본을 지웠다')
+    } catch (e) {
+      console.log(`  ⚠️ 세션 되쓰기 사본 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
     }
   }
 }
@@ -1485,6 +1491,8 @@ main()
     const code = protection ? 'HTTP_403' : failureCodeOf({
       blockedBy: e instanceof GuardedNavigationError ? e.blockedBy : null,
       loginWall: e instanceof LoginWallStop, message: msg,
+      // 🔴 바퀴 마감으로 본문 0편(상세 · 목록 단계) — NETWORK 가 아니라 OTHER 로 적는다(12-16 판정 결함 4)
+      cycleDeadline: e instanceof CycleDeadlineStop,
     })
     finishRun('failed', code)
     if (protection) {
