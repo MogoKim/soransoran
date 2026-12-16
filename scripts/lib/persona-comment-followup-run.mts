@@ -19,7 +19,7 @@ import {
   FOLLOWUP_KEY_PREFIX, closedFollowupKeyOf, followupEditDiffOf, isFollowupKey, judgeFollowupPost, judgeFollowupText, judgeFollowupTick,
   FOLLOWUP_ATTEMPTS_PER_POST_PER_TICK, addFollowupIsolation, classifyFollowupFailure, followupFailureHaltsRound,
   followupAuthorUnavailableReason, followupIsolationOf, followupPersonaCandidates, followupPlanCap,
-  followupSpentRoleKeys, followupStageOf, orderFollowupGo, partitionFollowupSourceContexts, pickFollowupSeat, withoutAuthorOwnPost,
+  followupSpentRoleKeys, followupStageOf, holdCrisisPeopleSeats, orderFollowupGo, partitionFollowupSourceContexts, pickFollowupSeat, withoutAuthorOwnPost,
   FOLLOWUP_POST_AGE_MAX_MS, readFollowupProfileRaw, readFollowupSwitch, stampOf, validateFollowupProfile,
   type FollowupCommentRow, type FollowupFailureCode, type FollowupIsolation, type FollowupPersonaFacts, type FollowupPostFacts,
   type FollowupPostVerdict, type FollowupSpeaker, type FollowupTarget,
@@ -57,6 +57,7 @@ import {
   attemptKeyOf, attemptOutcomeOf, postPersonaKeyOf, type AttemptEntry,
 } from '../../src/lib/persona-comment-attempt-policy'
 import type { AttemptStore } from './persona-comment-attempt-store.mjs'
+import type { CrisisHold, CrisisNotify } from './crisis-alert.mjs'
 import { checkCommentCandidate, nameMixNoteOf } from './persona-comment-candidate.mjs'
 import { judgeGateReport } from '../../src/lib/persona-comment-gate-report'
 import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
@@ -241,6 +242,11 @@ export type FollowupPhaseDeps = {
    *    다른 lane 저장소이거나 못 읽으면 그 회차 유료 생성 0(fail-closed) — sweep 은 돈다.
    */
   attemptStore: AttemptStore
+  /**
+   * 🔴 위기 신호로 답 자리를 열지 않았을 때 창업자 알림(`makeCrisisNotify` — 운영 알림 경로 · 같은 대상 한 번).
+   *    정기 회차 진입점만 준다. 없으면 보내지 않고 회차 로그 🔴 줄만 남긴다(격리 DB 검사 · 시험)
+   */
+  crisisNotify?: CrisisNotify
 }
 
 export type FollowupPhaseReport = {
@@ -609,11 +615,22 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const ready: { postId: string; publishedAtMs: number; go: Extract<FollowupPostVerdict, { verdict: 'GO' }>; facts: FollowupPostFacts }[] = []
   // 🔴 계획보다 Persona 댓글이 이미 많은 열린 글(배포 전 계획으로 단 글 · 리듬 P1 배포 밤) — 추가 0(STOP) · 지우지 않는다 · 수는 남긴다
   const overPlan: string[] = []
+  // 🔴 실회원 답 자리 관측(조건 4 · 0 이어도 찍는다) — 판정에 들어온 답 자리 · 위기 신호로 열지 않은 자리 · 적재된 답
+  let peopleSeatsSeen = 0
+  const crisisHolds: CrisisHold[] = []
+  const peopleTargetIds = new Set<string>()
   for (const p of posts) {
     const f = factsOf(p)
     const v = judgeFollowupPost(f, nowMs)
-    if (v.verdict === 'GO') ready.push({ postId: p.id, publishedAtMs: f.publishedAtMs ?? 0, go: v, facts: f })
-    else {
+    if (v.verdict === 'GO') {
+      // 🔴 위기 신호(자해·자살)가 든 실사용자 말에는 자동으로 답하지 않는다 — 유료 호출 전 · 정본 판정 하나(`holdCrisisPeopleSeats`)
+      const h = holdCrisisPeopleSeats(v, f.comments, (id) => contentOf.get(id))
+      peopleSeatsSeen += h.peopleSeats
+      for (const x of h.held) crisisHolds.push({ lane: 'member-reply', postId: p.id, targetId: x.commentId, note: x.note })
+      if (h.go === null) continue
+      for (const id of h.people) peopleTargetIds.add(id)
+      ready.push({ postId: p.id, publishedAtMs: f.publishedAtMs ?? 0, go: h.go, facts: f })
+    } else {
       const live = f.comments.filter((c) => !c.isDeleted && c.commentOrigin === 'PERSONA').length
       const size = threadPlanOf(f.postId, f.sourceComments).size
       if (live > size) overPlan.push(`${p.id.slice(0, 8)} ${live}/${size}`)
@@ -829,6 +846,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   // 🔴 분류기가 쓰는 코드 — 대상 하나씩 부르므로 시도마다 비운다(본문 · 사유 문장이 아니다)
   let lastErrorCode: string | null = null
   let lastWriteCode: string | null = null
+  let peopleEnqueued = 0
   const writer: PipelineWriter = async ({ input, text, gates, gateStatus, provenance }) => {
     const p = planOf(input)
     if (p === undefined) return { created: false, reason: '추가 댓글 계획을 찾지 못했다' }
@@ -847,7 +865,10 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
         generatedModel: provenance.model, canonRunId: provenance.canonRunId, canonDigest: provenance.canonDigest,
       },
     })
-    if (res.created) return { created: true, reason: '추가 댓글 PENDING 적재' }
+    if (res.created) {
+      if (p.go.target.kind === 'reply' && peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 1
+      return { created: true, reason: '추가 댓글 PENDING 적재' }
+    }
     lastWriteCode = res.code
     const code = res.errorCode // 🔴 중복은 unique constraint(P2002)가 가른다
     return { created: false, reason: code === 'P2002' ? '🔴 같은 자리(글·순번) 열쇠가 이미 있다(fail-closed)' : res.reason }
@@ -887,6 +908,13 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   for (const l of gen.lines) lines.push(l)
   if (gen.stoppedReason !== null) lines.push(`생성 멈춤: ${gen.stoppedReason}`)
   for (const o of gen.outcomes) lines.push(followupOutcomeLineOf(o))
+  // 🔴 관측 줄 — 분기 0 · 0 이어도 찍는다(C-1 답이 죽어 있어도 보이게 · 2026-12-16 판정 조건 4)
+  lines.push(`실회원 답 자리 ${peopleSeatsSeen} · 적재 ${peopleEnqueued} · 위기로 안 엶 ${crisisHolds.length}`)
+  if (crisisHolds.length > 0) {
+    lines.push(`🔴 위기 신호 — 실회원 말 ${crisisHolds.length}건에 자동으로 답하지 않았다 (${crisisHolds.map((h) => `${h.postId.slice(0, 8)} ${h.note}`).join(' · ')})`)
+    const sent = deps.crisisNotify === undefined ? null : await deps.crisisNotify(crisisHolds)
+    lines.push(sent === null ? '위기 신호 알림 — 주입 없음(보내지 않음)' : `위기 신호 알림 — 새로 보냄 ${sent.sent}건(같은 대상은 한 번)`)
+  }
   const sweepAfter = await sweepFollowupLane(prisma, now)
   return {
     outcome: 'RAN', reason: tick.detail, sweepBefore, sweepAfter, goPosts: ready.length,

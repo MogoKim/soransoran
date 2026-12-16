@@ -34,7 +34,10 @@ const MUTATIONS: Mutation[] = [
   { name: '깨진 출처(broken) BLOCK 제거', from: "c.provenance === 'broken' || ", to: '' },
   { name: '출처 모름(null) BLOCK 제거', from: " || c.provenance === null)) {", to: ')) {' },
   { name: '시간차 제거(계획의 자리)', from: '...(nowMs >= planAt ? plan.seats : [])', to: '...plan.seats' },
-  { name: '🔴 시간차 제거(답 자리 — 직전 Persona 댓글에서 최소 간격)', from: '...(nowMs >= peopleAt ? people : [])', to: '...people' },
+  { name: '🔴 시간차 제거(답 자리 — 최소 간격)', from: 'const duePeople = people.filter((s) => nowMs >= peopleAtOf(s))', to: 'const duePeople = people' },
+  { name: '🔴 답 간격을 직전 Persona 댓글에서만 잰다(옛 시계 · 조건 2)', from: 'Math.max(b.lastPersonaMs, heardMsOf(s)) + FOLLOWUP_MIN_GAP_MS', to: 'b.lastPersonaMs + FOLLOWUP_MIN_GAP_MS' },
+  { name: '🔴 위기 신호 판정을 부르지 않는다(조건 3)', from: "judgeCrisisSignal({ title: '', body: text })?.note ?? null", to: 'null' },
+  { name: '🔴 본문 모름을 통과(위기 판정 fail-open)', from: "text === undefined ? '본문을 읽지 못했다(fail-closed)' :", to: "text === undefined ? null :" },
   { name: '식은 글 허용', from: ': nowMs - f.publishedAtMs > FOLLOWUP_POST_AGE_MAX_MS', to: ': false' },
   { name: '열린 후보 무시', from: 'if (f.hasOpenQueue) return', to: 'if (false) return' },
   { name: '계획의 자리가 실회원 댓글에 답함', from: "      if (c.commentOrigin !== 'PERSONA') return []", to: '' },
@@ -164,12 +167,31 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 공개 > 천장 허용', from: 'if (RUNTIME_STAGES.indexOf(d.release) > RUNTIME_STAGES.indexOf(d.capacity)) {', to: 'if (false) {' },
 ]
 
+/**
+ * 🔴 러너 배선 변이 — 러너 원문을 바꾼 사본을 `FOLLOWUP_RUN_SOURCE` 로 주입한다(검사는 그 원문을 읽어 배선을 잰다).
+ *    모듈은 그대로다 — 원문 배선 검사가 살아 있는지만 본다.
+ */
+const runSource = readFileSync(join(here, 'lib/persona-comment-followup-run.mts'), 'utf-8')
+const RUN_MUTATIONS: Mutation[] = [
+  { name: '🔴 러너가 위기 신호 자리를 빼지 않는다(호출 제거 · 조건 3)', from: '      const h = holdCrisisPeopleSeats(v, f.comments, (id) => contentOf.get(id))\n', to: '      const h = { go: v, peopleSeats: 0, people: [] as string[], held: [] as { commentId: string; note: string }[] }\n' },
+  { name: '🔴 러너가 관측 줄을 0 일 때 안 찍는다(조건 4)', from: '  lines.push(`실회원 답 자리 ${peopleSeatsSeen}', to: '  if (peopleSeatsSeen > 0) lines.push(`실회원 답 자리 ${peopleSeatsSeen}' },
+  { name: '🔴 러너가 답 적재를 안 센다(조건 4)', from: 'peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 1', to: 'peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 0' },
+]
+
 const dir = mkdtempSync(join(tmpdir(), 'followup-mut-'))
 const run = (code: string, tag: string): number => {
   const file = join(dir, `followup-${tag}.ts`)
   writeFileSync(file, code)
   const r = spawnSync('npx', ['tsx', join(here, 'persona-comment-followup-check.mts')], {
     env: { ...process.env, FOLLOWUP_MODULE: file }, encoding: 'utf-8',
+  })
+  return r.status ?? 99
+}
+const runWithRunSource = (code: string, tag: string): number => {
+  const file = join(dir, `run-${tag}.mts`)
+  writeFileSync(file, code)
+  const r = spawnSync('npx', ['tsx', join(here, 'persona-comment-followup-check.mts')], {
+    env: { ...process.env, FOLLOWUP_RUN_SOURCE: file }, encoding: 'utf-8',
   })
   return r.status ?? 99
 }
@@ -190,8 +212,19 @@ try {
     if (!killed) bad++
     console.log(`${killed ? '✅' : '❌'} [${m.name}] → ${killed ? '검사가 잡았다' : '🔴 살아남았다(죽은 게이트)'} (exit ${code})`)
   })
+  RUN_MUTATIONS.forEach((m, i) => {
+    if (!runSource.includes(m.from)) {
+      bad++
+      console.log(`❌ [${m.name}] 러너 변이 자리를 찾지 못했다 — 하네스가 낡았다`)
+      return
+    }
+    const code = runWithRunSource(runSource.replace(m.from, m.to), String(i))
+    const killed = code !== 0
+    if (!killed) bad++
+    console.log(`${killed ? '✅' : '❌'} [${m.name}] → ${killed ? '검사가 잡았다' : '🔴 살아남았다(죽은 게이트)'} (exit ${code})`)
+  })
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
-console.log(`\n${bad === 0 ? '✅ PASS' : `❌ FAIL ${bad}건`} — 변이 ${MUTATIONS.length}개 · worktree 변경 0`)
+console.log(`\n${bad === 0 ? '✅ PASS' : `❌ FAIL ${bad}건`} — 변이 ${MUTATIONS.length + RUN_MUTATIONS.length}개 · worktree 변경 0`)
 process.exit(bad === 0 ? 0 : 1)

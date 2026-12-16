@@ -699,8 +699,17 @@ async function main(): Promise<void> {
     const last = await post(a, 120); await autoFirst(b, last, 100); await member(last, 50)
     // 실회원 3건 — 판정은 끊지 않는다. 🔴 발행 트랜잭션의 「실회원 3건 이상」 사본(queue recheck)은 C-2 에서 지운다 → 그때까지 0
     const three = await post(a, 120); await member(three, 115); await member(three, 114); await member(three, 113); await autoFirst(b, three, 100)
+    // 🔴 위기 신호(2026-12-16 조건 3) — Persona 에게 온 실회원 말에 위기 표현 → 그 Persona 도 답하지 않는다 · 알림은 같은 대상 한 번
+    const crisis = await post(a, 120); const crisisFirst = await autoFirst(b, crisis, 100); const toCrisis = await member(crisis, 50, crisisFirst)
+    await prisma.comment.update({ where: { id: toCrisis }, data: { content: '요즘은 정말 죽고 싶다는 생각만 들어요' } })
+    const alerts: string[][] = []
+    const crisisNotify = async (holds: readonly { targetId: string }[]) => { alerts.push(holds.map((h) => h.targetId)); return { sent: holds.length } }
     const g = fakeGen()
-    for (let round = 0; round < 3; round += 1) { await phase(g.gen); for (const p of [asked, blocked, chain, last, three]) await ageAll(p, 75) }
+    const reports: FollowupPhaseReport[] = []
+    for (let round = 0; round < 3; round += 1) {
+      reports.push(await phase(g.gen, { crisisNotify }))
+      for (const p of [asked, blocked, chain, last, three, crisis]) await ageAll(p, 75)
+    }
     const answers = (await personaRows(asked)).filter((x) => x.parentId === toB)
     check('🔴 Persona 댓글에 단 실회원 답 → 말을 들은 그 Persona 가 답했다(한 번)', answers.length === 1 && answers[0]!.personaId === b.id,
       JSON.stringify(answers.map((x) => x.personaId === b.id ? 'b' : 'other')))
@@ -709,6 +718,13 @@ async function main(): Promise<void> {
     check('🔴 실회원 ↔ 실회원 사슬에는 답글로 끼지 않는다', !chainRows.some((x) => x.parentId === m1 || x.parentId === m2))
     check('🔴 마지막 말이 실회원이어도 추가 댓글이 이어진다(멈춤 지움)', (await personaRows(last)).length >= 2, `${(await personaRows(last)).length}`)
     check('🔴 실회원 3건 글 — 발행 트랜잭션 사본이 남아 추가 0(C-2 에서 지운다)', (await personaRows(three)).length === 1, `${(await personaRows(three)).length}`)
+    check('🔴 위기 신호가 든 실회원 말에는 답하지 않는다(유료 호출 전에 뺀다)', !(await personaRows(crisis)).some((x) => x.parentId === toCrisis))
+    check('🔴 위기 신호 — 회차 로그에 「위기로 안 엶」 · 알림 주입이 그 댓글을 받는다',
+      reports.some((r) => r.lines.some((l) => /위기로 안 엶 [1-9]/.test(l))) && alerts.some((x) => x.includes(toCrisis)),
+      reports.map((r) => r.lines.filter((l) => l.includes('실회원 답 자리') || l.includes('위기')).join(' / ')).join(' || '))
+    check('🔴 관측 줄 — 실회원 답 자리 · 적재 · 위기로 안 엶 줄이 회차마다 찍힌다',
+      reports.every((r) => r.outcome !== 'RAN' || r.lines.some((l) => l.startsWith('실회원 답 자리 '))) && reports.some((r) => r.lines.some((l) => /실회원 답 자리 [1-9]\d* · 적재 [1-9]/.test(l))),
+      reports.map((r) => `${r.outcome}:${r.lines.filter((l) => l.startsWith('실회원 답 자리')).join('')}`).join(' / '))
     followupOn(false)
   }
 

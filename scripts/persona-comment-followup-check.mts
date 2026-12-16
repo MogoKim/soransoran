@@ -16,12 +16,14 @@
  *      깨진 출처로도 보지 않는다 · bootstrap-auto 상한 1 이 활성화 선행조건임을 실행으로 드러낸다
  *   ⑥ 본문 중복 · Queue 도장
  *   ⑫-2 활동 시간 — 새 사람 자리만 카드 activeHours(KST [시작, 끝))로 거른다 · null 통과 · 글쓴이 자리 무시 · 씨앗 불변
- *   ⑱ 실회원 대화(C-1) — Persona 에게 온 말에만 그 Persona 가 답 · 마감은 그 댓글 시각 · 차단 · 실회원끼리 · 감사 · 정체 물음
+ *   ⑱ 실회원 대화(C-1) — Persona 에게 온 말에만 그 Persona 가 답 · 마감은 그 댓글 시각 · 차단 · 실회원끼리 · 감사 · 정체 물음 ·
+ *      답 간격은 그 말 시각에서도 · 위기 신호 말에는 답하지 않음(유료 호출 전 · 알림 한 번) · 관측 줄
  *
  * 🔴 변이 시험(`persona-comment-followup-mutation.mts`)이 `FOLLOWUP_MODULE` 로 변이 모듈을 주입한다.
  */
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -53,6 +55,7 @@ import { COMMENT_CONSUMER_BY, COMMENT_RUNNER_MAX_GAP_MINUTES, renderCommentRunne
 import { DECISION_CONSUMERS } from '../src/lib/stage-decision-store'
 import { PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX, PERSONA_COMMENTS_PER_POST_MAX } from '../src/lib/persona-target-rules'
 import { activeHoursOf, measureActiveHours, validateRhythm } from './persona-voice-profile.mjs'
+import { makeCrisisNotify } from './lib/crisis-alert.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const modulePath = process.env.FOLLOWUP_MODULE ?? join(here, '../src/lib/persona-comment-followup.ts')
@@ -1644,6 +1647,69 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   check('⑱ 🔴 정체를 묻는 말에는 답하지 않는다 — 답글 자리(글쓴이 포함)에만 한 줄 · 첫 댓글 · 글에 답에는 없다',
     sys({ seat: seatOf(false) }).includes(IDENTITY_QUESTION_LINE) && sys({ seat: seatOf(true) }).includes(IDENTITY_QUESTION_LINE)
     && !sys({}).includes(IDENTITY_QUESTION_LINE) && !sys({ seat: { ...seatOf(false), reply: false } }).includes(IDENTITY_QUESTION_LINE))
+
+  // 10 · 답 간격의 시계(2026-12-16 판정 조건 2) — 직전 Persona 댓글과 그 말 중 늦은 쪽에서 최소 간격을 잰다
+  const gapMin = M.FOLLOWUP_MIN_GAP_MS / MIN
+  const lateWord = f([first, toM1])
+  const early = M.judgeFollowupPost(lateWord, at(60 + gapMin - 5))
+  const due = M.judgeFollowupPost(lateWord, at(60 + gapMin))
+  check('⑱ 🔴 한참 뒤에 온 실회원 말 — 그 말에서 최소 간격 전에는 답 자리가 서지 않는다(직전 Persona 댓글만 보면 곧바로 답한다)',
+    !(early.verdict === 'GO' && early.answersPeople)
+    && !(early.verdict === 'GO' && early.seats.some((s) => s.target.kind === 'reply' && s.target.commentId === 'm1')),
+    early.verdict === 'GO' ? early.reason : `${early.verdict} · ${early.reason}`)
+  check('⑱ 🔴 그 말에서 최소 간격이 지나면 답 자리가 먼저 선다', due.verdict === 'GO' && due.answersPeople && due.target.kind === 'reply' && due.target.commentId === 'm1',
+    due.verdict === 'GO' ? due.reason : `${due.verdict} · ${due.reason}`)
+  const onlyPeople = M.judgeFollowupPost(f([...full.slice(0, -1), { ...toM1, atMin: 200 }]), at(203))
+  check('⑱ 계획이 닫힌 글 — 답 자리만 남으면 그 말 시각 + 최소 간격까지 기다린다(WAIT 의 다시 볼 시각)',
+    onlyPeople.verdict === 'WAIT' && onlyPeople.notBeforeMs === at(200 + gapMin), `${onlyPeople.verdict} · ${onlyPeople.reason}`)
+
+  // 11 · 위기 신호(2026-12-16 판정 조건 3) — 정본 `judgeCrisisSignal` 하나로 · 유료 호출 전 · 원문을 사유에 담지 않는다
+  const crisisText = '요즘은 정말 죽고 싶다는 생각만 들어요'
+  const textOf = (map: Record<string, string>) => (id: string): string | undefined => map[id]
+  if (due.verdict === 'GO') {
+    const held = M.holdCrisisPeopleSeats(due, lateWord.comments, textOf({ m1: crisisText }))
+    check('⑱ 🔴 위기 신호가 든 실회원 말 → 그 답 자리를 열지 않는다 · 사유에 원문 없음 · 관측 분모 1',
+      held.held.length === 1 && held.held[0]!.commentId === 'm1' && !held.held[0]!.note.includes('죽고') && held.peopleSeats === 1
+      && (held.go === null || held.go.seats.every((s) => s.target.kind !== 'reply' || s.target.commentId !== 'm1'))
+      && (held.go === null || !held.go.answersPeople), JSON.stringify(held.held))
+    const calm = M.holdCrisisPeopleSeats(due, lateWord.comments, textOf({ m1: '저도 그 드라마 봤어요' }))
+    check('⑱ 평범한 말 → 그대로(같은 판정 · 답 자리 남음)', calm.go === due && calm.held.length === 0 && calm.people.join() === 'm1')
+    const unknown = M.holdCrisisPeopleSeats(due, lateWord.comments, textOf({}))
+    check('⑱ 🔴 본문을 모르면 답하지 않는다(fail-closed)', unknown.held.length === 1 && unknown.people.length === 0)
+  } else check('⑱ 🔴 위기 신호 시험의 GO', false, `${due.verdict} · ${due.reason}`)
+  const planOnly = M.judgeFollowupPost(f([first]), at(200))
+  if (planOnly.verdict === 'GO') {
+    const p0 = M.holdCrisisPeopleSeats(planOnly, f([first]).comments, textOf({ c1: crisisText }))
+    check('⑱ Persona 댓글(계획의 자리 대상)은 위기 판정 대상이 아니다 — 실사용자 말에만 건다', p0.go === planOnly && p0.peopleSeats === 0)
+  } else check('⑱ 계획의 자리 GO', false, `${planOnly.verdict} · ${planOnly.reason}`)
+  // 러너 — GO 판정마다 순서 정하기 · 유료 호출 전에 이 함수를 부르고 관측 줄을 늘 찍는다 · 정기 회차 진입점이 알림을 준다
+  const runSrc18 = readFileSync(process.env.FOLLOWUP_RUN_SOURCE ?? join(here, 'lib/persona-comment-followup-run.mts'), 'utf-8')
+  const holdAt = runSrc18.indexOf('const h = holdCrisisPeopleSeats(v, f.comments, (id) => contentOf.get(id))')
+  check('⑱ 🔴 러너 — 판정 직후(순서 정하기 · 유료 호출 전) 위기 신호 자리를 빼고 남은 판정만 회차에 넣는다',
+    holdAt > 0 && holdAt < runSrc18.indexOf('const ordered = orderFollowupGo(eligibleReady)')
+    && runSrc18.includes('if (h.go === null) continue') && runSrc18.includes('go: h.go, facts: f })'))
+  check('⑱ 🔴 러너 — 관측 줄은 분기 없이 늘 찍는다(답 자리 · 적재 · 위기로 안 엶)',
+    runSrc18.includes('lines.push(`실회원 답 자리 ${peopleSeatsSeen} · 적재 ${peopleEnqueued} · 위기로 안 엶 ${crisisHolds.length}`)')
+    && runSrc18.includes('if (p.go.target.kind === \'reply\' && peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 1'))
+  check('⑱ 🔴 정기 회차 진입점이 위기 알림을 운영 회차에만 준다',
+    readFileSync(join(here, 'persona-comment-loop.mts'), 'utf-8').includes('...(LIVE ? { crisisNotify: makeCrisisNotify(join(commentLoopLedgerDir(), CRISIS_ALERT_STATE_FILE)) } : {}),'))
+  // 알림 — 같은 대상 한 번 · 원문 0
+  const dir = mkdtempSync(join(tmpdir(), 'crisis-alert-'))
+  try {
+    const sent: string[] = []
+    let clock = at(0)
+    const notify = makeCrisisNotify(join(dir, 'state.json'), async (m) => { sent.push(`${m.title} ${m.reason} ${m.next}`) }, () => clock)
+    const hold = { lane: 'member-reply' as const, postId: 'post-abcdef12345', targetId: 'm1', note: '위기 신호(명시 표현)' }
+    const r1 = await notify([hold])
+    clock += 20 * MIN
+    const r2 = await notify([hold])
+    const r3 = await notify([hold, { ...hold, targetId: 'm2' }])
+    clock += 3 * 86_400_000
+    const r4 = await notify([hold])
+    check('⑱ 🔴 위기 알림 — 같은 대상은 한 번(회차마다 다시 보내지 않는다) · 새 대상만 · 이틀 지나면 기록을 지운다',
+      r1.sent === 1 && r2.sent === 0 && r3.sent === 1 && r4.sent === 1 && sent.length === 3, JSON.stringify([r1, r2, r3, r4]))
+    check('⑱ 🔴 위기 알림 — 원문 0 · 「창업자가 지금 할 일」 한 줄', sent.every((x) => !x.includes('죽고') && x.includes('창업자가 지금 할 일')))
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 for (const l of lines) console.log(l)
