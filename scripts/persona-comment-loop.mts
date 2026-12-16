@@ -25,6 +25,7 @@
  *   npx tsx scripts/persona-comment-loop.mts --live     # 🔴 예약 실행과 같다
  */
 import { mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { PrismaClient } from '@prisma/client'
@@ -44,6 +45,7 @@ import { bundlesForPersonas } from './lib/persona-reference-store.mjs'
 import { buildPromptFromInput } from './lib/persona-comment-bridge'
 import { judgeCommentCall } from './lib/persona-comment-call.mjs'
 import { SupplyLlmSession, missingBudgetEnvNames } from './lib/supply-llm-call.mjs'
+import { CRISIS_ALERT_STATE_FILE, makeCrisisNotify } from './lib/crisis-alert.mjs'
 import { type ProviderModel } from './lib/voice-m3-provider.mjs'
 import {
   COMMENT_LOOP_LOCK_FILE, commentLoopLedgerDir, commentLoopLockDir,
@@ -179,6 +181,8 @@ async function runPass(prisma: PrismaClient, now: Date, pass: number, proof: Lea
         ledger: { entries: ledgerRead.entries, capUsd: budget.limits.dailyUsd, headroom: budget.limits.headroomMultiplier },
         // 🔴 추가 댓글 실패 격리(KST 하루) — 같은 lease 디렉터리의 다른 파일. 첫 댓글 시도 기억을 쓰지 않는다
         attemptStore: followupAttemptStoreInLease(proof),
+        // 🔴 위기 신호로 답 자리를 열지 않으면 창업자 알림(운영 알림 경로 · 같은 대상 한 번) — 운영 회차(`--live`)만
+        ...(LIVE ? { crisisNotify: makeCrisisNotify(join(commentLoopLedgerDir(), CRISIS_ALERT_STATE_FILE)) } : {}),
         ...fctx,
       })
     }

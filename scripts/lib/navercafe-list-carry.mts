@@ -2,11 +2,9 @@
  * 네이버 카페 목록 — 🔴 **앞 목록이 본 정확한 시각을 이어 받는다** (12-07 · Fable 판정 3 조건 11)
  *
  * 왜 이 파일이 있는가:
- *   카페 목록은 오늘 쓴 글에 `HH:MM` 을, 어제 쓴 글에 날짜만 보인다. 주 레인 후보는 정확한 시각이 있고 쓴 지 1h 가
- *   넘어야 하고, 날짜만 보이는 줄은 「앞 목록보다 뒤에 쓴 글(번호 > 앞 목록 최대 번호)」일 때만 후보다(`earlyCandidateOf`).
- *   그래서 **자정 전 마지막 목록에 이미 보였지만 그때 1h 가 안 됐던 글**은 자정 뒤 바퀴에서 날짜만 남고 새 글도 아니라
- *   영영 후보가 못 됐다. 12-07 실측(읽기 전용): 12-06 22:20 목록의 1h 미만 글 가운데 01:00 목록에 다시 보인 줄이
- *   한 카페에만 34편 — 전부 날짜만 · 후보 0. 다른 세 카페도 0. 하루 중 가장 붐비는 한 시간이 통째로 빠졌다.
+ *   카페 목록은 오늘 쓴 글에 `HH:MM` 을, 어제 쓴 글에 날짜만 보인다. 날짜만 보이는 줄은 그날 구간 전체로만 알 수 있어
+ *   순서에서 구간 가운데로 밀린다(`postedSpanOf`). 12-07 실측(읽기 전용): 12-06 22:20 목록에 정확한 시각으로 보인 글
+ *   가운데 01:00 목록에 날짜만으로 다시 보인 줄이 한 카페에만 34편 — 하루 중 가장 붐비는 한 시간의 시각이 사라졌다.
  *
  * 무엇을 하나:
  *   날짜만 보이는 줄이 **바로 앞 목록(표식을 만든 그 파일)에 정확한 시각으로 있었으면** 그 시각을 이 줄의 게시 시각으로 쓴다.
@@ -19,7 +17,6 @@
  *
  * 🔴 파일 · 네트워크 · DB 를 하지 않는다 — 파일은 수집기(`readPreviousList`)가 읽어 줄을 넘긴다.
  */
-import { listMarkOf, type ListMark } from '../../src/lib/collect-sources'
 import { postedDayOfLabel } from './micro-seed-navercafe.mjs'
 
 const KST_OFFSET_MS = 9 * 3_600_000
@@ -27,8 +24,8 @@ const KST_OFFSET_MS = 9 * 3_600_000
 /** 앞 목록에서 이어 받을 수 있는 시각 — `from` 은 그 시각을 라벨로 처음 본 목록의 시각(ISO) */
 export type CarriedTime = { postedAt: string; from: string }
 
-/** 앞 목록 하나 — 표식과 이어 받을 시각(글 번호 → 시각). 같은 파일 · 같은 게시판 줄에서 만든다 */
-export type PreviousList = { mark: ListMark; carry: ReadonlyMap<string, CarriedTime> }
+/** 앞 목록 하나 — 그 목록을 본 시각과 이어 받을 시각(글 번호 → 시각). 같은 파일 · 같은 게시판 줄에서 만든다 */
+export type PreviousList = { listedAt: string; carry: ReadonlyMap<string, CarriedTime> }
 
 /** 정규 ISO 문자열만(`new Date(s).toISOString() === s`) — 모양이 다른 값은 이어 받지 않는다 */
 const canonicalIso = (v: unknown): string | null => {
@@ -57,22 +54,22 @@ function carriedTimeOfPreviousRow(r: Record<string, unknown>): CarriedTime | nul
 }
 
 /**
- * 🔴 **앞 목록 파일의 줄들 → 표식 + 이어 받을 시각.** 이 게시판(`menuId`) 줄만 센다 — 다른 게시판 줄은 표식에도 짝에도 쓰지 않는다.
- *    표식을 못 만들면(줄 0 · 목록 시각 없음) null — 부르는 쪽이 다음 파일을 본다(옛 `readPreviousMark` 와 같다).
+ * 🔴 **앞 목록 파일의 줄들 → 이어 받을 시각.** 이 게시판(`menuId`) 줄만 센다 — 다른 게시판 줄은 짝에 쓰지 않는다.
+ *    일반 글(숫자 번호 · 고정 아님)이 하나도 없거나 목록 시각을 모르면 null — 부르는 쪽이 다음 파일을 본다.
  */
 export function previousListOf(rows: readonly Record<string, unknown>[], menuId: string): PreviousList | null {
   const mine = rows.filter((r) => r.sourceMenuId === menuId && typeof r.sourceArticleId === 'string')
   const listedAt = typeof mine[0]?.sourceListedAt === 'string' ? mine[0].sourceListedAt : ''
-  const mark = listMarkOf(mine.map((r) => ({ sourceArticleId: r.sourceArticleId as string, sourcePinned: r.sourcePinned === true })), listedAt)
-  if (mark === null) return null
+  const general = mine.some((r) => r.sourcePinned !== true && /^\d+$/.test(r.sourceArticleId as string))
+  if (!general || Number.isNaN(Date.parse(listedAt))) return null
   const carry = new Map<string, CarriedTime>()
-  // 고정 글은 표식에서 빠지듯 짝에서도 빠진다 — 그래서 이어 받는 글은 늘 표식 번호 이하다(「새 글」 하한 `postedAfterOf` 와 겹치지 않는다)
+  // 고정 글은 오래된 공지라 짝에서 빠진다
   for (const r of mine) {
     if (r.sourcePinned === true) continue
     const t = carriedTimeOfPreviousRow(r)
     if (t !== null) carry.set(r.sourceArticleId as string, t)
   }
-  return { mark, carry }
+  return { listedAt, carry }
 }
 
 /** 이어 받기를 볼 줄의 최소 모양 — 목록 시각 줄(`ListRowTiming`)과 수집 행(`CollectedCandidate`) 둘 다 맞는다 */
@@ -92,7 +89,7 @@ export function carriedTimeOf(row: TimedRow, prev: PreviousList | null): Carried
 /**
  * 🔴 **줄에 이어 받은 시각을 싣는다** — 이어 받으면 `sourcePostedAt` = 앞 목록의 시각 · `sourcePostedDay` = null ·
  *    `sourcePostedAtCarriedFrom` = 처음 본 목록의 시각. 아니면 줄 그대로에 출처 칸 null.
- *    후보 판정(`earlyCandidateOf`) · 쪽 규칙(`readNextPage`) · 최신순(`postedFrom`) · 얇은 행(`sourceTimesOf`)이
+ *    고르는 줄(`pickCandidateOf`) · 쪽 규칙(`readNextPage`) · 순서(`postedSpanOf`) · 얇은 행(`sourceTimesOf`)이
  *    정확한 시각과 같은 칸(`sourcePostedAt`)을 읽는다 — 따로 갈래를 두지 않는다.
  */
 export function withCarriedTime<T extends TimedRow>(row: T, prev: PreviousList | null): T & { sourcePostedAtCarriedFrom: string | null } {

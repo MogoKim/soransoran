@@ -65,10 +65,10 @@ const MUTATIONS: Mutation[] = [
   M('작업 본문 읽기가 머리 대조를 버림', WS,
     '      if (opts.head !== undefined && !r.body.trim().startsWith(opts.head.trim())) continue\n', ''),
   // ── ① 수명 ──
-  M('수명을 숫자로 다시 적음', WS,
-    'WORKING_SOURCE_TTL_MS = CAPTURE_AGE_LIMIT_HOURS * 3600_000', 'WORKING_SOURCE_TTL_MS = 6 * 3600_000'),
+  M('수명이 한 시간 짧음', WS,
+    'WORKING_SOURCE_TTL_MS = 6 * 3600_000', 'WORKING_SOURCE_TTL_MS = 5 * 3600_000'),
   M('수명이 두 배', WS,
-    'WORKING_SOURCE_TTL_MS = CAPTURE_AGE_LIMIT_HOURS * 3600_000', 'WORKING_SOURCE_TTL_MS = CAPTURE_AGE_LIMIT_HOURS * 2 * 3600_000'),
+    'WORKING_SOURCE_TTL_MS = 6 * 3600_000', 'WORKING_SOURCE_TTL_MS = 12 * 3600_000'),
   M('지우기가 한도를 2분 늦게 봄', WS,
     '    if (latest < now.getTime() - WORKING_SOURCE_TTL_MS) {', '    if (latest < now.getTime() - WORKING_SOURCE_TTL_MS - 120_000) {'),
   M('지우기가 가장 이른 행으로 잼', WS,

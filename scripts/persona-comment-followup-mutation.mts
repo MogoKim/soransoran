@@ -34,7 +34,10 @@ const MUTATIONS: Mutation[] = [
   { name: '깨진 출처(broken) BLOCK 제거', from: "c.provenance === 'broken' || ", to: '' },
   { name: '출처 모름(null) BLOCK 제거', from: " || c.provenance === null)) {", to: ')) {' },
   { name: '시간차 제거(계획의 자리)', from: '...(nowMs >= planAt ? plan.seats : [])', to: '...plan.seats' },
-  { name: '🔴 시간차 제거(답 자리 — 직전 Persona 댓글에서 최소 간격)', from: '...(nowMs >= peopleAt ? people : [])', to: '...people' },
+  { name: '🔴 시간차 제거(답 자리 — 최소 간격)', from: 'const duePeople = people.filter((s) => nowMs >= peopleAtOf(s))', to: 'const duePeople = people' },
+  { name: '🔴 답 간격을 직전 Persona 댓글에서만 잰다(옛 시계 · 조건 2)', from: 'Math.max(b.lastPersonaMs, heardMsOf(s)) + FOLLOWUP_MIN_GAP_MS', to: 'b.lastPersonaMs + FOLLOWUP_MIN_GAP_MS' },
+  { name: '🔴 위기 신호 판정을 부르지 않는다(조건 3)', from: "judgeCrisisSignal({ title: '', body: text })?.note ?? null", to: 'null' },
+  { name: '🔴 본문 모름을 통과(위기 판정 fail-open)', from: "text === undefined ? '본문을 읽지 못했다(fail-closed)' :", to: "text === undefined ? null :" },
   { name: '식은 글 허용', from: ': nowMs - f.publishedAtMs > FOLLOWUP_POST_AGE_MAX_MS', to: ': false' },
   { name: '열린 후보 무시', from: 'if (f.hasOpenQueue) return', to: 'if (false) return' },
   { name: '계획의 자리가 실회원 댓글에 답함', from: "      if (c.commentOrigin !== 'PERSONA') return []", to: '' },
@@ -88,10 +91,11 @@ const MUTATIONS: Mutation[] = [
   { name: '사건 순번을 live 구조 상한으로 오인', from: 'if (!isCount(s.ordinal) || s.ordinal < 2)', to: 'if (!isCount(s.ordinal) || s.ordinal < 2 || s.ordinal > FOLLOWUP_TOTAL_PER_POST_MAX)' },
   // ── 회차 순서 — 진척률(추가 ÷ (계획 크기 − 1)) 낮은 글부터 (2026-11-25 밤 4) ──
   { name: '🔴 진척률 정렬 제거', from: 'a.go.extrasSoFar * (b.go.planSize - 1) - b.go.extrasSoFar * (a.go.planSize - 1)\n    ||', to: '0 ||' },
-  { name: '🔴 진척률 → 옛 추가 수 정렬(뜨거운 글이 뒤로 밀린다)', from: 'a.go.extrasSoFar * (b.go.planSize - 1) - b.go.extrasSoFar * (a.go.planSize - 1)\n    ||', to: 'a.go.extrasSoFar - b.go.extrasSoFar\n    ||' },
-  // ── 뜨거운 글 — 판정이 hot 을 계획에 넘긴다 ──
-  { name: '🔴 뜨거운 글 무시(계획 크기를 보통 글로)', from: 'const planSize = threadPlanOf(f.postId, f.publishedAtMs, f.hot).size', to: 'const planSize = threadPlanOf(f.postId, f.publishedAtMs, false).size' },
-  { name: '🔴 뜨거운 글 무시(자리를 보통 글 계획으로)', from: 'planSlotAt(threadPlanOf(f.postId, f.publishedAtMs, f.hot), ordinal)', to: 'planSlotAt(threadPlanOf(f.postId, f.publishedAtMs, false), ordinal)' },
+  { name: '🔴 진척률 → 옛 추가 수 정렬(큰 계획 글이 뒤로 밀린다)', from: 'a.go.extrasSoFar * (b.go.planSize - 1) - b.go.extrasSoFar * (a.go.planSize - 1)\n    ||', to: 'a.go.extrasSoFar - b.go.extrasSoFar\n    ||' },
+  // ── 원천 댓글 수 — 판정이 그 글의 원천 수를 계획에 넘긴다(리듬 P1 · 옛 뜨거운 글 자리) ──
+  { name: '🔴 원천 수 무시(계획 크기를 옛 평균 크기로)', from: 'const planSize = threadPlanOf(f.postId, f.sourceComments).size', to: 'const planSize = threadPlanOf(f.postId, 6).size' },
+  { name: '🔴 원천 수 무시(자리를 다른 크기 계획으로)', from: 'planSlotAt(threadPlanOf(f.postId, f.sourceComments), ordinal)', to: 'planSlotAt(threadPlanOf(f.postId, 6), ordinal)' },
+  { name: '🔴 원천 수 모름을 큰 계획으로 지어낸다', from: 'const planSize = threadPlanOf(f.postId, f.sourceComments).size', to: 'const planSize = threadPlanOf(f.postId, f.sourceComments ?? 20).size' },
   { name: '🔴 출처 문맥 null 글 격리 제거', from: 'if (f.operational === null) blocked.push', to: 'if (false) blocked.push' },
   { name: '🔴 최신 글 우선 제거(hash-only 정렬 복원)',
     from: "(b.publishedAtMs ?? 0) - (a.publishedAtMs ?? 0)\n    || (a.postId < b.postId ? -1 : a.postId > b.postId ? 1 : 0)",
@@ -121,6 +125,14 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 막힌 자리를 글쓴이가 대신 섬(글쓴이 답글 두세 번)', from: "(['post', 'reply'] as const)", to: "(['author', 'post', 'reply'] as const)" },
   { name: '🔴 H1 후보 이번 회차 사용 Persona 재선택', from: 'if (i.usedPersonaIds.has(p.personaId)) return []', to: '' },
   { name: '🔴 H1 예비 호출 무제한', from: 'return allowed * (1 + FOLLOWUP_SPARE_PER_SLOT)', to: 'return allowed * 100' },
+  // ── 활동 시간(2026-12-11 리듬 P4) — 새 사람 자리는 카드 activeHours 안인 사람만 · null 통과 · 글쓴이 자리 무시 ──
+  { name: '🔴 활동 시간 밖 사람도 새 사람 자리에 선다(필터 제거)', from: '    && c.activeNow !== false\n', to: '' },
+  { name: '🔴 판독이 끝 시를 포함([s,e])', from: 'return activeHours.some(([start, end]) => hour >= start && hour < end)', to: 'return activeHours.some(([start, end]) => hour >= start && hour <= end)' },
+  { name: '🔴 빈 pool 사유에서 「활동 시간」을 뺀다(A4)', from: '하루 상한·자격·활동 시간)', to: '하루 상한·자격)' },
+  { name: '🔴 activeHours null 을 배제(사실 부재를 fail-closed 로)', from: 'activeNow: p.activeHours === null || inActiveHoursKst', to: 'activeNow: p.activeHours !== null && inActiveHoursKst' },
+  { name: '🔴 활동 시간을 KST 대신 UTC 시로 잼', from: 'Math.floor((nowMs - kstDayStart(new Date(nowMs)).getTime()) / 3_600_000)', to: 'new Date(nowMs).getUTCHours()' },
+  { name: '🔴 활동 시간 끝 시각 포함([시작, 끝])', from: 'hour >= start && hour < end', to: 'hour >= start && hour <= end' },
+  { name: '🔴 글쓴이 답글 자리도 활동 시간을 묻는다', from: 'return a !== undefined && a.eligible && isCount(a.followupsToday)', to: 'return a !== undefined && a.eligible && a.activeNow !== false && isCount(a.followupsToday)' },
   // ── 한 후보의 실패가 글을 멈추지 않는다 ──
   { name: '🔴 ⑧ 미실행 꼬리표로 Persona 하루 격리 재도입', from: "new Set(['PERSONA_NOT_ACTIVE', 'PERSONA_REAL_MEMBER'])", to: "new Set(['BOOTSTRAP_CLAIM_INVALID', 'PERSONA_NOT_ACTIVE', 'PERSONA_REAL_MEMBER'])" },
   { name: '🔴 첫 자리가 막히면 글이 멈춤(다음 자리로 안 감)', from: '  for (const seat of i.go.seats) {', to: '  for (const seat of i.go.seats.slice(0, 1)) {' },
@@ -160,12 +172,31 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 공개 > 천장 허용', from: 'if (RUNTIME_STAGES.indexOf(d.release) > RUNTIME_STAGES.indexOf(d.capacity)) {', to: 'if (false) {' },
 ]
 
+/**
+ * 🔴 러너 배선 변이 — 러너 원문을 바꾼 사본을 `FOLLOWUP_RUN_SOURCE` 로 주입한다(검사는 그 원문을 읽어 배선을 잰다).
+ *    모듈은 그대로다 — 원문 배선 검사가 살아 있는지만 본다.
+ */
+const runSource = readFileSync(join(here, 'lib/persona-comment-followup-run.mts'), 'utf-8')
+const RUN_MUTATIONS: Mutation[] = [
+  { name: '🔴 러너가 위기 신호 자리를 빼지 않는다(호출 제거 · 조건 3)', from: '      const h = holdCrisisPeopleSeats(v, f.comments, (id) => contentOf.get(id))\n', to: '      const h = { go: v, peopleSeats: 0, people: [] as string[], held: [] as { commentId: string; note: string }[] }\n' },
+  { name: '🔴 러너가 관측 줄을 0 일 때 안 찍는다(조건 4)', from: '  lines.push(`실회원 답 자리 ${peopleSeatsSeen}', to: '  if (peopleSeatsSeen > 0) lines.push(`실회원 답 자리 ${peopleSeatsSeen}' },
+  { name: '🔴 러너가 답 적재를 안 센다(조건 4)', from: 'peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 1', to: 'peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 0' },
+]
+
 const dir = mkdtempSync(join(tmpdir(), 'followup-mut-'))
 const run = (code: string, tag: string): number => {
   const file = join(dir, `followup-${tag}.ts`)
   writeFileSync(file, code)
   const r = spawnSync('npx', ['tsx', join(here, 'persona-comment-followup-check.mts')], {
     env: { ...process.env, FOLLOWUP_MODULE: file }, encoding: 'utf-8',
+  })
+  return r.status ?? 99
+}
+const runWithRunSource = (code: string, tag: string): number => {
+  const file = join(dir, `run-${tag}.mts`)
+  writeFileSync(file, code)
+  const r = spawnSync('npx', ['tsx', join(here, 'persona-comment-followup-check.mts')], {
+    env: { ...process.env, FOLLOWUP_RUN_SOURCE: file }, encoding: 'utf-8',
   })
   return r.status ?? 99
 }
@@ -186,8 +217,19 @@ try {
     if (!killed) bad++
     console.log(`${killed ? '✅' : '❌'} [${m.name}] → ${killed ? '검사가 잡았다' : '🔴 살아남았다(죽은 게이트)'} (exit ${code})`)
   })
+  RUN_MUTATIONS.forEach((m, i) => {
+    if (!runSource.includes(m.from)) {
+      bad++
+      console.log(`❌ [${m.name}] 러너 변이 자리를 찾지 못했다 — 하네스가 낡았다`)
+      return
+    }
+    const code = runWithRunSource(runSource.replace(m.from, m.to), String(i))
+    const killed = code !== 0
+    if (!killed) bad++
+    console.log(`${killed ? '✅' : '❌'} [${m.name}] → ${killed ? '검사가 잡았다' : '🔴 살아남았다(죽은 게이트)'} (exit ${code})`)
+  })
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
-console.log(`\n${bad === 0 ? '✅ PASS' : `❌ FAIL ${bad}건`} — 변이 ${MUTATIONS.length}개 · worktree 변경 0`)
+console.log(`\n${bad === 0 ? '✅ PASS' : `❌ FAIL ${bad}건`} — 변이 ${MUTATIONS.length + RUN_MUTATIONS.length}개 · worktree 변경 0`)
 process.exit(bad === 0 ? 0 : 1)

@@ -48,9 +48,9 @@ export type CollectFailureCode =
    *    사람이 확인하고 치울 때까지 이 source 는 멈춘다.
    */
   | 'LOCK_STALE'
-  /** Playwright·브라우저 등 실행 의존성을 못 갖췄다 */
+  /** 브라우저(Safari · safaridriver)·모듈 등 실행 의존성을 못 갖췄다 */
   | 'RUNTIME_DEPENDENCY'
-  /** 🔴 카페가 403 을 줬다 — 우리를 알아보고 막았다. 차단기는 사람이 풀 때까지 닫혀 있다 */
+  /** 🔴 카페가 403(또는 그 꼴의 화면 · 계정 보호조치)으로 막았다. 차단기가 40분 닫히고 다음 바퀴에 한 편으로 스스로 시험한다 */
   | 'HTTP_403'
   /** 🔴 카페가 429 를 줬다 — 속도 제한. 차단기가 1시간 닫힌다 */
   | 'HTTP_429'
@@ -99,18 +99,14 @@ export type CollectRunRecord = {
    */
   newUniqueThinRows: number
   /**
-   * 🔴 **앞 바퀴 뒤 새 글 수** — 목록에서 앞 회차 목록의 가장 큰 글 번호보다 큰 글.
+   * 🔴 **이 바퀴의 후보 수** — 고르는 한 줄(`pickCandidateOf`)을 지난 아직 안 연 글(2026-12-12 A).
    *    다음 날 같은 바퀴의 몫을 정하는 근거다(`expectedLaterNew`). 옛 기록에는 없다 — 모르면 없는 것이다.
+   *    🔴 A 전 판의 `newSincePrevious`(앞 바퀴 뒤 새 글)와 단위가 다르다 — 그 칸을 읽지 않는다(섞으면 바꾼 첫날 몫이 한 바퀴로 쏠린다).
    */
-  newSincePrevious?: number | null
+  candidateCount?: number | null
   /** 🔴 카페 홈 회원 확인 — `ok` 확인 성공 · `skipped` 오늘 이미 확인해 건너뜀(`needsMemberCheck`). 옛 기록에는 없다 */
   memberCheck?: 'ok' | 'skipped' | null
-  /**
-   * 🔴 **그 회차가 실제로 돈 고르는 방식**(12-05) — 회차 자동 대체면 `newest`. 옛 기록에는 없다(= `newest`).
-   *    다음 날 몫 예상(`cycleHistoryOf`)은 같은 방식의 기록만 읽는다 — `newSincePrevious` 의 단위가 방식마다 다르다.
-   */
-  selection?: 'newest' | 'early-comments' | null
-  /** 🔴 로그인 없는 창 목록이 막혀 그 회차만 `newest` 로 돌았다. 세션 실패가 아니다 — 세션 재발급 알림을 내지 않는다 */
+  /** 🔴 로그인 없는 창 목록이 막혀 그 회차만 계정 창 대체 길(`accountFallbackLaneOf`)로 돌았다. 세션 실패가 아니다 — 세션 재발급 알림을 내지 않는다 */
   listFallback?: ListFallbackCode | null
   /** 읽은 목록 쪽 수 */
   listPages?: number | null
@@ -118,7 +114,7 @@ export type CollectRunRecord = {
 
 /**
  * 🔴 **로그인 없는 목록이 막힌 회차**(12-05) — 로그인 화면 · 빈 목록 · 403/429 응답. 실패 코드(`CollectFailureCode`)가 아니다:
- *    그 회차는 `newest` 길로 계속 돈다. `LOGIN_WALL`(세션 실패 묶음 · 세션 재발급 알림)에 넣지 않는다 — 계정 세션은 멀쩡하다.
+ *    그 회차는 계정 창 대체 길(`accountFallbackLaneOf`)로 계속 돈다. `LOGIN_WALL`(세션 실패 묶음 · 세션 재발급 알림)에 넣지 않는다 — 계정 세션은 멀쩡하다.
  */
 export type ListFallbackCode = 'LIST_ANON_BLOCKED'
 
@@ -140,10 +136,20 @@ export function failureCodeOf(input: { blockedBy?: string | null; loginWall?: bo
 
 /** 🔴 사람을 바로 불러야 하는 실패 — 차단 · 로그인 화면. 같은 알림은 하루 한 번이다 */
 export const BLOCK_ALERT: Readonly<Partial<Record<CollectFailureCode, { title: string; why: string }>>> = {
-  HTTP_403: { title: '네이버 카페 수집 차단 — 403', why: '카페가 403 으로 막았다. 차단기는 사람이 풀 때까지 닫혀 있다(collect:guard-clear)' },
+  HTTP_403: { title: '네이버 카페 수집 차단 — 403', why: '카페가 403(또는 그 꼴의 화면)으로 막았다. 차단기가 40분 닫히고 다음 바퀴에 한 편으로 스스로 시험한다 — 하루 넘게 이어지면 원인을 본다' },
   HTTP_429: { title: '네이버 카페 수집 속도 제한 — 429', why: '카페가 429 를 줬다. 차단기가 1시간 닫힌다 — 계속되면 하루 요청 수를 줄인다' },
   LOGIN_WALL: { title: '네이버 카페 수집 중단 — 로그인 화면', why: '글 대신 네이버 로그인 화면이 열렸다 — 세션을 다시 발급한다' },
 }
+
+/**
+ * 🔴 **네이버 계정 보호조치 · 본인 확인 화면**(12-14 Safari) — 카페 하나가 아니라 계정이 멈췄다. 회차 코드는 `HTTP_403` 이다
+ *    (모든 카페의 403 차단기가 함께 열린다). 창업자 할 일이 있는 알림이다 — 본인 확인은 사람만 한다. 계정은 바꾸지 않는다.
+ */
+export const ACCOUNT_PROTECTION_ALERT = {
+  key: 'ACCOUNT_PROTECTION',
+  title: '네이버 수집 계정 보호조치 — 본인 확인 필요',
+  why: '창업자: 수집 계정으로 Safari 에서 네이버에 로그인해 본인 확인을 마친다. 모든 카페 수집이 멈췄고, 확인이 끝나면 다음 바퀴(40분 뒤 시험)부터 저절로 다시 돈다',
+} as const
 
 /**
  * 🔴 **예약 회차인가 손으로 돌린 회차인가.**
@@ -350,7 +356,7 @@ export function judgeRunHealth(
       reason: '실행 의존성을 갖추지 못했다(브라우저·모듈) — 배포·설치 문제다',
     },
     SELECTOR: { level: 'CRITICAL', reason: '목록·본문 셀렉터가 맞지 않는다 — 사이트 구조가 바뀌었을 수 있다' },
-    HTTP_403: { level: 'CRITICAL', reason: '카페가 403 으로 막았다 — 🔴 사람이 확인하고 차단기를 푼다(collect:guard-clear)' },
+    HTTP_403: { level: 'CRITICAL', reason: '카페가 403(또는 그 꼴의 화면 · 계정 보호조치)으로 막았다 — 차단기가 40분 뒤 한 편으로 스스로 시험한다' },
     HTTP_429: { level: 'WARNING', reason: '카페가 429(속도 제한)를 줬다 — 차단기가 1시간 닫힌다' },
     LOGIN_WALL: { level: 'CRITICAL', reason: '글 대신 네이버 로그인 화면이 열렸다 — 세션을 다시 발급한다' },
     NETWORK: { level: 'WARNING', reason: '연결이 안 됐거나 응답이 늦었다(TCP · timeout)' },

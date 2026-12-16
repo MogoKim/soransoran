@@ -44,6 +44,7 @@ import {
 } from './persona-comment-attempt-policy'
 import { providerCreditExhausted, requestShapeRejected, transientProviderError } from './content-core/generation-failure'
 import { kstDayStart } from './persona-cap'
+import { judgeCrisisSignal } from './micro-seed-safety-signals'
 import { FOLLOWUP_REACTION_ROLES, type ReactionType } from './persona-reaction-roles'
 import {
   PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX,
@@ -218,10 +219,10 @@ export type FollowupPostFacts = {
   /** 이 글을 대상으로 열려 있는 Queue 가 있는가(어느 레인이든). 모르면 null */
   hasOpenQueue: boolean | null
   /**
-   * 🔴 뜨거운 글인가(`isHotThread` — 그 글을 낸 원글 큐 행의 원천 증거). 계획 크기가 이것으로 갈린다.
-   *    기본값이 없다 — 생성 판정과 발행 트랜잭션이 같은 조회(`HOT_QUEUE_SELECT`)로 읽어 넘긴다. 큐 행이 없는 글은 false
+   * 🔴 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글을 낸 원글 큐 행의 원천 증거). 계획 크기가 이것이다(`threadSizeOf`).
+   *    기본값이 없다 — 생성 판정과 발행 트랜잭션이 같은 조회(`THREAD_SOURCE_QUEUE_SELECT`)로 읽어 넘긴다. 큐 행이 없는 글은 null(첫 댓글만)
    */
-  hot: boolean
+  sourceComments: number | null
 }
 
 /** `hook` 은 계획이 이 자리에 준 모양(반응 역할)이다 */
@@ -312,7 +313,7 @@ function followupBaseOf(f: FollowupPostFacts, nowMs: number): FollowupBase {
   // ── 계획 크기 · 마감 — 계획의 자리만 닫는다(실사용자에게 답할 자리는 `peopleSeatsOf` 가 따로 본다) ──
   // 🔴 구조 상한(`FOLLOWUP_TOTAL_PER_POST_MAX`)은 계획 크기의 최댓값이라 계획 크기가 먼저 막는다 — 따로 보지 않는다
   const personaCount = livePersona.length
-  const planSize = threadPlanOf(f.postId, f.publishedAtMs, f.hot).size
+  const planSize = threadPlanOf(f.postId, f.sourceComments).size
   const extrasSoFar = livePersona.filter((c) => c.provenance === 'followup').length
   const planClosed = personaCount >= planSize ? `Persona 댓글 ${personaCount}건 — 이 글의 대화 계획 ${planSize}건을 다 채웠다`
     : nowMs - f.publishedAtMs > FOLLOWUP_POST_AGE_MAX_MS
@@ -336,8 +337,9 @@ function followupBaseOf(f: FollowupPostFacts, nowMs: number): FollowupBase {
  *    STOP  — 이 글의 대화는 끝났다(계획을 다 채움 · 대화 마감 — 그리고 답할 실사용자의 말이 없다).
  *    WAIT  — 아직 이르다(시간차). `notBeforeMs` 이후 다시 본다.
  *    GO    — 순번 · 멱등 열쇠 · 대상 · 제외 Persona · 역할 후보를 준다. Persona 를 고르지는 않는다.
- *    🔴 자리 순서 — 실사용자에게 답할 자리(`peopleSeatsOf`)가 먼저, 그 뒤가 계획의 자리다. 답할 자리는 계획의 간격을 기다리지 않는다 —
- *       러너 틱 간격이 그대로 「바로 답하지 않는 사람」의 간격이다(즉답 장치를 만들지 않는다 · 최소 간격만 같다).
+ *    🔴 자리 순서 — 실사용자에게 답할 자리(`peopleSeatsOf`)가 먼저, 그 뒤가 계획의 자리다. 답할 자리는 계획의 간격을 기다리지 않고
+ *       최소 간격(`FOLLOWUP_MIN_GAP_MS`)만 지킨다. 🔴 그 간격은 **직전 Persona 댓글과 그 실사용자 말 중 늦은 쪽**에서 잰다(`peopleAtOf`) —
+ *       직전 Persona 댓글만 보면 한참 뒤에 온 말에 다음 회차가 곧바로 답한다(2026-12-16 판정 조건 2). 새 간격이 아니라 같은 최소 간격을 맞는 시계로 잰다.
  */
 export function judgeFollowupPost(f: FollowupPostFacts, nowMs: number): FollowupPostVerdict {
   if (f.hasOpenQueue === null) return { verdict: 'BLOCK', reason: '열린 후보가 있는지 읽지 못했다(fail-closed)' }
@@ -348,15 +350,20 @@ export function judgeFollowupPost(f: FollowupPostFacts, nowMs: number): Followup
   if (f.hasOpenQueue) return { verdict: 'WAIT', notBeforeMs: null, reason: '이 글에 열린 후보가 있다 — 쌓지 않는다' }
   const plan = b.planClosed === null ? followupSeatsOf(f, b.ordinal) : { seats: [], gapMs: FOLLOWUP_MIN_GAP_MS }
   if (people.length === 0 && plan.seats.length === 0) return { verdict: 'STOP', reason: '이 글의 계획에 남은 자리가 없다' }
-  const peopleAt = b.lastPersonaMs + FOLLOWUP_MIN_GAP_MS
+  const heardAtMs = new Map(f.comments.map((c) => [c.id, c.createdAt.getTime()]))
+  // 답 자리의 대상은 늘 이 글의 댓글이다(`peopleSeatsOf`) — 못 찾으면 직전 Persona 댓글 시각만 쓴다
+  const heardMsOf = (s: FollowupSeat): number =>
+    s.target.kind === 'reply' ? heardAtMs.get(s.target.commentId) ?? b.lastPersonaMs : b.lastPersonaMs
+  const peopleAtOf = (s: FollowupSeat): number => Math.max(b.lastPersonaMs, heardMsOf(s)) + FOLLOWUP_MIN_GAP_MS
+  const duePeople = people.filter((s) => nowMs >= peopleAtOf(s))
   const planAt = b.lastPersonaMs + plan.gapMs
-  const seats = [...(nowMs >= peopleAt ? people : []), ...(nowMs >= planAt ? plan.seats : [])]
+  const seats = [...duePeople, ...(nowMs >= planAt ? plan.seats : [])]
   const first = seats[0]
   if (first === undefined) {
-    const notBeforeMs = Math.min(...(people.length > 0 ? [peopleAt] : []), ...(plan.seats.length > 0 ? [planAt] : []))
+    const notBeforeMs = Math.min(...people.map(peopleAtOf), ...(plan.seats.length > 0 ? [planAt] : []))
     return { verdict: 'WAIT', notBeforeMs, reason: `시간차 — ${Math.ceil((notBeforeMs - nowMs) / 60_000)}분 뒤` }
   }
-  const answersPeople = nowMs >= peopleAt && people.length > 0
+  const answersPeople = duePeople.length > 0
   return {
     verdict: 'GO', ordinal: b.ordinal, extrasSoFar: b.extrasSoFar, planSize: b.planSize, openHooks: seats.length,
     key: followupKeyOf(f.postId, b.ordinal), target: first.target, speaker: first.speaker,
@@ -374,6 +381,51 @@ export function followupGoForSeat(
   go: Extract<FollowupPostVerdict, { verdict: 'GO' }>, seat: FollowupSeat,
 ): Extract<FollowupPostVerdict, { verdict: 'GO' }> {
   return { ...go, target: seat.target, speaker: seat.speaker, roles: seat.roles }
+}
+
+/**
+ * 🔴 **위기 신호가 든 실사용자 말에는 자동으로 답하지 않는다** (2026-12-16 판정 조건 3).
+ *    답하려는 실회원·비회원 댓글 본문에 정본 판정 `judgeCrisisSignal`(자해·자살 — 원천 단계 `micro-seed-safety-filter` 와 같은 함수)을
+ *    부른다. 새 규칙 · 새 사전이 아니다. 걸린 답 자리는 GO 판정의 자리에서 빼고, 남는 자리가 없으면 그 글은 이 회차에 잇지 않는다.
+ *    러너가 **유료 호출 전**에 이 함수 하나로 부른다(`runFollowupPhase`). 본문을 모르면 답하지 않는다(fail-closed).
+ *    사유에는 원문을 담지 않는다 — 어느 갈래가 걸렸는지만(`SafetySignal.note`).
+ *    `peopleSeats` 는 판정에 들어온 답 자리 수(관측 줄의 분모) · `people` 은 남긴 답 자리의 대상 댓글 id 다.
+ */
+export function holdCrisisPeopleSeats(
+  go: Extract<FollowupPostVerdict, { verdict: 'GO' }>,
+  comments: readonly FollowupCommentRow[],
+  textOf: (commentId: string) => string | undefined,
+): {
+  go: Extract<FollowupPostVerdict, { verdict: 'GO' }> | null
+  peopleSeats: number
+  people: string[]
+  held: { commentId: string; note: string }[]
+} {
+  const originOf = new Map(comments.map((c) => [c.id, c.commentOrigin]))
+  const isPeople = (s: FollowupSeat): boolean => s.target.kind === 'reply'
+    && (originOf.get(s.target.commentId) === 'MEMBER' || originOf.get(s.target.commentId) === 'GUEST')
+  const held: { commentId: string; note: string }[] = []
+  const kept = go.seats.filter((s) => {
+    if (!isPeople(s) || s.target.kind !== 'reply') return true
+    const text = textOf(s.target.commentId)
+    const note = text === undefined ? '본문을 읽지 못했다(fail-closed)' : judgeCrisisSignal({ title: '', body: text })?.note ?? null
+    if (note === null) return true
+    held.push({ commentId: s.target.commentId, note })
+    return false
+  })
+  const peopleSeats = go.seats.filter(isPeople).length
+  const people = kept.flatMap((s) => (isPeople(s) && s.target.kind === 'reply' ? [s.target.commentId] : []))
+  if (held.length === 0) return { go, peopleSeats, people, held }
+  const first = kept[0]
+  if (first === undefined) return { go: null, peopleSeats, people, held }
+  const answersPeople = kept.some(isPeople)
+  return {
+    go: { ...followupGoForSeat(go, first), seats: kept, openHooks: kept.length, answersPeople,
+      reason: `추가 ${go.extrasSoFar + 1} · 계획 ${go.planSize}건 중 ${go.ordinal}번째 · ${answersPeople ? '실사용자에게 답' : seatLabel(first)}` },
+    peopleSeats,
+    people,
+    held,
+  }
 }
 
 /** 🔴 답이 한 번이라도 달린 댓글(지운 답·실회원 답 포함) — 다시 소비하지 않는다 */
@@ -414,10 +466,10 @@ const rolesOf = (shape: ReactionType): ReactionType[] =>
  *    · 글쓴이 답글 — 글쓴이 아닌 Persona 의 아직 답 없는 댓글에(글당 `PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX` 번까지)
  *    · 다른 사람 답글 — 자기 댓글에 답이 달린 사람이 그 답에 한 번 더(글당 `PERSONA_OTHER_TURNS_PER_POST_MAX` 번까지).
  *      그런 사람이 없으면 새 사람이 남의 댓글에 답한다
- *    답 대상은 Persona 댓글뿐이고 한 댓글에는 답이 하나만 달린다(`replyTargetOpen`).
+ *    계획의 자리의 답 대상은 Persona 댓글뿐이고(실사용자에게 답할 자리는 `peopleSeatsOf`) 한 댓글에는 답이 하나만 달린다(`replyTargetOpen`).
  */
 export function followupSeatsOf(f: FollowupPostFacts, ordinal: number): { seats: FollowupSeat[]; gapMs: number } {
-  const slot = planSlotAt(threadPlanOf(f.postId, f.publishedAtMs, f.hot), ordinal)
+  const slot = planSlotAt(threadPlanOf(f.postId, f.sourceComments), ordinal)
   if (slot === null) return { seats: [], gapMs: FOLLOWUP_MIN_GAP_MS }
   const author = f.authorPersonaId ?? null
   const consumed = consumedOf(f)
@@ -783,6 +835,27 @@ export type FollowupPersonaFacts = {
    *    발행 트랜잭션과 같은 `planCap` · 같은 셈법(활동 로그 + 열린 대기)으로 부르는 쪽이 만든다(`capBlocksForOneMore`).
    */
   capBlocked: string | null
+  /**
+   * 🔴 카드 `activityRhythm.activeHours` — `[시작시, 끝시)` KST 구간들(`validateRhythm` 을 통과한 값만).
+   *    카드가 없거나 깨졌으면 null — **사실 부재는 배제가 아니다**(null 은 활동 시간 필터를 통과한다).
+   */
+  activeHours: readonly (readonly [number, number])[] | null
+}
+
+/**
+ * 🔴 **활동 시간 판독 — 하나뿐인 정본** (🟣 2026-12-12 A7). 필터(`inActiveHoursKst`) · 측정(`measureActiveHours`) · 검사가 이 함수로 읽는다.
+ *    구간은 KST `[시작, 끝)` 시 · 정수 · 0 ≤ 시작 < 끝 ≤ 24 · 겹침 없음(`validateRhythm` 이 막는다).
+ *    자정을 넘는 구간은 `[s, 24]` + `[0, e]` 둘로 쪼개 적는다(`drawActiveHours`) — 그래서 판독은 넘김을 따로 셈하지 않는다.
+ *    예: 23시 시작 3시간 → `[[0, 2], [23, 24]]` → 23 · 00 · 01 시 안 · 02 시 밖.
+ */
+export function hourInActiveHours(activeHours: readonly (readonly [number, number])[], hour: number): boolean {
+  return activeHours.some(([start, end]) => hour >= start && hour < end)
+}
+
+/** 🔴 KST 시(0~23)가 `[시작, 끝)` 구간 하나라도 안인가 — 시는 `kstDayStart` 정본으로 잰다 */
+export function inActiveHoursKst(activeHours: readonly (readonly [number, number])[], nowMs: number): boolean {
+  const hour = Math.floor((nowMs - kstDayStart(new Date(nowMs)).getTime()) / 3_600_000)
+  return hourInActiveHours(activeHours, hour)
 }
 
 /**
@@ -790,12 +863,16 @@ export type FollowupPersonaFacts = {
  *    (Persona · 글 · 글 × Persona) → 이번 회차 사용을 뺀다. 같은 회차에 같은 글에서 실패한 Persona 는 부르는 쪽이
  *    격리 집합(사본)에 먼저 더하므로 여기서 빠진다 — 따로 "시도함" 집합을 두지 않는다.
  *    순서 · 동률은 `pickFollowupPersona` 가 정한다(이 함수는 걸러내기만 한다).
+ *    활동 시간은 여기서 빼지 않고 `activeNow` 로 적기만 한다 — 글쓴이 답글 자리는 활동 시간을 묻지 않으므로
+ *    새 사람 자리(`pickFollowupPersona` 의 pool)에서만 거른다.
  */
 export function followupPersonaCandidates(i: {
   postId: string
   personas: readonly FollowupPersonaFacts[]
   isolation: FollowupIsolation
   usedPersonaIds: ReadonlySet<string>
+  /** 회차 시각 — 활동 시간(`activeNow`)을 이 시각의 KST 시로 잰다 */
+  nowMs: number
 }): FollowupPersonaCandidate[] {
   return i.personas.flatMap((p) => {
     if (p.personaId === null || !p.active || p.realMember || !p.profileComplete || !p.voiceCapable) return []
@@ -803,7 +880,10 @@ export function followupPersonaCandidates(i: {
     if (p.capBlocked !== null) return []
     if (i.usedPersonaIds.has(p.personaId)) return []
     if (followupIsolationReason(i.isolation, { postId: i.postId, personaCode: p.code }) !== null) return []
-    return [{ personaId: p.personaId, eligible: true, followupsToday: p.followupsToday }]
+    return [{
+      personaId: p.personaId, eligible: true, followupsToday: p.followupsToday,
+      activeNow: p.activeHours === null || inActiveHoursKst(p.activeHours, i.nowMs),
+    }]
   })
 }
 
@@ -817,6 +897,12 @@ export type FollowupPersonaCandidate = {
   eligible: boolean
   /** 오늘 이 Persona 의 추가 댓글 수. 모르면 null — 그 Persona 를 뺀다 */
   followupsToday: number | null
+  /**
+   * 🔴 지금(KST)이 이 Persona 의 활동 시간 안인가 — `false` 면 **새 사람 자리**(`speaker.kind === 'other'`)에 서지 않는다.
+   *    글쓴이 답글 · 지정된 사람의 자리는 묻지 않는다(그 글을 쓴 사람 · 그 대화에 있던 사람이다).
+   *    생략은 사실 없음(재생 도구 등)이라 통과다 — 운영 후보는 `followupPersonaCandidates` 가 늘 채운다.
+   */
+  activeNow?: boolean
 }
 
 /**
@@ -862,9 +948,10 @@ export function pickFollowupPersona(
   }
   const excluded = new Set(go.excludePersonaIds)
   const pool = candidates.filter((c) => c.eligible && !excluded.has(c.personaId)
+    && c.activeNow !== false
     && isCount(c.followupsToday) && c.followupsToday < perPersonaDailyMax)
-  if (pool.length === 0) return { personaId: null, reason: '이을 수 있는 Persona 가 없다(반복·자기 글·하루 상한·자격)' }
-  // 🔴 자격이 같은 후보 사이의 동률 순서만 해시로 정한다 — 같은 (글, 순번)에는 같은 사람
+  if (pool.length === 0) return { personaId: null, reason: '이을 수 있는 Persona 가 없다(반복·자기 글·하루 상한·자격·활동 시간)' }
+  // 🔴 자격이 같은 후보(지금 활동 시간 안) 사이의 동률 순서만 해시로 정한다 — 같은 (글, 순번)에는 같은 사람
   const ranked = [...pool].sort((a, b) =>
     unitOf('followup-persona', postId, String(go.ordinal), a.personaId)
     - unitOf('followup-persona', postId, String(go.ordinal), b.personaId))
@@ -1242,7 +1329,8 @@ export function judgeFollowupPublish(f: FollowupPublishFacts): FollowupPublishVe
   const here = [...peopleSeatsOf(f.post, f.nowMs), ...(b.planClosed === null ? followupSeatsOf(f.post, b.ordinal).seats : [])]
     .filter((s) => (s.target.kind === 'reply' ? s.target.commentId : null) === st.stamp.parentCommentId)
   let personaRepeatAllowed = false
-  if (here.length === 0) blockers.push('🔴 지금 설 수 있는 자리가 아니다(답글 대상이 없거나 닫혔다)')
+  // 계획의 자리가 닫힌 사유(계획을 다 채움 · 대화 마감)가 있으면 함께 적는다 — 옛 계획으로 적재된 후보가 왜 막혔는지 남긴다
+  if (here.length === 0) blockers.push(`🔴 지금 설 수 있는 자리가 아니다(답글 대상이 없거나 닫혔다)${b.planClosed === null ? '' : ` — ${b.planClosed}`}`)
   else if (here.some((s) => s.speaker.kind !== 'other' && s.speaker.personaId === f.candidatePersonaId)) {
     personaRepeatAllowed = b.onPost.has(f.candidatePersonaId)
   } else if (!here.some((s) => s.speaker.kind === 'other')) blockers.push('🔴 정해진 사람의 자리다 — 다른 Persona 로 바꿔 내보내지 않는다')

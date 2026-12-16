@@ -6,7 +6,7 @@
  *
  *    여기 적지 않는 숫자(원천이 따로 있다 — 다시 적으면 두 번째 원천이 된다):
  *      · 하루 편수            `profileOf(stage).dailyTarget` (scale-profile)
- *      · 글당 댓글 목표 평균   `threadMeanSizeAt(공개 시각)` (persona-thread-target) — 통과선은 그 값 × `countRatio`
+ *      · 글당 댓글 계획        `threadSizeOf(원천 댓글 수)` (persona-thread-target) — 통과선은 계획 달성률(Σ실제 ÷ Σ계획) ≥ `countRatio`
  *      · 대화 마감            `THREAD_DEADLINE_MS` (persona-thread-target)
  *      · 첫 댓글 대기 상한     `FIRST_COMMENT_DELAY_MAX_MS` (persona-comment-auto-lane)
  *      · 감사 표본 비율        `auditTarget` (auto-ready-v2)
@@ -41,7 +41,7 @@ export function ladderRowOf(stage: string): LadderRow | null {
 }
 
 export const LADDER_RULE = {
-  /** 수: 자동 공개가 목표의 이 비율 이상. 글당 댓글 통과선도 목표 평균에 같은 비율을 곱한다 */
+  /** 수: 자동 공개가 목표의 이 비율 이상. 글당 댓글도 계획 달성률(Σ실제 ÷ Σ계획)이 같은 비율 이상(`stage-evidence` ②) */
   countRatio: 0.9,
   /** 올림: 같은 단계에서 PASS 가 이만큼 연속 */
   consecutiveDays: 2,
@@ -53,22 +53,17 @@ export const LADDER_RULE = {
    */
   firstCommentWindowMs: FIRST_COMMENT_DELAY_MAX_MS + 60_000,
   /**
-   * 결: 수집에서 공개까지 걸린 시간의 중앙값. 🔴 `gate: false` 인 동안은 재고 찍기만 하고 판정을 막지 않는다 —
-   * 이 기준은 바퀴 몫 + 6시간 만료 구조가 있어야 닿는다. 그 구조를 넣는 변경이 이 한 칸을 `true` 로 켠다.
+   * 결: 원문 게시에서 공개까지 걸린 시간의 중앙값(정확한 게시 시각을 아는 글만 · 2026-12-12 A). 목표는 12-07 창업자 D3(낮 시차 ≤2h)다.
+   * 🔴 `gate: false` 인 동안은 재고 찍기만 하고 판정을 막지 않는다 — 고르는 창 N 을 내리는 변경이 이 한 칸을 `true` 로 켠다.
    */
-  collectToPublish: { medianMaxH: 2, gate: false as boolean },
+  postToPublish: { medianMaxH: 2, gate: false as boolean },
   /** 창이 닫힌 글이 이 비율보다 적으면 그 결은 모름이다(일부만 보고 통과시키지 않는다) */
   closedShareMin: 0.5,
-  /** 수집 시각을 읽은 글이 이 비율보다 적으면 수집→공개는 모름이다 */
-  collectKnownShareMin: 0.9,
+  /** 정확한 게시 시각을 읽은 글이 이 비율보다 적으면 게시→공개는 모름이다 */
+  postKnownShareMin: 0.9,
 } as const
 
 /** 수의 통과선 — 목표 편수의 `countRatio` 이상(올림). 목표가 0 이하이면 0 */
 export function countFloorOf(postsPerDay: number): number {
   return postsPerDay > 0 ? Math.ceil(postsPerDay * LADDER_RULE.countRatio - 1e-9) : 0
-}
-
-/** 글당 댓글의 통과선 — 그날 글에 효력이 있던 목표 평균의 `countRatio` */
-export function commentDepthFloorOf(targetMean: number): number {
-  return targetMean * LADDER_RULE.countRatio
 }

@@ -99,9 +99,9 @@ const ROW = (o: {
     },
   }])
   /**
-   * 🔴 원천 증거 — 순서는 정본 rank(수집 시각 최신순)다. 옛 fixture 의 댓글 수는 수집 시각으로 옮겨 싣는다
-   *    (댓글 수가 클수록 더 늦게 수집 · 5~6시간 전). 게시 시각을 주면 그 나이 그대로다(수집 = 게시 + 1.1h).
-   *    72h 를 넘긴 게시 시각이면 예정 슬롯에서 ineligible 이다.
+   * 🔴 원천 증거 — 순서는 정본 rank(게시 시각 최신순 · 2026-12-12 A)다. 옛 fixture 의 댓글 수는 게시 시각으로 옮겨 싣는다
+   *    (댓글 수가 클수록 더 늦게 게시 · 4~5시간 전 — 기준 시각에 게시 뒤 N(6h) 안). 게시 시각을 주면 그 나이 그대로다(수집 = 게시 + 1.1h).
+   *    게시 뒤 N 을 넘긴 게시 시각이면 예정 슬롯에서 ineligible 이다.
    */
   const posted = o.sourcePostedAt !== undefined && o.sourcePostedAt !== '' ? new Date(o.sourcePostedAt) : undefined
   return {
@@ -113,7 +113,7 @@ const ROW = (o: {
       site: o.sourceSite ?? W, id: o.sourceArticleId, commentsPct: Math.min(1, (o.commentCount ?? 0) / 100),
       // 🔴 게시 시각이 없고 목록 시각만 있으면 **게시 시각 모름**이다 — 목록 시각으로 대신하지 않는다
       ...(posted !== undefined ? { postedAt: posted } : o.sourceListedAt !== undefined ? { postedAt: null }
-        : { ageH: 6 - Math.min(1, (o.commentCount ?? 0) / 100) }),
+        : { ageH: 5 - Math.min(1, (o.commentCount ?? 0) / 100) }),
       ...(o.capturedAt === undefined ? {} : { capturedAt: o.capturedAt }),
     }),
   }
@@ -246,15 +246,16 @@ console.log('\n④ 🔴 순서 — 지금 있는 신호만 쓴다')
 {
   // 🔴 (2026-11-25 밤 4) 어린 셋은 수집(게시 + 1.1h)이 회차(12:00Z) 6시간 안이다 — 옛 게시 시각(00:00Z · 02:00Z · 전날)은
   //    수집 뒤 6시간이 지나 전부 만료라 순서를 잴 수 없다. 게시 순서(mid-new > low > mid-old)는 그대로다
+  // 🔴 (2026-12-12 A) high 는 게시 6.5h 전(05:30Z) — 옛 72h 라면 eligible 이었을 원문이 게시 뒤 N(6h)에 막힌다
   const rows = [
     ROW({ sourceArticleId: 'low', commentCount: 1, sourcePostedAt: '2026-09-20T08:00:00Z' }),
-    ROW({ sourceArticleId: 'high', commentCount: 40, sourcePostedAt: '2026-09-01T00:00:00Z' }),
+    ROW({ sourceArticleId: 'high', commentCount: 40, sourcePostedAt: '2026-09-20T05:30:00Z' }),
     ROW({ sourceArticleId: 'mid-new', commentCount: 10, sourcePostedAt: '2026-09-20T09:00:00Z' }),
     ROW({ sourceArticleId: 'mid-old', commentCount: 10, sourcePostedAt: '2026-09-20T07:00:00Z' }),
   ]
   const p4 = sel({ rows, limit: 4 })
   const ids = p4.workset.sources.map(sid)
-  check('🔴 🔴 **(2026-09-30) 반응이 커도 예정 슬롯에서 72h 를 넘긴 원문은 유료 생성에 들어가지 않는다**',
+  check('🔴 🔴 **(2026-09-30 · 2026-12-12 A) 반응이 커도 예정 슬롯에서 게시 뒤 N(6h)을 넘긴 원문은 유료 생성에 들어가지 않는다**',
     !ids.includes('high') && p4.dropped.slotIneligible === 1, ids.join(','))
   check('🔴 실제 원문 게시 시각이 먼저다', ids[0] === 'mid-new', ids.join(','))
   check('🔴 반응이 낮아도 더 어린 원문이 먼저다', ids.join(',') === 'mid-new,low,mid-old', ids.join(','))
@@ -1013,7 +1014,7 @@ console.log('\n⑩ 🔴 🔴 축별 자리 — raw 는 자리를 제한하고, �
     const p = sel({ rows: [...raws(10), ...seeds(10)], limit: 5 })
     check('🔴 🔴 **raw 댓글이 더 많아도 seed 4 · raw 1**',
       axisCount(p).seed === 4 && axisCount(p).raw === 1, JSON.stringify(axisCount(p)))
-    check('🔴 🔴 **각 축 안에서는 댓글 수 순서 그대로** — seed 상위 4 · raw 상위 1',
+    check('🔴 🔴 **각 축 안에서는 정본 순위(게시 최신순 — 이 fixture 는 댓글이 많을수록 늦게 게시) 그대로** — seed 상위 4 · raw 상위 1',
       ids(p) === 'w0,s0,s1,s2,s3', ids(p))
     check('🔴 plan.axis 가 실제 고른 수와 같다',
       p.axis.picked.seed === 4 && p.axis.picked.raw === 1
@@ -1677,16 +1678,15 @@ console.log('\n⑬ 🔴 🔴 JIT 선택과 다음 단계 stage-neutral 기회를
 console.log('\n⑳ 🔴 🔴 부족 슬롯마다 원천을 따로 짝짓는다 · current-quality workset-v4 의도 필수')
 // ─────────────────────────────────────────────────────────
 {
-  // 🔴 (2026-11-25 밤 4) 두 자리 모두 수집 6시간 안(+1h · +3h)이다. 수집은 A(−1.5h) > B(−2h) > C(−2.5h) 순 —
-  //    C 는 원문이 70h 라 첫 자리(+1h)에서 71h — eligible · 두 번째 자리(+3h)에서 73h — 만료(72h 가 막는다)
+  // 🔴 (2026-12-12 A) 자리 +1h · +3h · 자격은 게시 뒤 N(6h). 게시는 A(−1.5h) > B(−2h) > C(−4.5h) 순(순위도 이 순) —
+  //    A · B 는 두 자리 모두 N 안 · C 는 첫 자리(+1h)에서 5.5h — eligible · 두 번째 자리(+3h)에서 7.5h — 만료(N 이 막는다).
+  //    C 는 댓글이 가장 많다 — 반응은 순위에 들지 않는다. 수집은 각자 게시 뒤 · 초안(수집 + 0.9h)이 기준 시각 앞이게 둔다
   const s1 = new Date(NOW.getTime() + 1 * 3_600_000)
   const s2 = new Date(NOW.getTime() + 3 * 3_600_000)
-  const A = ROW({ sourceArticleId: 'jitA', commentCount: 30, capturedAt: new Date(NOW.getTime() - 1.5 * 3_600_000) })
-  const B = ROW({ sourceArticleId: 'jitB', commentCount: 20, capturedAt: new Date(NOW.getTime() - 2 * 3_600_000) })
-  const C = ROW({
-    sourceArticleId: 'jitC', commentCount: 90, sourcePostedAt: new Date(NOW.getTime() - 70 * 3_600_000).toISOString(),
-    capturedAt: new Date(NOW.getTime() - 2.5 * 3_600_000),
-  })
+  const ago = (h: number): Date => new Date(NOW.getTime() - h * 3_600_000)
+  const A = ROW({ sourceArticleId: 'jitA', commentCount: 30, sourcePostedAt: ago(1.5).toISOString(), capturedAt: ago(1) })
+  const B = ROW({ sourceArticleId: 'jitB', commentCount: 20, sourcePostedAt: ago(2).toISOString(), capturedAt: ago(1.2) })
+  const C = ROW({ sourceArticleId: 'jitC', commentCount: 90, sourcePostedAt: ago(4.5).toISOString(), capturedAt: ago(2.5) })
   // 🔴 (2026-10-10 P0-B1) 배정은 JIT 선택 하나(`selectWorkset({ jit })`)가 한다 — 고른 집합에만 EDF 로 슬롯을 준다
   const jsel = (rows: readonly WorksetRow[], slots: readonly Date[], cap: number) => selectWorkset({
     rows, humanDecided: humanDecisionIndexOf([]), queuePending: new Set(), queuedSources: EMPTY_SOURCE_KEYS,
