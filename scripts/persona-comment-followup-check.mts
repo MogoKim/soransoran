@@ -1689,7 +1689,7 @@ const normalizeDiffers = (a: string, b: string): boolean => {
     holdAt > 0 && holdAt < runSrc18.indexOf('const ordered = orderFollowupGo(eligibleReady)')
     && runSrc18.includes('if (h.go === null) continue') && runSrc18.includes('go: h.go, facts: f })'))
   check('⑱ 🔴 러너 — 관측 줄은 분기 없이 늘 찍는다(답 자리 · 적재 · 위기로 안 엶)',
-    runSrc18.includes('lines.push(`실회원 답 자리 ${peopleSeatsSeen} · 적재 ${peopleEnqueued} · 위기로 안 엶 ${crisisHolds.length}`)')
+    runSrc18.includes('\n  lines.push(`실회원 답 자리 ${peopleSeatsSeen} · 적재 ${peopleEnqueued} · 위기로 안 엶 ${crisisHolds.length}`)')
     && runSrc18.includes('if (p.go.target.kind === \'reply\' && peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 1'))
   check('⑱ 🔴 정기 회차 진입점이 위기 알림을 운영 회차에만 준다',
     readFileSync(join(here, 'persona-comment-loop.mts'), 'utf-8').includes('...(LIVE ? { crisisNotify: makeCrisisNotify(join(commentLoopLedgerDir(), CRISIS_ALERT_STATE_FILE)) } : {}),'))
