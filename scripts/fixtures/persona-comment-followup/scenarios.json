@@ -222,7 +222,7 @@
       }
     },
     {
-      "name": "실회원 댓글(최상위) 1건 · 추가 0건 → GO (Persona 에게 오지 않은 실회원 댓글에는 답하지 않는다)",
+      "name": "Persona 글에 바로 단 실회원 말 1건 → 글쓴 Persona 가 그 말에 답한다 GO (2026-12-16)",
       "nowMin": 400,
       "post": {},
       "comments": [
@@ -244,7 +244,7 @@
         "verdict": "GO",
         "ordinal": 2,
         "targetKind": "reply",
-        "targetId": "c1"
+        "targetId": "m1"
       }
     },
     {

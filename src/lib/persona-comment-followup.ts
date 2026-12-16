@@ -504,10 +504,12 @@ export function followupSeatsOf(f: FollowupPostFacts, ordinal: number): { seats:
  * 🔴 **Persona 에게 온 실사용자의 말에 답할 자리** (2026-12-12 창업자 결정 · C-1).
  *    실회원 원문을 고치지 않는다 · 따로 보관하지 않는다 · 말투 재료로 쓰지 않는다. 답하려고 읽는다.
  *
- *    · 대상 — 실회원·비회원 댓글 중 **부모가 살아 있는 Persona 댓글인 것**(Persona 에게 온 말)만. 실사용자끼리 이어진 답글
+ *    · 대상 — 실회원·비회원 댓글 중 **부모가 살아 있는 Persona 댓글인 것**(Persona 에게 온 말)과 **Persona 글에 바로 단 것**
+ *      (글쓴이에게 온 말 — 글쓴 Persona 가 답한다 · 2026-12-16)만. 실사용자끼리 이어진 답글
  *      (부모가 실사용자)에는 답글로 끼지 않는다 — 금지가 아니라 「누구에게 답하나」의 정의다. 살아 있음 · 신고 · 한 댓글 한 답 ·
  *      사슬 깊이는 계획의 답글 자리와 같은 함수다(`replyTargetOpen`)
- *    · 답하는 이 — 말을 들은 그 Persona(부모 댓글을 쓴 사람)뿐이다. 다른 Persona 로 바꾸지 않는다.
+ *    · 답하는 이 — 말을 들은 그 Persona(부모 댓글을 쓴 사람 · 최상위 댓글이면 글쓴 Persona)뿐이다. 다른 Persona 로 바꾸지 않는다
+ *      (횟수가 찼으면 자리를 열지 않는다).
  *      한 사람이 한 글에 말하는 횟수(글쓴이 `PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX` · 다른 사람 `PERSONA_OTHER_TURNS_PER_POST_MAX`)는
  *      계획의 자리와 같다 — 대화 감사(`judgeConversationAudit`)가 같은 계약을 다시 본다
  *    · 마감 — 글 공개가 아니라 **그 댓글 시각**에서 대화 마감(`FOLLOWUP_POST_AGE_MAX_MS`)을 잰다. 실사용자의 말은 언제든 온다
@@ -527,10 +529,18 @@ export function peopleSeatsOf(f: FollowupPostFacts, nowMs: number): FollowupSeat
     .flatMap((c): FollowupSeat[] => {
       if (c.commentOrigin !== 'MEMBER' && c.commentOrigin !== 'GUEST') return []
       if (nowMs - c.createdAt.getTime() > FOLLOWUP_POST_AGE_MAX_MS) return []
-      const parent = c.parentId === null ? undefined : byId.get(c.parentId)
-      // Persona 표지(`personaId`)는 Persona 댓글에만 있다 — 다른 출처에 붙은 표지는 맥락이 모순으로 거절한다(`replyTargetOpen`)
-      if (parent === undefined || parent.isDeleted || parent.personaId === null) return []
-      const who = parent.personaId
+      // 🔴 글에 바로 단 말(최상위)은 글쓴이에게 온 말이다 — 글쓴이가 Persona 인 글이면 글쓴 Persona 가 답한다
+      //    (2026-12-16 · 운영 실측 60일 실사용자 댓글 4건이 전부 최상위였다). 글쓴이가 Persona 가 아닌 글에는 이 자리가 없다
+      let who: string
+      if (c.parentId === null) {
+        if (author === null) return []
+        who = author
+      } else {
+        const parent = byId.get(c.parentId)
+        // Persona 표지(`personaId`)는 Persona 댓글에만 있다 — 다른 출처에 붙은 표지는 맥락이 모순으로 거절한다(`replyTargetOpen`)
+        if (parent === undefined || parent.isDeleted || parent.personaId === null) return []
+        who = parent.personaId
+      }
       if (c.authorId !== null && f.memberBlocks.get(c.authorId)?.has(who) === true) return []
       if (turnsOf(who) >= (who === author ? PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX : PERSONA_OTHER_TURNS_PER_POST_MAX)) return []
       const o = replyTargetOpen(f, c, consumed)

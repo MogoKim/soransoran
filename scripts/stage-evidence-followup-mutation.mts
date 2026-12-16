@@ -79,7 +79,11 @@ const MUTATIONS: Mutation[] = [
   M('대화 감사 — 없는·비 Persona·선행 대상을 허용', "if (parent === undefined || !toPersona || parent.createdAtMs > c.createdAtMs\n        || (parent.reportedAtMs !== null && parent.reportedAtMs <= c.createdAtMs)) {", 'if (false) {'),
   M('대화 감사 — 비 Persona 대상(실사용자 최상위 · 실사용자끼리)을 허용', 'if (parent === undefined || !toPersona || ', 'if (parent === undefined || ', EV, 'scripts/persona-comment-followup-check.mts'),
   // 🔴 C-1(2026-12-12) — 실사용자 말에는 그 말을 들은 Persona 만 답한다. 판정 사례는 추가 댓글 검사 ⑱ 이 든다
-  M('🔴 대화 감사 — 실사용자 말에 말을 듣지 않은 Persona 가 답해도 허용', ' && grand.personaId === c.personaId))', '))', EV, 'scripts/persona-comment-followup-check.mts'),
+  M('🔴 대화 감사 — 실사용자 말에 말을 듣지 않은 Persona 가 답해도 허용', ' && grand.personaId === c.personaId)\n', ')\n', EV, 'scripts/persona-comment-followup-check.mts'),
+  // 🔴 2026-12-16 — Persona 글에 바로 단 실사용자 말에는 글쓴 Persona 가 답한다(감사가 대상 무효로 보면 추가 댓글 전체가 멈춘다)
+  M('🔴 대화 감사 — 최상위 실사용자 말에 글쓴 Persona 가 단 답을 인정하지 않음',
+    '\n        || (people && parent.parentId === null && p.authorPersonaId !== null && c.personaId === p.authorPersonaId))', ')', EV, 'scripts/persona-comment-followup-check.mts'),
+  M('🔴 대화 감사 — 최상위 실사용자 말에 아무 Persona 의 답이나 인정', ' && c.personaId === p.authorPersonaId))', '))', EV, 'scripts/persona-comment-followup-check.mts'),
   M('대화 감사 — 발행 전 신고를 허용', '(parent.reportedAtMs !== null && parent.reportedAtMs <= c.createdAtMs)', 'false'),
   M('대화 감사 — 나중 신고도 소급 실패', 'parent.reportedAtMs <= c.createdAtMs', 'parent.reportedAtMs >= 0'),
   M('대화 감사 — 같은 답글 대상 재소비 허용', 'if (usesAtPublish > 1) {', 'if (false) {'),
