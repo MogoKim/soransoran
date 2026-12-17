@@ -35,6 +35,11 @@ process.env.SORAN_PERSONA_COMMENT_STAGE = 'bootstrap-auto'
 delete process.env.SORAN_PERSONA_COMMENT_FOLLOWUP
 delete process.env.SORAN_PERSONA_COMMENT_FOLLOWUP_PROFILE
 
+// ── 🔴 검사 시계 — 대화 계획의 자리 시각은 공개 시각의 KST 시계(새벽 01~05시 활동 0.1)를 따른다. 실제로 도는 시각에
+//    결과가 기대지 않게 KST 13:00 으로 고정한다(날짜는 그날 그대로). 모듈을 읽기 **전에** 고정한다 ──
+const { pinCheckClockKst, withPinnedDbDefaults } = await import('./lib/check-clock.mjs')
+const CLOCK = pinCheckClockKst('13:00')
+
 const { PrismaClient } = await import('@prisma/client')
 const { buildCanonFromScoring, provenanceOf, readConfirmedSelection, ARTIFACT_ROOT, MODEL_CANON_FILE } =
   await import('../src/lib/persona-comment-provenance')
@@ -131,7 +136,8 @@ const followupOn = (on: boolean): void => {
   }
 }
 
-const prisma = new PrismaClient()
+/** 🔴 DB 기본 시각 칸(`@default(now())` · `@updatedAt`)도 고정 시계로 채운다 — 발행 트랜잭션이 만든 댓글 시각까지 같은 시계 */
+const prisma = withPinnedDbDefaults(new PrismaClient())
 
 // ─────────────────────────────────────────────────────────
 // fixture
@@ -1671,6 +1677,21 @@ async function main(): Promise<void> {
         (await newBy(pid, first)) === 1 && (await newBy(pid, second)) === 0, `${nowH}시 ${JSON.stringify(r.lines)}`)
     }
     followupOn(false)
+  }
+
+  console.log('\n⑳ 검사 시계 — 실제로 도는 시각이 결과에 새지 않는다')
+  {
+    // 🔴 실행 중 만든 행이 전부 고정 시계 위에 있다 — 엔진 기본값(실제 시계)으로 찍힌 행이 있으면 계획 시각과 댓글 시각이 엇갈린다
+    const realNow = Date.now() - CLOCK.offsetMs
+    const near = (rows: { createdAt: Date }[]): number => rows.filter((r) => Math.abs(r.createdAt.getTime() - realNow) < 30 * MIN).length
+    const [cs, qs, ls] = await Promise.all([
+      prisma.comment.findMany({ select: { createdAt: true } }),
+      prisma.personaApprovalQueue.findMany({ select: { createdAt: true } }),
+      prisma.personaActivityLog.findMany({ select: { createdAt: true } }),
+    ])
+    check(`🔴 시계 고정 KST ${CLOCK.pinnedKst}(바탕 ${CLOCK.baseKst}) — 실제 시계로 찍힌 댓글 · 후보 · 기록 0`,
+      Math.abs(CLOCK.offsetMs) < 60 * MIN || near([...cs, ...qs, ...ls]) === 0,
+      `댓글 ${near(cs)} · 후보 ${near(qs)} · 기록 ${near(ls)} / 전체 ${cs.length + qs.length + ls.length}`)
   }
 
   await wipe()
