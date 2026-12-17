@@ -54,7 +54,7 @@ import { observeJob } from './lib/runner-health.mjs'
 import { consecutivePassDays } from '../src/lib/stage-ladder'
 import { LADDER_RULE } from '../src/lib/ladder-table'
 import { THREAD_PLAN_MAX, THREAD_SIZE_CAP } from '../src/lib/persona-thread-target'
-import { postIdWithSourcePlan } from './lib/plan-fixture-ids.mjs'
+import { postIdWithPlanSize } from './lib/plan-fixture-ids.mjs'
 import { threadSizeOf } from '../src/lib/persona-thread-plan'
 import { unresolvedDefectCount } from '../src/lib/auto-ready-repo'
 import { judgeSlotRelease, publishEventAtOf, releaseStampOf, releaseStampStatusOf, RELEASE_STAMP_KEY } from '../src/lib/source-slot-release'
@@ -211,8 +211,8 @@ type Seeded = { posts: string[]; authors: string[]; commenters: string[]; commen
 
 /**
  * 🔴 **글당 댓글 수(첫 댓글 포함)는 그 글의 계획에서 낸다** — 계획 = `threadSizeOf(글 id, 원천 댓글 수)`
- *    (원천 수와 분포 뽑기의 큰 쪽 · 상한 12). 원천 댓글 수는 큐 행 `gateResults.sourceEvidence` 의 목록 관측에 싣는다 —
- *    판정은 repo 가 그 행에서 다시 읽는다. 글 id 는 `postIdWithSourcePlan` 으로 계획 = 원천 수가 되는 것을 골라, 분모를 원천 수로 고정한다.
+ *    (글 id 로 뽑은 분포 값 · 원천 수를 모르면 1 · 상한 12). 원천 댓글 수는 큐 행 `gateResults.sourceEvidence` 의 목록 관측에 싣는다 —
+ *    판정은 repo 가 그 행에서 다시 읽는다. 글 id 는 `postIdWithPlanSize` 로 계획 크기가 원천 관측과 같은 수인 것을 골라 분모를 고정한다.
  *    깨끗한 하루 = 글마다 계획을 다 채운다(달성률 100%).
  */
 const DAY_SOURCE_COMMENTS = 6
@@ -238,7 +238,7 @@ async function seedDay(n = 3, decidedBy: string | null = AUTO_DECIDER, day: stri
     const commenterUser = (await prisma.persona.findUniqueOrThrow({ where: { id: commenter }, select: { userId: true } })).userId
     const t = DAY_SLOTS[i]!
     const post = await prisma.post.create({
-      data: { id: postIdWithSourcePlan(`ev-post-${(postSeq += 1)}`, sourceOf(i)), boardType: 'FREE', title: `저녁 산책 ${i}`, content: `동네 한 바퀴 ${i}`, source: 'SYSTEM', authorId: authorUser, personaId: author, createdAt: t },
+      data: { id: postIdWithPlanSize(`ev-post-${(postSeq += 1)}`, sourceOf(i)), boardType: 'FREE', title: `저녁 산책 ${i}`, content: `동네 한 바퀴 ${i}`, source: 'SYSTEM', authorId: authorUser, personaId: author, createdAt: t },
       select: { id: true },
     })
     const q = await prisma.originalPostApprovalQueue.create({
@@ -319,14 +319,14 @@ try {
       `${v.verdict} ${v.codes.join(',')} ${JSON.stringify(v.counts)}`)
   }
   {
-    // 🔴 반례 — 큰 계획 글(원천 12 → 계획 12 · 계획 상한)이 평균만큼(6)만 채웠다. 글당 평균 6 이어도
-    //    계획 달성률은 18/24 = 75% → COMMENT_DEPTH_SHORT. 계획(분모)은 repo 가 큐 행에서 읽은 원천 수로 낸다
+    // 🔴 반례 — 큰 계획 글(계획 12 · 계획 상한 · 원천 관측 12)이 평균만큼(6)만 채웠다. 글당 평균 6 이어도
+    //    계획 달성률은 18/24 = 75% → COMMENT_DEPTH_SHORT. 계획(분모)은 repo 가 큐 행에서 읽은 원천 판독과 글 id 로 낸다
     const BIG = THREAD_PLAN_MAX
     await wipe()
     const dBig = await storeDecision(TRIAL_D3)
     await seedDay(3, AUTO_DECIDER, D, (plan) => Math.min(plan, DAY_PLAN), (i) => (i === 2 ? BIG : DAY_SOURCE_COMMENTS))
     const v = await verdictOf(dBig)
-    check(`🔴 큰 계획 글(원천 ${BIG} · 계획 ${BIG})을 평균만큼만 채움 → 달성 ${2 * DAY_PLAN + DAY_PLAN}/${2 * DAY_PLAN + BIG} → COMMENT_DEPTH_SHORT 하나만`,
+    check(`🔴 큰 계획 글(계획 ${BIG})을 평균만큼만 채움 → 달성 ${2 * DAY_PLAN + DAY_PLAN}/${2 * DAY_PLAN + BIG} → COMMENT_DEPTH_SHORT 하나만`,
       v.verdict === 'FAIL' && v.codes.length === 1 && has(v, 'COMMENT_DEPTH_SHORT')
       && v.counts.commentPlanned === 2 * DAY_PLAN + BIG && v.counts.personaComments === 3 * DAY_PLAN,
       `${v.verdict} ${v.codes.join(',')} ${JSON.stringify(v.counts)}`)

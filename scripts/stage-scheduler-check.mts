@@ -77,7 +77,7 @@ import { OPPORTUNITY_INVENTORY_AXIS, OPPORTUNITY_INVENTORY_BASIS, OPPORTUNITY_KI
 import { COMMENT_RUNNER_SLOTS, COMMENT_RUNNER_MAX_GAP_MINUTES } from './lib/persona-comment-runner-template'
 import { readEnvKeys } from './lib/ops-signals.mjs'
 import { markedStageEnv } from './lib/stage-decision-fixture'
-import { postIdWithSourcePlan } from './lib/plan-fixture-ids.mjs'
+import { postIdWithPlanSize } from './lib/plan-fixture-ids.mjs'
 
 let pass = 0
 let fail = 0
@@ -733,8 +733,8 @@ function factsOfDay(d: StageDecision, mode: DayMode): StageEvidenceFacts | null 
   const p = profileOf(d.release)
   const slots = mode === 'short' ? p.slots.slice(0, Math.floor(p.slots.length / 2)) : p.slots
   const posts: EvidencePost[] = slots.map((sl, i) => {
-    // 글 id 는 계획 = 원천 수가 되는 것 — 완벽한 날이 계획을 다 채운다
-    const postId = postIdWithSourcePlan(`p-${d.kstDate}-${i}`, DAY_SOURCE_COMMENTS)
+    // 글 id 는 계획 크기가 원천 관측과 같은 수인 것 — 완벽한 날이 계획을 다 채운다
+    const postId = postIdWithPlanSize(`p-${d.kstDate}-${i}`, DAY_SOURCE_COMMENTS)
     const t = Date.parse(`${d.kstDate}T00:00:00+09:00`) + minuteOfDay(sl) * 60_000
     const human = mode === 'human'
     const first = mode === 'noFirst' ? [] : [{

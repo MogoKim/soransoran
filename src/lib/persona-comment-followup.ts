@@ -19,7 +19,7 @@
  * 🔴 **기본 OFF.** `SORAN_PERSONA_COMMENT_FOLLOWUP=on` 정확히 그 값일 때만 켜진다. 모르는 값은 OFF.
  *
  * 🔴 **누가 어디에 언제 말할지는 글의 대화 계획이 정한다** (`persona-thread-plan`). 글 id · 원천 댓글 수 · 공개 시각으로 그 글의 Persona 댓글 수
- *    (실제 최종 댓글 수 분포 · 하한 = 원천 수 — `threadSizeOf`)와 자리마다의 종류(글에 답 · 글쓴이 답글 · 다른 사람 답글) · 모양 · 목표 시각
+ *    (실제 최종 댓글 수 분포 · 원천 수를 모르는 글만 1 — `threadSizeOf`)와 자리마다의 종류(글에 답 · 글쓴이 답글 · 다른 사람 답글) · 모양 · 목표 시각
  *    (실제 시차 곡선 × 시계)이 정해진다. 이 파일은 계획의 다음 자리가
  *    **지금 사실로 설 수 있는지**만 본다(`followupSeatsOf`). 계획이 정한 자리가 막히면 새 사람의 자리로 넘어간다 —
  *    한 자리 · 한 사람의 실패가 글을 멈추지 않는다. 한 회차에 한 글에는 최대 한 건이다.
@@ -224,7 +224,7 @@ export type FollowupPostFacts = {
   /** 이 글을 대상으로 열려 있는 Queue 가 있는가(어느 레인이든). 모르면 null */
   hasOpenQueue: boolean | null
   /**
-   * 🔴 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글을 낸 원글 큐 행의 원천 증거). 계획 크기의 하한이 이것이다(`threadSizeOf`).
+   * 🔴 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글을 낸 원글 큐 행의 원천 증거). 크기는 이 수의 크기를 따르지 않는다 — 이 수를 아는지(모르면 null → 계획 1)만 쓴다(`threadSizeOf`).
    *    기본값이 없다 — 생성 판정과 발행 트랜잭션이 같은 조회(`THREAD_SOURCE_QUEUE_SELECT`)로 읽어 넘긴다. 큐 행이 없는 글은 null(첫 댓글만).
    *    🔴 실회원 글은 `MEMBER_POST_SOURCE`(크기 3) — 두 곳 모두 `threadSourceForPost(작성자 유형, 원천 수)` 하나로 만든다
    */

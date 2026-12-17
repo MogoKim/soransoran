@@ -72,7 +72,7 @@ import {
 import { runDeploy, type DeployEffects } from '../src/lib/runtime-deploy'
 import { runCommentLoop } from './lib/persona-comment-loop.mjs'
 import type { SourcePersona, SourcePost, TargetSource } from './lib/persona-comment-targets'
-import { postIdWithSourcePlan } from './lib/plan-fixture-ids.mjs'
+import { postIdWithPlanSize } from './lib/plan-fixture-ids.mjs'
 
 const argv = process.argv.slice(2)
 if (argv.length > 0) throw new Error(`모르는 인자 — ${argv.join(' ')}`)
@@ -153,8 +153,8 @@ function dayFacts(kstDate: string, stage: RuntimeStage, count: number = profileO
   const posts: EvidencePost[] = Array.from({ length: count }, (_, i) => {
     const m = i < mins.length ? mins[i]! : mins[mins.length - 1]! + (i - mins.length + 1) * GRID.gridMinutes
     const t = midnight + m * 60_000
-    // 글 id 는 계획 = 원천 수(6)가 되는 것 — 아래 첫 댓글 1 + 추가 5 가 계획을 다 채운다
-    const postId = postIdWithSourcePlan(`p-${kstDate}-${i}`, 6)
+    // 글 id 는 계획 크기가 6 인 것 — 아래 첫 댓글 1 + 추가 5 가 계획을 다 채운다
+    const postId = postIdWithPlanSize(`p-${kstDate}-${i}`, 6)
     return {
       postId, queueId: `q-${kstDate}-${i}`, publishedAtMs: t, unattended: true,
       queueRows: 1, publishLogs: 1, authorPersonaId: `a-${i}`, decider: 'auto', release: 'STAMPED_ELIGIBLE',

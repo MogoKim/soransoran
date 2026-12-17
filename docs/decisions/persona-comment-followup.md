@@ -151,9 +151,9 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
 
 ## 4-3. 목표 평균 하나 · 대화 마감 · 상한 계산식 (2026-11-19 밤 1)
 
-- 🔴 크기(2026-12-17 리듬 재설계) = `threadSizeOf(글 id, 원천 댓글 수)` = `min(12, max(1, round(원천 수), 뽑기))`.
-  뽑기는 글 id 로 크기 분포(`THREAD_SIZE_SHARE` · 출처 목록 관측 5,715편 · 평균 약 5.3)에서 하나를 고른다 — 원천이 작아도
-  분포만큼은 말하고, 원천이 크면 원천을 따른다. 계획 최대 12(`THREAD_PLAN_MAX`). 실회원 글은 3, 원천 수를 모르거나 값이 깨졌으면 1(첫 댓글만).
+- 🔴 크기(2026-12-17 리듬 재설계) = `threadSizeOf(글 id, 원천 댓글 수)` = 글 id 로 크기 분포(`THREAD_SIZE_SHARE` · 출처 목록 관측
+  5,715편 · 평균 약 5.3)에서 뽑은 값(1~12 · 계획 최대 `THREAD_PLAN_MAX`). 크기는 원천 수의 크기를 따르지 않는다 — 실제 최종 분포를 따른다.
+  원천 수를 모르는 글만 1 이다(값이 깨졌어도 1 · 첫 댓글만). 실회원 글은 3.
   구조 상한 20(`THREAD_SIZE_CAP` = `PERSONA_COMMENTS_PER_POST_MAX`)은 계획 최대와 다르다 — 사람 자리 · 대화 감사 `FOLLOWUP_OVER_TOTAL` ·
   사람이 승인한 발행 · 운영자 수동 레인이 쓰는 한 글의 Persona 댓글 상한이다.
   원천 댓글 수는 그 글을 낸 원글 큐 행의 원천 증거에서 `sourceCommentCountOf`(`persona-thread-source`) 하나로 읽는다 —
