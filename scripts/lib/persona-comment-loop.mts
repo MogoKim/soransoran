@@ -736,7 +736,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
       lines.push(`🔴 위기 신호 — 실회원 글 ${crisis.length}편에 첫 댓글을 열지 않았다 (${crisis.map((c) => `${c.postId.slice(0, 8)} ${c.note}`).join(' · ')})`)
       const sent = deps.crisisNotify === undefined ? null
         : await deps.crisisNotify(crisis.map((c) => ({ lane: 'member-post' as const, postId: c.postId, targetId: c.postId, note: c.note })))
-      lines.push(sent === null ? '위기 신호 알림 — 주입 없음(보내지 않음)' : `위기 신호 알림 — 새로 보냄 ${sent.sent}건(같은 대상은 한 번)`)
+      lines.push(sent === null ? '위기 신호 알림 — 주입 없음(보내지 않음)' : `위기 신호 알림 — 새로 보냄 ${sent.sent}건(같은 대상은 한 번)${sent.failed > 0 ? ` · 🔴 닿지 않음 ${sent.failed}건(다음 회차에 다시 보낸다)` : ''}`)
     }
   }
   lines.push(memberLine)

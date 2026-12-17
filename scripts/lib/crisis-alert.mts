@@ -5,7 +5,9 @@
  *    공급 장부의 크레딧 알림과 같은 경로)으로 한 번 보낸다. 새 env · 새 credential · 새 외부 서비스 0.
  *    · 원문을 담지 않는다 — 글 id 앞 8자 · 어느 갈래가 걸렸는지(`SafetySignal.note`)만
  *    · 같은 대상(댓글 · 글)은 한 번만 — 회차마다(20분) 같은 자리가 다시 걸려도 다시 보내지 않는다(상태 파일 · 이틀 지난 기록은 지운다)
- *    · 보내기 실패는 삼킨다(`send` 는 throw 하지 않는다) — 알림 하나가 회차를 멈추지 않는다
+ *    · 🔴 「보냈다」는 전송이 실제로 닿았을 때만 적는다 — 닿지 않았으면(webhook 미설정 · 타임아웃 · HTTP 오류) 상태에 남기지 않아 다음 회차가 다시 보낸다.
+ *      전송 전에 적으면 알림은 0 인데 그 대상이 이틀 동안 조용해진다(2026-12-17 재판정 결함 1)
+ *    · 보내기 실패가 회차를 멈추지는 않는다 — 실패 건수를 돌려줘 회차 로그에 남긴다
  *    🔴 회차 러너는 이 함수를 주입받을 때만 보낸다(`crisisNotify`). 정기 회차 진입점(`persona-comment-loop`)만 운영 장부 옆 상태 파일로 만든다 —
  *       격리 DB 검사 · 시험은 주입하지 않는다(실제 send 0).
  */
@@ -24,7 +26,8 @@ export type CrisisHold = {
   note: string
 }
 
-export type CrisisNotify = (holds: readonly CrisisHold[]) => Promise<{ sent: number }>
+/** `sent` 실제로 닿은 새 대상 수 · `failed` 보내려 했지만 닿지 않은 대상 수(다음 회차가 다시 보낸다) */
+export type CrisisNotify = (holds: readonly CrisisHold[]) => Promise<{ sent: number; failed: number }>
 
 export const CRISIS_ALERT_STATE_FILE = '.crisis-alerts.json'
 const KEEP_MS = 2 * 86_400_000
@@ -58,6 +61,7 @@ function writeState(path: string, state: Record<string, number>): void {
 
 /**
  * 🔴 같은 대상은 한 번 — 처음 보는 대상만 골라 한 메시지로 보낸다. `deliver` 는 시험이 가짜를 준다.
+ *    `deliver` 가 throw 하거나 `{ sent: false }` 를 돌려주면 닿지 않은 것이다(`slack-notify` 의 `send` 계약).
  */
 export function makeCrisisNotify(statePath: string, deliver: (m: ReturnType<typeof crisisAlertMessage>) => Promise<unknown> =
   (m) => send(buildMessage({ ...m, logPath: undefined }), { dryRun: false }), nowMs: () => number = Date.now): CrisisNotify {
@@ -65,10 +69,15 @@ export function makeCrisisNotify(statePath: string, deliver: (m: ReturnType<type
     const now = nowMs()
     const state = Object.fromEntries(Object.entries(readState(statePath)).filter(([, t]) => now - t < KEEP_MS))
     const fresh = holds.filter((h, i) => state[h.targetId] === undefined && holds.findIndex((x) => x.targetId === h.targetId) === i)
-    if (fresh.length === 0) return { sent: 0 }
+    if (fresh.length === 0) return { sent: 0, failed: 0 }
+    let delivered = false
+    try {
+      const result = await deliver(crisisAlertMessage(fresh))
+      delivered = !(result !== null && typeof result === 'object' && (result as { sent?: unknown }).sent === false)
+    } catch { /* 알림 실패가 회차를 멈추지 않는다 */ }
+    if (!delivered) return { sent: 0, failed: fresh.length }
     for (const h of fresh) state[h.targetId] = now
     writeState(statePath, state)
-    try { await deliver(crisisAlertMessage(fresh)) } catch { /* 알림 실패가 회차를 멈추지 않는다 */ }
-    return { sent: fresh.length }
+    return { sent: fresh.length, failed: 0 }
   }
 }

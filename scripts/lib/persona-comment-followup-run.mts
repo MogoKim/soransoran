@@ -944,7 +944,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     if (crisisHolds.length > 0) lines.push(`🔴 위기 신호 — 실회원 말 ${crisisHolds.length}건에 자동으로 답하지 않았다 (${crisisHolds.map((h) => `${h.postId.slice(0, 8)} ${h.note}`).join(' · ')})`)
     if (postCrisisHolds.length > 0) lines.push(`🔴 위기 신호 — 실회원 글 ${postCrisisHolds.length}편에 자동 댓글을 열지 않았다 (${postCrisisHolds.map((h) => `${h.postId.slice(0, 8)} ${h.note}`).join(' · ')})`)
     const sent = deps.crisisNotify === undefined ? null : await deps.crisisNotify(allCrisisHolds)
-    lines.push(sent === null ? '위기 신호 알림 — 주입 없음(보내지 않음)' : `위기 신호 알림 — 새로 보냄 ${sent.sent}건(같은 대상은 한 번)`)
+    lines.push(sent === null ? '위기 신호 알림 — 주입 없음(보내지 않음)' : `위기 신호 알림 — 새로 보냄 ${sent.sent}건(같은 대상은 한 번)${sent.failed > 0 ? ` · 🔴 닿지 않음 ${sent.failed}건(다음 회차에 다시 보낸다)` : ''}`)
   }
   const sweepAfter = await sweepFollowupLane(prisma, now)
   return {

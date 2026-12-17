@@ -1807,6 +1807,23 @@ const normalizeDiffers = (a: string, b: string): boolean => {
     const r4 = await notify([hold])
     check('⑱ 🔴 위기 알림 — 같은 대상은 한 번(회차마다 다시 보내지 않는다) · 새 대상만 · 이틀 지나면 기록을 지운다',
       r1.sent === 1 && r2.sent === 0 && r3.sent === 1 && r4.sent === 1 && sent.length === 3, JSON.stringify([r1, r2, r3, r4]))
+    // 🔴 닿지 않은 전송은 「보냈다」로 적지 않는다 — 다음 회차가 다시 보낸다(전송 전에 적으면 알림 0 인데 이틀 조용하다)
+    let reach: 'down' | 'throw' | 'ok' = 'down'
+    let tries = 0
+    const flaky = makeCrisisNotify(join(dir, 'state-flaky.json'), async () => {
+      tries += 1
+      if (reach === 'throw') throw new Error('network')
+      return { sent: reach === 'ok' }
+    }, () => clock)
+    const f1 = await flaky([hold])
+    reach = 'throw'
+    const f2 = await flaky([hold])
+    reach = 'ok'
+    const f3 = await flaky([hold])
+    const f4 = await flaky([hold])
+    check('⑱ 🔴 위기 알림 — 닿지 않으면(미설정 · 타임아웃 · throw) 기록하지 않고 다음 회차가 다시 보낸다 · 닿은 뒤엔 한 번',
+      f1.sent === 0 && f1.failed === 1 && f2.sent === 0 && f2.failed === 1 && f3.sent === 1 && f3.failed === 0 && f4.sent === 0 && f4.failed === 0 && tries === 3,
+      JSON.stringify([f1, f2, f3, f4, tries]))
     check('⑱ 🔴 위기 알림 — 원문 0 · 「창업자가 지금 할 일」 한 줄', sent.every((x) => !x.includes('죽고') && x.includes('창업자가 지금 할 일')))
   } finally { rmSync(dir, { recursive: true, force: true }) }
 }
