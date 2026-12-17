@@ -52,7 +52,7 @@ import {
   type AttemptFsOps, type AttemptStore,
 } from './lib/persona-comment-attempt-store.mjs'
 import {
-  BLOCKED_POST_DEFER_MS, FIRST_COMMENT_ATTEMPT_LANE, blockedPostDeferrals, failedAttemptCounts, parseAttemptJournal, serializeAttemptJournal,
+  BLOCKED_POST_DEFER_MS, FIRST_COMMENT_ATTEMPT_LANE, blockedPostDeferrals, failedAttemptCounts, parseAttemptJournal, previouslyBlockedPostIds, serializeAttemptJournal,
   type AttemptEntry,
 } from '../src/lib/persona-comment-attempt-policy'
 import { COMMENT_RUNNER_MAX_GAP_MINUTES as RUNNER_GAP_MINUTES } from './lib/persona-comment-runner-template'
@@ -1294,7 +1294,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
     /**
      * 운영 경로 그대로(`runCommentLoop` → 진짜 원천 필터 → `materializeTargets` → pipeline → 진짜 관문)를 **대화 마감 8시간 내내**
      * 러너 주기(`COMMENT_RUNNER_MAX_GAP_MINUTES` · 10분)마다 돌린다. 생성문은 늘 글 본문 복제(① 막힘)다 — 시도 기억은 진짜 파일 저장소다.
-     * 회차 유료 요청 상한은 운영 기본(10 = 한 벌 5 + 같은 회차 재시도 5).
+     * 회차 유료 요청 상한은 운영 기본(10 = 한 벌 5 + 같은 회차 재시도 5). 한 번 전부 막힌 글은 그 뒤 회차에 재시도 없이 한 벌만 보낸다.
      */
     const DPUB = Date.parse('2026-12-17T05:00:00.000Z') // 14:00 KST
     const DPOOL = Array.from({ length: 25 }, (_, i) => `P${30 + i}`)
@@ -1324,6 +1324,9 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
       return { calls, reports, store, bypass: db.bypass }
     }
     const offsetsOf = (calls: readonly { atMs: number }[]): number[] => [...new Set(calls.map((c) => (c.atMs - DPUB) / MIN))]
+    const perRunOf = (calls: readonly { atMs: number }[]): string => offsetsOf(calls).map((m) => calls.filter((c) => c.atMs === DPUB + m * MIN).length).join(',')
+    /** 🔴 메인 판정(2026-12-17) — 막힌 글 한 편이 8시간에 쓰는 유료 요청 상한 */
+    const BLOCKED_POST_8H_MAX = 40
 
     // ① 한 글 · 8시간 내내 전부 막힘 → 미룸 표대로만 다시 고른다
     {
@@ -1332,11 +1335,13 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
       const offsets = offsetsOf(onX)
       const noDeferRuns = ticks(DPUB).length
       console.log(`     R-2① 막힌 글 한 편 · 8시간 — 유료 요청 ${onX.length}회 · 회차 ${offsets.length}번(공개 뒤 ${offsets.join(' · ')}분) · 미룸이 없으면 ${noDeferRuns}회차 × ${runCap} = ${noDeferRuns * runCap}회`)
-      console.log(`     🟡 설계 목표 「한 편 ≤ 40회」 — ${onX.length <= 40 ? '닿음' : `미달(${onX.length}회) · 미룸 표(다음 회차 · 30분 · 2시간) × 회차 상한 ${runCap} 의 결과 — 메인 판정 대기`}`)
       check('🔴 🔴 R-2① 막힌 글은 미룸 표대로만 다시 고른다 — 공개 뒤 5 · 15(1번 막힘 → 다음 회차) · 45(2번 → 30분) · 165 · 285 · 405분(3번부터 → 2시간)',
         offsets.join(',') === '5,15,45,165,285,405', offsets.join(','))
-      check('🔴 🔴 R-2① 한 편의 8시간 유료 요청 = 회차 6번 × 회차 상한 10 = 60 (미룸이 없으면 48회차 × 10 = 480)',
-        onX.length === 6 * runCap && runCap === 10 && noDeferRuns === 48, `${onX.length}`)
+      check(`🔴 🔴 R-2① 한 편의 8시간 유료 요청 ≤ ${BLOCKED_POST_8H_MAX} — 첫 회차만 한 벌 + 재시도(10) · 그 뒤 5회차는 한 벌(5)씩 = 35 (미룸이 없으면 48회차 × 10 = 480)`,
+        onX.length <= BLOCKED_POST_8H_MAX && onX.length === 35 && perRunOf(onX) === '10,5,5,5,5,5' && runCap === 10 && noDeferRuns === 48,
+        `${onX.length} · 회차별 ${perRunOf(onX)}`)
+      const skipped = r.reports.filter((x) => x.lines.some((l) => l.startsWith('재시도 건너뜀 — 앞 회차에서도 후보가 전부 관문에 막힌 글 1편')))
+      check('🟢 R-2① 재시도를 건너뛴 회차는 이유 한 줄을 남긴다 — 둘째 회차부터 5번', skipped.length === 5, `${skipped.length}`)
       const deferredRuns = r.reports.filter((x) => x.lines.some((l) => l.startsWith('막힌 글 미룸 1편 — 글 cmw9defe 관문 막힘')))
       check('🟢 R-2① 미룬 회차는 이유 한 줄을 남긴다(글 id 앞 8자 · 막힌 회차 수 · 다시 고르는 KST 시각) · 유료 호출 0',
         deferredRuns.length === r.reports.length - 6 && deferredRuns.every((x) => x.providerCalls === 0 && x.targets === 0)
@@ -1345,16 +1350,18 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
       check('🔴 R-2① Gate 우회 0 · 가짜 DB 읽기 밖 접근 0', r.bypass.length === 0, r.bypass.join(','))
     }
 
-    // ② 미룬 글은 회차 상한을 먹지 않는다 — 같은 회차의 새 글이 한 벌 + 재시도 한 벌을 다 쓴다
+    // ② 미룬 글은 회차 상한을 먹지 않는다 — 같은 회차의 새 글(막힌 적 없음)이 한 벌 + 재시도 한 벌을 다 쓴다
     {
       // Y 는 X 의 둘째 회차(+15)에 공개된다(읽는 시간 약 6분이라 그 회차엔 아직 대상 밖) — +25 회차에 X 는 미뤄져 있다(+45 까지)
       const Y_PUB = DPUB + 15 * MIN
       const r = await deferReplay([postAt(DX, DPUB, '동네 산책'), postAt(DY, Y_PUB, '오늘 저녁 반찬')], DPUB + 25 * MIN)
       const at25 = r.calls.filter((c) => c.atMs === DPUB + 25 * MIN)
-      check('🔴 🔴 R-2② 미룬 글(X)은 그 회차 대상에서 빠지고 새 글(Y)이 회차 상한 10 을 다 쓴다(라운드 1 5 + 재시도 5)',
+      check('🔴 🔴 R-2② 미룬 글(X)은 그 회차 대상에서 빠지고 막힌 적 없는 새 글(Y)은 재시도 그대로 — 회차 상한 10 을 다 쓴다(라운드 1 5 + 재시도 5)',
         at25.length === runCap && at25.every((c) => c.postId === DY), at25.map((c) => c.postId.slice(0, 9)).join(','))
       const at5 = r.calls.filter((c) => c.atMs === DPUB + 5 * MIN)
       check('🟢 R-2② 대조 — 미루기 전(+5)에는 X 가 그 회차 상한을 쓴다', at5.length === runCap && at5.every((c) => c.postId === DX))
+      const at15 = r.calls.filter((c) => c.atMs === DPUB + 15 * MIN)
+      check('🔴 R-2② 한 번 막힌 X 는 둘째 회차(+15)에 한 벌(5)만 — 재시도 없음', at15.length === 5 && at15.every((c) => c.postId === DX), `${at15.length}`)
     }
 
     // ③ 실회원 글도 같은 미룸을 탄다
@@ -1365,8 +1372,8 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
       }
       const r = await deferReplay([member])
       const offsets = offsetsOf(r.calls)
-      check('🔴 🔴 R-2③ 실회원 글의 첫 댓글도 같은 미룸 — 회차 6번 · 60회',
-        offsets.join(',') === '5,15,45,165,285,405' && r.calls.length === 6 * runCap, offsets.join(','))
+      check('🔴 🔴 R-2③ 실회원 글의 첫 댓글도 같은 미룸 · 같은 재시도 건너뜀 — 회차 6번 · 35회',
+        offsets.join(',') === '5,15,45,165,285,405' && r.calls.length === 35, `${offsets.join(',')} · ${r.calls.length}`)
     }
 
     // ④ 순수 판정 — 「전부 관문에 막힘」만 센다 · 표 · 만료
@@ -1397,6 +1404,13 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
       check('🔴 R-2④ 기억이 끝나면(공개 + 8시간) 미룸도 끝난다 · 다른 글은 미루지 않는다',
         blockedPostDeferrals(three, DPUB + THREAD_DEADLINE_MS + 1).size === 0
         && blockedPostDeferrals([...three, e({ postId: 'other', attemptedAtMs: t3, personaCode: 'P9', step: 'ENQUEUED', failedGates: [], blockCodes: [] })], t3 + MIN).size === 1)
+      const onlyMixed = mixed.filter((x) => x.attemptedAtMs === t2)
+      check('🔴 R-2④ 재시도 건너뜀 대상 — 전부 막힌 회차가 한 번이라도 있던 글만(미룸이 풀린 뒤에도) · 섞인 회차만 있던 글 · 다른 글 · 기억 밖은 아니다',
+        [...previouslyBlockedPostIds(one, t1 + MIN)].join(',') === 'pz'
+        && previouslyBlockedPostIds(two, t2 + 30 * MIN).has('pz') && blockedPostDeferrals(two, t2 + 30 * MIN).size === 0
+        && previouslyBlockedPostIds(onlyMixed, t2 + MIN).size === 0
+        && !previouslyBlockedPostIds([...one, e({ postId: 'other', attemptedAtMs: t1, personaCode: 'P9', step: 'ENQUEUED', failedGates: [], blockCodes: [] })], t1 + MIN).has('other')
+        && previouslyBlockedPostIds(three, DPUB + THREAD_DEADLINE_MS + 1).size === 0)
     }
   }
 

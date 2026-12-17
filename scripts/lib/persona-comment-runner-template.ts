@@ -318,7 +318,8 @@ export function planRunnerSchedule(dailyTarget: number, perRunMax = 25, minRuns 
  *    실패를 그 댓글에만 가두려면 **다음 시도가 시한 안에** 있어야 한다.
  *    시도 6 → 간격 ≤ 10분(2026-12-17 리듬 3판 S5 · 옛 값 3 → 20분). 같은 글 댓글 사이 최소 간격(`PLAN_MIN_GAP_MS`)과 함께 줄여야
  *    글 하나에 시간당 6개가 선다. 할 일 없는 회차는 provider 0 · DB 읽기뿐이다.
- *    관문에 계속 막히는 글은 회차마다 다시 만들지 않는다 — `blockedPostDeferrals`(첫 댓글 시도 기억)가 그 글의 다음 시도를 미룬다.
+ *    관문에 계속 막히는 글은 회차마다 다시 만들지 않는다 — `blockedPostDeferrals`(첫 댓글 시도 기억)가 그 글의 다음 시도를 미루고,
+ *    `previouslyBlockedPostIds` 가 그 뒤 회차의 같은 회차 재시도를 건너뛴다(한 편 8시간 35회).
  */
 export const FIRST_COMMENT_ATTEMPTS = 6
 export const COMMENT_RUNNER_MAX_GAP_MINUTES = Math.floor(FIRST_COMMENT_MAX_MINUTES / FIRST_COMMENT_ATTEMPTS)

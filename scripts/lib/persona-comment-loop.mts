@@ -55,7 +55,7 @@ import { checkCommentCandidate, nameMixNoteOf } from './persona-comment-candidat
 import { voiceCauseNote } from '../../src/lib/persona-voice-repeat'
 import { FOLLOWUP_KEY_PREFIX } from '../../src/lib/persona-comment-followup'
 import {
-  attemptedComboKeys, attemptKeyOf, attemptOutcomeOf, blockedPostDeferrals, failedAttemptCounts, voiceFailedPostPersonaKeys,
+  attemptedComboKeys, attemptKeyOf, attemptOutcomeOf, blockedPostDeferrals, failedAttemptCounts, previouslyBlockedPostIds, voiceFailedPostPersonaKeys,
   type AttemptEntry, type AttemptOutcomeUpdate, type BlockedPostDeferral,
 } from '../../src/lib/persona-comment-attempt-policy'
 import type { AttemptStore } from './persona-comment-attempt-store.mjs'
@@ -683,6 +683,8 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
     const deferred = blockedPostDeferrals(memory.entries, nowMs)
     const deferredLine = deferredLineOf(deferred)
     if (deferredLine !== null) lines.push(deferredLine)
+    // 🔴 앞 회차에서 한 번이라도 전부 막힌 글 — 이번 회차에는 한 벌(라운드 1)만 보낸다(같은 기억 · 같은 판정)
+    const blockedBefore = previouslyBlockedPostIds(memory.entries, nowMs)
     const round1Warnings: string[] = []
     const r1 = await runFirstCommentRound({
       deps, source: exceptPosts(autoLaneTargetSource(deps.source, nowMs), new Set(deferred.keys())), nowMs, windowMs, limit,
@@ -716,8 +718,14 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
      *      (라운드 1 한도 `limit` 에서 빼지 않는다 — 그것은 자리에 눌린 값이라 막힌 호출이 재시도 몫까지 먹는다 · 밤 5-b)
      *    · 기억을 **다시 읽어** 같은 함수로 후보를 만든다 — 라운드 1 에서 보낸 조합은 기억이 빼므로 같은 조합을 다시 보내지 않는다
      *    · 라운드 2 도 막히면 거기서 끝이다(라운드 3 없음 — 다음 회차가 본다)
+     *    · 🔴 앞 회차에서 이미 한 번 전부 막힌 글은 재시도하지 않는다(`previouslyBlockedPostIds` · 2026-12-17 메인 판정) —
+     *      관문에 계속 막히는 글 한 편이 8시간에 10 + 5 × 5 = 35회만 쓴다. 처음 막힌 회차의 재시도는 그대로다
      */
-    const retryPostIds = retryPostIdsOf(result.outcomes)
+    const blockedRetryIds = retryPostIdsOf(result.outcomes)
+    const retryPostIds = new Set([...blockedRetryIds].filter((id) => !blockedBefore.has(id)))
+    if (retryPostIds.size < blockedRetryIds.size) {
+      lines.push(`재시도 건너뜀 — 앞 회차에서도 후보가 전부 관문에 막힌 글 ${blockedRetryIds.size - retryPostIds.size}편(한 벌만 보낸다)`)
+    }
     const retryCallLimit = Math.max(0, Math.min(callCap - result.providerCalls, readiness.allowance.remaining - result.created))
     if (retryPostIds.size > 0) {
       const skip = result.stoppedReason !== null ? '라운드 1 이 멈췄다'

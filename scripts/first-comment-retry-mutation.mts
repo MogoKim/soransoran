@@ -21,6 +21,7 @@
  *   ⑩ 막힌 글 미룸을 끈다 — 미룬 글이 라운드 1 원천에 그대로 남는다(8시간 재생 검사가 깨진다)
  *   ⑪ 미룸 표의 「3번부터 2시간」이 0 이 된다 — 세 번 막힌 글을 회차마다 다시 고른다
  *   ⑫ 「전부 관문에 막힘」 판정이 사유 코드를 보지 않는다 — 다른 적재 사유가 섞인 회차도 막힌 회차로 센다
+ *   ⑬ 앞 회차에서 전부 막힌 글의 재시도 건너뛰기를 끈다 — 막힌 글 한 편 8시간이 40회를 넘는다
  *   오늘 자리(`readiness.allowance.remaining`)는 가짜 DB 의 두 읽기(오늘 관리형 글 · 오늘 발행 수)로 정한다 — 격리 DB 판은 `persona:comment-loop-db-check` 반례③
  */
 import { spawnSync } from 'node:child_process'
@@ -84,6 +85,10 @@ const mutations: readonly Mutation[] = [
   {
     name: '⑫ 「전부 관문에 막힘」 판정이 사유 코드를 보지 않는다',
     file: POLICY, from: "e.step === 'ENQUEUE_BLOCKED' && e.blockCodes.length > 0 && e.blockCodes.every((c) => c === GATE_BLOCK_CODE)", to: "e.step === 'ENQUEUE_BLOCKED'", check: LOOP_CHECK,
+  },
+  {
+    name: '⑬ 앞 회차에서 전부 막힌 글의 재시도 건너뛰기를 끈다',
+    file: LOOP, from: 'const retryPostIds = new Set([...blockedRetryIds].filter((id) => !blockedBefore.has(id)))', to: 'const retryPostIds = new Set([...blockedRetryIds])', check: LOOP_CHECK,
   },
 ]
 
