@@ -717,6 +717,22 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   }, '도장 순번')
   no('직전 Persona 댓글과 간격 짧음(최소 간격 5분)', { nowMs: T0 + 12 * MIN }, '간격')
   {
+    // 🔴 발행 재확인도 생성 판정과 같은 식(`slotDueAtMs`) — 최소 간격은 지났어도 자리 목표 시각 전이면 계획 자리가 아니다
+    const lateId = Array.from({ length: 5000 }, (_, i) => `pub-due-${i}`).find((id) => {
+      const s = planSlotAt(threadPlanOf(id, FX_SOURCE_COMMENTS, T0), 2)
+      return s !== null && s.kind === 'author' && s.atMs >= T0 + 40 * MIN
+    })!
+    const lPost = factsOf(lateId, base)
+    const lStamp = { ...st, postId: lateId }
+    const due = slotDueAtMs(planSlotAt(threadPlanOf(lateId, FX_SOURCE_COMMENTS, T0), 2)!.atMs, T0 + 10 * MIN)
+    const lPub = (nowMs: number) => pub({ post: lPost, dedupKey: M.followupKeyOf(lateId, 2), nowMs,
+      editDiff: M.followupEditDiffOf(lStamp as FollowupModule.FollowupStamp) })
+    const early = lPub(T0 + 20 * MIN)
+    check('⑦ 🔴 자리 목표 시각 전(최소 간격은 지남) → 막음 · 목표 시각이 되면 발행',
+      lateId !== undefined && !early.ok && early.blockers.some((b) => b.includes('자리가 아니다')) && lPub(due).ok,
+      `${lateId} · ${early.blockers.join(' | ')} · due=${(due - T0) / MIN}분 · ${lPub(due).blockers.join(' | ')}`)
+  }
+  {
     const blockedAuthor = pub({ switch: M.readFollowupSwitch({}) })
     check(
       '⑦ 🔴 글쓴이 반복 예외는 다른 blocker가 하나라도 있으면 전달하지 않는다',
