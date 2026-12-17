@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { firstCommentDelayMs } from '../src/lib/persona-comment-auto-lane'
 import { slotDueAtMs, threadPlanOf } from '../src/lib/persona-thread-plan'
 import { MEMBER_POST_SOURCE, PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
-import { postIdWithSourcePlan } from './lib/plan-fixture-ids.mjs'
+import { postIdWithPlanSize } from './lib/plan-fixture-ids.mjs'
 import {
   blockedCountsOf, kstDayRangeOf, kstHourOf, passTableOf, rhythmMetricsOf, seatKindsOf, type RhythmMetrics, type SeatRow,
 } from './lib/rhythm-metrics.mjs'
@@ -43,8 +43,8 @@ const runner = replayRunnerOf(10)
 const minuteOf = (ms: number): number => Math.floor((ms % HOUR) / MIN)
 
 // ═════════ ② 손으로 만든 글 3편 ═════════
-const P1 = postIdWithSourcePlan('rhythm-check-p1', null) // 계획 1(원천 모름)
-const P2 = postIdWithSourcePlan('rhythm-check-p2', 3) // 계획 3(분포 뽑기가 3 을 넘지 않는 id)
+const P1 = postIdWithPlanSize('rhythm-check-p1', null) // 계획 1(원천 모름)
+const P2 = postIdWithPlanSize('rhythm-check-p2', 3) // 계획 3(분포에서 3 이 뽑히는 id)
 const P3 = 'rhythm-check-p3' // 실회원 글 — 계획 3
 const three: ReplayInput = parseReplayInput(JSON.parse(JSON.stringify({
   posts: [
@@ -124,7 +124,7 @@ const three: ReplayInput = parseReplayInput(JSON.parse(JSON.stringify({
 // ═════════ ③ 23:00 KST 공개 글 — 새벽 비중 ═════════
 {
   const posts = Array.from({ length: 60 }, (_, i) => ({
-    id: `rhythm-night-${i}`, publishedAtMs: at('2026-12-16T23:00') + (i % 6) * MIN, sourceComments: 12, authorKind: 'persona' as const, comments: [],
+    id: postIdWithPlanSize(`rhythm-night-${i}`, 12), publishedAtMs: at('2026-12-16T23:00') + (i % 6) * MIN, sourceComments: 12, authorKind: 'persona' as const, comments: [],
   }))
   const r = replayOf({ posts }, { deployAtMs: null, runner: replayRunnerOf(1000) })
   const night = r.emits.filter((e) => { const h = kstHourOf(e.atMs); return h >= 1 && h < 5 }).length
@@ -140,7 +140,7 @@ const three: ReplayInput = parseReplayInput(JSON.parse(JSON.stringify({
 // ═════════ ④ 전환 밤 반례 ═════════
 {
   const deploy = at('2026-12-19T22:44')
-  const Q = postIdWithSourcePlan('rhythm-transition-q', 12)
+  const Q = postIdWithPlanSize('rhythm-transition-q', 12)
   const qPub = at('2026-12-19T20:00')
   const qActual = ['20:06', '20:40', '21:30', '22:50', '23:10'].map((hm) => at(`2026-12-19T${hm}`))
   const late = 'rhythm-transition-late'
