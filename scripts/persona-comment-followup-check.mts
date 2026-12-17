@@ -494,6 +494,13 @@ function simulate(opts: {
       && M.followupSeatsOf(seatFacts(4), 2).atMs === threadPlanOf(gapId, 24, T0).slots[0]!.atMs
       && JSON.stringify(threadPlanOf(gapId, 4, T0)) === JSON.stringify(threadPlanOf(gapId, 24, T0)),
       gapId)
+    // 🔴 실회원 글은 크기 3 계획의 자리다 — 판정이 원천 판독(실회원 표지)을 자리 계획에 넘기지 않으면 다른 크기 계획의 자리가 선다
+    const memberGapId = Array.from({ length: 500 }, (_, i) => `member-gap-${i}`)
+      .find((id) => threadPlanOf(id, MEMBER_POST_SOURCE, T0).slots[0]!.atMs !== threadPlanOf(id, 6, T0).slots[0]?.atMs)!
+    const memberSeat = M.followupSeatsOf(factsOf(memberGapId, { post: { author: null, writer: 'uW' },
+      comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, MEMBER_POST_SOURCE), 2)
+    check('④ 🔴 실회원 글의 자리 시각은 크기 3 계획에서 온다(판정이 원천 판독을 자리 계획에 넘긴다)',
+      memberSeat.atMs === threadPlanOf(memberGapId, MEMBER_POST_SOURCE, T0).slots[0]!.atMs, `${memberGapId} · ${memberSeat.atMs}`)
     check('④ 🔴 판정의 계획 크기 = 그 글의 계획(진척률 분모) · 원천 24 든 4 든 같은 12(원천 수의 크기를 따르지 않는다)',
       goBig.verdict === 'GO' && goBig.planSize === threadSizeOf(bigId, 24) && goBig.planSize === THREAD_PLAN_MAX
       && goBig4.verdict === 'GO' && goBig4.planSize === THREAD_PLAN_MAX,

@@ -95,7 +95,7 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 진척률 → 옛 추가 수 정렬(큰 계획 글이 뒤로 밀린다)', from: 'a.go.extrasSoFar * (b.go.planSize - 1) - b.go.extrasSoFar * (a.go.planSize - 1)\n    ||', to: 'a.go.extrasSoFar - b.go.extrasSoFar\n    ||' },
   // ── 원천 댓글 수 — 판정이 그 글의 원천 수를 계획에 넘긴다(리듬 P1 · 옛 뜨거운 글 자리) ──
   { name: '🔴 원천 수 무시(계획 크기를 고정 원천으로)', from: 'const planSize = threadSizeOf(f.postId, f.sourceComments)', to: 'const planSize = threadSizeOf(f.postId, 6)' },
-  { name: '🔴 원천 수 무시(자리를 다른 크기 계획으로)', from: 'planSlotAt(threadPlanOf(f.postId, f.sourceComments, f.publishedAtMs), ordinal)', to: 'planSlotAt(threadPlanOf(f.postId, 6, f.publishedAtMs), ordinal)' },
+  { name: '🔴 원천 판독 무시(자리를 다른 크기 계획으로 — 실회원 글이 크기 3 계획의 자리를 잃는다)', from: 'planSlotAt(threadPlanOf(f.postId, f.sourceComments, f.publishedAtMs), ordinal)', to: 'planSlotAt(threadPlanOf(f.postId, 6, f.publishedAtMs), ordinal)' },
   { name: '🔴 자리 시각을 공개 시각이 아닌 시각에서 잰다', from: 'planSlotAt(threadPlanOf(f.postId, f.sourceComments, f.publishedAtMs), ordinal)', to: 'planSlotAt(threadPlanOf(f.postId, f.sourceComments, f.publishedAtMs - 3_600_000), ordinal)' },
   { name: '🔴 원천 수 모름을 큰 계획으로 지어낸다', from: 'const planSize = threadSizeOf(f.postId, f.sourceComments)', to: 'const planSize = threadSizeOf(f.postId, f.sourceComments ?? 20)' },
   { name: '🔴 출처 문맥 null 글 격리 제거', from: 'if (f.operational === null) blocked.push', to: 'if (false) blocked.push' },
