@@ -51,6 +51,7 @@ import { budgetWindowShadowOf, supplyRunIdOf } from '../src/lib/supply-run-token
 import { parsePoolDoc, cardToPersona } from '../src/lib/persona-pool-card'
 import { PERSONA_POOL_DOC } from './lib/voice-runtime.mjs'
 import { prepareCandidates, type QueueCandidate } from '../src/lib/supply-candidates'
+import { postIdWithSourcePlan } from './lib/plan-fixture-ids.mjs'
 
 let pass = 0
 let fail = 0
@@ -78,11 +79,13 @@ const defaultThread = (i: number): EvidencePost['personaComments'][number][] => 
   })),
 ]
 /** 🔴 기준선 — 자동 READY(AUTO_DECIDER) 로 무인 발행된 글 · 감사 표본은 첫 글 하나(정본 표본 ceil(3×0.2)=1) */
+/** 글 id — 계획 = 원천 수(6)가 되는 id(분포 뽑기가 원천을 넘지 않는다). 감사 표본도 같은 id 를 쓴다 */
+const pid = (i: number): string => postIdWithSourcePlan(`p-${i}`, 6)
 const post = (i: number, o: Partial<EvidencePost> = {}): EvidencePost => ({
-  postId: `p-${i}`, queueId: `q-${i}`,
+  postId: pid(i), queueId: `q-${i}`,
   publishedAtMs: T0 + i * 4 * HOUR, unattended: true, queueRows: 1, publishLogs: 1, authorPersonaId: `author-${i}`,
   decider: 'auto', release: 'STAMPED_ELIGIBLE',
-  // 🔴 원천 댓글 6 = 계획 6(리듬 P1) — 아래 첫 댓글 1 + 추가 5 로 계획을 다 채운 글
+  // 🔴 원천 댓글 6 · 계획 6(pid 로 고른 글) — 아래 첫 댓글 1 + 추가 5 로 계획을 다 채운 글
   sourceComments: 6,
   // 첫 댓글 5분 뒤 + 추가 댓글 5건(화자 5명) — 결의 통과선을 넉넉히 넘는 글
   personaComments: defaultThread(i),
@@ -94,7 +97,7 @@ const post = (i: number, o: Partial<EvidencePost> = {}): EvidencePost => ({
 })
 /** 🔴 감사 표본 한 행 — 그날 자동 target(postId·queueId)에 속해야 표본으로 센다 */
 const sample = (i: number, o: Partial<{ postId: string; queueId: string; judged: boolean }> = {}) => ({
-  postId: `p-${i}`, queueId: `q-${i}`, judged: true, ...o,
+  postId: pid(i), queueId: `q-${i}`, judged: true, ...o,
 })
 const JUDGED = sample(0)
 const CLEAN_AUDITS = {

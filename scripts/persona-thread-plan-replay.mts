@@ -7,7 +7,8 @@
  * 🔴 DB · 네트워크 · provider 0. 판정은 운영과 같은 함수(`judgeFollowupPost` · `pickFollowupSeat` · `orderFollowupGo`)다.
  *    생성기는 가짜다 — 통과율만 흉내 낸다(글 · 자리 · 사람으로 결정적). 본문은 읽지 않는다.
  *    글 목록은 `#n HH:MM Pxx … | <글 id> | 제목` 줄과 그 아래 `+N분 Pyy PERSONA` 줄(첫 댓글)을 읽는다.
- *    🔴 계획 크기는 그 글 원천의 댓글 수다(리듬 P1) — 머리 줄에 `원천댓글 N` 이 있으면 그 수, 없으면 모름(계획 1 · 첫 댓글만).
+ *    🔴 계획 크기는 `threadSizeOf(글 id, 원천 댓글 수)`다(리듬 3판 — 분포에서 한 번 · 하한 = 원천 수) — 머리 줄에 `원천댓글 N` 이 있으면 그 수,
+ *       없으면 모름(계획 1 · 첫 댓글만). 자리 시각은 공개 시각에서 정한다(`threadPlanOf`).
  *       몇 편이 모름이었는지 첫 줄에 적는다(지어내지 않는다).
  */
 import { readFileSync } from 'node:fs'
@@ -48,7 +49,7 @@ if (posts.length === 0) { console.error(`${day} 글을 찾지 못했다`); proce
 const PERSONAS = Array.from({ length: 63 }, (_, i) => `P${String(i + 1).padStart(2, '0')}`)
 const dayOf = (ms: number): string => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10)
 
-/** 러너 회차 — 정본 예약표(`COMMENT_RUNNER_SLOTS` · 24시간 20분 간격) 그대로. 글이 공개된 날과 그다음 날을 돈다 */
+/** 러너 회차 — 정본 예약표(`COMMENT_RUNNER_SLOTS`) 그대로. 글이 공개된 날과 그다음 날을 돈다 */
 function ticks(): number[] {
   const hm = (s: { hour: number; minute: number }): string => `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}`
   return [day!, dayOf(at(day!, '12:00') + 24 * 60 * MIN)].flatMap((d) => COMMENT_RUNNER_SLOTS.map((s) => at(d, hm(s))))
@@ -126,7 +127,7 @@ function run(o: { passRate: number; dailyCount: number; runMax: number; perPerso
   return { calls, sameDay: stat(endOfDay), full: stat(null) }
 }
 
-const plans = posts.map((p) => threadPlanOf(p.id, p.source))
+const plans = posts.map((p) => threadPlanOf(p.id, p.source, p.publishedAtMs))
 const dist = (xs: number[]): string => [...new Set(xs)].sort((a, b) => a - b).map((n) => `${n}개 ${xs.filter((x) => x === n).length}편`).join(' · ')
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0)
 const slots = plans.flatMap((p) => p.slots)

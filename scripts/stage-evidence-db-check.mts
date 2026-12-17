@@ -53,7 +53,9 @@ import { currentQualityContract } from '../src/lib/quality-contract'
 import { observeJob } from './lib/runner-health.mjs'
 import { consecutivePassDays } from '../src/lib/stage-ladder'
 import { LADDER_RULE } from '../src/lib/ladder-table'
-import { THREAD_SIZE_CAP, threadSizeOf } from '../src/lib/persona-thread-target'
+import { THREAD_PLAN_MAX, THREAD_SIZE_CAP } from '../src/lib/persona-thread-target'
+import { postIdWithSourcePlan } from './lib/plan-fixture-ids.mjs'
+import { threadSizeOf } from '../src/lib/persona-thread-plan'
 import { unresolvedDefectCount } from '../src/lib/auto-ready-repo'
 import { judgeSlotRelease, publishEventAtOf, releaseStampOf, releaseStampStatusOf, RELEASE_STAMP_KEY } from '../src/lib/source-slot-release'
 import { fakeEvidenceGate } from './lib/fake-source-evidence.mjs'
@@ -208,12 +210,14 @@ async function rawRow(capturedAt: Date): Promise<string> {
 type Seeded = { posts: string[]; authors: string[]; commenters: string[]; comments: string[]; logs: string[]; queues: string[] }
 
 /**
- * 🔴 **글당 댓글 수(첫 댓글 포함)는 그 글의 계획에서 낸다** — 계획 = 원천 댓글 수 그대로(`threadSizeOf` · 리듬 P1).
- *    원천 댓글 수는 큐 행 `gateResults.sourceEvidence` 의 목록 관측에 싣는다 — 판정은 repo 가 그 행에서 다시 읽는다.
- *    깨끗한 하루 = 글마다 계획을 다 채운다(달성률 100%). 옛 판(공개 시각의 목표 평균 줄 · 11-28 사슬)은 지웠다.
+ * 🔴 **글당 댓글 수(첫 댓글 포함)는 그 글의 계획에서 낸다** — 계획 = `threadSizeOf(글 id, 원천 댓글 수)`
+ *    (원천 수와 분포 뽑기의 큰 쪽 · 상한 12). 원천 댓글 수는 큐 행 `gateResults.sourceEvidence` 의 목록 관측에 싣는다 —
+ *    판정은 repo 가 그 행에서 다시 읽는다. 글 id 는 `postIdWithSourcePlan` 으로 계획 = 원천 수가 되는 것을 골라, 분모를 원천 수로 고정한다.
+ *    깨끗한 하루 = 글마다 계획을 다 채운다(달성률 100%).
  */
 const DAY_SOURCE_COMMENTS = 6
-const DAY_PLAN = threadSizeOf(DAY_SOURCE_COMMENTS)
+const DAY_PLAN = DAY_SOURCE_COMMENTS
+let postSeq = 0
 /** 그날 깨끗한 하루의 글당 댓글 평균 — 글마다 계획 그대로 */
 const depthAvgOf = (_day: string): number => DAY_PLAN
 
@@ -234,7 +238,7 @@ async function seedDay(n = 3, decidedBy: string | null = AUTO_DECIDER, day: stri
     const commenterUser = (await prisma.persona.findUniqueOrThrow({ where: { id: commenter }, select: { userId: true } })).userId
     const t = DAY_SLOTS[i]!
     const post = await prisma.post.create({
-      data: { boardType: 'FREE', title: `저녁 산책 ${i}`, content: `동네 한 바퀴 ${i}`, source: 'SYSTEM', authorId: authorUser, personaId: author, createdAt: t },
+      data: { id: postIdWithSourcePlan(`ev-post-${(postSeq += 1)}`, sourceOf(i)), boardType: 'FREE', title: `저녁 산책 ${i}`, content: `동네 한 바퀴 ${i}`, source: 'SYSTEM', authorId: authorUser, personaId: author, createdAt: t },
       select: { id: true },
     })
     const q = await prisma.originalPostApprovalQueue.create({
@@ -252,7 +256,7 @@ async function seedDay(n = 3, decidedBy: string | null = AUTO_DECIDER, day: stri
         personaId: commenter, createdAt: new Date(t.getTime() + 5 * MIN) },
       select: { id: true },
     })
-    for (let k = 0; k < depthOf(threadSizeOf(sourceOf(i)), i) - 1; k += 1) await followupComment(post.id, null, new Date(t.getTime() + (k + 2) * 15 * MIN))
+    for (let k = 0; k < depthOf(threadSizeOf(post.id, sourceOf(i)), i) - 1; k += 1) await followupComment(post.id, null, new Date(t.getTime() + (k + 2) * 15 * MIN))
     s.posts.push(post.id); s.authors.push(author); s.commenters.push(commenter); s.comments.push(c.id); s.logs.push(log.id); s.queues.push(q.id)
   }
   if (n > 0 && decidedBy === AUTO_DECIDER) {
@@ -315,23 +319,23 @@ try {
       `${v.verdict} ${v.codes.join(',')} ${JSON.stringify(v.counts)}`)
   }
   {
-    // 🔴 반례(리듬 P1) — 큰 계획 글(원천 18 → 계획 18)이 옛 평균만큼(6)만 채웠다. 글당 평균 6 은 옛 통과선을 넘지만
-    //    계획 달성률은 18/30 = 60% → COMMENT_DEPTH_SHORT. 계획(분모)은 repo 가 큐 행에서 읽은 원천 수다
-    const BIG = 18
+    // 🔴 반례 — 큰 계획 글(원천 12 → 계획 12 · 계획 상한)이 평균만큼(6)만 채웠다. 글당 평균 6 이어도
+    //    계획 달성률은 18/24 = 75% → COMMENT_DEPTH_SHORT. 계획(분모)은 repo 가 큐 행에서 읽은 원천 수로 낸다
+    const BIG = THREAD_PLAN_MAX
     await wipe()
     const dBig = await storeDecision(TRIAL_D3)
     await seedDay(3, AUTO_DECIDER, D, (plan) => Math.min(plan, DAY_PLAN), (i) => (i === 2 ? BIG : DAY_SOURCE_COMMENTS))
     const v = await verdictOf(dBig)
-    check(`🔴 큰 계획 글(원천 ${BIG} · 계획 ${threadSizeOf(BIG)} ≥ 15)을 평균만큼만 채움 → 달성 ${2 * DAY_PLAN + DAY_PLAN}/${2 * DAY_PLAN + threadSizeOf(BIG)} → COMMENT_DEPTH_SHORT 하나만`,
-      threadSizeOf(BIG) >= 15 && v.verdict === 'FAIL' && v.codes.length === 1 && has(v, 'COMMENT_DEPTH_SHORT')
-      && v.counts.commentPlanned === 2 * DAY_PLAN + threadSizeOf(BIG) && v.counts.personaComments === 3 * DAY_PLAN,
+    check(`🔴 큰 계획 글(원천 ${BIG} · 계획 ${BIG})을 평균만큼만 채움 → 달성 ${2 * DAY_PLAN + DAY_PLAN}/${2 * DAY_PLAN + BIG} → COMMENT_DEPTH_SHORT 하나만`,
+      v.verdict === 'FAIL' && v.codes.length === 1 && has(v, 'COMMENT_DEPTH_SHORT')
+      && v.counts.commentPlanned === 2 * DAY_PLAN + BIG && v.counts.personaComments === 3 * DAY_PLAN,
       `${v.verdict} ${v.codes.join(',')} ${JSON.stringify(v.counts)}`)
-    // 🟢 같은 큰 계획 글을 16 까지 채우면 28/30 = 93% → PASS(큰 글이 분모에 들어가도 막히는 것은 미달뿐이다)
+    // 🟢 같은 큰 계획 글을 10 까지 채우면 22/24 = 92% → PASS(큰 글이 분모에 들어가도 막히는 것은 미달뿐이다)
     await wipe()
     const dBigOk = await storeDecision(TRIAL_D3)
     await seedDay(3, AUTO_DECIDER, D, (plan, i) => (i === 2 ? plan - 2 : plan), (i) => (i === 2 ? BIG : DAY_SOURCE_COMMENTS))
     const ok = await verdictOf(dBigOk)
-    check('🟢 큰 계획 글을 계획 − 2 까지 채움 → 달성 93% → PASS', ok.verdict === 'PASS' && ok.counts.commentPlanned === 2 * DAY_PLAN + threadSizeOf(BIG),
+    check('🟢 큰 계획 글을 계획 − 2 까지 채움 → 달성 92% → PASS', ok.verdict === 'PASS' && ok.counts.commentPlanned === 2 * DAY_PLAN + BIG,
       `${ok.verdict} ${ok.codes.join(',')} ${JSON.stringify(ok.counts)}`)
     // 🔴 원천 수 모름(관측 없음) → 계획 1 — 분모가 커지지 않는다(모름을 큰 계획으로 읽지 않는다)
     await wipe()

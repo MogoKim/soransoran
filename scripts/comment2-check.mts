@@ -62,10 +62,11 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
  */
 const BASE = {
   /**
-   * 🔴 계획 해시는 리듬 P1(2026-12-11 · 글당 댓글 수 = 원천 댓글 수)에서 다시 고정했다 — 크기 식이 바뀌어 옛 두 값
-   *    (보통 글 `6fc40a39…` · 뜨거운 글 `5ca55dae…`)은 근거를 잃었다. 글 500개 × 원천 0~24 로 센다. 자리 종류 · 간격 씨앗은 그대로다
+   * 🔴 계획 해시는 리듬 3판(2026-12-17 · 크기 = 최종 댓글 수 분포에서 한 번 · 시각 = 시차 곡선 × 시계)에서 다시 고정했다 —
+   *    크기 식과 간격이 자리 목표 시각으로 바뀌어 리듬 P1 값(`5b660e60…`)은 근거를 잃었다. 글 500개 × 원천 0~24 · 공개 `C2_AT` 로 센다.
+   *    자리 종류 · 모양 씨앗은 그대로다
    */
-  planBySource: '5b660e603642ae7ce669afefbad8580345e97c8b9938c78886350828f86f7621',
+  planBySource: 'c45263e2e4f9277fec69243744eeaf1d7b096fa6cd505c45a14e2b7093e60ad8',
   firstPrompt: 'ca771776335a1aaed3902cb064a4000b655e21f6622ddc2c72505a85089f4507',
   followupPrompt: '797b0877dbaeda79f342e13520516c465c40f448b3b4876d69d2be550b89e2bc',
 }
@@ -95,9 +96,11 @@ const promptOf = (input: CommentInput, nowMs?: number): { system: string; user: 
 }
 const without = (text: string, lines: readonly string[]): string => text.split('\n').filter((l) => !lines.includes(l)).join('\n')
 const shaOf = (p: { system: string; user: string }): string => sha(`${p.system}\u0000${p.user}`)
-/** 🔴 이 검사의 글은 원천 댓글 10개 — 계획 10(자리 9)이라 글에 답 · 글쓴이 · 답글 자리가 다 나올 수 있다 */
+/** 🔴 이 검사의 글은 원천 댓글 10개 — 계획 10~12(자리 9~11 · 하한 10)라 글에 답 · 글쓴이 · 답글 자리가 다 나올 수 있다 */
 const C2_SOURCE = 10
-const firstPostOf = (postId: string): number | null => P.firstPostOrdinalOf(P.threadPlanOf(postId, C2_SOURCE))
+/** 이 검사의 글 공개 시각 — 자리 종류 · 모양은 시각과 무관하다(시각은 자리 목표 시각만 정한다) */
+const C2_AT = Date.parse('2026-12-17T03:00:00Z')
+const firstPostOf = (postId: string): number | null => P.firstPostOrdinalOf(P.threadPlanOf(postId, C2_SOURCE, C2_AT))
 
 type Live = { id: string; commentOrigin: string; personaId: string | null; authorId: string | null }
 const followupPost = (a: {
@@ -249,12 +252,12 @@ console.log('\n⑤ 물음 — 표본 10 · 답 줄은 계획의 첫 "글에 답"
   }
   // 첫 "글에 답" 둘 · 글쓴이 · 답글이 다 있는 계획을 고른다
   const id = Array.from({ length: 400 }, (_, i) => `c2-q-${i}`).find((x) => {
-    const kinds = P.threadPlanOf(x, C2_SOURCE).slots.map((s) => s.kind)
+    const kinds = P.threadPlanOf(x, C2_SOURCE, C2_AT).slots.map((s) => s.kind)
     return kinds.filter((k) => k === 'post').length >= 2 && kinds.includes('author') && kinds.includes('reply')
   })
   check('fixture — 글에 답 둘 · 글쓴이 · 답글 자리가 다 있는 계획을 찾았다', id !== undefined)
   if (id !== undefined) {
-    const plan = P.threadPlanOf(id, C2_SOURCE)
+    const plan = P.threadPlanOf(id, C2_SOURCE, C2_AT)
     const firstPost = P.firstPostOrdinalOf(plan)
     const Q = { title: '신생아 방온도 보통 어떻게 맞추나요?', body: '아기 낳고 처음 맞는 겨울이라 감이 안 와요' }
     const has = (post: CommentInput['post']): boolean => promptOf(inputOf(post)).system.split('\n').includes(ANSWER_QUESTION_CUE_LINE)
@@ -305,7 +308,7 @@ console.log('\n⑥ 첫 댓글 planner — 반박 0(글 1,000개 모의)')
 console.log('\n⑦ 추가 댓글 모양 — 반박은 실제 몫(7/879)만큼 · 글에 답 · 답글 자리만')
 // ─────────────────────────────────────────────────────────
 {
-  const slots = Array.from({ length: 2000 }, (_, i) => P.threadPlanOf(`c2-share-${i}`, C2_SOURCE)).flatMap((p) => p.slots)
+  const slots = Array.from({ length: 2000 }, (_, i) => P.threadPlanOf(`c2-share-${i}`, C2_SOURCE, C2_AT)).flatMap((p) => p.slots)
   const n = (kind: string | null): number => slots.filter((s) => (kind === null || s.kind === kind) && s.shape === 'rebuttal').length
   const share = n(null) / slots.length
   check(`🔴 반박 비율 0.3~1.5%(자리 ${slots.length}개 중 ${n(null)} = ${(share * 100).toFixed(2)}%)`, share >= 0.003 && share <= 0.015)
@@ -314,9 +317,9 @@ console.log('\n⑦ 추가 댓글 모양 — 반박은 실제 몫(7/879)만큼 ·
   check('몫 — 정본 자산 실측 7/879', RO.REAL_REACTION_SHARE.rebuttal === 7 / 879)
   // 추가 댓글 자리가 반박 모양을 받는다(대체 순서에는 없다)
   const reb = Array.from({ length: 2000 }, (_, i) => `c2-share-${i}`).flatMap((postId) =>
-    P.threadPlanOf(postId, C2_SOURCE).slots.filter((s) => s.kind === 'post' && s.shape === 'rebuttal').map((s) => ({ postId, s })))[0]
+    P.threadPlanOf(postId, C2_SOURCE, C2_AT).slots.filter((s) => s.kind === 'post' && s.shape === 'rebuttal').map((s) => ({ postId, s })))[0]
   const facts = (postId: string) => ({
-    postId, publishedAtMs: null, postStatus: 'PUBLISHED', authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', externalSendAllowed: true,
+    postId, publishedAtMs: C2_AT, postStatus: 'PUBLISHED', authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', externalSendAllowed: true,
     comments: [], hasOpenQueue: false, sourceComments: C2_SOURCE, memberBlocks: new Map(),
   })
   check('fixture — 반박 모양의 "글에 답" 자리를 찾았다', reb !== undefined)
@@ -330,7 +333,7 @@ console.log('\n⑦ 추가 댓글 모양 — 반박은 실제 몫(7/879)만큼 ·
       { postId: reb.postId, dedupKey: F.followupKeyOf(reb.postId, reb.s.ordinal) }).ok)
   }
   const other = Array.from({ length: 200 }, (_, i) => `c2-share-${i}`).flatMap((postId) =>
-    P.threadPlanOf(postId, C2_SOURCE).slots.filter((s) => s.kind === 'post' && s.shape === 'other').map((s) => ({ postId, s })))[0]!
+    P.threadPlanOf(postId, C2_SOURCE, C2_AT).slots.filter((s) => s.kind === 'post' && s.shape === 'other').map((s) => ({ postId, s })))[0]!
   check('🔴 대체 순서에 반박은 없다(계획이 뽑은 자리에서만)', !F.followupSeatsOf(facts(other.postId), other.s.ordinal).seats.some((x) => x.roles.includes('rebuttal')))
   // 반박을 맡지 않는 Persona — 입력이 서지 않아 다음 역할로 간다
   const forbids = buildCommentInput({ persona: { ...PERSONA, forbiddenReactionRoles: ['rebuttal'] }, post: followupPost({ postId: 'c2-fu', seat: postSeat(3) }), reactionRole: 'rebuttal', voice: VOICE, memory: { has: false, note: '' } })
@@ -340,14 +343,14 @@ console.log('\n⑦ 추가 댓글 모양 — 반박은 실제 몫(7/879)만큼 ·
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑧ 계획의 크기 · 간격 · 자리 종류 순서 — 기준 해시와 같다(리듬 P1 판 · 열린 글 소급 0)')
+console.log('\n⑧ 계획의 크기 · 시각 · 자리 종류 순서 — 기준 해시와 같다(리듬 3판 · 열린 글 소급 0)')
 // ─────────────────────────────────────────────────────────
 {
   const shape = sha(JSON.stringify(Array.from({ length: 500 }, (_, i) => {
-    const p = P.threadPlanOf(`c2-plan-${i}`, i % 25)
-    return [p.size, p.slots.map((s) => [s.kind, s.gapMs])]
+    const p = P.threadPlanOf(`c2-plan-${i}`, i % 25, C2_AT)
+    return [p.size, p.slots.map((s) => [s.kind, s.atMs - C2_AT])]
   })))
-  check('🔴 글 500개 × 원천 0~24 — 크기 · 자리 종류 · 간격이 기준 해시(리듬 P1 판)', shape === BASE.planBySource, shape)
+  check('🔴 글 500개 × 원천 0~24 — 크기 · 자리 종류 · 자리 시각이 기준 해시(리듬 3판)', shape === BASE.planBySource, shape)
 }
 
 // ─────────────────────────────────────────────────────────
