@@ -461,7 +461,7 @@ async function main(): Promise<void> {
         return { ok: true, text: '반갑습니다~ 저도 여기 온 지 얼마 안 됐어요. 자주 이야기 나눠요.', errorCode: null }
       },
       generation: { ok: true, reason: '' }, runRequestCap: COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT, attemptStore: freshAttemptStore(),
-      crisisNotify: async (holds) => { firstAlerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length } },
+      crisisNotify: async (holds) => { firstAlerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length, failed: 0 } },
     })
     const greetRows = await personaRows(greet.id)
     check('🔴 C-2 실회원 가입인사(짧은 본문) — 첫 댓글 1건이 달린다',
@@ -769,7 +769,7 @@ async function main(): Promise<void> {
     const crisis = await post(a, 120); const crisisFirst = await autoFirst(b, crisis, 100); const toCrisis = await member(crisis, 50, crisisFirst)
     await prisma.comment.update({ where: { id: toCrisis }, data: { content: '요즘은 정말 죽고 싶다는 생각만 들어요' } })
     const alerts: string[][] = []
-    const crisisNotify = async (holds: readonly { targetId: string }[]) => { alerts.push(holds.map((h) => h.targetId)); return { sent: holds.length } }
+    const crisisNotify = async (holds: readonly { targetId: string }[]) => { alerts.push(holds.map((h) => h.targetId)); return { sent: holds.length, failed: 0 } }
     const g = fakeGen()
     const reports: FollowupPhaseReport[] = []
     for (let round = 0; round < 3; round += 1) {
@@ -836,7 +836,7 @@ async function main(): Promise<void> {
     const mcFirst = await autoFirst(b, mc.id, 100); await writerSays(mc.id, mc.writerId, 50, mcFirst)
     const alerts: { lane: string; targetId: string }[] = []
     const crisisNotify = async (holds: readonly { lane: 'member-reply' | 'member-post'; targetId: string }[]) => {
-      alerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length }
+      alerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length, failed: 0 }
     }
     const g = fakeGen()
     const reports: FollowupPhaseReport[] = []
