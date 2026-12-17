@@ -49,7 +49,7 @@ if (posts.length === 0) { console.error(`${day} 글을 찾지 못했다`); proce
 const PERSONAS = Array.from({ length: 63 }, (_, i) => `P${String(i + 1).padStart(2, '0')}`)
 const dayOf = (ms: number): string => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10)
 
-/** 러너 회차 — 정본 예약표(`COMMENT_RUNNER_SLOTS`) 그대로. 글이 공개된 날과 그다음 날을 돈다 */
+/** 러너 회차 — 정본 예약표(`COMMENT_RUNNER_SLOTS` · 24시간 `COMMENT_RUNNER_MAX_GAP_MINUTES` 간격) 그대로. 글이 공개된 날과 그다음 날을 돈다 */
 function ticks(): number[] {
   const hm = (s: { hour: number; minute: number }): string => `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}`
   return [day!, dayOf(at(day!, '12:00') + 24 * 60 * MIN)].flatMap((d) => COMMENT_RUNNER_SLOTS.map((s) => at(d, hm(s))))
