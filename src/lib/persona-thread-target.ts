@@ -38,34 +38,12 @@ export const PLAN_RUNNER_TICK_MS = 20 * MIN
 export const PLAN_AUTHOR_SEATS_MAX = 3
 
 /**
- * 🔴 **실회원 글의 대화 크기(첫 댓글 포함) = 3** (2026-12-16 창업자 결정 · C-2).
- *    실회원 글에는 원천이 없다(원천 수 null 이면 첫 댓글 1뿐). 자동 글 평균(5~6)보다 적게 둔다 — 사람이 쓴 글에
- *    Persona 가 몰려 붐벼 보이지 않게. 1 이면 글쓴 회원에게 방치로 보인다.
- *    🔴 Persona · 운영자 이름 글은 이 값을 쓰지 않는다(원천 판독 그대로). 실회원 여부는 `judgePostAuthor` 하나가 정한다.
- */
-export const MEMBER_POST_THREAD_SIZE = 3
-/** 원천 판독 자리에 넣는 실회원 글 표지 — 러너 · 발행 트랜잭션이 `threadSourceForPost` 하나로 만든다 */
-export const MEMBER_POST_SOURCE = 'member-post' as const
-/** 대화 크기의 재료 — 원천 댓글 수(모르면 null) 또는 실회원 글 표지 */
-export type ThreadSource = number | null | typeof MEMBER_POST_SOURCE
-
-/**
- * 🔴 **대화 크기 재료 하나** — 작성자 유형(`judgePostAuthor(...).kind`)이 실회원이면 표지, 아니면 원천 댓글 수.
- *    생성 판정(러너)과 발행 트랜잭션이 같은 함수를 불러야 두 곳이 다른 크기에서 닫히지 않는다.
- */
-export function threadSourceForPost(authorKind: string | null, sourceComments: number | null): ThreadSource {
-  return authorKind === 'member' ? MEMBER_POST_SOURCE : sourceComments
-}
-
-/**
  * 🔴 **글당 Persona 댓글 수(첫 댓글 포함) = min(상한, round(원천 댓글 수 × K))** — 첫 댓글 1 은 늘 남는다.
- *    · 실회원 글(`MEMBER_POST_SOURCE`) → `MEMBER_POST_THREAD_SIZE`(3)
  *    · 원천 수를 모른다(null · 관측 실패 · 큐 행 없는 Persona 글) → 1(첫 댓글만). 지어내지 않는다
  *    · 원천 0 → 1(첫 댓글 보장은 따로 있는 설계다 — 원천이 조용한 글은 우리도 조용하다)
  *    · 유한한 수가 아니거나 음수(손상) → 1
  */
-export function threadSizeOf(sourceComments: ThreadSource): number {
-  if (sourceComments === MEMBER_POST_SOURCE) return MEMBER_POST_THREAD_SIZE
+export function threadSizeOf(sourceComments: number | null): number {
   if (sourceComments === null || !Number.isFinite(sourceComments) || sourceComments < 0) return 1
   return Math.max(1, Math.min(THREAD_SIZE_CAP, Math.round(sourceComments * THREAD_SOURCE_K)))
 }

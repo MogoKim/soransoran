@@ -11,7 +11,7 @@
 import { THREAD_SIZE_CAP } from '../src/lib/persona-thread-target'
 import {
   canSetTarget, judgeTargetPost, planSetTarget, planClearTarget,
-  PERSONA_COMMENTS_PER_POST_MAX,
+  MEMBER_COMMENT_LIMIT, PERSONA_COMMENTS_PER_POST_MAX,
   type TargetBlockCode, type TargetPostFacts, type SetTargetInput,
 } from '../src/lib/persona-target-rules'
 import type { CandidateStatus } from '../src/lib/persona-candidate-rules'
@@ -31,6 +31,7 @@ const SETTABLE = new Set<CandidateStatus>(['PENDING', 'APPROVED'])
 const goodPost = (): TargetPostFacts => ({
   status: 'PUBLISHED',
   personaComments: 0,
+  memberComments: 0,
 })
 
 const base = (): SetTargetInput => ({
@@ -118,13 +119,31 @@ console.log(`\n══════ ⑥ 한 글에 Persona 댓글 1~${PERSONA_COMM
   expect('0건 → 통과', has(base(), 'POST_PERSONA_COMMENTS_FULL'), false)
 }
 
-console.log('\n══════ ⑦ 목록 판정과 저장 판정이 같은 함수다')
+console.log('\n══════ ⑦ 회원 댓글 3건 이상이면 개입하지 않는다 (§8)')
+{
+  expect('상한 상수', MEMBER_COMMENT_LIMIT, 3)
+
+  const two = base()
+  two.post = { ...goodPost(), memberComments: 2 }
+  expect('2건 → 통과', has(two, 'POST_MEMBER_COMMENTS_FULL'), false)
+
+  const three = base()
+  three.post = { ...goodPost(), memberComments: 3 }
+  expect('3건 → BLOCK (경계값)', has(three, 'POST_MEMBER_COMMENTS_FULL'), true)
+
+  const many = base()
+  many.post = { ...goodPost(), memberComments: 9 }
+  expect('9건 → BLOCK', has(many, 'POST_MEMBER_COMMENTS_FULL'), true)
+}
+
+console.log('\n══════ ⑧ 목록 판정과 저장 판정이 같은 함수다')
 {
   const cases: TargetPostFacts[] = [
     goodPost(),
-    { status: 'HIDDEN', personaComments: 0 },
-    { status: 'PUBLISHED', personaComments: 1 },
-    { status: 'PUBLISHED', personaComments: PERSONA_COMMENTS_PER_POST_MAX },
+    { status: 'HIDDEN', personaComments: 0, memberComments: 0 },
+    { status: 'PUBLISHED', personaComments: 1, memberComments: 0 },
+    { status: 'PUBLISHED', personaComments: 0, memberComments: 3 },
+    { status: 'PUBLISHED', personaComments: 2, memberComments: 5 },
   ]
   const offenders: string[] = []
   for (const facts of cases) {
@@ -139,7 +158,7 @@ console.log('\n══════ ⑦ 목록 판정과 저장 판정이 같은 �
   expect(`${cases.length}개 케이스에서 목록 == 저장`, offenders.join(' / '), '')
 }
 
-console.log('\n══════ ⑧ 사유를 하나만 내고 멈추지 않는다')
+console.log('\n══════ ⑨ 사유를 하나만 내고 멈추지 않는다')
 {
   const input = base()
   input.candidate.status = 'DECLINED'
@@ -147,16 +166,17 @@ console.log('\n══════ ⑧ 사유를 하나만 내고 멈추지 않�
   input.post = {
     status: 'HIDDEN',
     personaComments: PERSONA_COMMENTS_PER_POST_MAX,
+    memberComments: 4,
   }
   const c = codes(input)
   expect(
-    '4개 사유를 한 번에 보고',
+    '5개 사유를 한 번에 보고',
     [...c].sort().join(','),
-    'ALREADY_PUBLISHED,CANDIDATE_STATUS,POST_NOT_PUBLISHED,POST_PERSONA_COMMENTS_FULL',
+    'ALREADY_PUBLISHED,CANDIDATE_STATUS,POST_MEMBER_COMMENTS_FULL,POST_NOT_PUBLISHED,POST_PERSONA_COMMENTS_FULL',
   )
 }
 
-console.log('\n══════ ⑨ 해제')
+console.log('\n══════ ⑩ 해제')
 {
   const a = planClearTarget({ status: 'PENDING', publishedCommentId: null })
   expect('PENDING → ok', a.ok, true)

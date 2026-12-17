@@ -90,7 +90,7 @@ const NOW = Date.parse('2026-09-28T03:00:00.000Z')
 const base: AutoLaneFacts = {
   stage: 'bootstrap-auto', actor: 'automation', queueStatus: 'PENDING', nowMs: NOW,
   postPublishedAtMs: NOW - 10 * 60_000, personaCommentsOnPost: 0,
-  postAuthorPersonaId: 'persona-author', candidatePersonaId: 'persona-commenter',
+  postAuthorPersonaId: 'persona-author', candidatePersonaId: 'persona-commenter', memberCommentsOnPost: 0,
 }
 const lane = (o: Partial<AutoLaneFacts>) => judgeAutoLane({ ...base, ...o })
 {
@@ -109,6 +109,9 @@ const lane = (o: Partial<AutoLaneFacts>) => judgeAutoLane({ ...base, ...o })
   check('🔴 자기 글 → 막힌다', !lane({ postAuthorPersonaId: 'persona-commenter' }).ok)
   check('🟢 사람이 쓴 글(작성 Persona 없음) → 통과', lane({ postAuthorPersonaId: null }).ok)
   check('🔴 작성 Persona 를 못 읽음 → 막힌다', !lane({ postAuthorPersonaId: undefined }).ok)
+  check('🟢 실사용자 댓글 2건 → 통과', lane({ memberCommentsOnPost: 2 }).ok)
+  check('🔴 실사용자 댓글 3건 → 끼어들지 않는다', !lane({ memberCommentsOnPost: 3 }).ok)
+  check('🔴 실사용자 댓글 수 모름 → 막힌다', !lane({ memberCommentsOnPost: null }).ok)
   check('🔴 bootstrap-review 단계 → 무인 발행 없음', !lane({ stage: 'bootstrap-review' }).ok)
   check('🔴 organic 단계 → 이 레인이 아니다', !lane({ stage: 'organic' }).ok)
   check('🔴 shadow 단계 → 막힌다', !lane({ stage: 'shadow' }).ok)
@@ -745,7 +748,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
     boardType: 'FREE', publishAtMs: publishedAtMs, category: null,
     sourceSite: null, authorPersonaCode: 'P02', authorOperatorWriterId: null, author: null,
     visibility: { status: 'PUBLISHED', isMicroSeed: false, permanentNoindex: false, indexPromotionBlocked: false },
-    comments: [], personaCodesEverOnPost: [], authorBlockedPersonaCodes: [],
+    comments: [], personaCodesEverOnPost: [],
   })
   const sourceOf = (posts: readonly SourcePost[], personas: readonly SourcePersona[]): TargetSource => ({
     posts: async () => posts,

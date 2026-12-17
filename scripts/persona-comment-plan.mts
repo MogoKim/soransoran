@@ -4,7 +4,8 @@
  *
  * 🔴 **하나의 흐름이다.** 조각들이 각자 돌지 않는다.
  *
- *    planner(대상 글 + Persona) → Persona-first 입력 → 기존 `buildPrompt` → 기존 Gate → shadow artifact
+ *    planner(대상 글 + Persona) → Persona-first 입력 → 기존 `buildPrompt`
+ *    → (선택) 기존 `callProvider` → 기존 Gate → shadow artifact
  *
  *    새 생성기를 만들지 않았다. 프롬프트 정본은 `buildPrompt`, 안전 판정 정본은
  *    `checkCommentCandidate` 이고, 이 스크립트는 그 사이를 잇기만 한다.
@@ -14,11 +15,13 @@
  *    · `shadow`  — 입력·프롬프트·Gate 까지. 🔴 **Comment/Queue DB write 0**
  *    · `release` — 이 스크립트에는 **없다.** 공개 발행 경로를 갖지 않는다
  *
- * 🔴 `--apply` 도 provider 호출도 없다. 만드는 것은 gitignored `tmp/` 의 기록뿐이다.
+ * 🔴 `--apply` 가 없다. `--call` 이 있어도 만드는 것은 후보 텍스트뿐이고
+ *    그것은 gitignored `tmp/` 에만 남는다.
  *
  * 사용법
  *   npm run persona:comment-plan                 계획과 준비도 (inspect)
  *   npm run persona:comment-plan -- --shadow     입력·프롬프트·Gate 까지 (호출 0)
+ *   npm run persona:comment-plan -- --shadow --call   🔴 실제 LLM 호출 (상한 안에서만)
  */
 import { writeFileSync, mkdirSync } from 'node:fs'
 
@@ -35,12 +38,23 @@ import { buildPromptFromInput, describeGateInput } from './lib/persona-comment-b
 import { gateInputOf, materializeTargets } from './lib/persona-comment-targets'
 import { makeDbTargetSource } from './lib/persona-comment-source-db'
 import { PRIOR_COMMENT_DIGEST_CHARS } from '../src/lib/persona-comment-context'
-import { judgeGateInputs } from '../src/lib/persona-comment-gate-report'
+import {
+  judgeGateInputs, judgeRealPostExternalCall, REAL_POST_EXTERNAL_CALL_ALLOWED,
+} from '../src/lib/persona-comment-gate-report'
 import { keyStatus, type ProviderModel } from './lib/voice-m3-provider.mjs'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 
 const WANT_SHADOW = process.argv.includes('--shadow')
-// 🔴 옛 `--call`(실회원 글로 외부 모델을 부르지 않는다) 자리 — 2026-12-16 창업자 승인 · 처리방침 5항으로 풀었다. 이 shadow 는 그대로 호출 0 이다
+/**
+ * 🔴 **실제 회원 글로는 외부 모델을 부르지 않는다 (2026-09-09).**
+ *
+ *    판정 정본은 `src/lib/persona-comment-gate-report.ts` 의
+ *    `judgeRealPostExternalCall` 이다 — 스크립트 안의 플래그는 fixture 가 볼 수 없어서
+ *    뒤집혀도 아무 검사가 깨지지 않는다. 그래서 정책을 정본으로 올렸다.
+ */
+const ASKED_CALL = process.argv.includes('--call')
+const externalCall = judgeRealPostExternalCall({ asked: ASKED_CALL })
+const WANT_CALL = externalCall.allowed
 const MODEL: ProviderModel = 'claude-haiku-4.5'
 const OUT = 'tmp/persona-comment-shadow.json'
 /** 🔴 본문 요약 길이. 원문 전문을 프롬프트로 보내지 않는다 */
@@ -57,6 +71,9 @@ const stage = readCommentStage(process.env)
 console.log('\n══ Conversation Engine shadow 파이프라인 (공개 write 0) ══\n')
 console.log(`  운영 단계  ${stage.stage} — ${stage.reason}`)
 console.log(`  이 회차    ${WANT_SHADOW ? 'shadow' : 'inspect'}`)
+if (ASKED_CALL && !WANT_CALL) {
+  console.log(`  🔴 --call 을 막았다 — ${externalCall.reason}`)
+}
 
 // ── ① rolling 창 — 🔴 레인 분류는 governor 정본이 한다 ──
 const window: CommentWindow = await (async (): Promise<CommentWindow> => {
@@ -148,7 +165,7 @@ if (reasons.size > 0) {
   for (const [code, n] of [...reasons].sort((a, b) => b[1] - a[1])) console.log(`     ${code} ${n}건`)
 }
 
-// ── ④ shadow — 🔴 입력 → 프롬프트 → Gate (호출 0) ──
+// ── ④ shadow — 🔴 입력 → 프롬프트 → (선택) 호출 → Gate ──
 type ShadowRecord = {
   postId: string
   personaCode: string
@@ -265,6 +282,7 @@ if (WANT_SHADOW) {
   mkdirSync('tmp', { recursive: true })
   writeFileSync(OUT, `${JSON.stringify({
     ranAt: now.toISOString(), mode: stage.stage,
+    externalCallAllowed: REAL_POST_EXTERNAL_CALL_ALLOWED,
     called: false, calls: 0,
     // 🔴 남은 수량과 총 상한을 이름으로 나눠 적는다 — 하나로 적어 두 뜻으로 읽혔다
     publicAllowedToday: readiness.allowance.remaining,

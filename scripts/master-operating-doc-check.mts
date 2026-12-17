@@ -1049,8 +1049,8 @@ check('provenance 전용 컬럼이 blocker 임을 적는다',
   master.includes('임의로 적용하지 않았다') && master.includes('창업자 승인이 필요한 blocker'))
 check('--apply 가 계약을 이기지 못한다고 적는다',
   master.includes('플래그가 계약을 이기지 못하게 한다'))
-check('실회원 글은 답하려고 읽을 뿐(고치지 · 보관하지 않음)이라고 release 절에도 적는다',
-  master.includes('실회원이 쓴 글에는 답하려고 읽을 뿐이다')
+check('실회원 글 외부 전송 금지를 release 절에도 적는다',
+  master.includes('실회원이 쓴 글의 원문을 외부 모델로 보내지 않는다')
   && master.includes('`slice` 를 요약이나 익명화라고 부르지 않는다'))
 check('댓글 회차를 글 발행량과 묶지 않는다고 적는다',
   master.includes('글 발행량(d1~d10)과 묶지 않는다'))

@@ -388,7 +388,7 @@ try {
       boardType: 'FREE', publishAtMs: PUBLISHED_MS, category: null,
       sourceSite: null, authorPersonaCode: 'P02', authorOperatorWriterId: null, author: null,
       visibility: { status: 'PUBLISHED', isMicroSeed: false, permanentNoindex: false, indexPromotionBlocked: false },
-      comments: [], personaCodesEverOnPost: [], authorBlockedPersonaCodes: [],
+      comments: [], personaCodesEverOnPost: [],
     }
     const personas = POOL.map((c) => persona(c))
     const source: TargetSource = {

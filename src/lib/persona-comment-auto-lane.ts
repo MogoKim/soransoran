@@ -13,7 +13,7 @@
  *      ③ 글을 쓴 Persona 는 **자기 글에** 달지 않는다 — 대화가 아니라 연출이다
  *      ④ 사람이 누르지 않은 발행은 **이 단계 · 자동 주체 · PENDING** 에서만 연다
  *
- * 🔴 **기존 규칙을 대신하지 않는다.** 댓글 관문 · 같은 Persona 두 번 · 글쓴이가 차단한 Persona ·
+ * 🔴 **기존 규칙을 대신하지 않는다.** 댓글 관문 · 실회원 댓글 3건 · 같은 Persona 두 번 ·
  *    kill switch · 레인별 총 상한 · provenance · 생활사는 `recheckBeforePublish` · `planPublish` 가
  *    **같은 트랜잭션 안에서** 그대로 본다. 이 파일은 그 위에 넷을 더할 뿐 하나도 빼지 않는다.
  */
@@ -21,6 +21,7 @@
 import type { BudgetLimits } from './llm-ledger'
 import type { CommentStage } from './persona-comment-stage'
 import type { RuntimeStage } from './scale-profile'
+import { MEMBER_COMMENT_LIMIT_ON_PUBLISH } from './persona-comment-queue'
 import type { SupportedThinkingLevel } from './provider-thinking-contract'
 import { THREAD_DEADLINE_MS } from './persona-thread-target'
 
@@ -73,6 +74,8 @@ export type AutoLaneFacts = {
   postAuthorPersonaId: string | null | undefined
   /** 댓글을 쓸 Persona 의 id */
   candidatePersonaId: string
+  /** 그 글의 살아 있는 실사용자 댓글 수. 모르면 null */
+  memberCommentsOnPost: number | null
 }
 
 export type AutoLaneVerdict = { ok: boolean; blockers: string[] }
@@ -120,6 +123,13 @@ export function judgeAutoLane(f: AutoLaneFacts): AutoLaneVerdict {
     blockers.push('글 작성 Persona 를 읽지 못했다(fail-closed)')
   } else if (f.postAuthorPersonaId !== null && f.postAuthorPersonaId === f.candidatePersonaId) {
     blockers.push('🔴 글을 쓴 Persona 가 자기 글에 댓글을 달려 한다')
+  }
+
+  // 실사용자 대화 — 트랜잭션 재검사도 보지만, 이 레인의 계약으로도 못박는다
+  if (!isCount(f.memberCommentsOnPost)) {
+    blockers.push('실사용자 댓글 수를 읽지 못했다(fail-closed)')
+  } else if (f.memberCommentsOnPost >= MEMBER_COMMENT_LIMIT_ON_PUBLISH) {
+    blockers.push(`실사용자 댓글이 ${f.memberCommentsOnPost}건이다 — 끼어들지 않는다`)
   }
   return { ok: blockers.length === 0, blockers }
 }
