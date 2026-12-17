@@ -728,8 +728,13 @@ async function main(): Promise<void> {
       `${r.outcome} · ${r.lines.join(' / ')}`)
     // 🔴 (나) 원천 관측이 다시 읽히는 글(계획 6)은 추가 자리가 다시 생긴다 — 같은 판독으로 GO
     await reSource(FU_SOURCE_COMMENTS)
-    await ageAll(pid, 20)
-    const r2 = await phase(g.gen)
+    // 다음 자리의 목표 시각(계획 6 의 4번 자리)까지 회차를 잇는다 — 한 회차에 한 글에는 최대 한 건이다
+    let r2 = await phase(g.gen)
+    for (let round = 0; round < 24 && (await personaRows(pid)).length === before.length
+      && !r2.lines.some((l) => l.includes('계획보다 Persona 댓글이 많은')); round += 1) {
+      await ageAll(pid, 20)
+      r2 = await phase(g.gen)
+    }
     const grown = await personaRows(pid)
     check('🟢 (나) 새 계획이 크면 추가 자리 — 한 건 더 발행 · 계획 넘음 줄 없음',
       grown.length === before.length + 1 && !r2.lines.some((l) => l.includes('계획보다 Persona 댓글이 많은')),
