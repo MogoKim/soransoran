@@ -195,6 +195,8 @@ async function runPass(prisma: PrismaClient, now: Date, pass: number, proof: Lea
       runRequestCap: budget.limits.runRequestCap ?? 0,
       // 🔴 같은 글 첫 댓글 window(대화 마감 8시간) 안에서 이미 보낸 조합을 다시 보내지 않는다 — lease 증명에서 만든 로컬 저장소
       attemptStore: attemptStoreInLease(proof),
+      // 🔴 위기 신호가 든 실회원 글에 첫 댓글을 열지 않으면 창업자 알림 — 추가 댓글 단계와 같은 상태 파일(같은 글 한 번) · 운영 회차만
+      ...(LIVE ? { crisisNotify: makeCrisisNotify(join(commentLoopLedgerDir(), CRISIS_ALERT_STATE_FILE)) } : {}),
       ...(followupPhase === undefined ? {} : { followupPhase }),
     })
 

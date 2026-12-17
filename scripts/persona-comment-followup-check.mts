@@ -33,7 +33,7 @@ import { runPaidCountOf } from '../src/lib/llm-ledger'
 import type { AttemptEntry } from '../src/lib/persona-comment-attempt-policy'
 import { PLAN_MIN_GAP_MS, planSlotAt, threadPlanOf, unitOf, type ThreadPlan } from '../src/lib/persona-thread-plan'
 import {
-  PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS, THREAD_SIZE_CAP, threadSizeOf,
+  MEMBER_POST_SOURCE, PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS, THREAD_SIZE_CAP, threadSizeOf, type ThreadSource,
 } from '../src/lib/persona-thread-target'
 import {
   FOLLOWUP_LANE_ACTIVITY_DECIDED_BY, FOLLOWUP_LANE_DECIDED_BY, commentProvenanceOf, judgeConversationAudit,
@@ -82,7 +82,7 @@ type FxComment = {
 }
 type FxScenario = {
   name: string; nowMin: number
-  post: { autoManaged?: boolean; hasOpenQueue?: boolean; author?: string; blocks?: Record<string, string[]> }
+  post: { externalSend?: boolean; hasOpenQueue?: boolean; author?: string | null; writer?: string; blocks?: Record<string, string[]> }
   comments: FxComment[]
   expect: { verdict: string; ordinal?: number; targetKind?: 'post' | 'reply'; targetId?: string; reasonIncludes?: string }
 }
@@ -101,10 +101,12 @@ const rowOf = (postId: string, c: FxComment): FollowupModule.FollowupCommentRow 
  *    계획 크기는 이것 하나로 정해진다(`threadSizeOf`). 다른 크기가 필요한 시나리오는 셋째 인자로 준다
  */
 const FX_SOURCE_COMMENTS = 10
-const factsOf = (postId: string, s: Pick<FxScenario, 'post' | 'comments'>, sourceComments: number | null = FX_SOURCE_COMMENTS): FollowupModule.FollowupPostFacts => ({
+const factsOf = (postId: string, s: Pick<FxScenario, 'post' | 'comments'>, sourceComments: ThreadSource = FX_SOURCE_COMMENTS): FollowupModule.FollowupPostFacts => ({
   postId, publishedAtMs: T0, postStatus: 'PUBLISHED',
-  authorPersonaId: s.post.author ?? 'pA',
-  autoManagedPost: s.post.autoManaged ?? true,
+  // author: null = 실회원 글(C-2) · writer = 글쓴 회원(실회원 글이면 그 회원 · 아니면 Persona 의 사용자)
+  authorPersonaId: s.post.author === undefined ? 'pA' : s.post.author,
+  postAuthorId: s.post.writer ?? 'u-writer',
+  externalSendAllowed: s.post.externalSend ?? true,
   memberBlocks: new Map(Object.entries(s.post.blocks ?? {}).map(([m, ps]) => [m, new Set(ps)])),
   comments: s.comments.map((c) => rowOf(postId, c)),
   hasOpenQueue: s.post.hasOpenQueue ?? false,
@@ -296,7 +298,7 @@ function simulate(opts: {
     const ready: { postId: string; go: Extract<FollowupModule.FollowupPostVerdict, { verdict: 'GO' }> }[] = []
     for (const [postId, rows] of perPost) {
       const v = M.judgeFollowupPost({
-        postId, publishedAtMs: P0, postStatus: 'PUBLISHED', authorPersonaId: author.get(postId)!, autoManagedPost: true, memberBlocks: new Map(),
+        postId, publishedAtMs: P0, postStatus: 'PUBLISHED', authorPersonaId: author.get(postId)!, postAuthorId: `u-${author.get(postId)!}`, externalSendAllowed: true, memberBlocks: new Map(),
         comments: rows, hasOpenQueue: false, sourceComments: sourceOf(postId),
       }, nowMs)
       if (v.verdict === 'GO') ready.push({ postId, go: v })
@@ -1773,6 +1775,19 @@ const normalizeDiffers = (a: string, b: string): boolean => {
   check('⑱ 🔴 러너 — 관측 줄은 분기 없이 늘 찍는다(답 자리 · 적재 · 위기로 안 엶)',
     runSrc18.includes('\n  lines.push(`실회원 답 자리 ${peopleSeatsSeen} · 적재 ${peopleEnqueued} · 위기로 안 엶 ${crisisHolds.length}`)')
     && runSrc18.includes('if (p.go.target.kind === \'reply\' && peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 1'))
+  // 🔴 실회원 글(C-2 · 2026-12-16) — 위기 신호 글은 판정 전에 통째로 뺀다 · 관측 줄 · 같은 알림 경로
+  const crisisAt = runSrc18.indexOf('      const crisis = memberPostCrisisOf(src)\n')
+  check('⑱ 🔴 러너 — 위기 신호가 든 실회원 글은 판정(`judgeFollowupPost`) 전에 빼고 넘어간다(추가 댓글 · 답 모두 0)',
+    crisisAt > 0 && crisisAt < runSrc18.indexOf('    const v = judgeFollowupPost(f, nowMs)')
+    && runSrc18.includes("        postCrisisHolds.push({ lane: 'member-post', postId: p.id, targetId: p.id, note: crisis })\n        continue\n"))
+  check('⑱ 🔴 러너 — 실회원 글 관측 줄은 분기 없이 늘 찍는다 · 적재를 센다 · 알림은 답 자리와 같은 주입으로',
+    runSrc18.includes('\n  lines.push(`추가 댓글 · 실회원 글 대상 ${memberPostsSeen} · 적재 ${memberPostEnqueued} · 위기로 안 엶 ${postCrisisHolds.length}`)')
+    && runSrc18.includes('      if (memberPostIds.has(input.post.id)) memberPostEnqueued += 1\n')
+    && runSrc18.includes('await deps.crisisNotify(allCrisisHolds)'))
+  const loopLib = readFileSync(join(here, 'lib/persona-comment-loop.mts'), 'utf-8')
+  check('⑱ 🔴 첫 댓글 회차 — 실회원 글 관측 줄을 늘 찍고 위기 글은 같은 알림 주입으로 보낸다',
+    loopLib.includes('\n  lines.push(memberLine)\n') && loopLib.includes("lane: 'member-post' as const")
+    && readFileSync(join(here, 'persona-comment-loop.mts'), 'utf-8').split('crisisNotify: makeCrisisNotify(join(commentLoopLedgerDir(), CRISIS_ALERT_STATE_FILE))').length - 1 === 2)
   check('⑱ 🔴 러너 후보 조회 — Persona 글에 바로 단 실사용자 말이 마감 안이면 글 마감이 지나도 다시 읽는다',
     runSrc18.includes("{ personaId: { not: null }, comments: { some: {\n          commentOrigin: { in: ['MEMBER', 'GUEST'] }, isDeleted: false, createdAt: { gte: since, lte: now }, parentId: null,"))
   check('⑱ 🔴 정기 회차 진입점이 위기 알림을 운영 회차에만 준다',
@@ -1792,8 +1807,87 @@ const normalizeDiffers = (a: string, b: string): boolean => {
     const r4 = await notify([hold])
     check('⑱ 🔴 위기 알림 — 같은 대상은 한 번(회차마다 다시 보내지 않는다) · 새 대상만 · 이틀 지나면 기록을 지운다',
       r1.sent === 1 && r2.sent === 0 && r3.sent === 1 && r4.sent === 1 && sent.length === 3, JSON.stringify([r1, r2, r3, r4]))
+    // 🔴 닿지 않은 전송은 「보냈다」로 적지 않는다 — 다음 회차가 다시 보낸다(전송 전에 적으면 알림 0 인데 이틀 조용하다)
+    let reach: 'down' | 'throw' | 'ok' = 'down'
+    let tries = 0
+    const flaky = makeCrisisNotify(join(dir, 'state-flaky.json'), async () => {
+      tries += 1
+      if (reach === 'throw') throw new Error('network')
+      return { sent: reach === 'ok' }
+    }, () => clock)
+    const f1 = await flaky([hold])
+    reach = 'throw'
+    const f2 = await flaky([hold])
+    reach = 'ok'
+    const f3 = await flaky([hold])
+    const f4 = await flaky([hold])
+    check('⑱ 🔴 위기 알림 — 닿지 않으면(미설정 · 타임아웃 · throw) 기록하지 않고 다음 회차가 다시 보낸다 · 닿은 뒤엔 한 번',
+      f1.sent === 0 && f1.failed === 1 && f2.sent === 0 && f2.failed === 1 && f3.sent === 1 && f3.failed === 0 && f4.sent === 0 && f4.failed === 0 && tries === 3,
+      JSON.stringify([f1, f2, f3, f4, tries]))
     check('⑱ 🔴 위기 알림 — 원문 0 · 「창업자가 지금 할 일」 한 줄', sent.every((x) => !x.includes('죽고') && x.includes('창업자가 지금 할 일')))
   } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+// ═════════ ⑲ 실회원 글(C-2 · 2026-12-14) — 같은 엔진이 실회원 글에도 잇는다 · 글쓴이가 차단한 Persona 는 그 글에 가지 않는다 ═════════
+{
+  const first: FxComment = { id: 'c1', atMin: 10, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }
+  // 🔴 실회원 글의 대화 크기 재료는 표지(크기 3) — 러너 · 발행 트랜잭션이 `threadSourceForPost` 로 만든다
+  const memberPost = (comments: FxComment[], blocks: Record<string, string[]> = {}) =>
+    factsOf(FX_POST, { post: { author: null, writer: 'uW', blocks }, comments }, MEMBER_POST_SOURCE)
+  const at = (min: number) => T0 + min * MIN
+  const label = (s: FollowupModule.FollowupSeat) =>
+    `${s.target.kind === 'reply' ? s.target.commentId : 'post'}/${s.speaker.kind}${s.speaker.kind === 'other' ? '' : `:${s.speaker.personaId}`}`
+  const go = M.judgeFollowupPost(memberPost([first]), at(200))
+  check('⑲ 🔴 실회원 글에도 계획의 자리가 선다(Persona 글 한정을 지웠다)', go.verdict === 'GO', `${go.verdict} · ${go.reason}`)
+  check('⑲ 실회원 글에는 글쓴이(author) 자리가 없다',
+    go.verdict === 'GO' && go.seats.every((s) => s.speaker.kind !== 'author'), go.verdict === 'GO' ? go.seats.map(label).join(',') : go.verdict)
+  const many = M.judgeFollowupPost(memberPost([first,
+    ...['m1', 'm2', 'm3'].map((id, i): FxComment => ({ id, atMin: 20 + i, origin: 'MEMBER', member: `u-${id}` }))]), at(200))
+  check('⑲ 🔴 실회원 댓글 3건 달린 실회원 글에도 계획의 자리는 선다', many.verdict === 'GO', `${many.verdict} · ${many.reason}`)
+  // 🔴 실회원 글 크기 3(2026-12-16 창업자 결정) — Persona 댓글 2건이면 한 자리 더 · 3건이면 계획이 닫힌다
+  const p2: FxComment = { id: 'c2', atMin: 30, origin: 'PERSONA', persona: 'pC', provenance: 'followup' }
+  const p3: FxComment = { id: 'c3', atMin: 50, origin: 'PERSONA', persona: 'pD', provenance: 'followup' }
+  const two = M.judgeFollowupPost(memberPost([first, p2]), at(470))
+  const three = M.judgeFollowupPost(memberPost([first, p2, p3]), at(470))
+  check('⑲ 🔴 실회원 글 대화 크기 3 — Persona 2건이면 자리가 서고 3건이면 더 열지 않는다',
+    two.verdict === 'GO' && three.verdict !== 'GO', `${two.verdict} · ${two.reason} / ${three.verdict} · ${three.reason}`)
+
+  const blocked = M.judgeFollowupPost(memberPost([first], { uW: ['pB'] }), at(200))
+  check('⑲ 🔴 글쓴 회원이 차단한 Persona 는 제외 목록에 든다',
+    blocked.verdict === 'GO' && blocked.excludePersonaIds.includes('pB'), blocked.verdict === 'GO' ? blocked.excludePersonaIds.join(',') : blocked.verdict)
+  // 다시 답글 자리 — pC 가 pB 의 첫 댓글에 답했다 → 계획의 답글 자리는 pB 가 다시 답하는 자리다
+  const c1Reply: FxComment = { id: 'a1', atMin: 40, parent: 'c1', origin: 'PERSONA', persona: 'pC', provenance: 'followup' }
+  const backSeats = (blocks: Record<string, string[]>) => M.followupSeatsOf(memberPost([first, c1Reply], blocks), 3).seats.map(label).join(',')
+  check('⑲ 대조 — 차단이 없으면 pB 가 다시 답하는 자리가 선다', backSeats({}).includes('a1/returning:pB'), backSeats({}))
+  check('⑲ 🔴 글쓴 회원이 차단한 Persona 는 다시 답글 자리에도 서지 않는다',
+    !backSeats({ uW: ['pB'] }).includes('returning:pB'), backSeats({ uW: ['pB'] }))
+  const toFirst: FxComment = { id: 'm1', atMin: 60, parent: 'c1', origin: 'MEMBER', member: 'uW' }
+  const seats = (blocks: Record<string, string[]>) => M.peopleSeatsOf(memberPost([first, toFirst], blocks), at(80)).map(label).join(',')
+  check('⑲ 글쓴 회원이 Persona 댓글에 단 답 → 그 Persona 가 답한다', seats({}) === 'm1/returning:pB', seats({}))
+  check('⑲ 🔴 글쓴 회원이 그 Persona 를 차단했다 → 답하지 않는다', seats({ uW: ['pB'] }) === '', seats({ uW: ['pB'] }))
+  const otherToFirst: FxComment = { id: 'm2', atMin: 60, parent: 'c1', origin: 'MEMBER', member: 'uOther' }
+  const otherSeats = (blocks: Record<string, string[]>) => M.peopleSeatsOf(memberPost([first, otherToFirst], blocks), at(80)).map(label).join(',')
+  check('⑲ 🔴 글쓴 회원이 차단한 Persona 는 다른 회원의 말에도 그 글에서 답하지 않는다',
+    otherSeats({}) === 'm2/returning:pB' && otherSeats({ uW: ['pB'] }) === '', `${otherSeats({})} / ${otherSeats({ uW: ['pB'] })}`)
+  check('⑲ 차단은 글쓴 회원 · 그 Persona 에만 닿는다', seats({ uW: ['pZ'], uOther: ['pB'] }) === 'm1/returning:pB', seats({ uW: ['pZ'], uOther: ['pB'] }))
+
+  // 발행 트랜잭션 — 같은 함수로 다시 본다 · 그 사이 글쓴이가 차단했으면 막는다
+  const pick = go.verdict === 'GO' ? go.seats.find((s) => s.speaker.kind === 'other') : undefined
+  if (go.verdict === 'GO' && pick !== undefined) {
+    const seatGo = M.followupGoForSeat(go, pick)
+    const post = memberPost([first])
+    const txFacts: FollowupModule.FollowupPublishFacts = {
+      switch: { enabled: true, reason: 'on' }, commentStage: 'bootstrap-auto', actor: 'automation', queueStatus: 'PENDING',
+      dedupKey: seatGo.key, editDiff: M.followupEditDiffOf(M.stampOf(FX_POST, seatGo)), post, candidatePersonaId: 'pC', otherOpenQueue: false,
+      profile: fx.profiles.approved, runtimeStage: 'd10', followupsTodayInTx: 0, personaFollowupsTodayInTx: 0, nowMs: at(210),
+    }
+    const ok = M.judgeFollowupPublish(txFacts)
+    check('⑲ 🔴 발행 — 실회원 글의 추가 댓글(다른 사람 자리) → 발행', ok.ok, ok.blockers.join(' | '))
+    const late = M.judgeFollowupPublish({ ...txFacts, post: { ...post, memberBlocks: new Map([['uW', new Set(['pC'])]]) } })
+    check('⑲ 🔴 발행 — 그 사이 글쓴 회원이 그 Persona 를 차단했다 → 막음', !late.ok && late.blockers.some((b) => b.includes('글쓴이가 차단')), late.blockers.join(' | '))
+    const ext = M.judgeFollowupPublish({ ...txFacts, post: { ...post, externalSendAllowed: false } })
+    check('⑲ 🔴 발행 — 외부로 보내지 않는 글이면 막음', !ext.ok, ext.blockers.join(' | '))
+  } else check('⑲ 🔴 발행 시험의 GO(다른 사람 자리)', false, go.verdict === 'GO' ? go.seats.map(label).join(',') : `${go.verdict} · ${go.reason}`)
 }
 
 for (const l of lines) console.log(l)

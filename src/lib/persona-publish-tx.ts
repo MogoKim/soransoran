@@ -28,8 +28,11 @@ import {
 } from './stage-evidence'
 import { decisionStageEnv } from './scale-runtime'
 import { readMemberBlockedPersonas } from './persona-member-block'
+import { judgePostAuthor } from './persona-comment-release'
+import { pickPostVisibility, POST_VISIBILITY_SELECT } from './post-visibility'
 import { OPEN_STATUSES } from './persona-comment-queue'
 import { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } from './persona-thread-source'
+import { threadSourceForPost } from './persona-thread-target'
 
 /**
  * 후보 발행 트랜잭션 — 🔴 실제 write 가 일어나는 유일한 함수
@@ -166,7 +169,7 @@ export async function publishCandidateTx(
      *    옮긴다 — 승인과 발행 사이의 틈을 만들지 않는다(틈이 있으면 APPROVED 로 남은 행을
      *    나중에 누가 60분 뒤에 발행할 수 있다).
      *
-     *    🔴 기존 재검사(댓글 관문 · 실회원 댓글 3건 · 같은 Persona · kill switch · 레인별 총 상한 ·
+     *    🔴 기존 재검사(댓글 관문 · 글쓴 회원의 차단 · 같은 Persona · kill switch · 레인별 총 상한 ·
      *       provenance · 생활사 · cap)는 **하나도 빠지지 않고** 그대로 돈다. 그 위에
      *       `judgeAutoLane`(대화 마감 8시간 · 글당 1건 · 자기 글 · 단계·주체·상태)이 더해진다.
      *    🔴 `manual-admin` 과 함께 쓸 수 없다 — 사람 발행은 이 레인이 아니다.
@@ -238,9 +241,15 @@ export async function publishCandidateTx(
             where: { id: row.targetPostId },
             // 🔴 생활사 판정은 본문을 읽어야 한다
             select: {
-              id: true, status: true, boardType: true, title: true, content: true,
+              id: true, boardType: true, title: true, content: true,
               // 🔴 무인 레인의 대화 마감 창 · 자기 글 판정 재료 (`publishAt ?? createdAt` 이 공개 시각이다)
               publishAt: true, createdAt: true, personaId: true,
+              // 🔴 글쓴이 — 차단 확인(C-2) · 추가 댓글의 작성자 유형 판정(`judgePostAuthor` · 러너와 같은 정본)
+              authorId: true, source: true, operatorWriterId: true,
+              // 🔴 글 상태(`status`)도 이 정본 select 가 읽는다
+              ...POST_VISIBILITY_SELECT,
+              persona: { select: { code: true } },
+              author: { select: { providerId: true, isAdmin: true, _count: { select: { accounts: true } } } },
             },
           })
         : null
@@ -281,7 +290,7 @@ export async function publishCandidateTx(
        */
       const commentWindowStart = new Date(now.getTime() - RATIO_WINDOW_DAYS * 86_400_000)
       const [
-        windowRows, personaUser, memberCommentsOnPost, publishedTodayInTx,
+        windowRows, personaUser, postAuthorBlocks, publishedTodayInTx,
         personaPriorTexts, bootstrapUsedTotal,
       ] = await Promise.all([
         tx.comment.findMany({
@@ -293,12 +302,8 @@ export async function publishCandidateTx(
           // 🔴 실회원 판별 정본이 요구하는 두 값을 **모두** 넣는다
           select: { providerId: true, _count: { select: { accounts: true } } },
         }),
-        row.targetPostId === null ? Promise.resolve(0) : tx.comment.count({
-          where: {
-            postId: row.targetPostId, isDeleted: false, personaId: null,
-            commentOrigin: { in: ['MEMBER', 'GUEST'] },
-          },
-        }),
+        // 🔴 글쓴이가 차단한 Persona — 러너 · 대상 원천과 같은 조회(`readMemberBlockedPersonas`)
+        post === null ? Promise.resolve(null) : readMemberBlockedPersonas(tx, [post.authorId], 'id'),
         // 🔴 이 트랜잭션 안에서 다시 센다 — 밖에서 센 값은 다른 후보의 발행을 모른다
         tx.comment.count({
           where: {
@@ -370,7 +375,6 @@ export async function publishCandidateTx(
           personaCommentsOnPost: row.targetPostId === null ? null : personaCommentsOnPost,
           postAuthorPersonaId: post === null ? undefined : post.personaId,
           candidatePersonaId: row.persona.id,
-          memberCommentsOnPost: row.targetPostId === null ? null : memberCommentsOnPost,
         })
         if (!lane.ok) {
           return {
@@ -422,8 +426,8 @@ export async function publishCandidateTx(
           tx.originalPostApprovalQueue.findMany({ where: threadSourceQueueWhereOf([post.id]), select: THREAD_SOURCE_QUEUE_SELECT }),
         ])
         const reported = new Set(reports.map((r) => r.commentId))
-        // 🔴 실회원이 차단한 Persona — 생성 판정(러너)과 같은 조회
-        const memberBlocks = await readMemberBlockedPersonas(tx, rows.flatMap((c) => c.commentOrigin === 'MEMBER' && c.authorId !== null ? [c.authorId] : []))
+        // 🔴 글쓴이 · 실회원 댓글 쓴 이가 차단한 Persona — 생성 판정(러너)과 같은 조회
+        const memberBlocks = await readMemberBlockedPersonas(tx, [post.authorId, ...rows.flatMap((c) => c.commentOrigin === 'MEMBER' && c.authorId !== null ? [c.authorId] : [])], 'id')
         const postPublishedAtMs = (post.publishAt ?? post.createdAt).getTime()
         const comments: FollowupCommentRow[] = rows.map((c) => ({
           ...c,
@@ -441,6 +445,11 @@ export async function publishCandidateTx(
         }))
         // 🔴 그날 단계는 consumer 가 넣은 결정 env 로만 — 러너·트랜잭션은 결정 표를 직접 읽지 않는다(두 번째 판독 금지)
         const runtimeStage = followupStageOf(decisionStageEnv(process.env), now).stage
+        const postAuthor = judgePostAuthor({
+          authorPersonaCode: post.persona?.code ?? null, authorOperatorWriterId: post.operatorWriterId, source: post.source,
+          authorRealMember: { accountCount: post.author._count.accounts, providerId: post.author.providerId },
+          authorIsAdmin: post.author.isAdmin, visibility: pickPostVisibility(post),
+        })
         const fu = judgeFollowupPublish({
           switch: readFollowupSwitch(process.env),
           commentStage: stage.stage,
@@ -450,11 +459,12 @@ export async function publishCandidateTx(
           editDiff: row.editDiff,
           post: {
             postId: post.id, publishedAtMs: postPublishedAtMs, postStatus: post.status,
-            authorPersonaId: post.personaId, memberBlocks,
-            // 🔴 Persona 가 쓴 글만 관리형이다 — 실회원·운영자 글에는 잇지 않는다
-            autoManagedPost: post.personaId !== null,
+            authorPersonaId: post.personaId, postAuthorId: post.authorId, memberBlocks,
+            // 🔴 작성자 유형은 러너와 같은 정본(`judgePostAuthor`) — 외부 원문 · 운영자 · 불명 글에는 잇지 않는다
+            externalSendAllowed: postAuthor.externalSendAllowed,
             comments, hasOpenQueue: false,
-            sourceComments: sourceCommentCountOf(threadSourceByPost(sourceRows).get(post.id) ?? null),
+            // 🔴 대화 크기 재료 — 러너와 같은 함수(`threadSourceForPost`) · 실회원 글은 크기 3
+            sourceComments: threadSourceForPost(postAuthor.kind, sourceCommentCountOf(threadSourceByPost(sourceRows).get(post.id) ?? null)),
           },
           candidatePersonaId: row.persona.id,
           otherOpenQueue: otherOpen > 0,
@@ -503,7 +513,7 @@ export async function publishCandidateTx(
         personaCommentsOnPost,
         personaAlreadyOnPost,
         personaRepeatAllowed: followupPersonaRepeatAllowed,
-        memberCommentsOnPost,
+        personaBlockedByPostAuthor: post === null || postAuthorBlocks === null ? null : postAuthorBlocks.get(post.authorId)?.has(row.persona.id) === true,
         // 🔴 **총 상한**을 넘긴다. 남은 수량은 트랜잭션이 사용량으로 다시 뺀다.
         // 🔴 첫 댓글과 추가 댓글은 서로 다른 예산이다. 첫 댓글 · 사람 수동은 bootstrap 예산(남은 자리 · `commentReadiness`),
         // 추가 댓글은 profile 잔량을 공통 재검사의 총 상한 모양(오늘 사용 + 잔량)으로 바꿔 넘긴다. 잔량을 모르면 NaN(재검사가 막는다).

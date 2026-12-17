@@ -377,8 +377,8 @@ try {
     const runSrc = readFileSync(join(here, 'lib/persona-comment-followup-run.mts'), 'utf-8')
     check('I 🔴 run 은 실회원 판정을 정본 `judgeRealMember` 로 한다(재선정이 바꾸지 않는다)',
       runSrc.includes('realMember: judgeRealMember({ accountCount: pe.user?.accountCount ?? null, providerId: pe.user?.providerId ?? null }).real'))
-    check('I 🔴 run 은 글쓴이 실회원 · 외부 원문 판정(`judgePostAuthor` · externalSendAllowed)을 그대로 쓴다',
-      runSrc.includes('autoManagedPost: author === null ? null : author.externalSendAllowed'))
+    check('I 🔴 run 은 작성자 유형 정본(`judgePostAuthor` · externalSendAllowed)을 그대로 쓴다',
+      runSrc.includes('externalSendAllowed: author === null ? null : author.externalSendAllowed'))
     check('I 🔴 run 생성 경로는 실제 회원 댓글 · 글을 고치지 않는다(update · delete 0)',
       !/prisma\.(comment|post)\.(update|updateMany|delete|deleteMany|upsert)\(/.test(runSrc))
   }

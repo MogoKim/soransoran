@@ -40,7 +40,8 @@ import { judgeGateInputs } from '../../src/lib/persona-comment-gate-report'
 import { postPersonaKeyOf } from '../../src/lib/persona-comment-attempt-policy'
 import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore, type PersonaCapState } from '../../src/lib/persona-cap-usage'
-import type { PostAuthorFacts } from '../../src/lib/persona-comment-release'
+import { judgePostAuthor, type PostAuthorFacts } from '../../src/lib/persona-comment-release'
+import { judgeCrisisSignal } from '../../src/lib/micro-seed-safety-signals'
 import { describeGateInput, toGateInput } from './persona-comment-bridge'
 import type { PipelineTarget } from './persona-comment-pipeline'
 import type { CandidateInput } from './persona-comment-candidate.mjs'
@@ -74,6 +75,56 @@ export type SourcePost = {
    * 삭제는 화면의 빈자리는 돌려주지만 같은 Persona의 발화 자격은 돌려주지 않는다.
    */
   personaCodesEverOnPost: readonly string[]
+  /** 🔴 이 글을 쓴 계정이 차단한 Persona 코드(`readMemberBlockedPersonas`) — 그 Persona 는 이 글에 가지 않는다(C-2) */
+  authorBlockedPersonaCodes: readonly string[]
+}
+
+/** 🔴 작성자 유형 판정 재료 — 첫 댓글 대상 · 추가 댓글 러너가 같은 모양으로 `judgePostAuthor` 에 넘긴다 */
+export function postAuthorFactsOf(p: SourcePost): PostAuthorFacts {
+  return {
+    authorPersonaCode: p.authorPersonaCode,
+    authorOperatorWriterId: p.authorOperatorWriterId,
+    source: p.source,
+    authorRealMember: p.author === null ? null : { accountCount: p.author.accountCount, providerId: p.author.providerId },
+    authorIsAdmin: p.author?.isAdmin ?? null,
+    visibility: p.visibility,
+  }
+}
+
+/**
+ * 🔴 **실회원 글의 위기 신호** (2026-12-16 창업자 결정 · C-2) — 실회원 글(`judgePostAuthor` 의 member)만 제목·본문을
+ *    정본 `judgeCrisisSignal` 에 넣는다. 걸리면 갈래 메모, 아니면 null. 첫 댓글(planner `POST_MEMBER_CRISIS`)과
+ *    추가 댓글 러너가 같은 함수로 유료 호출 전에 뺀다. 자동 · Persona · 운영자 글은 이 판정 밖이다(기존 그대로).
+ */
+export function memberPostCrisisOf(p: SourcePost): string | null {
+  if (judgePostAuthor(postAuthorFactsOf(p)).kind !== 'member') return null
+  return judgeCrisisSignal({ title: p.title, body: postContentToText(p.content) })?.note ?? null
+}
+
+/**
+ * 🔴 **planner 가 보는 글 하나** — 첫 댓글 대상(`materializeTargets`)과 추가 댓글 러너의 첫 댓글 양보 수
+ *    (`pendingFirstComments`)가 같은 함수로 만든다. 두 벌이면 planner 가 빼는 글을 양보 수가 세어 추가 댓글을 굶긴다.
+ */
+export function plannerPostOf(p: SourcePost, openQueuePersonaCodes: readonly string[]): PlannerPost {
+  const memberPost = judgePostAuthor(postAuthorFactsOf(p)).kind === 'member'
+  return {
+    id: p.id,
+    status: p.visibility.status,
+    authorPersonaCode: p.authorPersonaCode,
+    memberComments: p.comments.filter((c) => c.origin === 'MEMBER' || c.origin === 'GUEST').length,
+    personaComments: p.comments.filter((c) => c.origin === 'PERSONA').length,
+    personaCodesOnPost: p.personaCodesEverOnPost,
+    openQueuePersonaCodes,
+    authorBlockedPersonaCodes: p.authorBlockedPersonaCodes,
+    publishedAtMs: p.publishAtMs,
+    // 🔴 가입인사는 대화를 여는 자리가 아니다 — 실회원의 가입인사는 연다(2026-12-16 창업자 결정 · 첫 인사가 무응답으로 끝나지 않게)
+    onHold: p.category === '가입인사' && !memberPost,
+    // 🔴 운영자 직접 글은 다른 레인이다 — 자동 배정이 이 글을 보지 않는다
+    operatorWritten: p.authorOperatorWriterId !== null,
+    memberCrisis: memberPostCrisisOf(p),
+    title: p.title,
+    body: p.content,
+  }
 }
 
 export type SourcePersona = BuildPersona & {
@@ -217,6 +268,11 @@ export type MaterializeResult = {
   providerAllowed: boolean
   /** 🔴 편중 방지 근거 — **못 읽었으면 `null`**. `{}` 로 위장하지 않는다 */
   recentRoleCounts: Readonly<Record<string, number>> | null
+  /**
+   * 🔴 실회원 글(2026-12-16 판정 C-2 조건 g · 0 이어도 센다) — 이번 원천에 든 실회원 글 id ·
+   *    그중 위기 신호로 첫 댓글을 열지 않은 글(`memberPostCrisisOf` · planner `POST_MEMBER_CRISIS`)
+   */
+  memberPosts: { ids: readonly string[]; crisis: readonly { postId: string; note: string }[] }
   counts: {
     posts: number
     postsWithNoComments: number
@@ -358,22 +414,7 @@ export async function materializeTargets(args: {
     )
   }
 
-  const plannerPosts: PlannerPost[] = posts.map((p) => ({
-    id: p.id,
-    status: p.visibility.status,
-    authorPersonaCode: p.authorPersonaCode,
-    memberComments: p.comments.filter((c) => c.origin === 'MEMBER' || c.origin === 'GUEST').length,
-    personaComments: p.comments.filter((c) => c.origin === 'PERSONA').length,
-    personaCodesOnPost: p.personaCodesEverOnPost,
-    openQueuePersonaCodes: openQueueByPost.get(p.id) ?? [],
-    publishedAtMs: p.publishAtMs,
-    // 🔴 가입인사는 대화를 여는 자리가 아니다
-    onHold: p.category === '가입인사',
-    // 🔴 운영자 직접 글은 다른 레인이다 — 자동 배정이 이 글을 보지 않는다
-    operatorWritten: p.authorOperatorWriterId !== null,
-    title: p.title,
-    body: p.content,
-  }))
+  const plannerPosts: PlannerPost[] = posts.map((p) => plannerPostOf(p, openQueueByPost.get(p.id) ?? []))
 
   const plannerPersonas: PlannerPersona[] = personas.map((pe) => ({
     code: pe.code,
@@ -583,16 +624,7 @@ export async function materializeTargets(args: {
     targets.push({
       target: {
         input: built.input,
-        author: {
-          authorPersonaCode: pr.authorPersonaCode,
-          authorOperatorWriterId: pr.authorOperatorWriterId,
-          source: pr.source,
-          authorRealMember: pr.author === null ? null : {
-            accountCount: pr.author.accountCount, providerId: pr.author.providerId,
-          },
-          authorIsAdmin: pr.author?.isAdmin ?? null,
-          visibility: pr.visibility,
-        },
+        author: postAuthorFactsOf(pr),
         facts: {
           postId: pr.id,
           personaCode: pe.code,
@@ -637,6 +669,10 @@ export async function materializeTargets(args: {
     providerAllowed: gaps.length === 0 && distributionBlockers.length === 0
       && targets.every((t) => t.fieldsComplete),
     recentRoleCounts,
+    memberPosts: {
+      ids: posts.filter((p) => judgePostAuthor(postAuthorFactsOf(p)).kind === 'member').map((p) => p.id),
+      crisis: plannerPosts.flatMap((p) => (p.memberCrisis === null ? [] : [{ postId: p.id, note: p.memberCrisis }])),
+    },
     counts: {
       posts: posts.length,
       postsWithNoComments: plannerPosts.filter((p) => p.memberComments + p.personaComments === 0).length,

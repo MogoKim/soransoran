@@ -60,6 +60,7 @@ import {
 import type { AttemptStore } from './persona-comment-attempt-store.mjs'
 import { COMMENT_LEDGER_DIR_NAME } from './llm-ledger-store.mjs'
 import type { FollowupPhaseReport } from './persona-comment-followup-run.mjs'
+import type { CrisisNotify } from './crisis-alert.mjs'
 
 // ─────────────────────────────────────────────────────────
 // 자리 · 상한
@@ -332,6 +333,11 @@ export type CommentLoopDeps = {
    *    추가 댓글 단계는 이 저장소를 보지 않는다.
    */
   attemptStore: AttemptStore
+  /**
+   * 🔴 위기 신호가 든 실회원 글에 첫 댓글을 열지 않으면 창업자 알림(2026-12-16 판정 C-2 · 추가 댓글 단계와 같은 경로 ·
+   *    같은 대상 한 번). 정기 회차 진입점이 운영 회차(`--live`)에만 준다 — 없으면 로그 줄만 남긴다.
+   */
+  crisisNotify?: CrisisNotify
 }
 
 export type CommentLoopOutcome =
@@ -650,6 +656,8 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
     generationSkipped = `첫 댓글 시도 기억을 읽지 못했다 [${memory.code}] — 유료 호출 0 · 이미 적재된 PENDING 발행은 계속한다`
   }
 
+  // 🔴 실회원 글 관측(2026-12-16 판정 C-2 조건 g) — 라운드 1 이 돈 회차는 0 이어도 찍는다
+  let memberLine = '첫 댓글 · 실회원 글 대상 0 · 적재 0 · 위기로 안 엶 0 (생성 건너뜀 — 대상을 읽지 않았다)'
   if (generationSkipped === null && memory !== null && memory.ok) {
     const round1Warnings: string[] = []
     const r1 = await runFirstCommentRound({
@@ -720,7 +728,18 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
         for (const o of r2.result.outcomes) lines.push(outcomeLineOf(o))
       }
     }
+    const memberIds = new Set(material.memberPosts.ids)
+    const memberEnqueued = outcomes.filter((o) => o.step === 'ENQUEUED' && memberIds.has(o.postId)).length
+    const crisis = material.memberPosts.crisis
+    memberLine = `첫 댓글 · 실회원 글 대상 ${memberIds.size} · 적재 ${memberEnqueued} · 위기로 안 엶 ${crisis.length}`
+    if (crisis.length > 0) {
+      lines.push(`🔴 위기 신호 — 실회원 글 ${crisis.length}편에 첫 댓글을 열지 않았다 (${crisis.map((c) => `${c.postId.slice(0, 8)} ${c.note}`).join(' · ')})`)
+      const sent = deps.crisisNotify === undefined ? null
+        : await deps.crisisNotify(crisis.map((c) => ({ lane: 'member-post' as const, postId: c.postId, targetId: c.postId, note: c.note })))
+      lines.push(sent === null ? '위기 신호 알림 — 주입 없음(보내지 않음)' : `위기 신호 알림 — 새로 보냄 ${sent.sent}건(같은 대상은 한 번)${sent.failed > 0 ? ` · 🔴 닿지 않음 ${sent.failed}건(다음 회차에 다시 보낸다)` : ''}`)
+    }
   }
+  lines.push(memberLine)
 
   const sweepAfter = await sweepAutoLane(deps.prisma, deps.now)
   // 🔴 첫 댓글이 다 끝난 뒤에만 — 실패해도 첫 댓글 결과를 지우지 않는다

@@ -96,11 +96,9 @@ export async function searchTargetPosts(query: string): Promise<SearchState> {
 
     return {
       posts: posts.map((p) => {
-        const facts: TargetPostFacts = {
-          status: p.status,
-          // 🔴 저장 트랜잭션과 같은 함수 — 목록에 보인 수와 저장 때 재판정 수가 갈라지지 않는다
-          ...targetCommentCounts(p.comments),
-        }
+        // 🔴 저장 트랜잭션과 같은 함수 — 목록에 보인 수와 저장 때 재판정 수가 갈라지지 않는다
+        const counts = targetCommentCounts(p.comments)
+        const facts: TargetPostFacts = { status: p.status, personaComments: counts.personaComments }
         const verdict = judgeTargetPost(facts)
         return {
           id: p.id,
@@ -109,7 +107,7 @@ export async function searchTargetPosts(query: string): Promise<SearchState> {
           boardType: p.boardType,
           createdAt: p.createdAt.toISOString(),
           personaComments: facts.personaComments,
-          memberComments: facts.memberComments,
+          memberComments: counts.memberComments,
           eligible: verdict.eligible,
           blocks: verdict.blocks,
         }

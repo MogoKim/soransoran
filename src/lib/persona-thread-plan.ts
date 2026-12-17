@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto'
 
 import { REAL_REACTION_SHARE, type ReactionType } from './persona-reaction-roles'
 import {
-  PLAN_AUTHOR_SEATS_MAX, PLAN_MIN_GAP_MS, PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS, threadSizeOf,
+  PLAN_AUTHOR_SEATS_MAX, PLAN_MIN_GAP_MS, PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS, threadSizeOf, type ThreadSource,
 } from './persona-thread-target'
 
 export { PLAN_MIN_GAP_MS, THREAD_DEADLINE_MS } from './persona-thread-target'
@@ -94,10 +94,11 @@ export function gapsOf(postId: string, size: number): number[] {
 }
 
 /**
- * @param sourceComments 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글을 낸 큐 행의 적재 때 관측) · 모르면 null(첫 댓글만).
+ * @param sourceComments 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글을 낸 큐 행의 적재 때 관측) · 모르면 null(첫 댓글만) ·
+ *        실회원 글이면 `MEMBER_POST_SOURCE`(크기 3 · `threadSourceForPost`).
  *        🔴 기본값이 없다. 부르는 곳(생성 판정 · 발행 트랜잭션 · 단계 증거)이 같은 판독을 넘겨야 한 곳만 고친 상태가 컴파일되지 않는다.
  */
-export function threadPlanOf(postId: string, sourceComments: number | null): ThreadPlan {
+export function threadPlanOf(postId: string, sourceComments: ThreadSource): ThreadPlan {
   const size = threadSizeOf(sourceComments)
   const counts = kindCounts(size)
   const kinds = (Object.keys(counts) as PlanSeatKind[])
