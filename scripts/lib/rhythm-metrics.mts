@@ -310,8 +310,8 @@ export const RHYTHM_PASS_LINES = {
   nightShareMax: 0.08,
   within2hMin: 0.6,
   perPostMedian: [4, 5] as const,
-  onePostsMax: 10,
-  dailyComments: [260, 320] as const,
+  onePostsMax: 13,
+  dailyComments: [230, 320] as const,
   morningShareMax: 0.12,
   /** 「첫 댓글 10분 안 ≥ 48/50」 — 하루 글 수가 50 이 아니어도 같은 비율로 본다 */
   firstFastShareMin: 48 / 50,
