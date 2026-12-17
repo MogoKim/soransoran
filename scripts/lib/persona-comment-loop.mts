@@ -55,7 +55,8 @@ import { checkCommentCandidate, nameMixNoteOf } from './persona-comment-candidat
 import { voiceCauseNote } from '../../src/lib/persona-voice-repeat'
 import { FOLLOWUP_KEY_PREFIX } from '../../src/lib/persona-comment-followup'
 import {
-  attemptedComboKeys, attemptKeyOf, attemptOutcomeOf, failedAttemptCounts, voiceFailedPostPersonaKeys, type AttemptEntry, type AttemptOutcomeUpdate,
+  attemptedComboKeys, attemptKeyOf, attemptOutcomeOf, blockedPostDeferrals, failedAttemptCounts, voiceFailedPostPersonaKeys,
+  type AttemptEntry, type AttemptOutcomeUpdate, type BlockedPostDeferral,
 } from '../../src/lib/persona-comment-attempt-policy'
 import type { AttemptStore } from './persona-comment-attempt-store.mjs'
 import { COMMENT_LEDGER_DIR_NAME } from './llm-ledger-store.mjs'
@@ -425,6 +426,20 @@ const onlyPosts = (base: TargetSource, postIds: ReadonlySet<string>): TargetSour
 })
 
 /**
+ * 🔴 **미룬 글은 원천에서 뺀다** (2026-12-17 · 막힌 글 미룸) — planner 가 보기 전에 빼야 그 글이 회차 상한(호출 · 자리)을 먹지 않고
+ *    다른 글의 첫 댓글 몫이 그대로다. 판정은 `blockedPostDeferrals`(첫 댓글 시도 기억) 하나다.
+ */
+const exceptPosts = (base: TargetSource, postIds: ReadonlySet<string>): TargetSource => (postIds.size === 0 ? base : {
+  ...base,
+  posts: async () => (await base.posts()).filter((p) => !postIds.has(p.id)),
+})
+const kstHm = (ms: number): string => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16)
+/** 🔴 미룸 한 줄 — 글 id 앞 8자 · 막힌 회차 수 · 다시 고르는 시각(KST)만 */
+export const deferredLineOf = (deferred: ReadonlyMap<string, BlockedPostDeferral>): string | null => (deferred.size === 0 ? null
+  : `막힌 글 미룸 ${deferred.size}편 — ${[...deferred.values()]
+    .map((d) => `글 ${d.postId.slice(0, 8)} 관문 막힘 ${d.blockedRuns}회 · ${kstHm(d.notBeforeMs)} KST 부터`).join(' · ')}`)
+
+/**
  * 🔴 **첫 댓글 한 라운드** — 대상 → 시작 기록 → provider → 관문 → 적재 → 결과 기록. 라운드 1 · 2 가 **이 함수 하나**를 쓴다.
  *    후보는 넘겨받은 기억(`entries`)으로 만든다 — 라운드 2 는 라운드 1 결과를 적은 뒤 **다시 읽은** 기억을 넘긴다.
  *    경고는 `warnings` 에 모은다(찍는 것은 부르는 쪽).
@@ -543,7 +558,8 @@ async function runFirstCommentRound(i: {
  *    ① 단계가 bootstrap-auto 가 아니면 아무것도 하지 않는다(provider 0 · write 0)
  *    ② 모델이 확정되지 않았으면 아무것도 하지 않는다
  *    ③ 발행 sweep — 앞 회차가 남긴 PENDING 을 먼저 낸다(창 밖이면 닫는다)
- *    ④ 오늘 예산이 남았으면 60분 창 안의 새 글마다 **한 대상만** 만들고 댓글 관문을 거쳐 PENDING 적재
+ *    ④ 오늘 예산이 남았으면 대화 마감(8시간) 안의 첫 댓글 없는 글마다 **한 대상만** 만들고 댓글 관문을 거쳐 PENDING 적재
+ *       — 앞 회차들에서 후보가 전부 관문에 막힌 글은 미룬다(`blockedPostDeferrals` · 2회째 30분 · 3회째부터 2시간)
  *       — 후보가 모두 관문에 막힌 글은 기억을 다시 읽어 **한 번만** 다시 고른다(라운드 2 · 남은 호출 안)
  *    ⑤ 발행 sweep — 방금 적재한 것을 낸다
  *
@@ -571,8 +587,12 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
     const previewWarnings: string[] = previewMemory.ok
       ? (previewMemory.warning === undefined ? [] : [previewMemory.warning])
       : [attemptReadWarning(previewMemory)]
+    // 🔴 미리보기도 운영 회차와 같은 미룸을 본다(읽기만)
+    const previewDeferred = previewMemory.ok ? blockedPostDeferrals(previewMemory.entries, nowMs) : new Map<string, BlockedPostDeferral>()
+    const previewDeferredLine = deferredLineOf(previewDeferred)
+    if (previewDeferredLine !== null) lines.push(previewDeferredLine)
     const preview = await materializeTargets({
-      source: autoLaneTargetSource(deps.source, nowMs), limit: COMMENT_LOOP_PREVIEW, nowMs, windowMs,
+      source: exceptPosts(autoLaneTargetSource(deps.source, nowMs), new Set(previewDeferred.keys())), limit: COMMENT_LOOP_PREVIEW, nowMs, windowMs,
       ...(previewMemory.ok ? {
         attemptedCombos: attemptedComboKeys(previewMemory.entries, nowMs),
         voiceFailedPostPersonas: voiceFailedPostPersonaKeys(previewMemory.entries, nowMs),
@@ -659,9 +679,13 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
   // 🔴 실회원 글 관측(2026-12-16 판정 C-2 조건 g) — 라운드 1 이 돈 회차는 0 이어도 찍는다
   let memberLine = '첫 댓글 · 실회원 글 대상 0 · 적재 0 · 위기로 안 엶 0 (생성 건너뜀 — 대상을 읽지 않았다)'
   if (generationSkipped === null && memory !== null && memory.ok) {
+    // 🔴 막힌 글 미룸 — 회차가 시작할 때 읽은 기억으로 한 번 정한다. 미룬 글은 라운드 1 원천에서 빠져 회차 상한을 먹지 않는다
+    const deferred = blockedPostDeferrals(memory.entries, nowMs)
+    const deferredLine = deferredLineOf(deferred)
+    if (deferredLine !== null) lines.push(deferredLine)
     const round1Warnings: string[] = []
     const r1 = await runFirstCommentRound({
-      deps, source: autoLaneTargetSource(deps.source, nowMs), nowMs, windowMs, limit,
+      deps, source: exceptPosts(autoLaneTargetSource(deps.source, nowMs), new Set(deferred.keys())), nowMs, windowMs, limit,
       entries: memory.entries, warnings: round1Warnings,
     })
     const material = r1.material
@@ -671,7 +695,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
     lines.push(`대상 글 ${targets}편 · 후보 ${candidates.length}건 (planner ${material.counts.planned} · 입력 ${material.counts.built})`)
     lines.push(...materialLines(material))
     if (candidates.length === 0 && attemptExcluded > 0) {
-      generationSkipped = `이 60분 window 의 새 조합이 없다 — 이미 보낸 ${attemptExcluded}건 제외 · 유료 호출 0`
+      generationSkipped = `이 8시간 window 의 새 조합이 없다 — 이미 보낸 ${attemptExcluded}건 제외 · 유료 호출 0`
     }
     // 🔴 앞서 모은 기억 경고(memory.warning)와 이 라운드 경고를 한 번씩 찍는다(옛 순서 그대로)
     attemptWarnings.push(...round1Warnings)
@@ -685,7 +709,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
 
     /**
      * 🔴 **라운드 2 — 회차 안 재시도 한 번** (2026-11-25 · D50 첫 댓글 10분 창).
-     *    후보가 모두 관문에 막힌 글은 다음 회차(20분 뒤)를 기다리면 10분 창을 넘긴다. 같은 회차 안에서 **한 번만** 다시 고른다.
+     *    후보가 모두 관문에 막힌 글은 다음 회차(10분 뒤)를 기다리면 10분 창을 넘긴다. 같은 회차 안에서 **한 번만** 다시 고른다.
      *    · 대상 — 라운드 1 에서 관문 막힘(`ENQUEUE_BLOCKED`)이 1건 이상이고 적재가 0 인 글만(provider 실패만 있었던 글은 아니다)
      *    · 라운드 1 이 멈췄으면(`stoppedReason`) · 결과를 기억에 적지 못했으면 · 남은 호출이나 오늘 자리가 0 이면 하지 않는다
      *    · 남은 호출 = 호출 한도(`callCap`) − 라운드 1 호출 · 남은 자리 = 오늘 자리 − 라운드 1 적재 — 둘 중 작은 것까지만 부른다

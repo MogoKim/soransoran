@@ -316,14 +316,16 @@ export function planRunnerSchedule(dailyTarget: number, perRunMax = 25, minRuns 
  *    그러면 한 글이 60분 안에 받는 시도는 **한 번**이다. 2026-09-28 20:00 글(cmul4z1j)은
  *    20:32 회차에서 댓글 관문에 한 번 막혔고, 다음 회차 21:16 은 시한 밖이라 댓글 0 으로 끝났다.
  *    실패를 그 댓글에만 가두려면 **다음 시도가 시한 안에** 있어야 한다.
- *    시도 3 → 간격 ≤ 20분. 할 일 없는 회차는 provider 0 · DB 읽기뿐이다.
+ *    시도 6 → 간격 ≤ 10분(2026-12-17 리듬 3판 S5 · 옛 값 3 → 20분). 같은 글 댓글 사이 최소 간격(`PLAN_MIN_GAP_MS`)과 함께 줄여야
+ *    글 하나에 시간당 6개가 선다. 할 일 없는 회차는 provider 0 · DB 읽기뿐이다.
+ *    관문에 계속 막히는 글은 회차마다 다시 만들지 않는다 — `blockedPostDeferrals`(첫 댓글 시도 기억)가 그 글의 다음 시도를 미룬다.
  */
-export const FIRST_COMMENT_ATTEMPTS = 3
+export const FIRST_COMMENT_ATTEMPTS = 6
 export const COMMENT_RUNNER_MAX_GAP_MINUTES = Math.floor(FIRST_COMMENT_MAX_MINUTES / FIRST_COMMENT_ATTEMPTS)
 
 /**
  * 🔴 **댓글 루프의 실제 schedule** — 용량 역산(`planRunnerSchedule`)에 재시도 바닥을 얹는다.
- *    하루(자정 포함)를 `COMMENT_RUNNER_MAX_GAP_MINUTES` 이하 간격으로 덮는 최소 회차 수다(20분 → 72회 · :07/:27/:47).
+ *    하루(자정 포함)를 `COMMENT_RUNNER_MAX_GAP_MINUTES` 이하 간격으로 덮는 최소 회차 수다(10분 → 144회 · 매시 :07 부터 10분마다).
  */
 export function planCommentLoopSchedule(dailyTarget: number, perRunMax = 25): RunnerSchedule {
   return planRunnerSchedule(dailyTarget, perRunMax, Math.ceil(DAY_MINUTES / COMMENT_RUNNER_MAX_GAP_MINUTES))
@@ -332,7 +334,7 @@ export function planCommentLoopSchedule(dailyTarget: number, perRunMax = 25): Ru
 /**
  * 🔴 **슬롯 용량을 역산하는 하루 댓글 수** = 가장 높은 러너 단계의 하루 공개 글 × 글당 구조 상한(`PERSONA_COMMENTS_PER_POST_MAX` · 지금 20) (2026-12-10).
  *    옛 판은 하루 절대 상한 500(`BOOTSTRAP_DAILY_MAX`)에서 역산했다. 그 상한을 지운 뒤 하루 최대는 「글당 상한 × 그날 글 수」뿐이라
- *    그 곱을 쓴다 — 지금 d50 50 × 20 = 1000 이어도 슬롯(72회 · :07/:27/:47)은 그대로다(용량 1000 ÷ 회차 25 = 40회보다 재시도 바닥 72회가 크다).
+ *    그 곱을 쓴다 — 지금 d50 50 × 20 = 1000 이어도 슬롯(144회 · 10분 간격)은 재시도 바닥이 정한다(용량 1000 ÷ 회차 25 = 40회보다 재시도 바닥 144회가 크다).
  *    상한이 아니다 — 아무것도 막지 않고 회차 수만 정한다.
  */
 export const COMMENT_RUNNER_DAILY_CAPACITY = profileOf(HIGHEST_RUNTIME_STAGE).dailyTarget * PERSONA_COMMENTS_PER_POST_MAX

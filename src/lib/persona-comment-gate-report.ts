@@ -413,3 +413,40 @@ export function judgeGateInputs(input: {
 
 // 🔴 옛 `REAL_POST_EXTERNAL_CALL_ALLOWED`(실회원 글로 외부 모델을 부르지 않는다) 자리 — 2026-12-16 창업자 승인 · 처리방침 5항으로 풀었다(C-2).
 //    범위는 제목 + 본문 앞 600자다. 판정은 작성자 유형 정본(`judgePostAuthor`) 하나다.
+
+// ─────────────────────────────────────────────────────────
+// 🔴 막힘 사유 한 줄 — 러너 로그용 (2026-12-17 · 리듬 3판 S5)
+// ─────────────────────────────────────────────────────────
+
+/**
+ * 🔴 detail 에 실을 수 있는 정책 낱말. 관문 판정부(`persona-comment-candidate` · `persona-gate-78`)가 detail 을 짜는 고정 문구다 —
+ *    이 낱말을 걷어 낸 뒤 한글이 한 글자라도 남으면 후보 문장 · 원문이 섞인 것으로 보고 싣지 않는다.
+ */
+const GATE_NOTE_WORDS: readonly string[] = [
+  '근거 없는 자기 경험', '금지 호칭 위반', '타겟 설명어', '브랜드 금지어', '단정형 조언', '조언 신호',
+  '검사 불가', '연속 일치', '금지 역할', '개 결합', '가족 경유 진술', '공통 금지만 확인', '개인',
+  '이상', '모순', '없음', '건', '자',
+]
+/** ⑨ 는 detail 에 걸린 낱말(출처 이름일 수 있다)을 그대로 싣는다 — 갈래 이름만 고른다 */
+const SOURCE_MARKER_LABELS: readonly string[] = ['출처 호칭', '출처 맥락', '카페 표현', '출처가 카페 운영/공지/광고 문맥']
+/** ⑥ · ⑧ 은 러너 줄이 따로 건수 · 원인 축을 붙인다(`nameMixNoteOf` · `voiceCauseNote`) — 여기서 되풀이하지 않는다 */
+const GATES_WITH_OWN_NOTE: ReadonlySet<string> = new Set(['⑥', '⑧'])
+const NOTE_MAX = 120
+
+/**
+ * 🔴 **막힌 관문 하나를 `관문:결과(사유)` 로** — 사유는 코드 · 개수 · 정책명만이다. 원문 문장은 싣지 않는다.
+ *    모양이 어긋난 detail(정책 낱말 밖 한글 · 너무 긺)은 `(사유 모양 밖)` 으로 바꾼다 — 조용히 원문을 흘리지 않는다.
+ *    detail 이 없거나 ⑥ · ⑧ 이면 `관문:결과` 그대로다(옛 줄 모양).
+ */
+export function gateBlockNoteOf(g: GateLine): string {
+  const head = `${g.gate}:${g.outcome}`
+  const detail = (g.detail ?? '').trim()
+  if (detail === '' || GATES_WITH_OWN_NOTE.has(g.gate)) return head
+  if (g.gate === '⑨') {
+    const labels = SOURCE_MARKER_LABELS.filter((l) => detail.includes(l))
+    return `${head}(${labels.length > 0 ? labels.join(' · ') : '사유 모양 밖'})`
+  }
+  const rest = GATE_NOTE_WORDS.reduce((s, w) => s.split(w).join(''), detail)
+  const safe = detail.length <= NOTE_MAX && !/[가-힣ㄱ-ㅎㅏ-ㅣ]/u.test(rest) && !/["'“”‘’「」『』]/u.test(detail)
+  return `${head}(${safe ? detail : '사유 모양 밖'})`
+}

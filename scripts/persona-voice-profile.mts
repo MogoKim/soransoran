@@ -41,6 +41,7 @@
 
 import { judgeRealMember } from '../src/lib/real-member-gate'
 import { hourInActiveHours } from '../src/lib/persona-comment-followup'
+import { activeHoursOf, validateRhythm, type ActivityRhythm } from '../src/lib/persona-activity-rhythm'
 import { PrismaClient, type Prisma } from '@prisma/client'
 import { pathToFileURL } from 'node:url'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
@@ -49,12 +50,12 @@ import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 // 카드 값 — 🔴 docs/operations/2026-08-30-persona-pool-design.md §5
 // ─────────────────────────────────────────────────────────
 
-export type ActivityRhythm = {
-  /** [시작시, 끝시) 구간들 */
-  activeHours: [number, number][]
-  weekdayBias: number
-  burstiness: number
-}
+/**
+ * 🔴 활동 리듬 타입 · 판정(`validateRhythm`) · DB 판독(`activeHoursOf`)의 정본은 `src/lib/persona-activity-rhythm.ts` 다(2026-12-17 이동) —
+ *    첫 댓글 원천(`persona-comment-source-db.ts` · CJS 로 읽힌다)이 이 스크립트(최상위 await)를 끌어오지 않게 가벼운 곳으로 옮겼다.
+ *    이 파일의 옛 이름은 다시 내보내기만 한다.
+ */
+export { activeHoursOf, validateRhythm, type ActivityRhythm }
 
 export type VoiceProfile = {
   code: string
@@ -126,42 +127,6 @@ export const REACTION_ROLES: readonly string[] = [
 /** 🔴 `accountCount` 는 실회원 판별 정본이다. 모르면 막는다 */
 export type PersonaRow = { code: string; status: string; providerId: string | null; accountCount: number | null }
 export type PlanIssue = { code: string; reason: string }
-
-/** 🔴 활동 시간대가 말이 되는가 */
-export function validateRhythm(r: ActivityRhythm): string | null {
-  if (r.activeHours.length === 0) return 'activeHours 가 비어 있다'
-  for (const [a, b] of r.activeHours) {
-    if (!Number.isInteger(a) || !Number.isInteger(b)) return `시각이 정수가 아니다: [${a},${b}]`
-    if (a < 0 || b > 24) return `0~24 범위를 벗어난다: [${a},${b}]`
-    if (a >= b) return `시작이 끝보다 크거나 같다: [${a},${b}]`
-  }
-  // 🔴 구간이 겹치면 "언제 활동하나" 에 두 답이 생긴다
-  const sorted = [...r.activeHours].sort((x, y) => x[0] - y[0])
-  for (let i = 1; i < sorted.length; i += 1) {
-    if (sorted[i]![0] < sorted[i - 1]![1]) return `구간이 겹친다: ${JSON.stringify(sorted)}`
-  }
-  for (const [k, v] of [['weekdayBias', r.weekdayBias], ['burstiness', r.burstiness]] as const) {
-    if (typeof v !== 'number' || Number.isNaN(v) || v < 0 || v > 1) return `${k} 는 0~1 이어야 한다: ${v}`
-  }
-  return null
-}
-
-/**
- * 🔴 **DB `Persona.activityRhythm`(Json) → activeHours.** 모양이 맞고 `validateRhythm` 을 통과한 값만 돌려준다.
- *    깨졌거나 비었으면 null — 소비처(추가 댓글 후보 · `persona-comment-followup-run`)는 null 을 「사실 없음 = 통과」로 쓴다.
- */
-export function activeHoursOf(json: unknown): [number, number][] | null {
-  if (json === null || typeof json !== 'object' || Array.isArray(json)) return null
-  const r = json as Record<string, unknown>
-  if (!Array.isArray(r.activeHours)) return null
-  const hours: [number, number][] = []
-  for (const x of r.activeHours) {
-    if (!Array.isArray(x) || x.length !== 2 || typeof x[0] !== 'number' || typeof x[1] !== 'number') return null
-    hours.push([x[0], x[1]])
-  }
-  if (typeof r.weekdayBias !== 'number' || typeof r.burstiness !== 'number') return null
-  return validateRhythm({ activeHours: hours, weekdayBias: r.weekdayBias, burstiness: r.burstiness }) === null ? hours : null
-}
 
 /** 🔴 「새벽 시작」 — 구간 시작 시각이 01~04 시인 구간(2판 §4 정의 · 23·00 시작은 넣지 않는다) */
 export const DAWN_START_HOURS: readonly number[] = [1, 2, 3, 4]
