@@ -62,11 +62,11 @@ const sha = (s: string): string => createHash('sha256').update(s).digest('hex')
  */
 const BASE = {
   /**
-   * 🔴 계획 해시는 리듬 3판(2026-12-17 · 크기 = 최종 댓글 수 분포에서 한 번 · 시각 = 시차 곡선 × 시계)에서 다시 고정했다 —
+   * 🔴 계획 해시는 리듬 3판(2026-12-17 · 크기 = 최종 댓글 수 분포에서 한 번 · 원천 수의 크기는 따르지 않는다 · 시각 = 시차 곡선 × 시계)에서 다시 고정했다 —
    *    크기 식과 간격이 자리 목표 시각으로 바뀌어 리듬 P1 값(`5b660e60…`)은 근거를 잃었다. 글 500개 × 원천 0~24 · 공개 `C2_AT` 로 센다.
    *    자리 종류 · 모양 씨앗은 그대로다
    */
-  planBySource: 'c45263e2e4f9277fec69243744eeaf1d7b096fa6cd505c45a14e2b7093e60ad8',
+  planBySource: '5a25294882d263e68cc5dfe1deb08cf2c2fa2f70eee3a67c3277846242ac943d',
   firstPrompt: 'ca771776335a1aaed3902cb064a4000b655e21f6622ddc2c72505a85089f4507',
   followupPrompt: '797b0877dbaeda79f342e13520516c465c40f448b3b4876d69d2be550b89e2bc',
 }
@@ -96,7 +96,7 @@ const promptOf = (input: CommentInput, nowMs?: number): { system: string; user: 
 }
 const without = (text: string, lines: readonly string[]): string => text.split('\n').filter((l) => !lines.includes(l)).join('\n')
 const shaOf = (p: { system: string; user: string }): string => sha(`${p.system}\u0000${p.user}`)
-/** 🔴 이 검사의 글은 원천 댓글 10개 — 계획 10~12(자리 9~11 · 하한 10)라 글에 답 · 글쓴이 · 답글 자리가 다 나올 수 있다 */
+/** 🔴 이 검사의 글은 원천 댓글 10개 — 계획 크기는 글 id 로 뽑는다(1~12 · 원천 수의 크기를 따르지 않는다) */
 const C2_SOURCE = 10
 /** 이 검사의 글 공개 시각 — 자리 종류 · 모양은 시각과 무관하다(시각은 자리 목표 시각만 정한다) */
 const C2_AT = Date.parse('2026-12-17T03:00:00Z')
@@ -366,7 +366,9 @@ console.log('\n⑨ fixture 는 실제 댓글 꼴 안 · 호출 모양(입력 토
    *    늘어난 것은 [지금] 줄(글 칸) · 지시 셋(system)뿐이다. 🔴 P5 [글] 줄(+≈24 토큰)은 🟣 12-12 B7 로 이 추정에 넣지 않는다 —
    *    12-10 앞 댓글 확대분과 함께 표본 usage 로 한 번에 반영한다(아래 `postedChars` 를 빼고 재며 그 크기를 줄에 적는다). 앞 댓글 발췌는 같은 날 실제 댓글로 재면 평균 −11자(최근 6개로 줄어드는 몫이 더 크다).
    */
-  const q = followupPost({ postId: 'c2-fu', title: '신생아 방온도 보통 어떻게 맞추나요?', seat: postSeat(firstPostOf('c2-fu') ?? 2) })
+  // 글에 답 자리가 있는 글 id — 계획 크기는 글 id 로 뽑으므로 그 자리가 서는 id 를 고른다
+  const askId = Array.from({ length: 500 }, (_, i) => (i === 0 ? 'c2-fu' : `c2-fu-${i}`)).find((id) => firstPostOf(id) !== null)!
+  const q = followupPost({ postId: askId, title: '신생아 방온도 보통 어떻게 맞추나요?', seat: postSeat(firstPostOf(askId)!) })
   const input = inputOf(q)
   const before = promptOf(input)
   const after = promptOf(input, FRI_2PM)

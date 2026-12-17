@@ -57,7 +57,7 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
 | 3 | 모든 글을 상한으로 채우지 않음 | 수량은 **글의 대화 계획**이 정한다(`src/lib/persona-thread-plan.ts` — 글 id 와 공개 시각의 목표 평균으로 크기를 뽑는다). 자리마다 종류(글에 답 · 글쓴이 답글 · 다른 사람 답글) · 모양 · 간격이 정해진다(길이는 꼴이 정한다 — §4-2). 한 댓글에는 답이 하나만 달린다 |
 | 4 | 글쓴이 아닌 사람 두 번까지 · 글쓴이 제한 답글 | 글쓴이 아닌 Persona 는 그 글에 2회까지(`PERSONA_OTHER_TURNS_PER_POST_MAX`) — 두 번째는 자기 댓글에 달린 답에 답글로만. 글쓴이는 최상위 댓글 0, 서로 다른 유효 대상에 답글로 최대 3회. 정규화 일치 / bigram Jaccard ≥0.5 / 같은 도입 6자 |
 | 5 | 실회원 대화(2026-12-12 · C-1 · C-2) | 실회원 글에도 같은 엔진이 잇는다(작성자 유형 정본 `judgePostAuthor` — 외부 원문 · 운영자 · 작성자 불명 글만 뺀다 · 실회원 글에는 글쓴이 자리 없음) · 글쓴 회원이 차단한 Persona 는 그 글에 서지 않음(`authorBlockedOf`) · Persona 에게 온 말(부모가 Persona 댓글인 실회원·비회원 댓글)에는 말을 들은 그 Persona 가 답한다(`peopleSeatsOf`) · 글에 바로 단 말에는 글쓴 Persona 가 답한다(2026-12-16 · 글쓴이 횟수 상한 안 · 다른 Persona 로 바꾸지 않음 · 실회원 글에는 없음) · 마감은 그 댓글 시각에서 8시간 · 실회원끼리 이어진 답글에는 끼지 않음 · 그 회원이 차단한 Persona 는 답하지 않음(`readMemberBlockedPersonas`) · 정체를 묻는 말에는 답하지 않음(프롬프트 `IDENTITY_QUESTION_LINE`) · 실회원 댓글 수로 추가를 줄이거나 끊지 않음 · 답할 자리가 선 글이 회차 순서 먼저 |
-| 6 | 시간차 · 마감 | 직전 Persona 댓글에서 계획이 정한 간격(마감에서 역산 · 큰 대화일수록 짧다 · 최소 10분) · 발행 재검사는 최소 10분 · 한 회차 한 글 1건 · 회차 전체는 profile `runMax` · 같은 회차 같은 Persona 한 글 · 대화 마감(공개 뒤 8시간 · `THREAD_DEADLINE_MS`) 뒤 계획의 새 자리 0 · 실사용자에게 답할 자리는 그 댓글 시각에서 8시간 |
+| 6 | 시간차 · 마감 | 계획 자리의 목표 시각(`slotTimesOf` · 실제 시차 × KST 시계)과 직전 Persona 댓글 + 최소 5분 가운데 늦은 쪽(`slotDueAtMs`) · 발행 재검사도 같은 식 · 한 회차 한 글 1건 · 회차 전체는 profile `runMax` · 같은 회차 같은 Persona 한 글 · 대화 마감(공개 뒤 8시간 · `THREAD_DEADLINE_MS`) 뒤 계획의 새 자리 0 · 실사용자에게 답할 자리는 그 댓글 시각에서 8시간 |
 | 7 | 한 후보의 실패가 글을 멈추지 않음 | 계획이 정한 자리가 지금 설 수 없으면 새 사람이 대신한다 — 글에 새 댓글 → 남의 댓글에 답글(`pickFollowupSeat`). 글쓴이 자리는 계획이 준 자리에서 글쓴이만 선다 |
 | 8 | 글당 Persona 구조 상한 · 사슬 최대 6 | `PERSONA_COMMENTS_PER_POST_MAX` · `PERSONA_REPLY_CHAIN_MAX` · 트랜잭션 `recheckBeforePublish` 도 그대로 본다 |
 | 9 | 비용 · 상한 · kill switch · 멱등 · 복구 | §3 · §4 |
@@ -151,9 +151,9 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
 
 ## 4-3. 목표 평균 하나 · 대화 마감 · 상한 계산식 (2026-11-19 밤 1)
 
-- 🔴 크기(2026-12-17 리듬 재설계) = `threadSizeOf(글 id, 원천 댓글 수)` = `min(12, max(1, round(원천 수), 뽑기))`.
-  뽑기는 글 id 로 크기 분포(`THREAD_SIZE_SHARE` · 출처 목록 관측 5,715편 · 평균 약 5.3)에서 하나를 고른다 — 원천이 작아도
-  분포만큼은 말하고, 원천이 크면 원천을 따른다. 계획 최대 12(`THREAD_PLAN_MAX`). 실회원 글은 3, 원천 수를 모르거나 값이 깨졌으면 1(첫 댓글만).
+- 🔴 크기(2026-12-17 리듬 재설계) = `threadSizeOf(글 id, 원천 댓글 수)` = 글 id 로 크기 분포(`THREAD_SIZE_SHARE` · 출처 목록 관측
+  5,715편 · 평균 약 5.3)에서 뽑은 값(1~12 · 계획 최대 `THREAD_PLAN_MAX`). 크기는 원천 수의 크기를 따르지 않는다 — 실제 최종 분포를 따른다.
+  원천 수를 모르는 글만 1 이다(값이 깨졌어도 1 · 첫 댓글만). 실회원 글은 3.
   구조 상한 20(`THREAD_SIZE_CAP` = `PERSONA_COMMENTS_PER_POST_MAX`)은 계획 최대와 다르다 — 사람 자리 · 대화 감사 `FOLLOWUP_OVER_TOTAL` ·
   사람이 승인한 발행 · 운영자 수동 레인이 쓰는 한 글의 Persona 댓글 상한이다.
   원천 댓글 수는 그 글을 낸 원글 큐 행의 원천 증거에서 `sourceCommentCountOf`(`persona-thread-source`) 하나로 읽는다 —

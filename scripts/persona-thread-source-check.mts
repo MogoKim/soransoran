@@ -6,7 +6,7 @@
  *
  * 무엇을 잠그나
  *   ① 숫자 · 크기 — 계획 최대 12 · 구조 상한 20(다른 값) · 숫자 파일 import 0 · 분포 표 합 1 · 크기 식
- *      (같은 글 id → 같은 크기 · 1만 글 id 분포 = 표 ±2%p · 평균 5~5.6 · 최대 12 · 하한 = 원천 수 · 실회원 3 · 모름 · 손상 1)
+ *      (같은 글 id → 같은 크기 · 원천 수의 크기를 따르지 않는다 · 1만 글 id 분포 = 표 ±2%p · 평균 5~5.6 · 최대 12 · 실회원 3 · 모름 · 손상 1)
  *   ② 계획 — 계획 크기 = 크기 식 · 자리 = 크기 − 1 · 결정적(같은 글 → 같은 시각) · 자리 시각 ≤ 공개 + 8시간 − 틱 2개 ·
  *      23시 공개 글의 새벽(1~5시) 자리 ≤ 12% · 13시 공개 글의 2시간 안 자리 60~70% · 자리 시각 오름차순
  *   ③ 판독 — 반복 관측 최댓값 → 목록 관측 → 모름(null) · 조회수 · 상대 위치로 대신하지 않는다 · 손상 · 증거 없음 → null
@@ -58,19 +58,28 @@ const MIN = 60_000
     && Math.abs(shares.reduce((a, [, w]) => a + w, 0) - 1) < 1e-9)
   const ids = Array.from({ length: 10_000 }, (_, i) => `size-${i}`)
   check('① 🔴 반례 ① 같은 글 id → 늘 같은 크기', ids.slice(0, 500).every((id) => PL.threadSizeOf(id, 0) === PL.threadSizeOf(id, 0)))
-  // 원천 0 이면 크기 = 분포에서 뽑은 값 그대로(하한이 걸리지 않는다)
+  // 원천 0 도 크기 = 분포에서 뽑은 값 그대로
   const drawn = ids.map((id) => PL.threadSizeOf(id, 0))
   const off = shares.flatMap(([n, w]) => {
     const got = drawn.filter((x) => x === n).length / drawn.length
     return Math.abs(got - w) <= 0.02 ? [] : [`${n}: ${(got * 100).toFixed(1)}% · 표 ${(w * 100).toFixed(0)}%`]
   })
   const mean = drawn.reduce((a, b) => a + b, 0) / drawn.length
+  const sorted = [...drawn].sort((a, b) => a - b)
+  const median = sorted[Math.floor(sorted.length / 2)]!
+  const oneShare = drawn.filter((x) => x === 1).length / drawn.length
   check('① 🔴 반례 ② 1만 글 id — 크기 분포가 표 ±2%p · 평균 5~5.6 · 최대 12',
     off.length === 0 && mean >= 5 && mean <= 5.6 && Math.max(...drawn) === T.THREAD_PLAN_MAX && Math.min(...drawn) === 1,
-    `평균 ${mean.toFixed(2)} · 최대 ${Math.max(...drawn)}${off.length > 0 ? ` · ${off.join(' / ')}` : ''}`)
-  check('① 🔴 반례 ③ 하한 = 적재 때 본 원천 수(s=9 → 9 이상) · s=30 → 12(계획 최대에서 자른다)',
-    ids.slice(0, 2000).every((id) => PL.threadSizeOf(id, 9) >= 9 && PL.threadSizeOf(id, 9) <= T.THREAD_PLAN_MAX && PL.threadSizeOf(id, 30) === T.THREAD_PLAN_MAX)
-    && ids.slice(0, 2000).every((id) => PL.threadSizeOf(id, 4) === Math.max(4, PL.threadSizeOf(id, 0))))
+    `평균 ${mean.toFixed(2)} · 중앙 ${median} · 1개 몫 ${(oneShare * 100).toFixed(1)}% · 최대 ${Math.max(...drawn)}${off.length > 0 ? ` · ${off.join(' / ')}` : ''}`)
+  // 🔴 크기는 원천 수의 크기를 따르지 않는다 — 원천 수는 「안다」는 사실만 쓴다(하루 양이 원천 큰 글로 부풀지 않는다)
+  const SRC = [0, 1, 4, 9, 12, 30, 45] as const
+  const moved = ids.slice(0, 2000).filter((id) => SRC.some((s) => PL.threadSizeOf(id, s) !== PL.threadSizeOf(id, 0)))
+  check('① 🔴 반례 ③ 같은 글 id 면 원천 수가 0 · 1 · 4 · 9 · 12 · 30 · 45 어느 것이든 같은 크기(원천 수를 크기의 아래 끝으로 쓰지 않는다)',
+    moved.length === 0, `다른 글 ${moved.length}편`)
+  const big = ids.slice(0, 2000).map((id) => PL.threadSizeOf(id, 30))
+  const bigMean = big.reduce((a, b) => a + b, 0) / big.length
+  check('① 🔴 반례 ③ 원천 30 인 글 2,000편도 분포 그대로 — 평균 5~5.6 · 크기 1 인 글이 있다(계획 최대로 끌려가지 않는다)',
+    bigMean >= 5 && bigMean <= 5.6 && big.includes(1), `평균 ${bigMean.toFixed(2)}`)
   check('① 🔴 반례 ④ 원천 수 모름(null) → 1(첫 댓글만 · 지어내지 않는다) · 손상(NaN · 무한 · 음수) → 1',
     ids.slice(0, 200).every((id) => PL.threadSizeOf(id, null) === 1 && PL.threadSizeOf(id, Number.NaN) === 1
       && PL.threadSizeOf(id, Number.POSITIVE_INFINITY) === 1 && PL.threadSizeOf(id, -3) === 1))
@@ -209,20 +218,27 @@ const MIN = 60_000
     readAtMs: pubAt + 9 * 3_600_000, posts, orphanPublishLogs: 0, unloggedPublishes: 0, audits: { rows: [] },
   })
   const judge = (posts: EvidencePost[]) => judgeEvidenceForTarget(day, 'd50', posts.length, facts(posts), null)
-  // 계획 = 러너와 같은 크기 함수(글 id · 원천 수). 원천 모름 → 1 · 원천 30 → 12(계획 최대)
+  // 계획 = 러너와 같은 크기 함수(글 id · 원천 수를 아는지). 원천 모름 → 1
   const sizeOf = (id: string, src: number | null): number => PL.threadSizeOf(id, src)
-  const full = judge([post('a', 4, sizeOf('a', 4)), post('b', 13, sizeOf('b', 13)), post('c', null, 1), post('d', 0, sizeOf('d', 0)), post('e', 42, 12)])
-  check('⑤ 🔴 계획대로 다 채우면 달성률 1 · 계획 합 = Σ크기 함수(모름 → 1 · 42 → 12)',
-    full.counts.commentPlanned === sizeOf('a', 4) + 12 + 1 + sizeOf('d', 0) + 12 && full.counts.commentAttainment === 1 && !full.codes.includes('COMMENT_DEPTH_SHORT'),
+  /** 계획 크기가 n 인 글 id(`tag-j` 가운데 첫 것) — 경계를 재는 글은 계획 크기를 id 로 고정한다 */
+  const idOfSize = (n: number, tag: string): string => {
+    for (let j = 0; j < 100_000; j += 1) if (sizeOf(`${tag}-${j}`, 0) === n) return `${tag}-${j}`
+    return `${tag}-none`
+  }
+  const full = judge([post('a', 4, sizeOf('a', 4)), post('b', 13, sizeOf('b', 13)), post('c', null, 1), post('d', 0, sizeOf('d', 0)), post('e', 42, sizeOf('e', 42))])
+  check('⑤ 🔴 계획대로 다 채우면 달성률 1 · 계획 합 = Σ크기 함수(모름 → 1)',
+    full.counts.commentPlanned === sizeOf('a', 4) + sizeOf('b', 13) + 1 + sizeOf('d', 0) + sizeOf('e', 42)
+    && full.counts.commentAttainment === 1 && !full.codes.includes('COMMENT_DEPTH_SHORT'),
     JSON.stringify({ planned: full.counts.commentPlanned, att: full.counts.commentAttainment, codes: full.codes }))
-  // 원천 30 → 계획 12 · 세 글 계획 합 36 · 통과선 0.9 → 32.4 가 경계
-  const edge = judge([post('a', 30, 11), post('b', 30, 11), post('c', 30, 11)])
-  const under = judge([post('a', 30, 11), post('b', 30, 11), post('c', 30, 10)])
+  // 계획 12 인 글 셋 · 계획 합 36 · 통과선 0.9 → 32.4 가 경계
+  const [b1, b2, b3] = ['big1', 'big2', 'big3'].map((t) => idOfSize(T.THREAD_PLAN_MAX, t)) as [string, string, string]
+  const edge = judge([post(b1, 30, 11), post(b2, 30, 11), post(b3, 30, 11)])
+  const under = judge([post(b1, 30, 11), post(b2, 30, 11), post(b3, 30, 10)])
   check(`⑤ 🔴 통과선 = 달성률 ${LADDER_RULE.countRatio}(countRatio · 새 숫자 0) — 경계 33/36 통과 · 32/36 COMMENT_DEPTH_SHORT`,
     edge.counts.commentPlanned === 36 && !edge.codes.includes('COMMENT_DEPTH_SHORT') && under.codes.includes('COMMENT_DEPTH_SHORT'),
     `${edge.counts.commentAttainment} · ${under.counts.commentAttainment}`)
   // 반례 — 큰 계획 글이 반에서 멈추면 작은 글이 다 차도 미달은 큰 계획 글에서 난다
-  const hotShort = judge([post('a', null, 1), post('b', null, 1), post('c', null, 1), post('d', 24, 6)])
+  const hotShort = judge([post('a', null, 1), post('b', null, 1), post('c', null, 1), post(idOfSize(T.THREAD_PLAN_MAX, 'hot'), 24, 6)])
   check('⑤ 🔴 큰 계획(12) 글이 6 에서 멈추면 작은 글이 다 차도 달성률이 떨어진다(9/15 → COMMENT_DEPTH_SHORT) — 미달이 어디서 나는지 보인다',
     hotShort.counts.commentPlanned === 15 && hotShort.counts.personaComments === 9 && hotShort.codes.includes('COMMENT_DEPTH_SHORT'),
     JSON.stringify({ planned: hotShort.counts.commentPlanned, actual: hotShort.counts.personaComments, att: hotShort.counts.commentAttainment }))

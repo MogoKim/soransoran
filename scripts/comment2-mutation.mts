@@ -89,7 +89,7 @@ const MUTATIONS: Mutation[] = [
     from: "(['other', 'question', 'empathy', 'experience'] as const)", to: "(['other', 'question', 'empathy', 'experience', 'rebuttal'] as const)" },
   // ── ⑧ 계획 소급 0 ──
   { name: '🔴 크기 식을 바꾼다(열린 글 소급)', file: 'plan',
-    from: '  const size = threadSizeOf(postId, sourceComments)\n', to: '  const size = threadSizeOf(postId, sourceComments === null ? null : sourceComments + 1)\n' },
+    from: '  const size = threadSizeOf(postId, sourceComments)\n', to: '  const size = threadSizeOf(`${postId}-c2`, sourceComments)\n' },
   { name: '🔴 자리 시각 씨앗을 바꾼다(열린 글 소급)', file: 'plan', from: "unitOf('plan-at', postId, String(i + 2))", to: "unitOf('plan-at-c2', postId, String(i + 2))" },
   { name: '🔴 자리 순서 씨앗을 바꾼다', file: 'plan', from: "unitOf('plan-order', postId, k, String(n))", to: "unitOf('plan-order-c2', postId, k, String(n))" },
   // ── ⑨ 비용 모양 ──

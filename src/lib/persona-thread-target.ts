@@ -2,7 +2,8 @@
  * 대화 계획의 **숫자** — 🔴 상수와 산수뿐. import 0 (고객·운영 화면 번들이 `persona-target-rules` 를 거쳐 읽는다)
  *
  * 🔴 **글당 Persona 댓글 수(첫 댓글 포함) = 실제 출처 글의 최종 댓글 수 분포에서 글 id 씨앗으로 한 번 뽑은 값**
- *    (`threadSizeOf` · `persona-thread-plan` · 2026-12-17 리듬 3판 S2). 하한은 적재 때 본 원천 댓글 수다 — 본 것보다 작게 잡지 않는다.
+ *    (`threadSizeOf` · `persona-thread-plan` · 2026-12-17 리듬 3판 S2). 크기는 원천 수의 크기를 따르지 않는다 — 실제 최종 분포를 따른다.
+ *    원천 수를 모르는 글만 1 이다.
  *    계획 최대는 `THREAD_PLAN_MAX`(12)다. 원천 수 판독은 `persona-thread-source` 하나가 한다(러너 · 발행 트랜잭션 · 단계 증거가 같은 판독).
  *    뽑기는 `node:crypto` 씨앗이 필요해서 함수는 `persona-thread-plan` 에 있다. 이 파일에는 표만 있다.
  *
@@ -19,7 +20,6 @@ const HOUR = 60 * MIN
 
 /**
  * 🔴 **계획 최대(첫 댓글 포함)** — 대화 계획이 한 글에 세우는 Persona 댓글 수의 최댓값. 분포 표(`THREAD_SIZE_SHARE`)의 끝이다.
- *    원천에서 이보다 많이 본 글도 여기서 자른다.
  */
 export const THREAD_PLAN_MAX = 12
 /**

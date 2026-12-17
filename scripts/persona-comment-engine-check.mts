@@ -291,6 +291,27 @@ console.log('③ 댓글 분산 planner')
       < priorityOf(post({ id: 'b', publishedAtMs: day(10) }), NOW))
   }
 
+  // ── 첫 댓글 사람 순서 — 지금 활동 시간인 사람이 먼저 · 아무도 빼지 않는다 (2026-12-17 · 리듬 3판 S4) ──
+  {
+    const one = [post({ id: 'solo' })]
+    // 🔴 이력이 가장 적은 P01 이 활동 시간 밖이다 — 옛 순서면 P01 이 먼저다
+    const mixed = [
+      persona({ code: 'P01', activeNow: false }),
+      persona({ code: 'P02', activeNow: true, recentComments: 3 }),
+      persona({ code: 'P03', recentComments: 5 }),
+    ]
+    const r = plan(one, mixed, 5)
+    const codes = r.items.map((i) => i.personaCode)
+    check('🔴 활동 시간인 사람(P02) · 모르는 사람(P03)이 활동 시간 밖 사람(P01)보다 먼저', codes[0] === 'P02' && codes.indexOf('P01') > codes.indexOf('P03'))
+    check('🔴 활동 시간 밖 사람도 빠지지 않는다 — 셋 다 고른다', ['P01', 'P02', 'P03'].every((c) => codes.includes(c)))
+    const allAsleep = mixed.map((p) => ({ ...p, activeNow: false }))
+    const noneKnown = mixed.map(({ activeNow: _drop, ...p }) => p)
+    const asleepCodes = plan(one, allAsleep, 5).items.map((i) => i.personaCode)
+    const oldCodes = plan(one, noneKnown, 5).items.map((i) => i.personaCode)
+    check('🔴 모두 활동 시간 밖이면 옛 순서 · 같은 수 그대로(아무도 막지 않는다)',
+      asleepCodes.join(',') === oldCodes.join(',') && asleepCodes.length === 3)
+  }
+
   // ── 글 쪽 차단 ──
   {
     const cases: [string, PlannerPost, string][] = [
@@ -5219,8 +5240,8 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
     const plan = planCommentLoopSchedule(COMMENT_RUNNER_DAILY_CAPACITY)
     check(`🟢 ${COMMENT_RUNNER_DAILY_CAPACITY}/day(가장 높은 단계 글 × 글당 상한) schedule 의 회차 간격이 60분 계약 안이다`,
       plan.maxGapMinutes !== null && plan.maxGapMinutes <= FIRST_COMMENT_MAX_MINUTES)
-    // 🔴 (2026-11-22) 옛 "야간 공백 > 0" 은 08~22 창의 사실이었다 — 24시간 격자에서는 하루 어느 20분 구간에도 회차가 있다
-    check('🔴 자정을 넘는 마지막→첫 회차 간격까지 20분 이하다 — 밤에도 공백이 없다',
+    // 🔴 (2026-11-22) 옛 "야간 공백 > 0" 은 08~22 창의 사실이었다 — 24시간 격자에서는 하루 어느 10분 구간에도 회차가 있다(12-17 · 옛 20분)
+    check(`🔴 자정을 넘는 마지막→첫 회차 간격까지 ${COMMENT_RUNNER_MAX_GAP_MINUTES}분 이하다 — 밤에도 공백이 없다`,
       plan.slots.length > 1
       && plan.slots[0]!.hour * 60 + plan.slots[0]!.minute + 24 * 60
         - (plan.slots[plan.slots.length - 1]!.hour * 60 + plan.slots[plan.slots.length - 1]!.minute) <= COMMENT_RUNNER_MAX_GAP_MINUTES)

@@ -74,7 +74,7 @@ const T0 = Date.parse('2026-10-13T00:00:00Z')
 // 🔴 글 id 가 그 글의 대화 계획을 정한다. 시나리오는 계획이 큰 고정 id 하나로 돈다(원천 10 · 공개 T0) —
 //    계획 10건 · 2번 글쓴이 답글 · 3~5번 글에 답(3번 모양 = 부드러운 다른 의견) · 6번 글쓴이 답글 · 7~8번 글에 답 · 9~10번 다른 사람 답글 ·
 //    자리 목표 시각은 모두 공개 뒤 5시간 안 (⑭ 가 이 모양을 잠근다 — 크기를 분포에서 뽑게 된 뒤(리듬 3판) 이 모양인 id 로 바꿨다)
-const FX_POST = 'post-fx-361640'
+const FX_POST = 'post-fx-18427710'
 
 type FxComment = {
   id: string; atMin: number; parent?: string; origin: 'PERSONA' | 'MEMBER' | 'GUEST'
@@ -120,9 +120,10 @@ for (const v of ['1', 'true', 'ON', 'On', 'yes', 'enabled', ' on2']) {
   check(`① ${JSON.stringify(v)} → OFF`, M.readFollowupSwitch({ [M.FOLLOWUP_SWITCH_ENV]: v }).enabled === false)
 }
 check('① 정확히 on → ON', M.readFollowupSwitch({ [M.FOLLOWUP_SWITCH_ENV]: 'on' }).enabled === true)
-check('① 🔴 구조 상한(20 · 실회원 답 자리 · 감사)과 계획 최대(12)는 다른 값 — 원천이 아무리 커도 계획은 12 에서 자른다',
+check('① 🔴 구조 상한(20 · 실회원 답 자리 · 감사)과 계획 최대(12)는 다른 값 — 원천이 아무리 커도 계획은 원천을 따르지 않는다(분포 1~12)',
   M.FOLLOWUP_TOTAL_PER_POST_MAX === PERSONA_COMMENTS_PER_POST_MAX && PERSONA_COMMENTS_PER_POST_MAX === THREAD_SIZE_CAP && THREAD_SIZE_CAP === 20
-  && THREAD_PLAN_MAX === 12 && threadSizeOf('cap-post', Number.MAX_SAFE_INTEGER) === THREAD_PLAN_MAX, `구조 상한 ${THREAD_SIZE_CAP} · 계획 최대 ${THREAD_PLAN_MAX}`)
+  && THREAD_PLAN_MAX === 12 && threadSizeOf('cap-post', Number.MAX_SAFE_INTEGER) === threadSizeOf('cap-post', 0)
+  && threadSizeOf('cap-post', Number.MAX_SAFE_INTEGER) <= THREAD_PLAN_MAX, `구조 상한 ${THREAD_SIZE_CAP} · 계획 최대 ${THREAD_PLAN_MAX}`)
 check('① 🔴 대화 마감 = 계획 마감 하나(생성 · 발행) · 시도 기억에는 글 공개 뒤 상한이 없다(답 자리 마감은 그 댓글 시각에서)',
   M.FOLLOWUP_POST_AGE_MAX_MS === THREAD_DEADLINE_MS && M.FOLLOWUP_ATTEMPT_LANE.attemptWindowMs === Number.POSITIVE_INFINITY)
 {
@@ -467,33 +468,44 @@ function simulate(opts: {
     check('④ publishedAtMs 없으면 postId 사전순 fallback(결정적)', sorted4[0] === 'a-0' && sorted4[1] === 'z-0', sorted4.join(','))
   }
 
-  // 🔴 큰 계획 글(원천 24 → 계획 최대 12) — 상한이 남으면 큰 글도 자기 계획(12)을 다 채운다(리듬 3판 S2).
-  //    판정이 원천 수를 계획에 넘기지 않으면(다른 크기에서 멈춤) 이 검사가 잡는다
+  // 🔴 큰 계획 글(분포에서 뽑은 크기 8~12) — 상한이 남으면 큰 글도 자기 계획을 다 채운다(리듬 3판 S2).
+  //    판정이 계획 크기와 다른 크기에서 멈추면 이 검사가 잡는다. 원천 24 · 4 를 섞어도 계획은 원천 수의 크기를 따르지 않는다
   {
     const big = (id: string): boolean => Number(id.split('-').at(-1)) % 3 === 0
     const srcOf = (id: string): number => (big(id) ? 24 : 4)
     const roomyBig = { ...fx.profiles.approvedD100, perPersonaDailyMax: 20 }
-    const hs = simulate({ posts: 12, salt: 'big', profile: roomyBig, stage: 'd100', source: srcOf })
+    const hs = simulate({ posts: 24, salt: 'big', profile: roomyBig, stage: 'd100', source: srcOf })
     const ids = [...hs.perPost.keys()]
     const got = ids.map((id) => hs.perPost.get(id)!.filter((r) => r.commentOrigin === 'PERSONA').length)
     const plan = ids.map((id) => threadSizeOf(id, srcOf(id)))
-    check('④ 🔴 큰 계획 글 — 불변식 위반 0 · 모든 글이 자기 계획(하한 원천 수 · 계획 최대 12)을 다 채운다',
-      hs.violations.length === 0 && got.every((n, i) => n === plan[i]) && ids.every((id, i) => !big(id) || got[i]! === THREAD_PLAN_MAX),
+    check('④ 🔴 큰 계획 글 — 불변식 위반 0 · 모든 글이 자기 계획(분포에서 뽑은 크기 · 계획 최대 12)을 다 채운다',
+      hs.violations.length === 0 && got.every((n, i) => n === plan[i]) && plan.filter((n) => n >= 8).length >= 2 && plan.includes(THREAD_PLAN_MAX),
       `실제 ${got.join(',')} · 계획 ${plan.join(',')} · ${hs.violations.slice(0, 2).join(' · ')}`)
     const firstAt = 10
-    const goBig = M.judgeFollowupPost(factsOf('big-go-1', { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, 24), T0 + 3 * 3_600_000)
-    // 🔴 자리(시각 · 종류)도 같은 계획에서 온다 — 크기만 원천 수이고 자리는 다른 계획이면 자리 시각이 어긋난다
-    const gapId = Array.from({ length: 200 }, (_, i) => `big-gap-${i}`)
-      .find((id) => threadPlanOf(id, 24, T0).slots[0]!.atMs !== threadPlanOf(id, 4, T0).slots[0]!.atMs)!
+    // 계획 12 인 글 id — 크기는 글 id 로 뽑으므로 id 로 고른다(원천 수를 바꿔 크기를 만들지 않는다)
+    const bigId = Array.from({ length: 2000 }, (_, i) => `big-go-${i}`).find((id) => threadSizeOf(id, 24) === THREAD_PLAN_MAX)!
+    const goBig = M.judgeFollowupPost(factsOf(bigId, { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, 24), T0 + 3 * 3_600_000)
+    const goBig4 = M.judgeFollowupPost(factsOf(bigId, { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, 4), T0 + 3 * 3_600_000)
+    // 🔴 자리(시각 · 종류)도 같은 계획에서 온다 — 판정이 다른 계획의 자리를 쓰면 자리 시각이 어긋난다
+    const gapId = Array.from({ length: 200 }, (_, i) => `big-gap-${i}`).find((id) => threadPlanOf(id, 24, T0).slots.length >= 2)!
     const seatFacts = (src: number): FollowupModule.FollowupPostFacts => factsOf(gapId, { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, src)
-    check('④ 🔴 자리 시각도 원천 수가 고른 계획에서 온다(생성 · 발행 트랜잭션이 같은 함수 · 공개 시각 기준)',
+    check('④ 🔴 자리 시각도 그 글의 계획에서 온다(생성 · 발행 트랜잭션이 같은 함수 · 공개 시각 기준) · 원천 24 와 4 는 같은 계획',
       M.followupSeatsOf(seatFacts(24), 2).atMs === threadPlanOf(gapId, 24, T0).slots[0]!.atMs
-      && M.followupSeatsOf(seatFacts(4), 2).atMs === threadPlanOf(gapId, 4, T0).slots[0]!.atMs,
+      && M.followupSeatsOf(seatFacts(4), 2).atMs === threadPlanOf(gapId, 24, T0).slots[0]!.atMs
+      && JSON.stringify(threadPlanOf(gapId, 4, T0)) === JSON.stringify(threadPlanOf(gapId, 24, T0)),
       gapId)
-    check('④ 🔴 판정의 계획 크기 = 같은 글 · 같은 원천 수의 계획(진척률 분모) · 원천 24 → 12',
-      goBig.verdict === 'GO' && goBig.planSize === threadSizeOf('big-go-1', 24) && goBig.planSize === THREAD_PLAN_MAX,
+    // 🔴 실회원 글은 크기 3 계획의 자리다 — 판정이 원천 판독(실회원 표지)을 자리 계획에 넘기지 않으면 다른 크기 계획의 자리가 선다
+    const memberGapId = Array.from({ length: 500 }, (_, i) => `member-gap-${i}`)
+      .find((id) => threadPlanOf(id, MEMBER_POST_SOURCE, T0).slots[0]!.atMs !== threadPlanOf(id, 6, T0).slots[0]?.atMs)!
+    const memberSeat = M.followupSeatsOf(factsOf(memberGapId, { post: { author: null, writer: 'uW' },
+      comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, MEMBER_POST_SOURCE), 2)
+    check('④ 🔴 실회원 글의 자리 시각은 크기 3 계획에서 온다(판정이 원천 판독을 자리 계획에 넘긴다)',
+      memberSeat.atMs === threadPlanOf(memberGapId, MEMBER_POST_SOURCE, T0).slots[0]!.atMs, `${memberGapId} · ${memberSeat.atMs}`)
+    check('④ 🔴 판정의 계획 크기 = 그 글의 계획(진척률 분모) · 원천 24 든 4 든 같은 12(원천 수의 크기를 따르지 않는다)',
+      goBig.verdict === 'GO' && goBig.planSize === threadSizeOf(bigId, 24) && goBig.planSize === THREAD_PLAN_MAX
+      && goBig4.verdict === 'GO' && goBig4.planSize === THREAD_PLAN_MAX,
       goBig.verdict === 'GO' ? String(goBig.planSize) : `${goBig.verdict} · ${goBig.reason}`)
-    const none = M.judgeFollowupPost(factsOf('big-go-1', { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, null), T0 + 3 * 3_600_000)
+    const none = M.judgeFollowupPost(factsOf(bigId, { post: {}, comments: [{ id: 'c1', atMin: firstAt, origin: 'PERSONA', persona: 'pB', provenance: 'auto' }] }, null), T0 + 3 * 3_600_000)
     check('④ 🔴 원천 수 모름(null · 큐 행 없는 글) → 계획 1 — 첫 댓글 뒤 추가 댓글 0(STOP · 계획 1건)',
       none.verdict === 'STOP' && none.reason.includes('대화 계획 1건'), `${none.verdict} · ${none.verdict === 'GO' ? '' : none.reason}`)
   }
@@ -1332,10 +1344,10 @@ const normalizeDiffers = (a: string, b: string): boolean => {
 // ═════════ ⑭ 대화 계획 — 글 id · 원천 수 · 공개 시각으로 크기 · 자리 · 모양 · 시각이 정해진다(길이는 꼴이 정한다) ═════════
 {
   const ids = Array.from({ length: 3000 }, (_, i) => `plan-post-${i}`)
-  // 🔴 글마다 원천 댓글 수(0~24 · 글 id 씨앗) — 크기는 분포에서 뽑은 값(하한 = 원천 수 · 계획 최대 12)
+  // 🔴 글마다 원천 댓글 수(0~24 · 글 id 씨앗) — 크기는 분포에서 뽑은 값(원천 수의 크기를 따르지 않는다 · 계획 최대 12)
   const srcOf = (id: string): number => Math.floor(M.unitOf('plan-source', id) * 25)
   const plans = ids.map((id) => threadPlanOf(id, srcOf(id), T0))
-  check('⑭ 🔴 크기 — `threadSizeOf`(분포 · 하한 원천 수 · 1~12) · 자리 = 크기 − 1 · 양 끝(1 · 12)까지 실제로 나온다',
+  check('⑭ 🔴 크기 — `threadSizeOf`(분포 · 1~12) · 자리 = 크기 − 1 · 양 끝(1 · 12)까지 실제로 나온다',
     plans.every((p, i) => p.size === threadSizeOf(ids[i]!, srcOf(ids[i]!)) && p.size >= 1 && p.size <= THREAD_PLAN_MAX && p.slots.length === p.size - 1)
     && plans.some((p) => p.size === 1) && plans.some((p) => p.size === THREAD_PLAN_MAX),
     `최소 ${Math.min(...plans.map((p) => p.size))} · 최대 ${Math.max(...plans.map((p) => p.size))}`)

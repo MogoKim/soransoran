@@ -42,6 +42,7 @@ import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore, type PersonaCapState } from '../../src/lib/persona-cap-usage'
 import { judgePostAuthor, type PostAuthorFacts } from '../../src/lib/persona-comment-release'
 import { judgeCrisisSignal } from '../../src/lib/micro-seed-safety-signals'
+import { inActiveHoursKst } from '../../src/lib/persona-comment-followup'
 import { describeGateInput, toGateInput } from './persona-comment-bridge'
 import type { PipelineTarget } from './persona-comment-pipeline'
 import type { CandidateInput } from './persona-comment-candidate.mjs'
@@ -137,6 +138,11 @@ export type SourcePersona = BuildPersona & {
    *    planner 가 이번 회차에서 이 사람을 뺀다(fail-closed). 실제 0건과 조회 실패는 다른 사실이다.
    */
   recentRoles: RoleHistory | null
+  /**
+   * 🔴 카드 활동 시간(`activityRhythm.activeHours` · `activeHoursOf`) — 첫 댓글 사람 순서에만 쓴다(2026-12-17 · 거르지 않는다).
+   *    깨졌거나 없으면 null · 생략은 사실 없음 — 둘 다 활동 시간 안으로 읽는다(추가 댓글 `followupPersonaCandidates` 와 같은 판독)
+   */
+  activeHours?: readonly (readonly [number, number])[] | null
 }
 
 /**
@@ -431,6 +437,8 @@ export async function materializeTargets(args: {
       + (args.recentFailedAttempts?.get(pe.code) ?? 0),
     // 🔴 역할 쏠림은 회차 조건 — planner 가 `roleRoundVerdict` 로 이 역할만 이번 회차에 빼고, 모르면 사람을 뺀다
     recentRoles: pe.recentRoles,
+    // 🔴 지금 활동 시간인 사람을 먼저 본다 — 판독은 추가 댓글과 같은 정본(`inActiveHoursKst`) · 순서만 바꾼다
+    activeNow: pe.activeHours === undefined || pe.activeHours === null || inActiveHoursKst(pe.activeHours, args.nowMs),
     // 🔴 **생활사 축을 전부 넘긴다.** 한 축만 넘기면 planner 의 다양성 판정이 죽는다
     life: { ...lifeOf(pe.identity), noGoTopics: pe.noGoTopics },
   }))

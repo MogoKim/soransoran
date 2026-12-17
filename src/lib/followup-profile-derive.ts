@@ -32,7 +32,7 @@ import { FOLLOWUP_PROFILE_VERSION, validateFollowupProfile, type FollowupProfile
  *
  * 식 (P = 하루 편수 · C = 글당 평균 댓글 수 · N = 보통 Persona + 조용한 Persona × 배율 · H = 여유)
  *   🔴 C 는 **부르는 쪽이 넘기는 입력**이다(기본값 없음). 글당 댓글 수는 글마다의 대화 계획 크기(`threadSizeOf` —
- *      원천 수와 크기 분포의 큰 쪽 · 계획 최대 12)라 코드에 「글당 목표 평균」이 없다 — 실제 계획 크기의 평균을 재서 넣는다.
+ *      실제 최종 댓글 수 분포에서 뽑은 값 · 계획 최대 12)라 코드에 「글당 목표 평균」이 없다 — 실제 계획 크기의 평균을 재서 넣는다.
  *      호스트 profile 을 다시 낼 때도 같은 값을 쓴다.
  * ```
  *   하루 댓글 D               = P × C                   (첫 댓글 포함 — Persona 상한은 댓글 전부를 센다)

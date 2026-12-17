@@ -51,7 +51,7 @@ import { budgetWindowShadowOf, supplyRunIdOf } from '../src/lib/supply-run-token
 import { parsePoolDoc, cardToPersona } from '../src/lib/persona-pool-card'
 import { PERSONA_POOL_DOC } from './lib/voice-runtime.mjs'
 import { prepareCandidates, type QueueCandidate } from '../src/lib/supply-candidates'
-import { postIdWithSourcePlan } from './lib/plan-fixture-ids.mjs'
+import { postIdWithPlanSize } from './lib/plan-fixture-ids.mjs'
 
 let pass = 0
 let fail = 0
@@ -79,8 +79,8 @@ const defaultThread = (i: number): EvidencePost['personaComments'][number][] => 
   })),
 ]
 /** 🔴 기준선 — 자동 READY(AUTO_DECIDER) 로 무인 발행된 글 · 감사 표본은 첫 글 하나(정본 표본 ceil(3×0.2)=1) */
-/** 글 id — 계획 = 원천 수(6)가 되는 id(분포 뽑기가 원천을 넘지 않는다). 감사 표본도 같은 id 를 쓴다 */
-const pid = (i: number): string => postIdWithSourcePlan(`p-${i}`, 6)
+/** 글 id — 계획 크기가 6 인 id(원천 관측도 6). 감사 표본도 같은 id 를 쓴다 */
+const pid = (i: number): string => postIdWithPlanSize(`p-${i}`, 6)
 const post = (i: number, o: Partial<EvidencePost> = {}): EvidencePost => ({
   postId: pid(i), queueId: `q-${i}`,
   publishedAtMs: T0 + i * 4 * HOUR, unattended: true, queueRows: 1, publishLogs: 1, authorPersonaId: `author-${i}`,

@@ -22,7 +22,7 @@ import { FIRST_COMMENT_DELAY_MAX_MS } from '../src/lib/persona-comment-auto-lane
 import { THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
 import { threadSizeOf } from '../src/lib/persona-thread-plan'
 import { RUNNER_GRID } from './lib/stage-preflight-facts.mjs'
-import { postIdWithSourcePlan } from './lib/plan-fixture-ids.mjs'
+import { postIdWithPlanSize } from './lib/plan-fixture-ids.mjs'
 
 let pass = 0
 let fail = 0
@@ -49,12 +49,12 @@ type PostShape = {
   provenance?: 'auto' | 'broken'
   followupBroken?: boolean
   manual?: boolean
-  /** 그 글 원천의 댓글 수 — 기본 6(기본 모양의 첫 댓글 1 + 추가 5 와 같다). 글 id 는 계획 = 원천 수가 되는 것을 고른다(postIdWithSourcePlan) */
+  /** 그 글 원천의 댓글 수 — 기본 6(기본 모양의 첫 댓글 1 + 추가 5 와 같다). 글 id 는 계획 크기가 이 수인 것을 고른다(postIdWithPlanSize) */
   sourceComments?: number | null
 }
 
-// 계획 = max(원천 수, 분포 뽑기) 이라 같은 원천 수라도 글 id 에 따라 계획이 커진다. 계획 대비 달성률의 경계를 재므로
-// 글 id 는 계획 = 원천 수가 되는 것을 쓴다(postIdWithSourcePlan) — 뽑기가 큰 글은 ④ 에서 따로 잰다
+// 계획 = 글 id 로 분포에서 뽑은 값(원천 수의 크기를 따르지 않는다)이라 같은 원천 수라도 글 id 마다 계획이 다르다. 계획 대비 달성률의
+// 경계를 재므로 글 id 는 계획 크기가 원천 관측과 같은 수인 것을 쓴다(postIdWithPlanSize) — 뽑기가 원천과 다른 글은 ④ 에서 따로 잰다
 /** 그날 08시부터 10분 간격으로 나간 자동 글. 기본 모양은 모든 결을 넉넉히 통과한다 */
 function postsOf(kstDate: string, shapes: readonly PostShape[]): EvidencePost[] {
   return shapes.map((s, i) => {
@@ -75,7 +75,7 @@ function postsOf(kstDate: string, shapes: readonly PostShape[]): EvidencePost[] 
     if (s.manual === true) comments.push({ personaId: `c${i}-m`, createdAtMs: publishedAtMs + 30 * MIN, topLevel: true, provenance: 'none' })
     const sourceComments = s.sourceComments === undefined ? 6 : s.sourceComments
     return {
-      postId: postIdWithSourcePlan(`${kstDate}-p${i}`, sourceComments), queueId: `${kstDate}-q${i}`, publishedAtMs,
+      postId: postIdWithPlanSize(`${kstDate}-p${i}`, sourceComments), queueId: `${kstDate}-q${i}`, publishedAtMs,
       postedAtMs: s.postedBeforeMs === null ? null : publishedAtMs - (s.postedBeforeMs ?? 90 * MIN),
       unattended: true, queueRows: 1, publishLogs: 1, authorPersonaId: `a${i}`, decider: 'auto',
       personaComments: comments, release: 'STAMPED_ELIGIBLE', sourceComments,
@@ -145,7 +145,7 @@ check('대기 상한을 다 채우고 30초 뒤 달린 댓글은 창 안이다 �
 console.log('\n④ 결 ②③ 글당 댓글 · 타인 3명')
 // 🔴 통과선 = 계획 달성률(Σ실제 ÷ Σ계획) ≥ countRatio — 계획은 글마다 threadSizeOf(글 id, 원천 수). 새 숫자 0(수와 같은 비율)
 const att = (v: StageEvidenceVerdict): number => v.counts.personaComments! / v.counts.commentPlanned!
-check('글당 댓글 계획 = Σ계획 크기(여기선 원천 수와 같은 글) · 다 채우면 달성률 1',
+check('글당 댓글 계획 = Σ계획 크기(여기선 계획 6 인 글) · 다 채우면 달성률 1',
   full.counts.commentPlanned === N30 * 6 && full.counts.commentAttainment === 1, JSON.stringify(full.counts))
 // 계획 6건 글 30편(계획 180) — 6건(첫 댓글 1 + 추가 5)과 5건을 섞어 달성률을 통과선(162/180) 바로 위·아래로 만든다
 const depthOf = (six: number, five: number): StageEvidenceVerdict =>
@@ -155,11 +155,11 @@ const justUnder = depthOf(11, 19)
 check('계획 달성률이 통과선(countRatio) 이상 → PASS', att(justOver) >= LADDER_RULE.countRatio && justOver.verdict === 'PASS', JSON.stringify(justOver.counts))
 check('계획 달성률이 통과선 미만 → FAIL COMMENT_DEPTH_SHORT',
   att(justUnder) < LADDER_RULE.countRatio && justUnder.verdict === 'FAIL' && has(justUnder, 'COMMENT_DEPTH_SHORT'), JSON.stringify(justUnder.counts))
-// 🔴 같은 댓글 수라도 계획이 크면 미달 — 원천이 큰 글을 덜 채운 날은 평균이 같아도 FAIL 이다
+// 🔴 같은 댓글 수라도 계획이 크면 미달 — 계획이 큰 글을 덜 채운 날은 평균이 같아도 FAIL 이다
 const bigPlan = judgeDay(D, 'd30', many(N30, { sourceComments: 7 }))
-check('🔴 같은 댓글 6건이라도 계획(원천)이 7건이면 달성률 6/7 → FAIL COMMENT_DEPTH_SHORT(평균이 아니라 계획 대비)',
+check('🔴 같은 댓글 6건이라도 계획이 7건이면 달성률 6/7 → FAIL COMMENT_DEPTH_SHORT(평균이 아니라 계획 대비)',
   bigPlan.counts.commentDepthAvg === full.counts.commentDepthAvg && has(bigPlan, 'COMMENT_DEPTH_SHORT'), JSON.stringify(bigPlan.counts))
-// 🔴 계획은 원천 수가 아니라 분포 뽑기와의 큰 쪽이다 — 뽑기가 원천을 넘는 글은 원천 수만큼 채워도 미달이다
+// 🔴 계획은 원천 수가 아니라 분포 뽑기다 — 뽑기가 원천을 넘는 글은 원천 수만큼 채워도 미달이다
 const drawIds = Array.from({ length: N30 }, (_, i) => {
   for (let j = 0; ; j += 1) { const id = `${D}-big${i}-${j}`; if (threadSizeOf(id, 6) > 6) return id }
 })
@@ -168,6 +168,15 @@ const drawDay = judgeStageEvidence(D, 'd30', factsOf(D, 'd30', drawPosts), SIDE)
 check('🔴 분포 뽑기가 원천(6)보다 큰 글 — 계획 = ΣthreadSizeOf(글 id, 원천) > Σ원천 · 6건씩 채워도 COMMENT_DEPTH_SHORT',
   drawDay.counts.commentPlanned === drawIds.reduce((a, id) => a + threadSizeOf(id, 6), 0) && drawDay.counts.commentPlanned! > N30 * 6
     && has(drawDay, 'COMMENT_DEPTH_SHORT'), JSON.stringify(drawDay.counts))
+// 🔴 거꾸로 — 뽑기가 원천(6)보다 작은 글은 계획이 원천보다 작다(원천 수를 크기의 아래 끝으로 쓰지 않는다)
+const smallIds = Array.from({ length: N30 }, (_, i) => {
+  for (let j = 0; ; j += 1) { const id = `${D}-small${i}-${j}`; if (threadSizeOf(id, 6) < 6) return id }
+})
+const smallPosts = postsOf(D, many(N30)).map((p, i) => ({ ...p, postId: smallIds[i]! }))
+const smallDay = judgeStageEvidence(D, 'd30', factsOf(D, 'd30', smallPosts), SIDE)
+check('🔴 분포 뽑기가 원천(6)보다 작은 글 — 계획 = ΣthreadSizeOf(글 id, 원천) < Σ원천 · 6건씩 채우면 미달 없음',
+  smallDay.counts.commentPlanned === smallIds.reduce((a, id) => a + threadSizeOf(id, 6), 0) && smallDay.counts.commentPlanned! < N30 * 6
+    && !has(smallDay, 'COMMENT_DEPTH_SHORT'), JSON.stringify(smallDay.counts))
 const unknownSrc = judgeDay(D, 'd30', many(N30, { sourceComments: null, followupVoices: [] }))
 check('원천 수 모름(null) 글은 계획 1(첫 댓글만) — 첫 댓글만 달려도 달성률 1',
   unknownSrc.counts.commentPlanned === N30 && unknownSrc.counts.commentAttainment === 1 && !has(unknownSrc, 'COMMENT_DEPTH_SHORT'), JSON.stringify(unknownSrc.counts))

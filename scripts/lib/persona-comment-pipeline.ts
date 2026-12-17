@@ -22,7 +22,7 @@ import {
 import {
   planEnqueue, type EnqueueFacts, type EnqueuePlan,
 } from '../../src/lib/persona-comment-queue'
-import type { GateLine } from '../../src/lib/persona-comment-gate-report'
+import { gateBlockNoteOf, type GateLine } from '../../src/lib/persona-comment-gate-report'
 import type { CandidateProvenance, ModelCanon } from '../../src/lib/persona-comment-provenance'
 import { provenanceOf } from '../../src/lib/persona-comment-provenance'
 import { providerCreditExhausted, requestShapeRejected } from '../../src/lib/content-core/generation-failure'
@@ -256,9 +256,9 @@ export async function runEnqueuePipeline(args: {
       modelConfirmed: true,
     })
     if (!plan.ok) {
-      // 🔴 어느 관문이 막았는지 **코드로만** 남긴다 — 댓글 본문 · detail 은 싣지 않는다.
-      //    (2026-09-28) 요약 한 줄만 남아 무엇이 막았는지 아무 기록에도 없었다
-      const failed = plan.gates.filter((x) => x.outcome !== 'pass').map((x) => `${x.gate}:${x.outcome}`)
+      // 🔴 어느 관문이 왜 막았는지 **코드 · 개수 · 정책명으로만** 남긴다 — 댓글 본문 · 원문 문장은 싣지 않는다(`gateBlockNoteOf`).
+      //    (2026-09-28) 요약 한 줄만 남아 무엇이 막았는지 아무 기록에도 없었다 · (2026-12-17) 갈래 사유가 없어 ⑤ · ⑦ 중 무엇이 막는지 몰랐다
+      const failed = plan.gates.filter((x) => x.outcome !== 'pass').map(gateBlockNoteOf)
       const codes = plan.blocks.map((b) => b.code)
       at('ENQUEUE_BLOCKED', `${plan.summary} · 막힘 [${codes.join(',')}] · 관문 [${failed.join(',')}]`, plan)
       continue

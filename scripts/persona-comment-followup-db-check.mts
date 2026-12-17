@@ -191,11 +191,11 @@ const kstDayStartMs = (nowMs: number): number => {
 const managedCreatedAtMs = (nowMs: number, minutesAgo: number): number =>
   Math.max(nowMs - minutesAgo * MIN, kstDayStartMs(nowMs) + 1)
 /**
- * 🔴 대화 계획 = 크기(원천 댓글 수와 글 id 로 뽑은 분포 값의 큰 쪽 · 상한 12) + 글 id(자리 종류) + 공개 시각(자리 시각)
+ * 🔴 대화 계획 = 크기(글 id 로 뽑은 분포 값 · 원천 수를 모르면 1 · 상한 12) + 글 id(자리 종류) + 공개 시각(자리 시각)
  *    (`threadPlanOf` — 운영과 같은 함수). 원천 댓글 수는 글마다 PUBLISHED 큐 행의 `gateResults.sourceEvidence` 에 싣는다 —
  *    러너 · 발행 트랜잭션이 운영과 같은 조회로 읽는다. 시나리오가 필요로 하는 계획이 나올 때까지 id 를 바꿔 가며
  *    **찾는다** — 계획을 손으로 만들지 않는다. 자리 시각은 공개 시각의 KST 시계를 따르므로 찾을 때도 공개 시각을 넣는다.
- *    기본: 원천 10 → 계획 10건 · 2번 자리가 글쓴이 답글("첫 댓글 뒤 글쓴이 답글" 시나리오가 실행마다 같은 모양으로 돈다).
+ *    기본: 원천 10 · 계획 10건인 글 id · 2번 자리가 글쓴이 답글("첫 댓글 뒤 글쓴이 답글" 시나리오가 실행마다 같은 모양으로 돈다).
  */
 const FU_SOURCE_COMMENTS = 10
 type PlanShape = (plan: ReturnType<typeof threadPlanOf>, id: string, startMs: number) => boolean
@@ -461,7 +461,7 @@ async function main(): Promise<void> {
         return { ok: true, text: '반갑습니다~ 저도 여기 온 지 얼마 안 됐어요. 자주 이야기 나눠요.', errorCode: null }
       },
       generation: { ok: true, reason: '' }, runRequestCap: COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT, attemptStore: freshAttemptStore(),
-      crisisNotify: async (holds) => { firstAlerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length } },
+      crisisNotify: async (holds) => { firstAlerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length, failed: 0 } },
     })
     const greetRows = await personaRows(greet.id)
     check('🔴 C-2 실회원 가입인사(짧은 본문) — 첫 댓글 1건이 달린다',
@@ -694,11 +694,13 @@ async function main(): Promise<void> {
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const a = await persona('P01'); const b = await persona('P02')
     for (let i = 3; i <= 12; i += 1) await persona(`P${String(i).padStart(2, '0')}`)
-    // 🔴 배포 전 큰 계획(원천 12 → 계획 12)으로 대화가 열려 있던 글 — 공개 60분 전 · 대화 마감(8시간) 안.
-    //    원천이 2 로 줄면 계획도 2 가 되는 글 id 를 고른다(분포 뽑기가 2 를 넘지 않는 글)
-    const BIG = 12
-    const SMALL = 2
-    const pid = await post(a, 60, (_plan, id) => threadSizeOf(id, SMALL) === SMALL, BIG); await autoFirst(b, pid, 50)
+    // 🔴 배포 전 계획으로 대화가 열려 있던 글 — 공개 60분 전 · 대화 마감(8시간) 안 · 원천을 아는 동안 계획 6.
+    //    크기는 원천 수의 크기를 따르지 않으므로, 새 계획이 이미 단 댓글보다 작은 모양은 원천 관측을 더는 읽지 못하는 것(계획 1)으로 만든다
+    const BIG = 6
+    const SMALL = 1
+    const pid = await post(a, 60, (plan) => plan.size === BIG, FU_SOURCE_COMMENTS); await autoFirst(b, pid, 50)
+    check('fixture 전제 — 이 글의 계획은 원천 수의 크기와 무관하다(원천 2 · 10 · 30 모두 계획 6 · 모름이면 1)',
+      [2, FU_SOURCE_COMMENTS, 30].every((n) => threadSizeOf(pid, n) === BIG) && threadSizeOf(pid, null) === SMALL)
     const g = fakeGen()
     for (let round = 0; round < 24 && (await personaRows(pid)).length < 3; round += 1) {
       await phase(g.gen)
@@ -706,16 +708,16 @@ async function main(): Promise<void> {
     }
     const before = await personaRows(pid)
     check('fixture 전제 — 옛 큰 계획으로 첫 댓글 + 추가 2 가 붙었다(Persona 3건)', before.length === 3, String(before.length))
-    // 🔴 같은 글의 원천 수가 새 식에서 작다(원천 2 → 계획 2) — 이미 단 3건은 그대로 둔다
+    // 🔴 같은 글의 새 계획이 작다(원천 관측을 못 읽음 → 계획 1) — 이미 단 3건은 그대로 둔다
     const qRow = await prisma.originalPostApprovalQueue.findFirstOrThrow({ where: { createdPostId: pid }, select: { id: true, gateResults: true } })
     const gate = qRow.gateResults as Record<string, unknown>
     const ev = gate[SOURCE_EVIDENCE_KEY] as { response: Record<string, unknown> }
-    const reSource = async (n: number): Promise<void> => {
+    const reSource = async (n: number | null): Promise<void> => {
       await prisma.originalPostApprovalQueue.update({ where: { id: qRow.id },
         data: { gateResults: { ...gate, [SOURCE_EVIDENCE_KEY]: { ...ev, response: { ...ev.response, comments: n } } } as never } })
     }
-    await reSource(SMALL)
-    check('🔴 세 소비처와 같은 판독 — 큐 행에서 다시 읽은 원천 수 2 · 계획 2', (await sourceOfPost(pid)) === SMALL
+    await reSource(null)
+    check('🔴 세 소비처와 같은 판독 — 큐 행에서 다시 읽은 원천 수 모름 · 계획 1', (await sourceOfPost(pid)) === null
       && threadSizeOf(pid, await sourceOfPost(pid)) === SMALL)
     const callsBefore = g.calls()
     const r = await phase(g.gen)
@@ -724,16 +726,21 @@ async function main(): Promise<void> {
       after.length === before.length && after.every((c) => !c.isDeleted) && g.calls() === callsBefore
       && r.lines.some((l) => l.includes('계획보다 Persona 댓글이 많은 열린 글 1편') && l.includes(`${before.length}/${SMALL}`)),
       `${r.outcome} · ${r.lines.join(' / ')}`)
-    // 🔴 (나) 원천 수가 커진 글(원천 15 → 계획 15)은 추가 자리가 다시 생긴다 — 같은 판독으로 GO
-    await reSource(BIG)
-    await ageAll(pid, 20)
-    const r2 = await phase(g.gen)
+    // 🔴 (나) 원천 관측이 다시 읽히는 글(계획 6)은 추가 자리가 다시 생긴다 — 같은 판독으로 GO
+    await reSource(FU_SOURCE_COMMENTS)
+    // 다음 자리의 목표 시각(계획 6 의 4번 자리)까지 회차를 잇는다 — 한 회차에 한 글에는 최대 한 건이다
+    let r2 = await phase(g.gen)
+    for (let round = 0; round < 24 && (await personaRows(pid)).length === before.length
+      && !r2.lines.some((l) => l.includes('계획보다 Persona 댓글이 많은')); round += 1) {
+      await ageAll(pid, 20)
+      r2 = await phase(g.gen)
+    }
     const grown = await personaRows(pid)
     check('🟢 (나) 새 계획이 크면 추가 자리 — 한 건 더 발행 · 계획 넘음 줄 없음',
       grown.length === before.length + 1 && !r2.lines.some((l) => l.includes('계획보다 Persona 댓글이 많은')),
       `${grown.length} · ${r2.lines.join(' / ')} · after=${r2.sweepAfter?.lines.join(' / ') ?? ''}`)
-    // 🔴 (다) 다시 작아진 원천(2) — 옛 계획으로 적재돼 기다리던 후보가 새 식에서 발행에 걸려도 트랜잭션은 던지지 않고 막는다
-    await reSource(SMALL)
+    // 🔴 (다) 다시 작아진 계획(1) — 앞 계획으로 적재돼 기다리던 후보가 새 계획에서 발행에 걸려도 트랜잭션은 던지지 않고 막는다
+    await reSource(null)
     const c = await persona('P13')
     const pending = await injectFollowup(c, pid, stamp(pid, grown.length + 1, null), grown.length + 1)
     let thrown: string | null = null
@@ -769,7 +776,7 @@ async function main(): Promise<void> {
     const crisis = await post(a, 120); const crisisFirst = await autoFirst(b, crisis, 100); const toCrisis = await member(crisis, 50, crisisFirst)
     await prisma.comment.update({ where: { id: toCrisis }, data: { content: '요즘은 정말 죽고 싶다는 생각만 들어요' } })
     const alerts: string[][] = []
-    const crisisNotify = async (holds: readonly { targetId: string }[]) => { alerts.push(holds.map((h) => h.targetId)); return { sent: holds.length } }
+    const crisisNotify = async (holds: readonly { targetId: string }[]) => { alerts.push(holds.map((h) => h.targetId)); return { sent: holds.length, failed: 0 } }
     const g = fakeGen()
     const reports: FollowupPhaseReport[] = []
     for (let round = 0; round < 3; round += 1) {
@@ -836,7 +843,7 @@ async function main(): Promise<void> {
     const mcFirst = await autoFirst(b, mc.id, 100); await writerSays(mc.id, mc.writerId, 50, mcFirst)
     const alerts: { lane: string; targetId: string }[] = []
     const crisisNotify = async (holds: readonly { lane: 'member-reply' | 'member-post'; targetId: string }[]) => {
-      alerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length }
+      alerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length, failed: 0 }
     }
     const g = fakeGen()
     const reports: FollowupPhaseReport[] = []

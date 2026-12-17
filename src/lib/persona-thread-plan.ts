@@ -4,7 +4,7 @@
  * 계획은 코드가, 말은 모델이 정한다. 글 id · 원천 댓글 수 · 공개 시각으로 그 글에 Persona 댓글이 몇 개 달릴지, 자리마다 누가 어디에
  * 어떤 모양으로 언제 말할지가 정해진다. 길이는 계획이 정하지 않는다 — 자리마다 뽑는 실제 댓글 하나의 꼴 값이 정한다(`persona-comment-form`). 저장하지 않는다 — 같은 글은 언제 다시 세워도 같은 계획이다.
  *
- * 🔴 크기는 실제 최종 댓글 수 분포에서 글 id 씨앗으로 한 번 뽑는다(`threadSizeOf` · 하한 = 적재 때 본 원천 댓글 수 · 최대 12).
+ * 🔴 크기는 실제 최종 댓글 수 분포에서 글 id 씨앗으로 한 번 뽑는다(`threadSizeOf` · 최대 12). 원천 수의 크기는 따르지 않는다.
  *    자리 시각은 실제 시차 곡선 × 시계로 공개 시각에서 정한다(`slotTimesOf`). 자리 종류 · 모양 · 순서도 글 id 씨앗이다.
  *    숫자(분포 표 · 곡선 · 시계 · 계획 최대 · 구조 상한 · 대화 마감)는 `persona-thread-target` 에만 있다.
  *
@@ -18,7 +18,7 @@ import { REAL_REACTION_SHARE, type ReactionType } from './persona-reaction-roles
 import {
   MEMBER_POST_SOURCE, MEMBER_POST_THREAD_SIZE, PLAN_AUTHOR_SEATS_MAX, PLAN_MIN_GAP_MS, PLAN_RUNNER_TICK_MS,
   THREAD_DEADLINE_MS, THREAD_LAG_CURVE, THREAD_NIGHT_ACTIVITY, THREAD_NIGHT_END_KST_HOUR, THREAD_NIGHT_START_KST_HOUR,
-  THREAD_PLAN_MAX, THREAD_SIZE_SHARE, type ThreadSource,
+  THREAD_SIZE_SHARE, type ThreadSource,
 } from './persona-thread-target'
 
 export { PLAN_MIN_GAP_MS, THREAD_DEADLINE_MS } from './persona-thread-target'
@@ -52,13 +52,13 @@ const SIZE_CDF = cdfOf(THREAD_SIZE_SHARE)
  * 🔴 **글당 Persona 댓글 수(첫 댓글 포함) — 크기 계산 함수는 이것 하나다.** 러너 · 발행 트랜잭션 · 단계 증거가 같이 부른다.
  *    · 실회원 글(`MEMBER_POST_SOURCE`) → `MEMBER_POST_THREAD_SIZE`(3). 분포에서 뽑지 않는다
  *    · 원천 수를 모른다(null · 관측 실패 · 큐 행 없는 Persona 글) · 유한한 수가 아니거나 음수(손상) → 1(첫 댓글만). 지어내지 않는다
- *    · 원천 수 s(0 이상) → min(`THREAD_PLAN_MAX`, max(1, s, 분포에서 글 id 씨앗으로 뽑은 값)). 본 것보다 작게 잡지 않는다
+ *    · 원천 수 s(0 이상) → 분포에서 글 id 씨앗으로 뽑은 값 그대로(1~`THREAD_PLAN_MAX`). 크기는 원천 수의 크기를 따르지 않는다 —
+ *      실제 최종 분포를 따른다. 원천 수는 「안다」는 사실만 쓴다(모르는 글만 1)
  */
 export function threadSizeOf(postId: string, sourceComments: ThreadSource): number {
   if (sourceComments === MEMBER_POST_SOURCE) return MEMBER_POST_THREAD_SIZE
   if (sourceComments === null || !Number.isFinite(sourceComments) || sourceComments < 0) return 1
-  const draw = pick(SIZE_CDF, unitOf('plan-size', postId))
-  return Math.min(THREAD_PLAN_MAX, Math.max(1, Math.round(sourceComments), draw))
+  return pick(SIZE_CDF, unitOf('plan-size', postId))
 }
 
 /** 이 시각(UTC ms)의 한 시간이 몇 활동 시간인가 — KST 시로 본다. 🔴 `Date` 의 로컬 시간대를 쓰지 않는다 */
