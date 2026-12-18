@@ -19,7 +19,7 @@ export const metadata: Metadata = {
  * 🔴 광고 고지(5 · 7 · 9항)는 S-MON 정본(docs/operations/MONETIZATION-CANON.md) §7 을 따른다.
  *    이 방침을 배포했다고 광고가 켜지지 않는다. 광고 요청은 광고 gate(src/lib/ads/gate.ts)가 정한다.
  */
-const EFFECTIVE_DATE = '2026년 12월 3일'
+const EFFECTIVE_DATE = '2026년 12월 17일'
 
 function Article({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -189,6 +189,9 @@ export default function PrivacyPage() {
             · Google LLC (Google AdSense) — 비맞춤형·문맥 기반 광고 제공, 광고 빈도 관리, 광고 성과
             집계, 부정 이용 및 무효 트래픽 방지
           </p>
+          <p>
+            · Google LLC (Gemini API) — 커뮤니티 댓글 생성을 위한 게시글·댓글 내용 처리
+          </p>
           <p className="mt-2 text-sm text-content-muted">
             위탁 업체가 변경되는 경우 이 방침을 통해 알려드립니다.
           </p>
@@ -223,7 +226,7 @@ export default function PrivacyPage() {
           </p>
 
           <div className="mt-2 overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-sm">
+            <table className="w-full min-w-[880px] border-collapse text-sm">
               <thead>
                 <tr>
                   <th className="border-b border-subtle py-2 text-left font-bold text-content-primary">
@@ -241,6 +244,9 @@ export default function PrivacyPage() {
                   <th className="border-b border-subtle py-2 text-left font-bold text-content-primary">
                     Google LLC (Google AdSense)
                   </th>
+                  <th className="border-b border-subtle py-2 text-left font-bold text-content-primary">
+                    Google LLC (Gemini API)
+                  </th>
                 </tr>
               </thead>
               <tbody className="align-top text-content-primary">
@@ -248,6 +254,7 @@ export default function PrivacyPage() {
                   <td className="border-b border-subtle py-2 pr-3 font-bold">이전받는 자</td>
                   <td className="border-b border-subtle py-2 pr-3">Vercel Inc.</td>
                   <td className="border-b border-subtle py-2 pr-3">Supabase Inc.</td>
+                  <td className="border-b border-subtle py-2 pr-3">Google LLC</td>
                   <td className="border-b border-subtle py-2 pr-3">Google LLC</td>
                   <td className="border-b border-subtle py-2">Google LLC</td>
                 </tr>
@@ -258,6 +265,9 @@ export default function PrivacyPage() {
                   </td>
                   <td className="border-b border-subtle py-2 pr-3">
                     미국 등 해당 사업자가 인프라를 운영하는 국가
+                  </td>
+                  <td className="border-b border-subtle py-2 pr-3">
+                    미국 등 해당 사업자가 서비스를 운영하는 국가
                   </td>
                   <td className="border-b border-subtle py-2 pr-3">
                     미국 등 해당 사업자가 서비스를 운영하는 국가
@@ -280,9 +290,12 @@ export default function PrivacyPage() {
                     접속 로그, IP 주소, 브라우저 정보(User-Agent), 접속 일시, 페이지 조회와
                     사이트 이용 이벤트
                   </td>
-                  <td className="border-b border-subtle py-2">
+                  <td className="border-b border-subtle py-2 pr-3">
                     IP 주소, 브라우저·기기 정보, 접속 일시, 방문 페이지 URL, 광고 표시·상호작용
                     정보, 쿠키 또는 유사 식별자
+                  </td>
+                  <td className="border-b border-subtle py-2">
+                    게시글의 제목과 본문 일부, 댓글 일부(이용자가 글에 직접 적은 내용 포함)
                   </td>
                 </tr>
                 <tr>
@@ -296,27 +309,32 @@ export default function PrivacyPage() {
                   <td className="border-b border-subtle py-2 pr-3">
                     서비스 이용 통계 분석 및 품질 개선
                   </td>
-                  <td className="border-b border-subtle py-2">
+                  <td className="border-b border-subtle py-2 pr-3">
                     비맞춤형·문맥 기반 광고 제공, 광고 빈도 관리, 광고 성과 집계, 부정 이용 및
                     무효 트래픽 방지
+                  </td>
+                  <td className="border-b border-subtle py-2">
+                    커뮤니티 게시글·댓글에 다는 댓글의 생성
                   </td>
                 </tr>
                 <tr>
                   <td className="border-b border-subtle py-2 pr-3 font-bold">이전 시점 및 방법</td>
-                  <td className="border-b border-subtle py-2 pr-3" colSpan={4}>
+                  <td className="border-b border-subtle py-2 pr-3" colSpan={5}>
                     이용자가 서비스를 이용하는 시점에, 정보통신망을 통해 각 사업자의 서버로 전송되는
                     방식으로 이전됩니다. Google AdSense 는 광고가 표시되는 페이지를 이용하는 시점에
-                    이용자의 브라우저에서 Google 의 서버로 직접 전송됩니다.
+                    이용자의 브라우저에서 Google 의 서버로 직접 전송됩니다. Gemini API 는 댓글을
+                    생성하는 시점에 서비스의 서버에서 Google 의 서버로 전송됩니다.
                   </td>
                 </tr>
                 <tr>
                   <td className="py-2 pr-3 font-bold">보유 및 이용 기간</td>
-                  <td className="py-2" colSpan={4}>
+                  <td className="py-2" colSpan={5}>
                     회원 탈퇴 또는 처리 목적 달성 시까지. Google Analytics 이용 통계는 Google
                     Analytics 데이터 보관 설정에 따르고, Google AdSense 관련 정보는 Google 의
                     개인정보처리방침과 광고 관련 정책(policies.google.com/technologies/ads)에서 정한
-                    기간에 따릅니다. 다만 관계 법령에 따른 보존 의무가 있거나 분쟁 대응을 위해 필요한
-                    경우 해당 기간 동안 보관합니다.
+                    기간에 따릅니다. Gemini API 로 전송된 내용은 Google 의 Gemini API 약관
+                    (ai.google.dev/gemini-api/terms)에서 정한 기간에 따릅니다. 다만 관계 법령에 따른
+                    보존 의무가 있거나 분쟁 대응을 위해 필요한 경우 해당 기간 동안 보관합니다.
                   </td>
                 </tr>
               </tbody>

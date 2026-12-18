@@ -19,7 +19,7 @@ import {
   FOLLOWUP_KEY_PREFIX, closedFollowupKeyOf, followupEditDiffOf, isFollowupKey, judgeFollowupPost, judgeFollowupText, judgeFollowupTick,
   FOLLOWUP_ATTEMPTS_PER_POST_PER_TICK, addFollowupIsolation, classifyFollowupFailure, followupFailureHaltsRound,
   followupAuthorUnavailableReason, followupIsolationOf, followupPersonaCandidates, followupPlanCap,
-  followupSpentRoleKeys, followupStageOf, orderFollowupGo, partitionFollowupSourceContexts, pickFollowupSeat, withoutAuthorOwnPost,
+  followupSpentRoleKeys, followupStageOf, holdCrisisPeopleSeats, orderFollowupGo, partitionFollowupSourceContexts, pickFollowupSeat, withoutAuthorOwnPost,
   FOLLOWUP_POST_AGE_MAX_MS, readFollowupProfileRaw, readFollowupSwitch, stampOf, validateFollowupProfile,
   type FollowupCommentRow, type FollowupFailureCode, type FollowupIsolation, type FollowupPersonaFacts, type FollowupPostFacts,
   type FollowupPostVerdict, type FollowupSpeaker, type FollowupTarget,
@@ -48,7 +48,11 @@ import { firstCommentReserveOf } from '../../src/lib/persona-comment-bootstrap-b
 import { tallyOf, type LedgerEntry } from '../../src/lib/llm-ledger'
 import { priceOf } from '../../src/lib/llm-pricing'
 import { COMMENT_CALL_SHAPE } from '../../src/lib/persona-comment-cost'
-import { gateInputOf, sourceTextsOf, type GateContext, type SourcePost, type TargetSource } from './persona-comment-targets'
+import {
+  gateInputOf, memberPostCrisisOf, plannerPostOf, postAuthorFactsOf, sourceTextsOf,
+  type GateContext, type SourcePost, type TargetSource,
+} from './persona-comment-targets'
+import { judgePlannerPost } from '../../src/lib/persona-comment-planner'
 import {
   runEnqueuePipeline, type PipelineBeforeProvider, type PipelineGate, type PipelineProvider, type PipelineOutcome, type PipelineResult, type PipelineTarget,
   type PipelineWriter,
@@ -57,12 +61,15 @@ import {
   attemptKeyOf, attemptOutcomeOf, postPersonaKeyOf, type AttemptEntry,
 } from '../../src/lib/persona-comment-attempt-policy'
 import type { AttemptStore } from './persona-comment-attempt-store.mjs'
+import type { CrisisHold, CrisisNotify } from './crisis-alert.mjs'
 import { checkCommentCandidate, nameMixNoteOf } from './persona-comment-candidate.mjs'
 import { judgeGateReport } from '../../src/lib/persona-comment-gate-report'
 import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore } from '../../src/lib/persona-cap-usage'
 import { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } from '../../src/lib/persona-thread-source'
+import { threadSourceForPost } from '../../src/lib/persona-thread-target'
 import { createPendingCandidateLocked } from '../../src/lib/persona-candidate-write'
+import { readMemberBlockedPersonas } from '../../src/lib/persona-member-block'
 import { activeHoursOf } from '../persona-voice-profile.mjs'
 import { hasPostPhoto } from '../../src/lib/post-content-format'
 import { postContentToText } from '../../src/lib/post-text'
@@ -99,13 +106,15 @@ export type FollowupPostInputFacts = {
    */
   post: { id: string; title: string; content: string; boardType: string; publishedAtMs: number | null }
   /** 이 글의 살아 있는 댓글(지운 것 제외) — 🔴 오래된 것부터 시각순(앞 댓글 발췌가 이 순서 그대로 실린다) */
-  liveComments: readonly Pick<FollowupCommentRow, 'id' | 'commentOrigin' | 'personaId'>[]
+  liveComments: readonly Pick<FollowupCommentRow, 'id' | 'commentOrigin' | 'personaId' | 'authorId'>[]
   /** 댓글 본문 — 답글 대상 · 앞 댓글 요약에 쓴다 */
   contentOf: ReadonlyMap<string, string>
   seat: { ordinal: number; target: FollowupTarget; speaker: FollowupSpeaker }
   persona: { ageBand: string | null; region: string | null; identity: unknown }
   /** 이 글을 쓴 Persona — 사람 글이면 null. 답하는 댓글을 글쓴이가 썼는지 가른다 */
   authorPersonaId: string | null
+  /** 이 글을 쓴 계정(`Post.authorId`) — 실회원 글에서 글쓴이가 단 댓글을 가른다(C-2) */
+  postAuthorId: string
   /** 이 Persona 가 쓴 다른 글의 제목 — 자기 이야기로 말해도 되는 사실(`selfFactsOf`) */
   ownPostTitles: readonly string[]
   /**
@@ -123,11 +132,13 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
   const { post, liveComments, contentOf, seat: seatGo, persona: pe } = f
   const replyToDigest = seatGo.target.kind === 'reply'
     ? (contentOf.get(seatGo.target.commentId) ?? '').slice(0, FOLLOWUP_REPLY_DIGEST_CHARS) : undefined
+  // 🔴 글쓴이가 단 댓글인가 — Persona 글은 글쓴 Persona, 실회원 글은 글쓴 회원 계정의 회원 댓글(C-2 · 실회원 글쓴이를 「다른 회원」으로 적지 않는다)
+  const byWriter = (c: FollowupPostInputFacts['liveComments'][number]): boolean => (c.personaId !== null && c.personaId === f.authorPersonaId)
+    || (f.authorPersonaId === null && c.commentOrigin === 'MEMBER' && c.authorId === f.postAuthorId)
   // 🔴 답하는 댓글을 누가 썼나(2026-11-29 ③) — 글쓴이 · 다른 사람. 대상을 못 찾으면 적지 않는다(지어내지 않는다)
   const target = seatGo.target
   const replyTarget = target.kind === 'reply' ? liveComments.find((c) => c.id === target.commentId) : undefined
-  const replyToWriter = replyTarget === undefined ? undefined
-    : replyTarget.personaId !== null && replyTarget.personaId === f.authorPersonaId ? 'author' as const : 'other' as const
+  const replyToWriter = replyTarget === undefined ? undefined : byWriter(replyTarget) ? 'author' as const : 'other' as const
   // 🔴 자리 순번(꼴 추첨의 열쇠) · 이 글의 앞 Persona 댓글 표지(실회원 댓글 제외 · 표지만) ·
   //    이 사람이 자기 이야기로 말해도 되는 사실(카드 생활 축 · 자기가 쓴 글 제목 — 이미 있는 칸만)
   const threadSeat = {
@@ -147,9 +158,7 @@ export function followupInputPostOf(f: FollowupPostInputFacts): CommentInputPost
     // 🔴 사진 사실은 본문 전체로 잰다(댓글 ③ · 첫 댓글 입력과 같은 함수)
     ...(hasPostPhoto(post.content) ? { hasPhoto: true as const } : {}),
     // 🔴 앞 댓글 — 전부 · 각 120자 · 글쓴이 답글은 전문(첫 댓글과 같은 함수 · 댓글 ② · 12-10)
-    existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => ({
-      text: contentOf.get(c.id) ?? '', byAuthor: c.personaId !== null && c.personaId === f.authorPersonaId,
-    }))),
+    existingCommentDigests: priorCommentDigestsOf(liveComments.map((c) => ({ text: contentOf.get(c.id) ?? '', byAuthor: byWriter(c) }))),
     ...(replyToDigest === undefined ? {} : { replyToDigest }),
     ...(replyToWriter === undefined ? {} : { replyToWriter }),
     ...(seatGo.speaker.kind === 'author' ? { authorReply: true as const } : {}),
@@ -240,6 +249,11 @@ export type FollowupPhaseDeps = {
    *    다른 lane 저장소이거나 못 읽으면 그 회차 유료 생성 0(fail-closed) — sweep 은 돈다.
    */
   attemptStore: AttemptStore
+  /**
+   * 🔴 위기 신호로 답 자리를 열지 않았을 때 창업자 알림(`makeCrisisNotify` — 운영 알림 경로 · 같은 대상 한 번).
+   *    정기 회차 진입점만 준다. 없으면 보내지 않고 회차 로그 🔴 줄만 남긴다(격리 DB 검사 · 시험)
+   */
+  crisisNotify?: CrisisNotify
 }
 
 export type FollowupPhaseReport = {
@@ -451,17 +465,28 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const lines: string[] = []
   const sweepBefore = await sweepFollowupLane(prisma, now)
 
-  // ── 사실 — 대화 마감 안의 Persona 글 ──
+  // ── 사실 — 대화 마감 안의 글 · 마감 안에 Persona 에게 실사용자의 말이 온 글(답 자리 마감은 그 댓글 시각에서) ──
+  //    🔴 글쓴이로 거르지 않는다 — 이을 수 있는 글인지는 작성자 유형 정본(`judgePostAuthor`)이 정한다(실회원 글 포함 · C-2)
   const since = new Date(nowMs - FOLLOWUP_POST_AGE_MAX_MS)
   const dayStart = kstDayStart(now)
   const sourcePosts = await deps.source.posts()
   const srcById = new Map<string, SourcePost>(sourcePosts.map((p) => [p.id, p]))
   const posts = await prisma.post.findMany({
     where: {
-      status: 'PUBLISHED', personaId: { not: null },
-      OR: [{ publishAt: { gte: since, lte: now } }, { publishAt: null, createdAt: { gte: since, lte: now } }],
+      status: 'PUBLISHED',
+      OR: [
+        { publishAt: { gte: since, lte: now } }, { publishAt: null, createdAt: { gte: since, lte: now } },
+        { comments: { some: {
+          commentOrigin: { in: ['MEMBER', 'GUEST'] }, isDeleted: false, createdAt: { gte: since, lte: now },
+          parent: { is: { commentOrigin: 'PERSONA' } },
+        } } },
+        // 🔴 Persona 글에 바로 단 실사용자 말(글쓴 Persona 가 답한다 · 2026-12-16) — 글 마감이 지나도 그 말의 마감 안이면 다시 읽는다
+        { personaId: { not: null }, comments: { some: {
+          commentOrigin: { in: ['MEMBER', 'GUEST'] }, isDeleted: false, createdAt: { gte: since, lte: now }, parentId: null,
+        } } },
+      ],
     },
-    select: { id: true, personaId: true, publishAt: true, createdAt: true, status: true, title: true, content: true },
+    select: { id: true, personaId: true, authorId: true, publishAt: true, createdAt: true, status: true, title: true, content: true },
   })
   const postIds = posts.map((p) => p.id)
   const comments = postIds.length === 0 ? [] : await prisma.comment.findMany({
@@ -498,13 +523,13 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const reported = new Set(reports.map((r) => r.commentId))
   const openPosts = new Set(openRows.map((r) => r.targetPostId))
   const contentOf = new Map(comments.map((c) => [c.id, c.content]))
+  // 🔴 글쓴이 · 실회원 댓글 쓴 이가 차단한 Persona — 발행 트랜잭션과 같은 조회(`readMemberBlockedPersonas`)
+  const memberBlocks = await readMemberBlockedPersonas(prisma, [
+    ...posts.map((p) => p.authorId), ...comments.flatMap((c) => c.commentOrigin === 'MEMBER' && c.authorId !== null ? [c.authorId] : []),
+  ], 'id')
   const factsOf = (p: (typeof posts)[number]): FollowupPostFacts => {
     const src = srcById.get(p.id)
-    const author = src === undefined ? null : judgePostAuthor({
-      authorPersonaCode: src.authorPersonaCode, authorOperatorWriterId: src.authorOperatorWriterId, source: src.source,
-      authorRealMember: src.author === null ? null : { accountCount: src.author.accountCount, providerId: src.author.providerId },
-      authorIsAdmin: src.author?.isAdmin ?? null, visibility: src.visibility,
-    })
+    const author = src === undefined ? null : judgePostAuthor(postAuthorFactsOf(src))
     const rows: FollowupCommentRow[] = comments.filter((c) => c.postId === p.id).map((c) => ({
       id: c.id, postId: c.postId, parentId: c.parentId, createdAt: c.createdAt, isDeleted: c.isDeleted, authorId: c.authorId,
       commentOrigin: c.commentOrigin, personaId: c.personaId, operatorWriterId: c.operatorWriterId,
@@ -522,13 +547,14 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     const publishedAtMs = (p.publishAt ?? p.createdAt).getTime()
     return {
       postId: p.id, publishedAtMs, postStatus: p.status,
-      authorPersonaId: p.personaId,
-      // 🔴 외부로 보낼 수 있는 Persona 글만 — 실회원 · 외부 원문 · 운영자 · 불명은 잇지 않는다
-      autoManagedPost: author === null ? null : author.externalSendAllowed,
+      authorPersonaId: p.personaId, postAuthorId: p.authorId, memberBlocks,
+      // 🔴 작성자 유형 정본 — 외부 원문 · 운영자 · 불명은 잇지 않는다(실회원 글은 잇는다 · C-2)
+      externalSendAllowed: author === null ? null : author.externalSendAllowed,
       comments: rows,
       hasOpenQueue: openPosts.has(p.id),
-      // 🔴 큐 행이 없는 글(사람이 직접 쓴 Persona 글)은 원천 수를 모른다(첫 댓글만) — 트랜잭션도 같은 판독이다
-      sourceComments: sourceCommentCountOf(threadSourceOf.get(p.id) ?? null),
+      // 🔴 큐 행이 없는 글(사람이 직접 쓴 Persona 글)은 원천 수를 모른다(첫 댓글만) — 트랜잭션도 같은 판독이다.
+      //    실회원 글은 크기 3(`threadSourceForPost` · 2026-12-16 창업자 결정) — 트랜잭션과 같은 함수
+      sourceComments: threadSourceForPost(author?.kind ?? null, sourceCommentCountOf(threadSourceOf.get(p.id) ?? null)),
     }
   }
 
@@ -539,11 +565,10 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
     if (p.publishAtMs === null || nowMs - p.publishAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) return false
     const personaComments = p.comments.filter((c) => c.origin === 'PERSONA' || c.personaCode !== null).length
     if (!isAutoLaneCandidatePost({ id: p.id, publishedAtMs: p.publishAtMs, personaComments, hasOpenQueue: false }, nowMs)) return false
-    return judgePostAuthor({
-      authorPersonaCode: p.authorPersonaCode, authorOperatorWriterId: p.authorOperatorWriterId, source: p.source,
-      authorRealMember: p.author === null ? null : { accountCount: p.author.accountCount, providerId: p.author.providerId },
-      authorIsAdmin: p.author?.isAdmin ?? null, visibility: p.visibility,
-    }).externalSendAllowed
+    if (!judgePostAuthor(postAuthorFactsOf(p)).externalSendAllowed) return false
+    // 🔴 첫 댓글 planner 가 빼는 글(가입인사 · 운영자 글 · 실회원 글 위기 신호 · 노출 보류 · 자리 참 …)은 세지 않는다
+    //    (2026-12-16 판정 C-2 조건 f) — 첫 댓글이 오지 않을 글을 기다리느라 추가 댓글이 굶지 않게. 같은 함수(`plannerPostOf` → `judgePlannerPost`)
+    return judgePlannerPost(plannerPostOf(p, []), nowMs).length === 0
   }).length
   const model = deps.canon.canon?.winner ?? null
   const perCall = followupReserveUsd(model, deps.ledger.headroom)
@@ -600,11 +625,37 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const ready: { postId: string; publishedAtMs: number; go: Extract<FollowupPostVerdict, { verdict: 'GO' }>; facts: FollowupPostFacts }[] = []
   // 🔴 계획보다 Persona 댓글이 이미 많은 열린 글(배포 전 계획으로 단 글 · 리듬 P1 배포 밤) — 추가 0(STOP) · 지우지 않는다 · 수는 남긴다
   const overPlan: string[] = []
+  // 🔴 실회원 답 자리 관측(조건 4 · 0 이어도 찍는다) — 판정에 들어온 답 자리 · 위기 신호로 열지 않은 자리 · 적재된 답
+  let peopleSeatsSeen = 0
+  const crisisHolds: CrisisHold[] = []
+  const peopleTargetIds = new Set<string>()
+  // 🔴 실회원 글 관측(C-2 조건 g · 0 이어도 찍는다) — 판정에 들어온 실회원 글 · 위기 신호로 열지 않은 글 · 적재
+  let memberPostsSeen = 0
+  const memberPostIds = new Set<string>()
+  const postCrisisHolds: CrisisHold[] = []
   for (const p of posts) {
+    // 🔴 위기 신호가 든 실회원 글에는 추가 댓글도 · 답도 열지 않는다 — 판정 · 유료 호출 전 · 첫 댓글과 같은 함수(`memberPostCrisisOf`)
+    const src = srcById.get(p.id)
+    if (src !== undefined && judgePostAuthor(postAuthorFactsOf(src)).kind === 'member') {
+      memberPostsSeen += 1
+      const crisis = memberPostCrisisOf(src)
+      if (crisis !== null) {
+        postCrisisHolds.push({ lane: 'member-post', postId: p.id, targetId: p.id, note: crisis })
+        continue
+      }
+      memberPostIds.add(p.id)
+    }
     const f = factsOf(p)
     const v = judgeFollowupPost(f, nowMs)
-    if (v.verdict === 'GO') ready.push({ postId: p.id, publishedAtMs: f.publishedAtMs ?? 0, go: v, facts: f })
-    else {
+    if (v.verdict === 'GO') {
+      // 🔴 위기 신호(자해·자살)가 든 실사용자 말에는 자동으로 답하지 않는다 — 유료 호출 전 · 정본 판정 하나(`holdCrisisPeopleSeats`)
+      const h = holdCrisisPeopleSeats(v, f.comments, (id) => contentOf.get(id))
+      peopleSeatsSeen += h.peopleSeats
+      for (const x of h.held) crisisHolds.push({ lane: 'member-reply', postId: p.id, targetId: x.commentId, note: x.note })
+      if (h.go === null) continue
+      for (const id of h.people) peopleTargetIds.add(id)
+      ready.push({ postId: p.id, publishedAtMs: f.publishedAtMs ?? 0, go: h.go, facts: f })
+    } else {
       const live = f.comments.filter((c) => !c.isDeleted && c.commentOrigin === 'PERSONA').length
       const size = threadPlanOf(f.postId, f.sourceComments).size
       if (live > size) overPlan.push(`${p.id.slice(0, 8)} ${live}/${size}`)
@@ -732,6 +783,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
           post: { id: postId, title: src.title, content: src.content, boardType: src.boardType, publishedAtMs: facts.publishedAtMs },
           liveComments, contentOf, seat: seatGo,
           persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: facts.authorPersonaId ?? null,
+          postAuthorId: facts.postAuthorId,
           ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),
           firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(postId, facts.sourceComments)),
         })
@@ -820,6 +872,8 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   // 🔴 분류기가 쓰는 코드 — 대상 하나씩 부르므로 시도마다 비운다(본문 · 사유 문장이 아니다)
   let lastErrorCode: string | null = null
   let lastWriteCode: string | null = null
+  let peopleEnqueued = 0
+  let memberPostEnqueued = 0
   const writer: PipelineWriter = async ({ input, text, gates, gateStatus, provenance }) => {
     const p = planOf(input)
     if (p === undefined) return { created: false, reason: '추가 댓글 계획을 찾지 못했다' }
@@ -838,7 +892,11 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
         generatedModel: provenance.model, canonRunId: provenance.canonRunId, canonDigest: provenance.canonDigest,
       },
     })
-    if (res.created) return { created: true, reason: '추가 댓글 PENDING 적재' }
+    if (res.created) {
+      if (p.go.target.kind === 'reply' && peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 1
+      if (memberPostIds.has(input.post.id)) memberPostEnqueued += 1
+      return { created: true, reason: '추가 댓글 PENDING 적재' }
+    }
     lastWriteCode = res.code
     const code = res.errorCode // 🔴 중복은 unique constraint(P2002)가 가른다
     return { created: false, reason: code === 'P2002' ? '🔴 같은 자리(글·순번) 열쇠가 이미 있다(fail-closed)' : res.reason }
@@ -878,6 +936,16 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   for (const l of gen.lines) lines.push(l)
   if (gen.stoppedReason !== null) lines.push(`생성 멈춤: ${gen.stoppedReason}`)
   for (const o of gen.outcomes) lines.push(followupOutcomeLineOf(o))
+  // 🔴 관측 줄 — 분기 0 · 0 이어도 찍는다(C-1 답이 죽어 있어도 보이게 · 2026-12-16 판정 조건 4)
+  lines.push(`실회원 답 자리 ${peopleSeatsSeen} · 적재 ${peopleEnqueued} · 위기로 안 엶 ${crisisHolds.length}`)
+  lines.push(`추가 댓글 · 실회원 글 대상 ${memberPostsSeen} · 적재 ${memberPostEnqueued} · 위기로 안 엶 ${postCrisisHolds.length}`)
+  const allCrisisHolds = [...crisisHolds, ...postCrisisHolds]
+  if (allCrisisHolds.length > 0) {
+    if (crisisHolds.length > 0) lines.push(`🔴 위기 신호 — 실회원 말 ${crisisHolds.length}건에 자동으로 답하지 않았다 (${crisisHolds.map((h) => `${h.postId.slice(0, 8)} ${h.note}`).join(' · ')})`)
+    if (postCrisisHolds.length > 0) lines.push(`🔴 위기 신호 — 실회원 글 ${postCrisisHolds.length}편에 자동 댓글을 열지 않았다 (${postCrisisHolds.map((h) => `${h.postId.slice(0, 8)} ${h.note}`).join(' · ')})`)
+    const sent = deps.crisisNotify === undefined ? null : await deps.crisisNotify(allCrisisHolds)
+    lines.push(sent === null ? '위기 신호 알림 — 주입 없음(보내지 않음)' : `위기 신호 알림 — 새로 보냄 ${sent.sent}건(같은 대상은 한 번)${sent.failed > 0 ? ` · 🔴 닿지 않음 ${sent.failed}건(다음 회차에 다시 보낸다)` : ''}`)
+  }
   const sweepAfter = await sweepFollowupLane(prisma, now)
   return {
     outcome: 'RAN', reason: tick.detail, sweepBefore, sweepAfter, goPosts: ready.length,

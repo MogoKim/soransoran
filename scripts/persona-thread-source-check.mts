@@ -57,6 +57,12 @@ const MIN = 60_000
     T.threadSizeOf(1) === 1 && T.threadSizeOf(4) === 4 && T.threadSizeOf(13) === 13 && T.threadSizeOf(19) === 19)
   check('① 손상(NaN · 무한 · 음수) → 1',
     T.threadSizeOf(Number.NaN) === 1 && T.threadSizeOf(Number.POSITIVE_INFINITY) === 1 && T.threadSizeOf(-3) === 1)
+  // 🔴 실회원 글(2026-12-16 창업자 결정 · C-2) — 크기 3 · 자동 · 운영자 · Persona 글의 크기는 그대로
+  check('① 🔴 실회원 글 대화 크기 = 3(자동 글 평균 5~6 보다 적게 · 1 이면 방치로 보인다)',
+    T.MEMBER_POST_THREAD_SIZE === 3 && T.threadSizeOf(T.MEMBER_POST_SOURCE) === 3, `${T.MEMBER_POST_THREAD_SIZE} · ${T.threadSizeOf(T.MEMBER_POST_SOURCE)}`)
+  check('① 🔴 실회원만 표지를 받는다 — 원천 수가 있어도 실회원 글은 3 · 그 밖의 유형(자동 · 운영자 · Persona · 관리자 · 불명)은 원천 수 그대로',
+    T.threadSourceForPost('member', null) === T.MEMBER_POST_SOURCE && T.threadSourceForPost('member', 12) === T.MEMBER_POST_SOURCE
+    && (['automated', 'operator', 'persona', 'admin', 'unknown', null] as const).every((k) => T.threadSourceForPost(k, 7) === 7 && T.threadSourceForPost(k, null) === null))
 }
 
 // ═════════ ② 계획 ═════════
@@ -74,6 +80,8 @@ const MIN = 60_000
   check('② 간격 하한(10분) 이상 · 크기 20 계획은 간격이 전부 하한(마감에서 역산하면 4분 → 10분)',
     all.every(({ plan }) => plan.slots.every((x) => x.gapMs >= T.PLAN_MIN_GAP_MS))
     && ids.every((id) => PL.threadPlanOf(id, 42).slots.every((x) => x.gapMs === T.PLAN_MIN_GAP_MS)))
+  check('② 🔴 실회원 글 계획 = 크기 3 · 자리 2 — 어느 글이든',
+    ids.every((id) => PL.threadPlanOf(id, T.MEMBER_POST_SOURCE).size === 3 && PL.threadPlanOf(id, T.MEMBER_POST_SOURCE).slots.length === 2))
   check('② 원천 모름 · 0 · 1 → 자리 0(추가 댓글 없음 · 첫 댓글 레인만)',
     ids.every((id) => PL.threadPlanOf(id, null).slots.length === 0 && PL.threadPlanOf(id, 0).slots.length === 0 && PL.threadPlanOf(id, 1).slots.length === 0))
 }
@@ -122,8 +130,13 @@ const MIN = 60_000
   const fu = readFileSync(join(lib, 'persona-comment-followup.ts'), 'utf-8')
   const ev = readFileSync(join(lib, 'stage-evidence.ts'), 'utf-8')
   const sameRead = (s: string) => s.includes('select: THREAD_SOURCE_QUEUE_SELECT') && s.includes('threadSourceQueueWhereOf(')
-    && s.includes('sourceComments: sourceCommentCountOf(')
   check('④ 🔴 러너(생성 판정)와 발행 트랜잭션(재판정)이 같은 조회 모양 · 같은 판독을 부른다', sameRead(run) && sameRead(tx))
+  // 🔴 실회원 글 크기 3 — 두 곳이 같은 함수에 `judgePostAuthor` 의 유형을 넘긴다(한쪽만 3 이면 트랜잭션이 다른 크기에서 닫는다)
+  check('④ 🔴 러너 · 발행 트랜잭션이 같은 함수(`threadSourceForPost`)에 작성자 유형 정본과 원천 판독을 넘긴다',
+    run.includes('const author = src === undefined ? null : judgePostAuthor(')
+    && run.includes('sourceComments: threadSourceForPost(author?.kind ?? null, sourceCommentCountOf(threadSourceOf.get(p.id) ?? null)),')
+    && tx.includes('const postAuthor = judgePostAuthor(')
+    && tx.includes('sourceComments: threadSourceForPost(postAuthor.kind, sourceCommentCountOf(threadSourceByPost(sourceRows).get(post.id) ?? null)),'))
   check('④ 🔴 단계 증거도 같은 조회 칸 · 같은 판독(PUBLISHED 큐 행)으로 잰다',
     repo.includes('...THREAD_SOURCE_QUEUE_SELECT') && repo.includes("threadSourceByPost(queue.filter((q) => q.status === 'PUBLISHED'))")
     && repo.includes('sourceComments: sourceCommentCountOf('))

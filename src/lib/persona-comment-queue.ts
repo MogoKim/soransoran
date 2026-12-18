@@ -276,8 +276,11 @@ export type TxRecheckFacts = {
   personaAlreadyOnPost: boolean | null
   /** 🔴 추가 댓글 판정이 확정한 글쓴이 답글인 경우만 true. 일반 경로는 생략=false 다. */
   personaRepeatAllowed?: boolean
-  /** 그 글의 살아 있는 회원 댓글 수 — 3건 이상이면 끼어들지 않는다 */
-  memberCommentsOnPost: number | null
+  /**
+   * 🔴 그 글을 쓴 계정이 이 Persona 를 차단했는가(`readMemberBlockedPersonas`). 모르면 null(fail-closed).
+   *    회원이 차단한 Persona 는 그 회원의 글에 가지 않는다(2026-12-12 C-2) — 첫 댓글 · 추가 댓글 · 사람 수동이 같이 본다
+   */
+  personaBlockedByPostAuthor: boolean | null
   /** 🔴 오늘 **총 상한**. 남은 수량이 아니다 — 사용량을 여기서 뺀다 */
   allowanceCap: number
   /**
@@ -320,9 +323,6 @@ export type TxRecheckFacts = {
 }
 
 export type TxRecheckVerdict = { ok: boolean; blockers: string[] }
-
-/** 🔴 회원 댓글이 이만큼 있으면 끼어들지 않는다 (Architecture §8) */
-export const MEMBER_COMMENT_LIMIT_ON_PUBLISH = 3
 
 /**
  * 🔴 **하나라도 어긋나면 발행하지 않는다.**
@@ -368,10 +368,8 @@ export function recheckBeforePublish(f: TxRecheckFacts): TxRecheckVerdict {
     blockers.push('🔴 이 Persona 는 그 글에 이미 댓글이 있다 — 한 사람이 두 번 말하지 않는다')
   }
 
-  if (f.memberCommentsOnPost === null) blockers.push('회원 댓글 수를 읽지 못했다(fail-closed)')
-  else if (f.memberCommentsOnPost >= MEMBER_COMMENT_LIMIT_ON_PUBLISH) {
-    blockers.push(`그 사이 회원 댓글이 ${f.memberCommentsOnPost}건이 됐다 — 끼어들지 않는다`)
-  }
+  if (f.personaBlockedByPostAuthor === null) blockers.push('글쓴이의 차단 여부를 읽지 못했다(fail-closed)')
+  else if (f.personaBlockedByPostAuthor) blockers.push('🔴 이 글을 쓴 회원이 이 Persona 를 차단했다')
 
   /**
    * 🔴 **글로벌 상한은 "여유가 있나" 가 아니라 "내 자리가 있나" 로 본다** (2026-09-09 정정).

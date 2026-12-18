@@ -31,12 +31,19 @@ type ModuleKey = keyof typeof MODULES
 const sourceOf = (k: ModuleKey): string => readFileSync(join(libDir, MODULES[k].file), 'utf-8')
   .replace(/from '\.\/([^']+)'/g, (_m, p: string) => `from '${join(libDir, p)}'`)
 
+/** 🔴 첫 댓글 대상 materializer(⑧) — scripts/lib 의 .ts 라 상대 import 를 두 갈래(src/lib · scripts/lib)로 절대 경로로 바꾼다 */
+const TARGETS_PATH = join(here, 'lib/persona-comment-targets.ts')
+const TARGETS_ENV = 'TARGETS_MODULE'
+const targetsSource = (): string => readFileSync(TARGETS_PATH, 'utf-8')
+  .replace(/from '\.\.\/\.\.\/src\/lib\/([^']+)'/g, (_m, p: string) => `from '${join(libDir, p)}'`)
+  .replace(/from '\.\/([^']+)'/g, (_m, p: string) => `from '${join(here, 'lib', p)}'`)
+
 /** 🔴 추가 댓글 양보(⑦) — 검사가 원문 텍스트만 읽는다 */
 const FOLLOWUP_RUN_PATH = join(here, 'lib/persona-comment-followup-run.mts')
 const FOLLOWUP_ENV = 'FOLLOWUP_RUN_FILE'
 
 const OLD = '60 * 60_000'
-type Mutation = { name: string; module: ModuleKey | 'followup'; from: string; to: string }
+type Mutation = { name: string; module: ModuleKey | 'followup' | 'targets'; from: string; to: string }
 const MUTATIONS: Mutation[] = [
   { name: '🔴 자리 1 — 발행 판정(`judgeAutoLane` ①)을 재는 60분으로 되돌림', module: 'lane',
     from: '  } else if (f.nowMs - f.postPublishedAtMs > THREAD_DEADLINE_MS) {', to: '  } else if (f.nowMs - f.postPublishedAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) {' },
@@ -58,14 +65,30 @@ const MUTATIONS: Mutation[] = [
     from: '    : (nowMs - post.publishedAtMs) / 3_600_000', to: '    : (nowMs - post.publishedAtMs) / 86_400_000' },
   { name: '🔴 추가 댓글 양보를 받는 기간(8시간)으로 넓힘 — 막힌 글 하나가 추가 댓글을 8시간 굶긴다', module: 'followup',
     from: 'nowMs - p.publishAtMs > AUTO_FIRST_COMMENT_WINDOW_MS) return false', to: 'nowMs - p.publishAtMs > THREAD_DEADLINE_MS) return false' },
+  // ── 실회원 글(2026-12-16 · C-2) ──
+  { name: '🔴 양보 수가 planner 제외를 안 본다(조건 f)', module: 'followup',
+    from: '    return judgePlannerPost(plannerPostOf(p, []), nowMs).length === 0\n', to: '    return true\n' },
+  { name: '🔴 planner 가 실회원 글 위기 신호를 안 본다', module: 'planner',
+    from: '  if (post.memberCrisis !== null) {', to: '  if (false) {' },
+  { name: '🔴 실회원 가입인사도 뺀다(결정 b 되돌림)', module: 'targets',
+    from: "    onHold: p.category === '가입인사' && !memberPost,", to: "    onHold: p.category === '가입인사'," },
+  { name: '🔴 가입인사를 누구 글이든 연다', module: 'targets',
+    from: "    onHold: p.category === '가입인사' && !memberPost,", to: '    onHold: false,' },
+  { name: '🔴 실회원 글 위기 판정을 끈다', module: 'targets',
+    from: '  return judgeCrisisSignal({ title: p.title, body: postContentToText(p.content) })?.note ?? null\n', to: '  return null\n' },
+  { name: '🔴 위기 판정이 제목을 안 본다', module: 'targets',
+    from: 'judgeCrisisSignal({ title: p.title, body:', to: "judgeCrisisSignal({ title: '', body:" },
+  { name: '🔴 위기 판정을 실회원 글 밖까지 넓힌다(범위 변경)', module: 'targets',
+    from: "  if (judgePostAuthor(postAuthorFactsOf(p)).kind !== 'member') return null\n", to: '' },
 ]
 
 const dir = mkdtempSync(join(tmpdir(), 'first-deadline-mut-'))
-const base: Record<ModuleKey | 'followup', string> = {
+const base: Record<ModuleKey | 'followup' | 'targets', string> = {
   lane: sourceOf('lane'), source: sourceOf('source'), policy: sourceOf('policy'), planner: sourceOf('planner'),
   followup: readFileSync(FOLLOWUP_RUN_PATH, 'utf-8'),
+  targets: targetsSource(),
 }
-const run = (code: Partial<Record<ModuleKey | 'followup', string>>, tag: string): number => {
+const run = (code: Partial<Record<ModuleKey | 'followup' | 'targets', string>>, tag: string): number => {
   const env: Record<string, string | undefined> = { ...process.env }
   for (const k of Object.keys(MODULES) as ModuleKey[]) {
     const file = join(dir, `${k}-${tag}.ts`)
@@ -75,6 +98,9 @@ const run = (code: Partial<Record<ModuleKey | 'followup', string>>, tag: string)
   const followupFile = join(dir, `followup-${tag}.mts`)
   writeFileSync(followupFile, code.followup ?? base.followup)
   env[FOLLOWUP_ENV] = followupFile
+  const targetsFile = join(dir, `targets-${tag}.ts`)
+  writeFileSync(targetsFile, code.targets ?? base.targets)
+  env[TARGETS_ENV] = targetsFile
   const r = spawnSync('npx', ['tsx', join(here, 'first-comment-deadline-check.mts')], { env, encoding: 'utf-8' })
   return r.status ?? 99
 }
