@@ -23,11 +23,9 @@
  *    **지금 사실로 설 수 있는지**만 본다(`followupSeatsOf`). 계획이 정한 자리가 막히면 새 사람의 자리로 넘어간다 —
  *    한 자리 · 한 사람의 실패가 글을 멈추지 않는다. 한 회차에 한 글에는 최대 한 건이다.
  *
- * 🔴 **실회원 대화** (2026-12-12 창업자 결정 · C-1 · C-2) — 실회원 원문을 고치지 않는다 · 따로 보관하지 않는다 ·
+ * 🔴 **실회원 대화** (2026-12-12 창업자 결정 · C-1) — 실회원 원문을 고치지 않는다 · 따로 보관하지 않는다 ·
  *    말투 재료로 쓰지 않는다. 답하려고 읽는다. Persona 에게 온 말(부모가 Persona 댓글인 실회원·비회원 댓글)에는
  *    말을 들은 그 Persona 가 답한다(`peopleSeatsOf`). 실회원 댓글 수로 추가를 줄이거나 끊지 않는다.
- *    실회원이 쓴 글도 같은 엔진의 글 하나다 — 계획 · 자리 · 시계가 Persona 글과 같은 함수다. 다른 점은 글쓴이 자리가
- *    없다는 것뿐이다(실회원 이름으로 쓰지 않는다). 글쓴이가 차단한 Persona 는 그 글에 서지 않는다(`authorBlockedOf`).
  *
  * 🔴 **사람** — 글쓴이는 자기 글에 답글로만 말한다(글당 3번까지). 다른 사람은 한 글에 두 번까지다 — 새 댓글 한 번,
  *    그리고 자기 댓글에 답이 달렸을 때 그 답에 한 번 더. 생성 쪽과 발행 트랜잭션이 같은 함수(`followupSeatsOf`)로 본다.
@@ -55,7 +53,6 @@ import {
 import {
   PLAN_MIN_GAP_MS, THREAD_DEADLINE_MS, planSlotAt, threadPlanOf, unitOf, type PlanSeatKind,
 } from './persona-thread-plan'
-import type { ThreadSource } from './persona-thread-target'
 import type { PersonaCommentProvenance } from './stage-evidence'
 import type { DecisionStageEnv } from './scale-runtime'
 import { RUNTIME_STAGES, isRuntimeStage, type RuntimeStage } from './scale-profile'
@@ -203,16 +200,11 @@ export type FollowupPostFacts = {
   postStatus: string | null
   /** 글을 쓴 Persona. 사람 글이면 null. 🔴 못 읽었으면 undefined */
   authorPersonaId: string | null | undefined
-  /** 🔴 글을 쓴 계정(`Post.authorId`) — 그 계정이 차단한(`memberBlocks`) Persona 는 이 글에 서지 않는다 */
-  postAuthorId: string
+  /** 🔴 관리형 자동 글인가(무인 러너가 낸 자동 READY 글) — 실회원 글·운영자 글에는 잇지 않는다 */
+  autoManagedPost: boolean | null
   /**
-   * 🔴 이 글을 외부 모델로 보낼 수 있는가 — 작성자 유형 정본 `judgePostAuthor` 의 답(Persona · 관리자 · 자동 · 실회원 글).
-   *    외부 커뮤니티 원문 · 운영자 직접 글 · 작성자 불명 글에는 잇지 않는다. 모르면 null(fail-closed)
-   */
-  externalSendAllowed: boolean | null
-  /**
-   * 🔴 **실회원 차단** — 이 글의 글쓴이 · 이 글에 말한 실회원 id → 그 계정이 차단한(`UserBlock`) Persona id. 기본값이 없다 —
-   *    생성 판정과 발행 트랜잭션이 같은 조회(`readMemberBlockedPersonas`)로 읽어 넘긴다. 차단한 Persona 는 그 회원의 글 · 댓글에 가지 않는다
+   * 🔴 **실회원 차단** — 이 글에 말한 실회원 id → 그 회원이 차단한(`UserBlock`) Persona id. 기본값이 없다 —
+   *    생성 판정과 발행 트랜잭션이 같은 조회(`readMemberBlockedPersonas`)로 읽어 넘긴다. 차단한 Persona 는 그 회원에게 답하지 않는다
    */
   memberBlocks: ReadonlyMap<string, ReadonlySet<string>>
   /** 이 글의 댓글 전부(지운 것 포함 — 스레드 계산에 필요하다) */
@@ -221,10 +213,9 @@ export type FollowupPostFacts = {
   hasOpenQueue: boolean | null
   /**
    * 🔴 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글을 낸 원글 큐 행의 원천 증거). 계획 크기가 이것이다(`threadSizeOf`).
-   *    기본값이 없다 — 생성 판정과 발행 트랜잭션이 같은 조회(`THREAD_SOURCE_QUEUE_SELECT`)로 읽어 넘긴다. 큐 행이 없는 글은 null(첫 댓글만).
-   *    🔴 실회원 글은 `MEMBER_POST_SOURCE`(크기 3) — 두 곳 모두 `threadSourceForPost(작성자 유형, 원천 수)` 하나로 만든다
+   *    기본값이 없다 — 생성 판정과 발행 트랜잭션이 같은 조회(`THREAD_SOURCE_QUEUE_SELECT`)로 읽어 넘긴다. 큐 행이 없는 글은 null(첫 댓글만)
    */
-  sourceComments: ThreadSource
+  sourceComments: number | null
 }
 
 /** `hook` 은 계획이 이 자리에 준 모양(반응 역할)이다 */
@@ -268,13 +259,10 @@ type FollowupBase =
       planClosed: string | null
       ordinal: number
       lastPersonaMs: number
-      /** 이 글에 이미 나온 Persona(지운 댓글 포함) + 글쓴 Persona + 글쓴이가 차단한 Persona — 일반 화자로 세우지 않는다 */
+      /** 이 글에 이미 나온 Persona(지운 댓글 포함) + 글쓴 Persona — 일반 화자는 다시 쓰지 않는다 */
       onPost: ReadonlySet<string>
       publishedAtMs: number
     }
-
-/** 🔴 글쓴이가 차단한 Persona — 그 Persona 는 이 글의 어느 자리에도 서지 않는다(회원이 차단한 Persona 는 그 회원의 글에 가지 않는다) */
-const authorBlockedOf = (f: FollowupPostFacts): ReadonlySet<string> => f.memberBlocks.get(f.postAuthorId) ?? new Set<string>()
 
 /**
  * 🔴 **생성 판정과 발행 트랜잭션이 함께 쓰는 사실 검사** — 같은 결정을 두 곳에 적지 않는다.
@@ -284,8 +272,8 @@ function followupBaseOf(f: FollowupPostFacts, nowMs: number): FollowupBase {
   const block = (reason: string): FollowupBase => ({ ok: false, verdict: { verdict: 'BLOCK', reason } })
   const stop = (reason: string): FollowupBase => ({ ok: false, verdict: { verdict: 'STOP', reason } })
   if (f.postStatus !== 'PUBLISHED') return block(`글 상태가 ${f.postStatus ?? '불명'} 다`)
-  if (f.externalSendAllowed !== true) {
-    return block(f.externalSendAllowed === false ? '외부 원문 · 운영자 · 작성자 불명 글이다 — 잇지 않는다' : '작성자 유형을 모른다(fail-closed)')
+  if (f.autoManagedPost !== true) {
+    return block(f.autoManagedPost === false ? '관리형 자동 글이 아니다 — 잇지 않는다' : '관리형 자동 글인지 모른다(fail-closed)')
   }
   if (f.authorPersonaId === undefined) return block('글 작성 Persona 를 읽지 못했다(fail-closed)')
   if (f.publishedAtMs === null || !Number.isFinite(f.publishedAtMs) || f.publishedAtMs > nowMs) {
@@ -321,7 +309,7 @@ function followupBaseOf(f: FollowupPostFacts, nowMs: number): FollowupBase {
     : nowMs - f.publishedAtMs > FOLLOWUP_POST_AGE_MAX_MS
       ? `공개 ${Math.floor((nowMs - f.publishedAtMs) / 3_600_000)}시간 — 대화 마감(${FOLLOWUP_POST_AGE_MAX_MS / 3_600_000}시간)이 지났다`
       : null
-  const onPost = new Set<string>(authorBlockedOf(f))
+  const onPost = new Set<string>()
   for (const c of f.comments) if (c.commentOrigin === 'PERSONA' && c.personaId !== null) onPost.add(c.personaId)
   if (f.authorPersonaId !== null) onPost.add(f.authorPersonaId)
   return {
@@ -476,7 +464,6 @@ export function followupSeatsOf(f: FollowupPostFacts, ordinal: number): { seats:
   const author = f.authorPersonaId ?? null
   const consumed = consumedOf(f)
   const byId = new Map(f.comments.map((c) => [c.id, c]))
-  const blocked = authorBlockedOf(f)
   const turnsOf = (personaId: string): number => f.comments.filter((c) => c.commentOrigin === 'PERSONA' && c.personaId === personaId).length
   // 🔴 동률은 시각 → id 순서다(해시 없이도 결정적)
   const open = [...f.comments]
@@ -494,7 +481,7 @@ export function followupSeatsOf(f: FollowupPostFacts, ordinal: number): { seats:
   const back = open.flatMap((x) => {
     const parent = x.c.parentId === null ? undefined : byId.get(x.c.parentId)
     const who = parent?.commentOrigin === 'PERSONA' ? parent.personaId : null
-    return who !== null && who !== author && who !== x.c.personaId && !blocked.has(who) && turnsOf(who) < PERSONA_OTHER_TURNS_PER_POST_MAX ? [{ x, who }] : []
+    return who !== null && who !== author && who !== x.c.personaId && turnsOf(who) < PERSONA_OTHER_TURNS_PER_POST_MAX ? [{ x, who }] : []
   })[0]
   const forNew = open.filter((x) => x.c.personaId !== author).at(-1)
   const seatOf: Record<PlanSeatKind, (hook: ReactionType) => FollowupSeat | null> = {
@@ -526,7 +513,7 @@ export function followupSeatsOf(f: FollowupPostFacts, ordinal: number): { seats:
  *      한 사람이 한 글에 말하는 횟수(글쓴이 `PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX` · 다른 사람 `PERSONA_OTHER_TURNS_PER_POST_MAX`)는
  *      계획의 자리와 같다 — 대화 감사(`judgeConversationAudit`)가 같은 계약을 다시 본다
  *    · 마감 — 글 공개가 아니라 **그 댓글 시각**에서 대화 마감(`FOLLOWUP_POST_AGE_MAX_MS`)을 잰다. 실사용자의 말은 언제든 온다
- *    · 차단 — 그 회원 · 이 글의 글쓴이가 차단한(`memberBlocks`) Persona 는 답하지 않는다
+ *    · 차단 — 그 회원이 차단한(`memberBlocks`) Persona 는 답하지 않는다
  *    · 답할 거리가 있는지는 모델이 본다. 정체(AI 인지 · 사람인지)를 묻는 말에는 답하지 않는다(프롬프트 한 줄 — 지어낸 부인 0)
  *    생성 쪽(`judgeFollowupPost`)과 발행 트랜잭션(`judgeFollowupPublish`)이 **같은 함수**를 쓴다.
  */
@@ -536,7 +523,6 @@ export function peopleSeatsOf(f: FollowupPostFacts, nowMs: number): FollowupSeat
   const author = f.authorPersonaId ?? null
   const consumed = consumedOf(f)
   const byId = new Map(f.comments.map((c) => [c.id, c]))
-  const authorBlocked = authorBlockedOf(f)
   const turnsOf = (personaId: string): number => f.comments.filter((c) => c.commentOrigin === 'PERSONA' && c.personaId === personaId).length
   return [...f.comments]
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
@@ -555,7 +541,7 @@ export function peopleSeatsOf(f: FollowupPostFacts, nowMs: number): FollowupSeat
         if (parent === undefined || parent.isDeleted || parent.personaId === null) return []
         who = parent.personaId
       }
-      if (authorBlocked.has(who) || (c.authorId !== null && f.memberBlocks.get(c.authorId)?.has(who) === true)) return []
+      if (c.authorId !== null && f.memberBlocks.get(c.authorId)?.has(who) === true) return []
       if (turnsOf(who) >= (who === author ? PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX : PERSONA_OTHER_TURNS_PER_POST_MAX)) return []
       const o = replyTargetOpen(f, c, consumed)
       if (!o.ok) return []
@@ -1295,7 +1281,7 @@ export type FollowupPublishFacts = {
 
 /**
  * 🔴 **추가 댓글 발행 직전 재판정.** 하나라도 어긋나면 발행하지 않는다.
- *    기존 재검사(댓글 관문 · 글쓴 회원의 차단 · 같은 Persona · kill switch · 하루 예산 · provenance · 생활사 · cap)는
+ *    기존 재검사(댓글 관문 · 실회원 3건 · 같은 Persona · kill switch · 하루 예산 · provenance · 생활사 · cap)는
  *    호출부(`publishCandidateTx`)가 **그대로** 돌린다 — 이 판정은 그 위에 더할 뿐이다.
  */
 export type FollowupPublishVerdict = {
@@ -1346,7 +1332,7 @@ export function judgeFollowupPublish(f: FollowupPublishFacts): FollowupPublishVe
   else if (here.some((s) => s.speaker.kind !== 'other' && s.speaker.personaId === f.candidatePersonaId)) {
     personaRepeatAllowed = b.onPost.has(f.candidatePersonaId)
   } else if (!here.some((s) => s.speaker.kind === 'other')) blockers.push('🔴 정해진 사람의 자리다 — 다른 Persona 로 바꿔 내보내지 않는다')
-  else if (b.onPost.has(f.candidatePersonaId)) blockers.push('🔴 이 Persona 는 이 글에 이미 썼거나 글쓴이거나 글쓴이가 차단했다')
+  else if (b.onPost.has(f.candidatePersonaId)) blockers.push('🔴 이 Persona 는 이 글에 이미 썼거나 글쓴이다')
   const ok = blockers.length === 0
   const profileDailyRemaining = ok && prof.ok && isCount(f.followupsTodayInTx)
     ? Math.max(0, prof.profile.dailyCount - f.followupsTodayInTx)

@@ -145,14 +145,14 @@ console.log('\nD 회차 입력 조립이 대상 댓글을 쓴 사람을 가른�
 // ─────────────────────────────────────────────────────────
 {
   const live = [
-    { id: 'c1', commentOrigin: 'PERSONA', personaId: 'pB', authorId: 'uB' },
-    { id: 'c2', commentOrigin: 'PERSONA', personaId: 'pAuthor', authorId: 'uAuthor' },
-    { id: 'c3', commentOrigin: 'PERSONA', personaId: 'pB', authorId: 'uB' },
+    { id: 'c1', commentOrigin: 'PERSONA', personaId: 'pB' },
+    { id: 'c2', commentOrigin: 'PERSONA', personaId: 'pAuthor' },
+    { id: 'c3', commentOrigin: 'PERSONA', personaId: 'pB' },
   ]
   const contentOf = new Map([['c1', '저도 블랙만 입어요'], ['c2', '그냥 편해서 입는 건데요'], ['c3', '편한 게 최고죠']])
   const base = {
     post: { id: 'p1', title: '검정 옷', content: '동료가 칙칙하다고 하네요', boardType: 'FREE', publishedAtMs: Date.parse('2026-12-04T05:00:00Z') },
-    liveComments: live, contentOf, persona: { ageBand: null, region: null, identity: null }, authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', ownPostTitles: [],
+    liveComments: live, contentOf, persona: { ageBand: null, region: null, identity: null }, authorPersonaId: 'pAuthor', ownPostTitles: [],
     firstPostOrdinal: null,
   }
   const toAuthor = R.followupInputPostOf({ ...base, seat: { ordinal: 4, target: { kind: 'reply', commentId: 'c2', hook: 'other', threadRootId: 'c1' }, speaker: { kind: 'returning', personaId: 'pB' } } })
@@ -166,23 +166,7 @@ console.log('\nD 회차 입력 조립이 대상 댓글을 쓴 사람을 가른�
   const gone = R.followupInputPostOf({ ...base, liveComments: live.filter((c) => c.id !== 'c2'), seat: { ordinal: 4, target: { kind: 'reply', commentId: 'c2', hook: 'other', threadRootId: 'c1' }, speaker: { kind: 'other' } } })
   check('대상 댓글을 못 찾으면 쓴 사람을 지어내지 않는다(칸 없음)', gone.replyToWriter === undefined)
   const human = R.followupInputPostOf({ ...base, authorPersonaId: null, seat: { ordinal: 4, target: { kind: 'reply', commentId: 'c2', hook: 'other', threadRootId: 'c1' }, speaker: { kind: 'other' } } })
-  check('사람 글(글쓴이 Persona 없음)이면 Persona 댓글 대상은 other', human.replyToWriter === 'other')
-  // 🔴 실회원 글(C-2) — 글쓴 회원이 단 회원 댓글은 글쓴이 댓글이다(「다른 회원」으로 적지 않는다) · 다른 회원 댓글은 other
-  const LONG_WRITER = '저는 그냥 편해서 입는 거예요 '.repeat(8)
-  const LONG_OTHER = '저도 그게 늘 궁금했어요 정말로요 '.repeat(8)
-  const memberLive = [
-    { id: 'c1', commentOrigin: 'PERSONA', personaId: 'pB', authorId: 'uB' },
-    { id: 'm1', commentOrigin: 'MEMBER', personaId: null, authorId: 'uWriter' },
-    { id: 'm2', commentOrigin: 'MEMBER', personaId: null, authorId: 'uOther' },
-  ]
-  const memberBase = { ...base, liveComments: memberLive, authorPersonaId: null, postAuthorId: 'uWriter',
-    contentOf: new Map([['c1', '저도 블랙만 입어요'], ['m1', LONG_WRITER], ['m2', LONG_OTHER]]) }
-  const toWriter = R.followupInputPostOf({ ...memberBase, seat: { ordinal: 3, target: { kind: 'reply', commentId: 'm1', hook: 'other', threadRootId: 'c1' }, speaker: { kind: 'returning', personaId: 'pB' } } })
-  const toMember = R.followupInputPostOf({ ...memberBase, seat: { ordinal: 3, target: { kind: 'reply', commentId: 'm2', hook: 'other', threadRootId: 'c1' }, speaker: { kind: 'returning', personaId: 'pB' } } })
-  check('🔴 실회원 글 — 글쓴 회원의 댓글에 단 답 → replyToWriter author', toWriter.replyToWriter === 'author', String(toWriter.replyToWriter))
-  check('🔴 실회원 글 — 다른 회원의 댓글에 단 답 → replyToWriter other', toMember.replyToWriter === 'other', String(toMember.replyToWriter))
-  check('🔴 실회원 글 — 앞 댓글 발췌에서 글쓴 회원의 댓글은 전문 · 다른 회원은 줄임(Persona 글의 글쓴이 답글과 같은 함수)',
-    toWriter.existingCommentDigests.includes(LONG_WRITER) && !toWriter.existingCommentDigests.includes(LONG_OTHER))
+  check('사람 글(글쓴이 Persona 없음)이면 대상은 other', human.replyToWriter === 'other')
 }
 
 // ─────────────────────────────────────────────────────────

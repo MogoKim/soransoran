@@ -33,6 +33,14 @@ export const canSetTarget = (status: CandidateStatus): boolean =>
   status === 'PENDING' || status === 'APPROVED'
 
 /**
+ * 회원 댓글이 이 수 이상이면 페르소나가 끼어들지 않는다.
+ *
+ * 🔴 [Architecture §8] *"회원 댓글 3개 이상 — 개입하지 않는다"*.
+ *    사람들끼리 대화가 붙은 자리에 봇이 들어가는 것은 도움이 아니라 방해다.
+ */
+export const MEMBER_COMMENT_LIMIT = 3
+
+/**
  * 🔴 **한 글에 Persona 댓글은 최대 이만큼이다** (2026-11-04 정본 교체).
  *
  *    옛 계약은 **글당 1명**이었다. 그 규칙은 "봇끼리 상호작용 금지" 를 지키려 한 것인데,
@@ -76,6 +84,7 @@ export type TargetBlockCode =
   | 'POST_NOT_FOUND'
   | 'POST_NOT_PUBLISHED'
   | 'POST_PERSONA_COMMENTS_FULL'
+  | 'POST_MEMBER_COMMENTS_FULL'
 
 export type TargetBlock = { code: TargetBlockCode; message: string }
 
@@ -84,6 +93,8 @@ export type TargetPostFacts = {
   status: string
   /** 살아 있는 페르소나 댓글 수 */
   personaComments: number
+  /** 살아 있는 회원 댓글 수 */
+  memberComments: number
 }
 
 export type TargetPostVerdict = {
@@ -118,6 +129,14 @@ export function judgeTargetPost(post: TargetPostFacts | null): TargetPostVerdict
       code: 'POST_PERSONA_COMMENTS_FULL',
       message: `이미 페르소나 댓글이 ${post.personaComments}건 있습니다`
         + ` — 한 글에 ${PERSONA_COMMENTS_PER_POST_MAX}건까지입니다`,
+    })
+  }
+
+  // 🔴 사람들끼리 대화가 붙은 자리에는 끼어들지 않는다 (§8)
+  if (post.memberComments >= MEMBER_COMMENT_LIMIT) {
+    blocks.push({
+      code: 'POST_MEMBER_COMMENTS_FULL',
+      message: `회원 댓글이 ${post.memberComments}건입니다 — ${MEMBER_COMMENT_LIMIT}건 이상이면 개입하지 않습니다`,
     })
   }
 
