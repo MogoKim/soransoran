@@ -3,7 +3,6 @@ import {
   POST_VISIBILITY_SELECT, NOT_MICRO_SEED_LANE_WHERE, belongsToMicroSeedLane, pickPostVisibility,
 } from './post-visibility'
 import { EXCLUDE_GREETING, isGreetingPost } from './greeting-policy'
-import { syncBestEligibility } from './best-ranking-db'
 import { lockPostRow, type AfterPostLock } from './post-row-lock'
 import {
   OPEN_PERSONA_CANDIDATE_STATUSES, judgeBoardMove, judgePivotRollbackMove,
@@ -29,10 +28,6 @@ import {
  *       "우연히 같아진" 게시판으로 통과하지 않게 한다(반대 방향 동시 요청 · ABA).
  *    ② 잠근 뒤 — 같은 이동이 두 번 오면 뒤 요청은 잠금을 기다렸다가 이미 옮겨진 게시판을 보고 STALE 이다.
  *    다시 시도하지 않는다 — 다시 돌리면 앞 요청이 바꾼 게시판을 기준으로 또 옮겨 "두 번 이동" 이 된다.
- *
- * 🔴 /best — syncBestEligibility 를 같은 트랜잭션, boardType 변경 **뒤에** 부른다(best-v2 단일 진입점).
- *    FREE ↔ MENOPAUSE 는 둘 다 커뮤니티 게시판이라 공개 자격 · W 는 바뀌지 않고, 이미 입성한
- *    기록(BestSelection)은 그대로 둔다 — 재입성 · 입성 시각 갱신 · 순위 가산이 없다.
  */
 
 type Db = Prisma.TransactionClient | PrismaClient
@@ -86,7 +81,7 @@ type LockedMoveResult<To extends BoardType, Code extends string> =
 
 /**
  * 🔴 게시판을 바꾸는 **단 하나의** 트랜잭션 본문 — 어드민 이동과 피벗 되돌림(R3)이 판정만 바꿔 넘긴다.
- *    도착 대조 → 잠금 → 사실 다시 읽기 → from 재대조 → 판정 → 조건부 update(boardType 하나) → /best 동기화.
+ *    도착 대조 → 잠금 → 사실 다시 읽기 → from 재대조 → 판정 → 조건부 update(boardType 하나).
  */
 async function moveBoardLockedTx<To extends BoardType, Code extends string>(
   db: PrismaClient,
@@ -118,8 +113,6 @@ async function moveBoardLockedTx<To extends BoardType, Code extends string>(
       data: { boardType: verdict.to },
     })
     if (moved.count !== 1) return STALE
-
-    await syncBestEligibility(tx, input.postId)
     return { ok: true, from, to: verdict.to } as const
   }, { maxWait: 10_000, timeout: 20_000 })
 }

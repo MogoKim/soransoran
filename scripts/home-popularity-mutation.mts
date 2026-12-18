@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 홈 게시판마다 최소 배분 — 변이 하네스 (죽은 시험 금지)
+ * 화면 인기(댓글 단 사람 수) · 홈 편성 — 변이 하네스 (죽은 시험 금지)
  *
  * 원본 popularity.ts · home-exposure-rules.ts 를 **임시 디렉터리**에 복사해 한 곳씩 망가뜨리고,
  * scripts/lib/home-popularity-cases.mts 의 사례가 **하나 이상 실패**하는지 본다. 실패가 없으면 그 시험은 죽은 것이다.
@@ -27,43 +27,45 @@ const original = { [POP]: read(POP), [RULES]: read(RULES) } as Record<string, st
 
 type Mutation = { id: string; file: string; needle: string; replace: string; catches: string }
 const MUTATIONS: Mutation[] = [
-  { id: 'M1', file: POP, catches: 'T-P1 · T-P2 · T-P15',
-    needle: 'return now.getTime() - post.createdAt.getTime() <= freshHours * HOUR_MS', replace: 'return true' },
-  { id: 'M2', file: POP, catches: 'T-P4',
-    needle: '<= freshHours * HOUR_MS', replace: '< freshHours * HOUR_MS' },
-  { id: 'M3', file: POP, catches: 'T-P6',
-    needle: 'const count = countBy([...pinned, ...chosen.map((e) => e.post)])', replace: 'const count = countBy(chosen.map((e) => e.post))' },
-  { id: 'M4', file: POP, catches: 'T-P3',
-    needle: 'for (let i = chosen.length - 1; i >= 0; i -= 1) {', replace: 'for (let i = 0; i < chosen.length; i += 1) {' },
-  { id: 'M5', file: POP, catches: 'T-P18(점수순) · T-P15',
-    needle: 'return chosen.sort(byScore).map((e) => e.post)', replace: 'return chosen.map((e) => e.post)' },
-  { id: 'M6', file: POP, catches: 'T-P12',
+  // 점수 — 사람 수를 안 보면 사람 수 사례가 깨진다
+  { id: 'M1', file: POP, catches: 'T-S1 · T-P19',
+    needle: 'return (post.commenters + 1) / Math.pow(', replace: 'return (0 + 1) / Math.pow(' },
+  { id: 'M2', file: POP, catches: 'T-S1(미래 시각)',
+    needle: 'Math.max(0, (now.getTime() - post.createdAt.getTime()) / HOUR_MS)', replace: '(now.getTime() - post.createdAt.getTime()) / HOUR_MS' },
+  // 동점 · 중복
+  { id: 'M3', file: POP, catches: 'T-P12',
     needle: 'b.post.createdAt.getTime() - a.post.createdAt.getTime() ||\n    (a.post.id < b.post.id ? 1 : a.post.id > b.post.id ? -1 : 0)',
     replace: 'b.post.createdAt.getTime() - a.post.createdAt.getTime()' },
-  { id: 'M7', file: RULES, catches: 'T-P13',
+  { id: 'M4', file: POP, catches: 'T-P12(같은 글 두 번)',
+    needle: '    if (seen.has(post.id)) continue\n    seen.add(post.id)\n    all.push(', replace: '    all.push(' },
+  // 사람 열쇠
+  { id: 'M5', file: POP, catches: 'T-C2(Persona 글쓴이 답글)',
+    needle: 'if (row.personaId) return `persona:${row.personaId}`', replace: '' },
+  { id: 'M6', file: POP, catches: 'T-C3(운영 이름 둘)',
+    needle: 'if (row.operatorWriterId) return `operator:${row.operatorWriterId}`', replace: '' },
+  { id: 'M7', file: POP, catches: 'T-C1 · T-C4(비회원 닉네임)',
+    needle: 'if (row.guestNickname) return `guest:${row.guestNickname}`', replace: '' },
+  // 세기 — 글쓴이를 안 빼면 · 줄을 세면
+  { id: 'M8', file: POP, catches: 'T-C1 · T-C2 · T-C3(글쓴이 제외)',
+    needle: 'if (key === null || key === authorKeys.get(row.postId)) continue', replace: 'if (key === null) continue' },
+  { id: 'M9', file: POP, catches: 'T-C1(한 사람 = 1)',
+    needle: 'people.add(key)', replace: 'people.add(`${key}#${people.size}`)' },
+  // 예외 규칙
+  { id: 'M10', file: RULES, catches: 'T-P13',
     needle: 'a.createdAt.getTime() - b.createdAt.getTime() ||\n    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)', replace: '0' },
-  { id: 'M8', file: RULES, catches: 'T-P16',
-    needle: 'if (!allowed.has(post.id) || seen.has(post.id)) continue', replace: 'if (seen.has(post.id)) continue' },
-  { id: 'M9', file: POP, catches: 'T-P1 · T-P2',
-    needle: "if (unusedStale > 0 && unusedFresh === 0 && autoOther > 0) reasons.push('fresh-short')", replace: '' },
-  { id: 'M10', file: POP, catches: 'T-P7',
-    needle: "if (pinnedB + slots < minimum || (unusedFresh > 0 && spareAuto(boardType) === 0)) reasons.push('slots-short')", replace: '' },
-  { id: 'M11', file: POP, catches: 'T-P3 · T-P15',
-    needle: '.filter((e) => guaranteed.has(e.post.boardType) && isWithinFreshWindow(e.post, freshHours, now))',
-    replace: '.filter((e) => guaranteed.has(e.post.boardType))' },
-  // 🔴 게시판마다로 넓힌 뒤 새로 생긴 지점 — 최소에 딱 걸린 게시판의 글을 내주면 안 된다(T-P19)
-  { id: 'M14', file: POP, catches: 'T-P18 · T-P19',
-    needle: "const spare = (b: BoardType) => !guaranteed.has(b) || (count.get(b) ?? 0) > min",
-    replace: "const spare = (b: BoardType) => !short(b)" },
-  { id: 'M15', file: POP, catches: 'T-P18 · T-P20',
-    needle: "const short = (b: BoardType) => guaranteed.has(b) && (count.get(b) ?? 0) < min",
-    replace: "const short = (b: BoardType) => b === boards[0] && (count.get(b) ?? 0) < min" },
-  { id: 'M16', file: POP, catches: 'T-P17(진단 게시판 순서)',
-    needle: 'return boards.map((boardType) => {', replace: 'return [...boards].reverse().map((boardType) => {' },
+  { id: 'M11', file: RULES, catches: 'T-P11 · T-P16 · T-P15(HIDE 노출)',
+    needle: 'if (hidden.has(post.id) || seen.has(post.id)) continue', replace: 'if (seen.has(post.id)) continue' },
+  { id: 'M12', file: RULES, catches: 'T-P16(PIN+HIDE 겹침)',
+    needle: "active.filter((o) => o.action === 'PIN' && !hidden.has(o.postId))", replace: "active.filter((o) => o.action === 'PIN')" },
+  { id: 'M13', file: RULES, catches: 'T-P16 · T-P15(자리 수)',
+    needle: 'if (auto.length >= slots) break', replace: 'if (auto.length >= limit) break' },
 ]
 const STRING_MUTATIONS = [
-  { id: 'M12', catches: 'loaderProblems(가입인사 제외 2곳)', needle: '        AND: [EXCLUDE_GREETING],\n', replace: '' },
-  { id: 'M13', catches: 'loaderProblems(id 2차 키)', needle: "orderBy: [{ createdAt: 'desc' }, { id: 'desc' }]", replace: "orderBy: { createdAt: 'desc' }" },
+  { id: 'S1', catches: 'loaderProblems(가입인사 제외 2곳)', needle: '        AND: [EXCLUDE_GREETING],\n', replace: '' },
+  { id: 'S2', catches: 'loaderProblems(id 2차 키)', needle: "orderBy: [{ createdAt: 'desc' }, { id: 'desc' }]", replace: "orderBy: { createdAt: 'desc' }" },
+  { id: 'S3', catches: 'loaderProblems(후보에 사람 수)', needle: 'await withCommenters(db, await candidatesFor(boardType))', replace: 'await candidatesFor(boardType)' },
+  { id: 'S4', catches: 'loaderProblems(점수순)', needle: 'const candidates = rankByPopularity([...byBoard.values()].flat().filter(community), now)',
+    replace: 'const candidates = [...byBoard.values()].flat().filter(community)' },
 ]
 
 let pass = 0

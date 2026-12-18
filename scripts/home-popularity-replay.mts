@@ -1,6 +1,9 @@
 #!/usr/bin/env tsx
 /**
- * 홈 "지금 뜨는 이야기" replay — 글 쓰는 게시판마다 최종 최소 3 · 끼워 넣는 글 14일 상한을 운영 데이터로 관측한다.
+ * 홈 "지금 뜨는 이야기" replay — 화면 인기(댓글 단 사람 수 · 2026-12-12 D)를 운영 데이터로 관측한다.
+ *
+ * 켠 다음 날 보는 세 숫자(FABLE-DEVELOP-VERDICT §2-4): 홈 30 의 순서와 최신순의 순위 상관(1 에 가까우면 아직 최신순이다) ·
+ * 홈 30 안 실회원 글 수 · 게시판별 편수(한 게시판 독점은 승인된 결과라 기록만).
  *
  * 🔴 읽기 전용이다. 클라이언트 확장이 **허용 목록**(find·count·groupBy·aggregate) 밖의 연산을 모두 던진다.
  *    raw query 도 허용 목록 밖이다. 운영 데이터를 한 줄도 읽기 전에 그 차단을 먼저 증명한다(proveWriteBlocked) —
@@ -9,7 +12,7 @@
  *    같은 회차 안에서만 이어 볼 수 있고, 다른 회차나 DB 의 id 와 대조할 수 없다. 나머지는 집계뿐이다.
  *    제목·본문은 select 에도 넣지 않는다.
  * 🔴 보는 사람은 비로그인이다(차단 목록 없음 — 어드민 홈 노출 미리보기와 같은 관점). 홈 노출 예외(PIN·HIDE)는 "지금" 시점에만 얹는다.
- * 🔴 편성은 화면과 **같은 함수**(composeHomePopularViews · withRealReactions)로 한다 — replay 용으로 다시 적지 않는다.
+ * 🔴 편성은 화면과 **같은 함수**(composeHomePopularViews · withCommenters)로 한다 — replay 용으로 다시 적지 않는다.
  *    후보 조회 조건도 화면 로더와 같다(DISCOVERY · 가입인사 제외 · 최신 60 · id 2차 키).
  *
  *   npm run replay:home-popularity                 # 지금 + 지난 7일 매일 21:00 KST
@@ -17,14 +20,13 @@
  *
  * 과거 시점의 한계 — 글·댓글을 createdAt ≤ 그 시각으로 자를 뿐, 그 뒤의 숨김·삭제·복구는 되돌리지 못한다
  * (지금 상태를 쓴다). 그래서 과거 시점은 근사다. 판정 근거는 지금 시점이다.
- * 배분 결함(boardQuotas[].allocationDefect)이 지금 시점에 나오면 exit 1 이다.
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { PrismaClient, type BoardType, type CommentOrigin, type Prisma } from '@prisma/client'
 
-import { withRealReactions } from '../src/lib/popularity-db'
-import { isWithinFreshWindow } from '../src/lib/popularity'
-import { HOME_POPULAR_CANDIDATES_PER_BOARD, HOME_POPULAR_FRESH_HOURS } from '../src/lib/home-exposure'
+import { withCommenters, withRealMemberReactions } from '../src/lib/popularity-db'
+import { REAL_MEMBER_WHERE } from '../src/lib/admin-format'
+import { HOME_POPULAR_CANDIDATES_PER_BOARD } from '../src/lib/home-exposure'
 import { COMMUNITY_BOARD_TYPES } from '../src/lib/board-registry'
 import { composeHomePopularViews } from '../src/lib/home-popular-views'
 import { DISCOVERY_ELIGIBLE_WHERE } from '../src/lib/post-visibility'
@@ -55,7 +57,7 @@ async function proveWriteBlocked(): Promise<void> {
     ['post.update', () => prisma.post.update({ where: { id: NEVER }, data: { viewCount: { increment: 0 } } })],
     ['comment.deleteMany', () => prisma.comment.deleteMany({ where: { id: NEVER } })],
     ['homeExposureOverride.create', () => prisma.homeExposureOverride.create({ data: { postId: NEVER, surface: 'HOME_POPULAR', action: 'HIDE' } })],
-    ['bestSelection.upsert', () => prisma.bestSelection.upsert({ where: { postId: NEVER }, create: { postId: NEVER, policyVersion: 'x', recordedBy: 'x', scoreAtEntry: 0, peakRank: 0 }, update: {} })],
+    ['comment.create', () => prisma.comment.create({ data: { postId: NEVER, content: 'x' } })],
   ]
   for (const [name, run] of probes) {
     const verdict = await run().then(
@@ -76,7 +78,7 @@ const DAYS = Number(argv[argv.indexOf('--days') + 1]) || 7
 const SALT = randomBytes(16)
 const tag = (id: string) => 'h' + createHash('sha256').update(SALT).update(id).digest('hex').slice(0, 8)
 
-type Cand = { id: string; boardType: BoardType; createdAt: Date; shown: number; realReactions: number }
+type Cand = { id: string; boardType: BoardType; createdAt: Date; shown: number; commenters: number; realMemberReactions: number }
 
 async function candidatesAt(at: Date): Promise<{ cands: Cand[]; origins: Partial<Record<CommentOrigin, number>> }> {
   // 🔴 화면 로더와 같은 게시판 — 커뮤니티 글이 사는 곳(board-registry · 손 목록 0)
@@ -95,7 +97,8 @@ async function candidatesAt(at: Date): Promise<{ cands: Cand[]; origins: Partial
     )
   ).flat()
   const ids = posts.map((p) => p.id)
-  const [byOrigin, withSignal] = await Promise.all([
+  const db = prisma as unknown as Prisma.TransactionClient
+  const [byOrigin, withPeople] = await Promise.all([
     prisma.comment.groupBy({
       by: ['postId', 'commentOrigin'],
       where: { postId: { in: ids }, isDeleted: false, createdAt: { lte: at } },
@@ -103,19 +106,31 @@ async function candidatesAt(at: Date): Promise<{ cands: Cand[]; origins: Partial
     }),
     // 🔴 확장 클라이언트를 그대로 넘긴다 — 쓰기 차단은 런타임 확장이 하고, 타입만 TransactionClient 로 맞춘다.
     //    (query 확장은 모델 모양을 바꾸지 않는다. 새 사본을 만들면 차단이 빠지므로 다른 클라이언트를 만들지 않는다)
-    withRealReactions(prisma as unknown as Prisma.TransactionClient, posts, { asOf: at }),
+    withCommenters(db, posts, { asOf: at }),
   ])
+  // 실회원 반응은 지금 값이다(asOf 없음) — 성과 지표는 순서에 쓰지 않아 과거 시점 근사에 넣지 않는다
+  const withReal = await withRealMemberReactions(db, withPeople)
   const shown = new Map<string, number>()
   const origins: Partial<Record<CommentOrigin, number>> = {}
   for (const r of byOrigin) {
     shown.set(r.postId, (shown.get(r.postId) ?? 0) + r._count._all)
     origins[r.commentOrigin] = (origins[r.commentOrigin] ?? 0) + r._count._all
   }
-  return { cands: withSignal.map((p) => ({ ...p, shown: shown.get(p.id) ?? 0 })), origins }
+  return { cands: withReal.map((p) => ({ ...p, shown: shown.get(p.id) ?? 0 })), origins }
 }
 
 const kst = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')
 const ageH = (c: Cand, now: Date) => ((now.getTime() - c.createdAt.getTime()) / 3600_000).toFixed(1)
+/** 순위 상관(스피어만) — 화면 순서 vs 최신순. 1 에 가까우면 아직 최신순이다 */
+function newestCorrelation(list: readonly Cand[]): string {
+  const n = list.length
+  if (n < 2) return '-'
+  const newest = [...list].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1)).map((c) => c.id)
+  const d2 = list.reduce((sum, c, i) => sum + (i - newest.indexOf(c.id)) ** 2, 0)
+  return (1 - (6 * d2) / (n * (n * n - 1))).toFixed(2)
+}
+const perBoard = (list: readonly Cand[]) =>
+  [...new Set(list.map((c) => c.boardType))].sort().map((b) => `${b} ${list.filter((c) => c.boardType === b).length}`).join(' · ')
 /** 로더와 같은 모양(게시판 → 후보) */
 const byBoardOf = (cands: Cand[]) => {
   const byBoard = new Map<BoardType, Cand[]>()
@@ -140,18 +155,15 @@ async function main(): Promise<void> {
   const pinned = cands.filter((c) => pinIds.has(c.id))
   const views = composeHomePopularViews({ byBoard: byBoardOf(cands), pinnedPosts: pinned, overrides }, now)
 
-  console.log(`\n[1] 지금 ${kst(now)} KST — 후보 ${cands.length}글 · 실반응 신호 ≥ 1 인 후보 ${cands.filter((c) => c.realReactions > 0).length}`)
+  const auto = views.mobile.slice(views.mobile.filter((c) => pinIds.has(c.id)).length)
+  const realAuthored = await prisma.post.count({ where: { id: { in: views.mobile.map((c) => c.id) }, author: { is: REAL_MEMBER_WHERE } } })
+  console.log(`\n[1] 지금 ${kst(now)} KST — 후보 ${cands.length}글 · 댓글 단 사람 ≥ 1 인 후보 ${cands.filter((c) => c.commenters > 0).length}`)
   console.log(`  출처별 댓글(삭제 제외): ${JSON.stringify(origins)}`)
   console.log(`  활성 예외: PIN ${pinIds.size}(후보 밖 ${[...pinIds].filter((id) => !cands.some((c) => c.id === id)).length}) · HIDE ${overrides.filter((o) => o.action === 'HIDE').length}`)
-  for (const q of views.boardQuotas) console.log(`  게시판 최소 진단 ${q.boardType}: ${JSON.stringify(q)}`)
-  if (views.boardQuotas.some((q) => q.allocationDefect)) {
-    console.error('  🔴 배분 결함 — 게시판 최소 규칙이 지켜지지 않았다')
-    process.exitCode = 1
-  }
-  console.log(`\n  | 순위 | 글(해시) | 게시판 | 경과h | 최근 ${HOME_POPULAR_FRESH_HOURS / 24}일 안 | 실반응 |`)
+  console.log(`  최신순 순위 상관(고정 뺀 자동 ${auto.length}) ${newestCorrelation(auto)} · 실회원 글 ${realAuthored}편 · 게시판별 ${perBoard(views.mobile)}`)
+  console.log('\n  | 순위 | 글(해시) | 게시판 | 경과h | 댓글 단 사람 | 실회원 반응 |')
   views.mobile.forEach((c, i) => {
-    const fresh = isWithinFreshWindow(c, HOME_POPULAR_FRESH_HOURS, now) ? '예' : '아니오'
-    console.log(`  | ${i + 1} | ${tag(c.id)} | ${c.boardType} | ${ageH(c, now)} | ${fresh} | ${c.realReactions} |`)
+    console.log(`  | ${i + 1} | ${tag(c.id)} | ${c.boardType} | ${ageH(c, now)} | ${c.commenters} | ${c.realMemberReactions} |`)
   })
 
   // 집계 — 허용 연산 count · findMany 만
@@ -165,14 +177,13 @@ async function main(): Promise<void> {
 
   // ── 지난 시점: 예외 없이 편성 (근사) ──
   console.log(`\n[2] 지난 ${DAYS}일 · 매일 21:00 KST · 예외 미적용 · 근사`)
-  console.log('  | 시점 | 후보 | 섞은 한 줄 | 게시판별 노출(최소) | 원인 | 결함 |')
+  console.log('  | 시점 | 후보 | 섞은 한 줄 | 최신순 상관 | 게시판별 |')
   for (let i = 1; i <= DAYS; i += 1) {
     const day = new Date(now.getTime() - i * 86_400_000)
     const at = new Date(`${kst(day).slice(0, 10)}T12:00:00Z`) // 21:00 KST
     const { cands: cs } = await candidatesAt(at)
     const v = composeHomePopularViews({ byBoard: byBoardOf(cs), pinnedPosts: [], overrides: [] }, at)
-    const qs = v.boardQuotas
-    console.log(`  | ${kst(at)} | ${cs.length} | ${v.mobile.length} | ${qs.map((q) => `${q.boardType} ${q.shown}/${q.minimum}`).join(' · ')} | ${qs.flatMap((q) => q.reasons).join('·') || '-'} | ${qs.some((q) => q.allocationDefect) ? '🔴' : '-'} |`)
+    console.log(`  | ${kst(at)} | ${cs.length} | ${v.mobile.length} | ${newestCorrelation(v.mobile)} | ${perBoard(v.mobile)} |`)
   }
   console.log('\n  쓰기 0 — 허용 목록 밖 연산은 확장이 거부한다 · 제목·본문·원문 ID 출력 0')
 }
