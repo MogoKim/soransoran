@@ -182,10 +182,11 @@ plist 는 계속 돌지만 수집이 일어나지 않는다.
   수집 계정 창으로 연다(순서 목록 → 회원 확인 → 본문). 목록 요청은 `navercafe-list:<cafe>` 로 따로 센다(하루 바퀴 수 × 쪽 상한).
   로그인 없는 목록이 막힌 회차(로그인 화면 · 빈 목록 · 403/429)는 그 카페만 같은 게시판을 계정 창으로 1쪽 읽고
   (`accountFallbackLaneOf` · 같은 고르는 한 줄을 지난다) 회차 기록에 `listFallback: LIST_ANON_BLOCKED` 가 남는다.
-- **얼마나**: 바퀴의 본문 수는 수집기가 목록을 본 뒤 정한다(`cycleDetailQuota`) — 남은 하루 예산(남은 바퀴마다 매 회차
-  회원 확인 · 본문 1건을 먼저 뗀다)을 "이 바퀴 후보 : 어제 같은 바퀴들이 본 후보(회차 기록 `candidateCount`)" 비율로 나눈다.
-  어제 기록에 그 칸이 없으면 고르게 나눈다. 하루 14바퀴가 어떻게 돌아도 카페 상한 · 계정 상한을 넘지 않는다
-  (`collect:sources-check` 가 최악의 경우까지 잰다).
+- **얼마나**: 바퀴 총 읽는 수 R = 그 바퀴 공개 자리 × k(`cycleReadTarget` · k 2.5 · 자리는 코드 천장 단계의 바퀴 몫 · d50 하루 128).
+  실행기가 남은 R 과 아직 안 돈 카페를 env 로 넘기고, 카페가 끝날 때마다 그 카페가 실제로 연 본문만큼 R 을 줄인다.
+  수집기는 목록을 본 뒤 이 카페 몫(카페 사이 고르게 · 덜 읽은 몫은 뒤 카페로 — 남은 R ÷ 남은 카페 수)과
+  후보 수 · 남은 본문 예산(남은 바퀴마다 매 회차 회원 확인 · 본문 1건을 먼저 뗀다) 가운데 작은 값을 연다(`cycleDetailQuota`).
+  하루 상한은 천장이다 — 하루 14바퀴가 어떻게 돌아도 카페 상한 · 계정 상한을 넘지 않는다(`collect:sources-check` 가 최악의 경우까지 잰다).
   목록은 1쪽부터, 그 쪽의 일반 글이 전부 후보 창(쓴 지 N 안 · `ELIGIBILITY_WINDOW_MS`) 안이면 다음 쪽.
   본문은 댓글 ≥1 · 쓴 지 N 안인 후보(`pickCandidateOf`)를 게시 최신순으로 골라 그 순서대로 연다.
 - **열기 전에 보기**: 배포 전 로그인 없는 창 목록만 확인하려면 `--live --list-probe` — 목록 최대 2쪽 · 본문 · 회원 확인 · 파일 · 회차 기록 0.
@@ -194,7 +195,9 @@ plist 는 계속 돌지만 수집이 일어나지 않는다.
   네이버 계정 보호조치 화면은 모든 카페를 함께 멈추고 창업자에게 본인 확인을 알린다. 본문이 연달아 2편 비면 그 카페는 그 회차를 멈춘다.
 - **어떻게 읽나**(2026-12-14): 브라우저는 **Safari 하나**다(`scripts/lib/safari-browser.mts` · 수집기가 `/usr/bin/safaridriver` 를 직접 띄운다).
   실행기가 카페 순서 · 시작 지연(0~2분)을 KST 날짜 · 시각 씨앗으로 정하고, 수집기는 글을 연 뒤 글 길이만큼 머문다
-  (초당 10자 · 20~90초 · 바퀴 예산 = 시작 +12.5분 · `scripts/lib/navercafe-pacing.mts`).
+  (초당 10자 · 20~90초 · 바퀴 예산 = 시작 +12.5분 · `scripts/lib/navercafe-pacing.mts`). 실행 시계는 이 바퀴 마감 하나다 —
+  마감이 지나면 새 글을 열지 않고 읽은 글은 남긴다 — 한 편이라도 읽었으면 정상 종료(회차 기록 `deadlineLeft`) · 0편이면 실패
+  (락 TTL 30분 · 복구 손 실행 한도도 이 값에서 나온다).
 
 무엇을 할지 보려면 `--live` 없이 돌린다 (네트워크 0 · DB 0):
 
@@ -272,7 +275,7 @@ keep-awake를 포함한 9개와 ops shadow observer 1개이고 `ALWAYS-ON-HOST.m
 | 템플릿 | 무엇을 | 환경 |
 |---|---|---|
 | `com.soransoran.navercafe-collect.plist.template` | 네이버 카페 수집 (바퀴 시각 · 생성된 파일) | 🔴 **로컬 전용** (세션이 이 기계에만 있다) |
-| `com.soransoran.supply-process.plist.template` | 공급 처리(drain) — 미처리 입력을 변환→판정→초안→적재 (7슬롯) | 🔴 **로컬 전용** (§4-AU) |
+| `com.soransoran.supply-process.plist.template` | 공급 처리(drain) — 미처리 입력을 변환→판정→초안→적재 (14슬롯) | 🔴 **로컬 전용** (§4-AU) |
 
 매거진 템플릿 5개는 `magazine/` 에 따로 있다(producer 00:10 · auto-register 01:00 · auto-merge-recovery 02:00 · watch 11:00 ·
 graph-watch 11:05). 회사 Mac 전용이고 절차는 [`magazine-automation-runbook.md`](../magazine-automation-runbook.md)가 싣는다.
@@ -335,8 +338,9 @@ job 은 계속 돌지만 무엇이 밀려 있는지만 읽고 끝난다.
       한쪽이 막히면 둘 다 멈추고, 계정 정지는 되돌릴 수 없다
    🔴 세션 파일은 .gitignore 가 막는다. 헬퍼는 막혀 있지 않으면 저장을 거부한다
    🔴 세션이 만료되면 자동 로그인·재시도하지 않는다. 사람이 headed 로 재발급한다
-   🔴 setup 은 target 에 직접 쓰지 않는다 — staging → 모양·인증·만료 검사 → 600 → rename.
-      인증이 없으면 **기존 정본을 덮어쓰지 않고** 멈춘다
+   🔴 setup · 수집기 되쓰기(정상 종료 회차만 · Safari 계정 쿠키를 이름·도메인·경로로 합친다)는 target 에 직접 쓰지 않는다
+      — staging → 모양·인증·만료 검사 → 600 → rename. 인증이 없거나 만료가 당겨지면 **기존 정본을 덮어쓰지 않고** 멈춘다
+      (되쓰기 직전 정본은 같은 폴더 `.before-writeback` 사본 600 · 하루 뒤 지운다)
 
    🔴 회차 증거  ~/Library/Application Support/soransoran/collect-runs/*.jsonl
       runId 별 시작·종료 기록. 관제는 이 **최신 종료 회차**로 현재 상태를 판정한다 —

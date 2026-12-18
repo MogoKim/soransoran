@@ -19,11 +19,12 @@
  * 🔴 **이미지를 가져오지 않는다.** 텍스트만 남긴다.
  *
  * 🔴 **사람 속도로 읽는다**(12-14) — 글을 연 뒤 글 길이만큼 머문다(초당 10자 · 20~90초). 바퀴 예산(공급 +15분 앞) 안에서만
- *    늘리고, 모자라면 머묾을 줄인다 — 글을 버리지 않는다(`lib/navercafe-pacing.mts`). 카페 순서 · 시작 지연은 실행기가 날짜 씨앗으로 정한다.
+ *    늘리고, 모자라면 머묾을 줄인다 — 글을 버리지 않는다(`lib/navercafe-pacing.mts`). 바퀴 마감(시작 + 예산 · 실행 시계 하나)이
+ *    지나면 새 글을 열지 않는다 — 읽은 글은 남기고(한 편이라도 읽었으면 정상 종료), 남은 고른 글은 다음 바퀴가 다시 본다. 카페 순서 · 시작 지연은 실행기가 날짜 씨앗으로 정한다.
  *    이것은 자연화이지 우회가 아니다. UA 위장 · 자동화 표시 숨기기 · IP/계정 바꾸기 · robots 무시는 하지 않는다.
  *
  * 🔴 **원천 한 줄을 돈다.** 카페 · 게시판 · 하루 요청 수는 `src/lib/collect-sources.ts` 의 그 줄이고,
- *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 남은 예산 · 고를 수 있는 글).
+ *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 이 바퀴 공개 자리 × k 가운데 이 카페 몫 · 고를 수 있는 글 · 하루 상한).
  * 🔴 **고르는 한 줄(2026-12-12 A)**: 목록은 로그인 없는 창(`navercafe-list:<cafe>` 장부 · 50줄 쪽 · 후보 창이 덮일 때까지) →
  *    회원 확인 → 댓글 ≥1 · 쓴 지 N 안인 글을 게시 최신순으로 골라 그 순서로 본문을 연다(계정 창 · `pickCandidateOf`).
  *    목록 단계는 `lib/navercafe-list-lane.mts`.
@@ -39,7 +40,7 @@
  *   dry-run 기본     --live 가 없으면 브라우저를 열지 않는다
  *   kill switch      SORAN_NAVERCAFE_COLLECT_ENABLED=true 가 아니면 --live 가 무시된다
  *   전용 세션        SORAN_NAVERCAFE_SESSION_PATH · 🔴 우나어 세션 재사용은 코드가 막는다
- *   락파일           /tmp/soransoran-navercafe.lock · TTL 30분 > 실행 timeout 15분
+ *   락파일           /tmp/soransoran-navercafe.lock · TTL 30분(바퀴 예산 두 배 + 5분) > 바퀴 마감(시작 + 12.5분)
  *   하루 상한        카페마다 · 수집 계정 전체(`ACCOUNT_DAILY_REQUESTS`) — 보호장치가 요청마다 본다
  *
  * 사용법
@@ -66,7 +67,7 @@ import {
   pickArticleImageCount, ARTICLE_IMAGE_SELECTOR, ARTICLE_STICKER_SCOPE,
   judgeSession, parseArticleId, judgeStorageStateShape,
   ARTICLE_URL,
-  LOCK_PATH, LOCK_MAX_AGE_MS, RUN_TIMEOUT_MS,
+  LOCK_PATH, LOCK_MAX_AGE_MS,
   SESSION_PATH_ENV, KILL_SWITCH_ENV,
   normalizeCount,
   safeFrameLabel, diagnoseEmptyList, summarizeProbes, judgeLockRelease, type FrameProbe,
@@ -85,11 +86,12 @@ import {
   BODY_RETRY_MAX, RUN_RECORD_DIR,
 } from './lib/collect-run-store.mjs'
 import {
-  ACCOUNT_DAILY_REQUESTS, COLLECT_SOURCES, cycleDetailQuota, cycleHistoryOf, cyclesAfterMinute, expectedLaterNew, findSource,
+  ACCOUNT_DAILY_REQUESTS, cafeReadShare, COLLECT_SOURCES, cycleDetailQuota, cycleReadTarget, cyclesAfterMinute, findSource,
   inCandidateWindow, kstMinuteOf, laneOf, listSourceIdOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, pickCandidateOf, sourceIdOf,
   type CollectLane, type GuardSourceId, type ListRowTiming,
 } from '../src/lib/collect-sources'
 import { ELIGIBILITY_WINDOW_MS } from '../src/lib/source-slot-release'
+import { cycleIndexAt } from '../src/lib/cycle-schedule'
 import { LoginWallStop, openAnonymousPage, openLanePages, runListPhase } from './lib/navercafe-list-lane.mjs'
 import { previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
 import {
@@ -112,9 +114,12 @@ import { loadEnvLocal, kstString } from './lib/micro-seed-time.mjs'
 import {
   accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, settleRequest,
 } from './lib/collect-guard-store.mjs'
-import { launchSafari, type SafariBrowser, type SafariPage } from './lib/safari-browser.mjs'
 import {
-  between, cafeDeadlineMs, cycleSlotOf, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
+  launchSafari, purgeSessionBackup, sessionBackupPurgeAllowed, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
+} from './lib/safari-browser.mjs'
+import {
+  between, cafeDeadlineMs, CycleDeadlineStop, cycleDeadlineMs, cycleSlotOf, deadlineStopFailed, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
+  readQuotaSlotOf,
 } from './lib/navercafe-pacing.mjs'
 import { budgetOf, describeGuard } from '../src/lib/collect-guard'
 import { validateStageRecoveryReceiptIdentityEnv } from './lib/stage-recovery-intent.mjs'
@@ -343,7 +348,7 @@ async function main() {
       console.log(`  보호장치 ${describeGuard(lg, Date.now())} · 남은 예산 ${budgetOf(lg).remaining}건 (로그인 없는 창 · 403·429 차단기는 두 창이 같이 본다)`)
     }
   }
-  console.log(`  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(${PLANNED_LANE.pageSize}줄 · 쪽에 후보 창 밖 글이 있으면 멈춤) · 본문 수는 목록을 본 뒤 정한다(남은 예산 · 후보 수)`)
+  console.log(`  계획   목록 1~${PLANNED_LANE.maxListPages}쪽(${PLANNED_LANE.pageSize}줄 · 쪽에 후보 창 밖 글이 있으면 멈춤) · 본문 수는 목록을 본 뒤 정한다(자리 × k 의 이 카페 몫 · 후보 수 · 하루 상한)`)
   console.log(`  리듬   목록 ${LIST_DWELL_MS[0] / 1000}~${LIST_DWELL_MS[1] / 1000}초 · 글 열기 전 ${OPEN_GAP_MS[0] / 1000}~${OPEN_GAP_MS[1] / 1000}초`
     + ' · 읽은 뒤 글 길이만큼 머묾(바퀴 예산 안 · lib/navercafe-pacing) · 본문 연달아 빔 '
     + `${EMPTY_BODY_STOP}편이면 멈춤 · 브라우저 Safari`)
@@ -396,6 +401,7 @@ async function main() {
   } catch (e) {
     console.log(`  ⚠️ 작업 본문 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
   }
+  // (세션 되쓰기 사본 정리는 회차 끝 — 되쓰기 바로 뒤 · 로그인 상태로 본문을 읽은 회차만. 12-16 판정 결함 6)
   /**
    * 🔴 **회차 기록을 여기서 연다** (2026-09-10 정정).
    *
@@ -555,7 +561,7 @@ async function main() {
   }
 
   /**
-   * 🔴 **원자적으로 잡는다.** TTL(30분) > 실행 timeout(15분) —
+   * 🔴 **원자적으로 잡는다.** TTL(30분) > 바퀴 마감(시작 + 12.5분 · `cycleDeadlineMs`) —
    *    짧으면 아직 도는 작업을 죽은 것으로 본다.
    *    `exists → stat → append` 방식은 셋 사이에 끼어들 틈이 있었다.
    */
@@ -582,7 +588,6 @@ async function main() {
 
   console.log(`  🔴 실제 수집 · run ${RUN_ID}`)
   console.log(`     목록 ${OUT_LIST}\n`)
-  const started = Date.now()
   const collected: CollectedCandidate[] = []
   /** 🔴 본문 칸의 사진 수 — 글 id 별(모르면 null). 분류 · 얇은 행이 같은 값을 받는다 */
   const imagesById = new Map<string, number | null>()
@@ -597,8 +602,17 @@ async function main() {
    *    이미 읽은 본문까지 버렸다. 멈추는 것은 같다 — 다음 요청을 보내지 않는다.
    */
   let detailStop: unknown = null
+  /**
+   * 🔴 **바퀴 마감으로 멈춘 회차**(S2 ⑤) — 열지 못한 고른 글 수. 막힘(`detailStop`)과 다른 변수다: 마감은 카페 넷이 나눠 쓰는
+   *    정상 경로라 본문을 한 편이라도 읽었으면 정상 종료다(`deadlineStopFailed`). 남은 고른 글은 다음 바퀴가 다시 본다.
+   */
+  let deadlineLeft: number | null = null
+  /** 🔴 세션 되쓰기 재료 — 브라우저를 닫기 전 계정 단계 쿠키(`accountCookies`). 쓰는 것은 회차가 정상으로 끝난 뒤 한 번(main 끝) */
+  let freshAccountCookies: WebDriverCookie[] | null = null
   /** 🔴 바퀴 예산 — 실행기가 넘긴 바퀴 시작 시각 · 순번(없으면 손 실행) */
   const slot = cycleSlotOf(process.env)
+  /** 🔴 **바퀴 마감 — 실행 시계는 이것 하나다**(S2 ⑤). 지나면 목록 · 본문을 새로 열지 않는다(손 실행은 지금 + 바퀴 예산) */
+  const readUntilMs = cycleDeadlineMs({ nowMs: Date.now(), cycleStartedAtMs: slot.cycleStartedAtMs })
 
   try {
     // 🔴 의존성 실패도 terminal record 를 남긴다 (배포·설치 문제로 읽혀야 한다 — safaridriver 꺼짐 · 원격 자동화 꺼짐 · 다른 세션)
@@ -648,7 +662,7 @@ async function main() {
       readList: (page, pageNo, lane) => readList(page, CAFE_ID, pageNo, lane),
       timingOf, memberCheck,
       now: () => new Date(listedAtIso), pause: () => sleep(between(LIST_DWELL_MS, Math.random)),
-      log: (line) => console.log(line), timedOut: () => Date.now() - started > RUN_TIMEOUT_MS,
+      log: (line) => console.log(line), timedOut: () => Date.now() > readUntilMs,
     })
     const lane = phase.lane
     const items = phase.items
@@ -697,13 +711,24 @@ async function main() {
     const nowAt = new Date()
     const nowMinute = kstMinuteOf(nowAt)
     const used = readGuard(GUARD_SOURCE, nowAt).requestsToday
+    /**
+     * 🔴 **이 카페 몫**(S2 ①) — 이 바퀴 R(공개 자리 × k)에서 앞 카페가 연 만큼 뺀 남은 R 을 이 카페와 아직 안 돈 카페가
+     *    고르게 나눈다. 손 실행(env 없음)은 지금 바퀴 R 을 전체 카페 수로 나눈다.
+     */
+    const cycleIdx = cycleIndexAt(kstMinuteOf(new Date(slot.cycleStartedAtMs ?? nowAt.getTime())))
+    const readSlot = readQuotaSlotOf(process.env)
+    const readLeft = readSlot?.readLeft ?? (cycleIdx === null ? 0 : cycleReadTarget(cycleIdx))
+    const cafesLeft = 1 + (readSlot?.cafesAfter ?? COLLECT_SOURCES.map((s) => s.id))
+      .filter((id) => id !== CAFE_ID && findSource(id) !== null).length
+    const readShare = cafeReadShare({ readLeft, cafesLeft })
     const q = cycleDetailQuota({
       dailyLimit: cafe!.dailyRequests, usedToday: used,
       accountLimit: ACCOUNT_DAILY_REQUESTS, accountUsedToday: accountUsedToday(nowAt),
       cyclesAfter: cyclesAfterMinute(nowMinute), overheadPerCycle: overheadPerCycle(cafe!),
-      newCount, expectedLater: expectedLaterNew(cycleHistoryOf(collapseByRunId(readRunRecords(GUARD_SOURCE)), nowAt), nowMinute),
+      newCount, readShare,
     })
-    console.log(`  ▸ 바퀴 몫 ${q.quota}건 — ${q.reason} (오늘 사용 ${used}/${cafe!.dailyRequests} · 남은 바퀴 몫 ${q.reserve})`)
+    console.log(`  ▸ 바퀴 몫 ${q.quota}건 — ${q.reason} (남은 읽는 수 ${readLeft} ÷ 남은 카페 ${cafesLeft}${readSlot === null ? ' · 손 실행' : ''}`
+      + ` · 오늘 사용 ${used}/${cafe!.dailyRequests} · 남은 바퀴 몫 ${q.reserve})`)
 
     const skippedSeen = eligible.filter((r) => doneIds.has(r.sourceArticleId)).length
     const plan = planAutoFetch(
@@ -751,7 +776,13 @@ async function main() {
      */
     let emptyInRow = 0
     for (const [idx, id] of plan.picked.entries()) {
-      if (Date.now() - started > RUN_TIMEOUT_MS) throw new Error('실행 timeout')
+      if (Date.now() > readUntilMs) {
+        // 🔴 바퀴 마감 — 새 글을 열지 않는다. 읽은 글은 아래에서 남긴다(남은 고른 글은 원장에 없어 다음 바퀴가 다시 본다)
+        deadlineLeft = plan.picked.length - idx
+        markRun({ deadlineLeft })
+        console.log(`  ⏱ 바퀴 마감 — 상세 요청을 멈춘다(읽은 ${bodyRows}편은 남긴다 · 남은 ${deadlineLeft}편은 다음 바퀴)`)
+        break
+      }
       await sleep(between(OPEN_GAP_MS, Math.random))
       // 🔴 상세를 **실제로 연 횟수**를 센다
       detailRequests += 1
@@ -849,8 +880,12 @@ async function main() {
      *
      *    락은 최외곽(`main().then/catch`·`fail()`)에서 **결과가 확정된 뒤**
      *    정확히 한 번 풀린다(`releaseOwnLock` 이 `lockHandle` 을 먼저 비운다).
+     *    🔴 세션 되쓰기 재료는 닫기 전에 읽기만 한다 — 쓰는 것은 정상 종료가 확정된 뒤(main 끝 `writeBackSession`).
      */
-    if (browser) await browser.close().catch(() => {})
+    if (browser) {
+      freshAccountCookies = await browser.accountCookies().catch(() => null)
+      await browser.close().catch(() => {})
+    }
   }
 
   // 🔴 회원이 아니거나 확인할 수 없었다 — 목록·상세를 열지 않았다(상세 요청 0)
@@ -1040,6 +1075,10 @@ async function main() {
    *    🔴 본문 단계에서 막혔으면(403 · 429 · 보호조치 · 로그인 화면) 읽은 글을 남긴 **뒤** 그 사유로 끝낸다 — 빈 본문 판정보다 앞이다.
    */
   if (detailStop !== null) throw detailStop
+  // 🔴 마감에 걸렸는데 본문을 한 편도 못 읽었으면 실패다 — 한 편도 못 읽은 바퀴를 조용히 넘기지 않는다
+  if (deadlineStopFailed({ deadlineLeft, bodyRows: runRecord?.bodyRows ?? 0 })) {
+    throw new CycleDeadlineStop(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편 · 남은 ${deadlineLeft ?? 0}편은 다음 바퀴)`)
+  }
   const terminal = judgeCollectTerminal({
     memberGateId,
     detailRequests: runRecord?.detailRequests ?? 0,
@@ -1049,6 +1088,32 @@ async function main() {
     await endWithSessionFailure(terminal, terminal === 'MEMBER_GATE'
       ? `글 ${memberGateId} 에서 본문 대신 가입 안내`
       : `상세 ${runRecord?.detailRequests ?? 0}건 · 본문 0건`)
+  }
+  /**
+   * 🔴 **세션 정본 되쓰기**(S2 ④ · 2026-12-15) — 여기 닿은 회차만 쓴다: 회원 확인 실패 · 가입 안내 · 본문 0 · 본문 단계 막힘 ·
+   *    본문 0편 바퀴 마감 · 예외는 위에서 이미 끝났다(본문을 읽고 마감에 멈춘 회차는 정상 종료라 여기 닿는다). 계정 단계 쿠키만(`accountCookies`) · (이름 · 도메인 · 경로)로 합친다.
+   *    검사 3칸(모양 · 인증 쿠키 · 만료 안 당김) 중 하나라도 실패하면 정본은 그대로다. 되쓰기 실패가 회차 결과를 바꾸지 않는다.
+   */
+  if (freshAccountCookies !== null && sessionPath !== null) {
+    try {
+      const w = writeBackSession(sessionPath, freshAccountCookies, new Date())
+      console.log(`  세션 되쓰기 ${w.written ? '🟢 했다' : '⏭ 안 했다'} — ${w.reason} (값 미출력)`)
+    } catch (e) {
+      console.log(`  ⚠️ 세션 되쓰기 실패 — ${e instanceof Error ? e.message : String(e)} (정본은 rename 전 바이트 그대로 · 회차는 계속)`)
+    }
+  }
+  /**
+   * 🔴 하루 지난 세션 되쓰기 사본을 지운다(S2 ④ · 자격증명 사본을 오래 두지 않는다) — **로그인 상태로 본문을 1편 이상 읽은 회차만**
+   *    (`sessionBackupPurgeAllowed` · 12-16 판정 결함 6). 실패 회차는 위에서 이미 끝났고 여기 닿지 않는다 — 깨진 세션으로 하루가 지나도
+   *    되돌릴 사본이 남는다. 되쓰기 뒤라 방금 쓴 사본은 하루 안이라 남는다. 실패는 로그 한 줄 — 회차를 막지 않는다.
+   */
+  if (sessionPath !== null && sessionPath !== ''
+    && sessionBackupPurgeAllowed({ loggedIn: freshAccountCookies !== null, bodyRows: runRecord?.bodyRows ?? 0 })) {
+    try {
+      if (purgeSessionBackup(sessionPath, new Date()) === 'removed') console.log('  세션 되쓰기 사본 정리 — 하루 지난 사본을 지웠다')
+    } catch (e) {
+      console.log(`  ⚠️ 세션 되쓰기 사본 정리 실패 — ${e instanceof Error ? e.message : String(e)} (회차는 계속)`)
+    }
   }
 }
 
@@ -1426,6 +1491,8 @@ main()
     const code = protection ? 'HTTP_403' : failureCodeOf({
       blockedBy: e instanceof GuardedNavigationError ? e.blockedBy : null,
       loginWall: e instanceof LoginWallStop, message: msg,
+      // 🔴 바퀴 마감으로 본문 0편(상세 · 목록 단계) — NETWORK 가 아니라 OTHER 로 적는다(12-16 판정 결함 4)
+      cycleDeadline: e instanceof CycleDeadlineStop,
     })
     finishRun('failed', code)
     if (protection) {
