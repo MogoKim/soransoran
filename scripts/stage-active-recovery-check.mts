@@ -503,9 +503,8 @@ console.log('\n⑤ 소스 배선 — 실행 경계와 자연 증거 분리')
   const collector = readFileSync(join(process.cwd(), 'scripts/micro-seed-collect-navercafe.mts'), 'utf-8')
   const controller = readFileSync(join(process.cwd(), 'scripts/stage-controller.mts'), 'utf-8')
   const facts = readFileSync(join(process.cwd(), 'scripts/lib/stage-preflight-facts.mts'), 'utf-8')
-  check('collector 바퀴 마감(수집기와 같은 cycleDeadlineMs) 후 3분에만 외부 process-group 종료를 시작한다',
-    /cycleDeadlineMs\(\{ nowMs: Date\.now\(\), cycleStartedAtMs: null \}\) - Date\.now\(\) \+ 3 \* 60_000/.test(worker)
-      && /from '\.\/lib\/navercafe-pacing\.mjs'/.test(worker) && !/RUN_TIMEOUT_MS/.test(worker))
+  check('collector 내부 timeout 후 3분에만 외부 process-group 종료를 시작한다',
+    /RUN_TIMEOUT_MS \+ 3 \* 60_000/.test(worker))
   check('🔴 회복 수집은 수집기가 읽는 인자(--source · --live)만 넘긴다 — 원천 없이 부르면 「모르는 원천」으로 실패한다',
     /'--source=wgang', '--live'/.test(worker) && !/--board=|--max=|'--thin'/.test(worker))
   check('recovery 자식은 launchd 자연 회차 라벨을 상속하지 않는다',

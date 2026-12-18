@@ -88,9 +88,8 @@ READY 가산·exact 비용을 넣어 한 번 저장한다(canon §3.2.1). 복구
   → 새 recovery·collector·provider 호출 0
 ```
 
-collector와 supply 자식은 각각 별도 process group으로 실행한다. collector 는 바퀴 마감(`cycleDeadlineMs` — 손 실행인 이 길은
-지금 +12.5분 `CYCLE_READ_BUDGET_MS` · 2026-12-15 S2 ⑤ 에서 옛 카페당 15분 timeout 을 대신했다)에 새 요청을 멈추고 종료 기록과
-자기 소유 lock 해제를 수행한다. 그 마감 뒤 3분에도 끝나지 않으면 group 전체에 `SIGTERM`, 5초 뒤 `SIGKILL`을 보내
+collector와 supply 자식은 각각 별도 process group으로 실행한다. collector 내부 15분 timeout이 먼저 종료 기록과
+자기 소유 lock 해제를 수행하고, 그 뒤 3분에도 끝나지 않으면 group 전체에 `SIGTERM`, 5초 뒤 `SIGKILL`을 보내
 browser/provider 후손이 남아 비용을 계속 쓰지 않게 한다.
 
 ## 4. 상태와 소유권

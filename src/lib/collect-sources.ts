@@ -8,8 +8,7 @@
  *   공급 원천 목록(`supply-process` 의 `SUPPLY_SOURCES` · `CAFE_OF`)과 출처 이름 가리기(`source-profile` ·
  *   `maskSensitive`)도 이 표에서 파생한다 — 카페를 더하면 그 이름이 저절로 가려지고 확인된다.
  */
-import { CYCLES, cyclePublishWindow } from './cycle-schedule'
-import { HIGHEST_RUNTIME_STAGE, profileOf, type RuntimeStage } from './scale-profile'
+import { CYCLES } from './cycle-schedule'
 import { postedSpanOf, postedWindowOfKstDay, withinEligibilityWindow, type PostedSpan } from './source-slot-release'
 
 export type CollectSourceRow = {
@@ -330,67 +329,47 @@ export function readNextPage(input: { pageRows: readonly ListRowTiming[]; page: 
 }
 
 // ─────────────────────────────────────────────────────────
-// 바퀴 몫 — 읽는 수 = 이 바퀴 공개 자리 × k (S2 ① · 2026-12-15)
+// 바퀴 몫 — 하루 예산 안에서 후보 수에 비례
 // ─────────────────────────────────────────────────────────
 
 /**
- * 🔴 **공개 자리 하나에 읽는 본문 수(k)** — 상수 하나다(S2 ① · 메인 결정 2026-12-15 D2).
- *    근거: 12-06~15 실측에서 공개 1자리를 채우는 데 읽은 글이 평균 1.8편 · 한계 2.3편 들었다 — 그 위에 여유를 둔 값이다.
- *    목적은 더 읽기가 아니라 덜 읽기다 — 읽은 글의 대부분이 살 자격이 있었는데 수요가 없어 버려졌다.
- *    d50 이면 하루 128편이다(옛 판은 하루 본문 상한 합 270 가까이 읽었다). d100 이면 약 250 으로 그 상한 합 안이다.
+ * 오늘 남은 바퀴들이 볼 후보의 예상 — **어제 같은 바퀴들이 실제로 본 후보**.
+ * 🔴 손으로 적은 시간대 표 대신 관측을 쓴다. 기록이 빠진 바퀴는 있는 바퀴 평균으로 채운다. 하나도 없으면 null.
  */
-export const READS_PER_SEAT = 2.5
-
-/**
- * 🔴 **자리를 세는 단계 — 코드 천장(`RUNTIME_STAGES` 의 가장 높은 단계)** (메인 결정 D1 = D′).
- *    수집기는 DB 를 읽지 않아 그날 단계를 모른다. 그날 단계가 낮으면 더 읽을 뿐이다(네이버 요청만 · 계정 300 천장 안 ·
- *    공급은 수요만큼만 사므로 모델 비용은 늘지 않는다). 천장 단계가 오르는 날 저절로 따라간다.
- */
-export const READ_SEAT_STAGE: RuntimeStage = HIGHEST_RUNTIME_STAGE
-
-const DAY_MINUTES = 24 * 60
-
-/**
- * 순번 `i` 바퀴의 **공개 자리 수** — 그 단계 프로필의 슬롯 가운데 이 바퀴 공개 창(`cyclePublishWindow`) 안에 든 것.
- *    d20 이상은 바퀴 몫(`cycleQuotas`) 그대로이고, 고정 슬롯 단계(d1~d10)도 같은 식으로 센다.
- *    창은 01:20 부터 다음 날 01:20 까지 빈틈없이 이어진다 — 01:20 전 슬롯은 하루를 더해 23:50 바퀴 창에서 센다.
- */
-export function cycleSeatsOf(i: number, stage: RuntimeStage = READ_SEAT_STAGE): number {
-  const w = cyclePublishWindow(i)
-  if (w === null) return 0
-  const first = cyclePublishWindow(0)!.start
-  return profileOf(stage).slots.reduce((n, sl) => {
-    const m = sl.hour * 60 + sl.minute
-    const at = m < first ? m + DAY_MINUTES : m
-    return at >= w.start && at < w.end ? n + sl.count : n
-  }, 0)
+export function expectedLaterNew(history: readonly { minute: number; candidateCount: number }[], nowMinute: number): number | null {
+  const later = CYCLES.filter((c) => c.minute > nowMinute)
+  if (later.length === 0) return 0
+  const seen = later.map((c) => history.find((h) => cycleOfMinute(h.minute) === c.minute)?.candidateCount)
+    .filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0)
+  if (seen.length === 0) return null
+  return (seen.reduce((a, b) => a + b, 0) * later.length) / seen.length
 }
 
-/** 🔴 **이 바퀴 총 읽는 수 R** = ⌈자리 × k⌉ — 카페 넷이 고르게 나눠 읽는다(`cafeReadShare`). 모르는 바퀴는 0 */
-export function cycleReadTarget(i: number, stage: RuntimeStage = READ_SEAT_STAGE): number {
-  return Math.ceil(cycleSeatsOf(i, stage) * READS_PER_SEAT)
+/** 회차 기록 가운데 몫 예상이 읽는 칸 — `collect-run-record` 의 `CollectRunRecord` 와 같은 모양 */
+export type CycleRunLite = {
+  trigger: string; status: string; startedAt: string
+  candidateCount?: number | null
 }
-
-/** 회차 기록 가운데 실행기 차감이 읽는 칸 — `collect-run-record` 의 `CollectRunRecord` 와 같은 모양 */
-export type CycleRunLite = { startedAt: string; detailRequests?: number }
 
 /**
- * 🔴 **이 카페의 몫** = ⌈남은 R ÷ (이 카페 + 아직 안 돈 카페 수)⌉ — 카페 사이는 고르게 하나다(2026-12-15 메인 결정).
- *    앞 카페가 덜 읽으면 실행기가 남은 R 을 덜 줄여 뒤 카페 몫이 커지고, 마지막 카페는 남은 R 전부다.
- *    카페 순서는 바퀴마다 날짜 · 시각 씨앗으로 섞이므로(`navercafe-pacing.shuffledBy`) 덜 읽은 몫이 한 카페에 쏠리지 않는다.
+ * 🔴 **어제(KST) 예약 바퀴들이 본 후보 수**(`candidateCount` — 고르는 한 줄을 지난 아직 안 연 글).
+ *    옛 기록에는 이 칸이 없어 바뀐 첫날은 빈 배열 → 고르게 나뉜다(옛 `newSincePrevious` 는 단위가 달라 읽지 않는다).
+ *    되돌린 날은 옛 코드가 `newSincePrevious` 만 읽으므로 이 판의 기록이 걸러져 그날도 고르게 나뉜다.
  */
-export function cafeReadShare(input: { readLeft: number; cafesLeft: number }): number {
-  const left = Math.max(0, Math.floor(input.readLeft))
-  return left === 0 ? 0 : Math.ceil(left / Math.max(1, Math.floor(input.cafesLeft)))
+export function cycleHistoryOf(runs: readonly CycleRunLite[], at: Date): { minute: number; candidateCount: number }[] {
+  const day = (d: Date): string => new Date(d.getTime() + 9 * 3_600_000).toISOString().slice(0, 10)
+  const yesterday = day(new Date(at.getTime() - 86_400_000))
+  return runs
+    .filter((r) => r.trigger === 'schedule' && r.status === 'ok' && typeof r.candidateCount === 'number'
+      && day(new Date(r.startedAt)) === yesterday)
+    .map((r) => ({ minute: kstMinuteOf(new Date(r.startedAt)), candidateCount: r.candidateCount as number }))
 }
 
-/** 그 카페가 이 바퀴(시작 `sinceMs` 이후)에 실제로 연 본문 수 — 실행기가 남은 R 을 줄일 때 쓴다 */
-export function detailRequestsSince(runs: readonly CycleRunLite[], sinceMs: number): number {
-  return runs.reduce((n, r) => {
-    const at = Date.parse(r.startedAt)
-    const d = r.detailRequests
-    return Number.isFinite(at) && at >= sinceMs && typeof d === 'number' && Number.isFinite(d) && d > 0 ? n + d : n
-  }, 0)
+/** 그 분에 시작한 회차가 속한 바퀴의 시작 분 — 01:00 전(00:00~00:59)은 전날 마지막 바퀴(23:50) · 23:50~23:59 도 23:50 바퀴 */
+function cycleOfMinute(minute: number): number {
+  let hit = CYCLES[CYCLES.length - 1]!.minute
+  for (const c of CYCLES) if (c.minute <= minute) hit = c.minute
+  return hit
 }
 
 export type CycleQuotaInput = {
@@ -405,26 +384,30 @@ export type CycleQuotaInput = {
   overheadPerCycle: number
   /** 이 바퀴에서 고를 수 있는 글 — 고르는 한 줄(`pickCandidateOf`)을 지난 아직 안 연 글 수 */
   newCount: number
-  /** 이 카페의 몫(`cafeReadShare`) — 이 바퀴 R 가운데 이 카페가 읽을 수 */
-  readShare: number
+  /** 오늘 남은 바퀴들이 볼 후보의 예상(`expectedLaterNew`). 모르면 null — 지금 바퀴만큼씩 본다고 본다 */
+  expectedLater: number | null
 }
 
 export type CycleQuota = { quota: number; detailLeft: number; reserve: number; reason: string }
 
 /**
- * 🔴 **이 바퀴에서 열 본문 수** = min(후보 수, 이 카페 몫, 남은 본문 예산). 후보가 적으면 전부다.
- *    몫은 자리 × k 에서 온다(`cycleReadTarget` · `cafeReadShare`) — 하루 예산을 바퀴에 나누지 않는다.
- *    🔴 하루 상한은 천장으로만 남는다: 남은 예산(카페 하루 · 계정 하루)에서 남은 바퀴마다 회원 확인(`everyCycle`) · 본문 1건을
- *       먼저 떼어 둔다 — 하루 바퀴가 어떻게 돌아도 하루 상한을 넘지 않고, 마지막 바퀴까지 후보를 보고 하나는 열 수 있다.
+ * 🔴 **이 바퀴에서 열 본문 수.** 남은 본문 예산(하루 상한 − 오늘 사용 − 남은 바퀴 몫)을
+ *    "지금 후보 : 남은 바퀴들이 볼 후보" 비율로 나눈다. 후보 수를 넘지 않는다.
+ *    한 바퀴가 덜 쓰면 남은 몫은 다음 바퀴의 계산에 그대로 돌아간다.
+ *    🔴 남은 바퀴마다 목록(최대 · `everyCycle` 이면 회원 확인까지) · 본문 1건을 먼저 떼어 둔다 — 앞 바퀴가 몫을 다 써도
+ *       마지막 바퀴까지 후보를 보고 하나는 열 수 있고, 하루 바퀴가 어떻게 돌아도 하루 상한을 넘지 않는다.
  */
 export function cycleDetailQuota(i: CycleQuotaInput): CycleQuota {
   const budgetLeft = Math.max(0, Math.min(i.dailyLimit - i.usedToday, i.accountLimit - i.accountUsedToday))
   const reserve = Math.max(0, i.cyclesAfter) * (Math.max(0, i.overheadPerCycle) + 1)
   const detailLeft = Math.max(0, budgetLeft - reserve)
   const newCount = Math.max(0, Math.floor(i.newCount))
-  const share = Math.max(0, Math.floor(i.readShare))
   const out = (quota: number, reason: string): CycleQuota => ({ quota, detailLeft, reserve, reason })
   if (newCount === 0) return out(0, '후보 0')
   if (detailLeft === 0) return out(0, `남은 본문 예산 0 (남은 ${budgetLeft} · 남은 바퀴 몫 ${reserve})`)
-  return out(Math.min(newCount, share, detailLeft), `이 카페 몫 ${share} · 후보 ${newCount} · 남은 본문 ${detailLeft}`)
+  if (i.cyclesAfter <= 0) return out(Math.min(newCount, detailLeft), '오늘 마지막 바퀴 — 남은 예산을 다 쓴다')
+  const later = i.expectedLater ?? newCount * i.cyclesAfter
+  const share = Math.floor((detailLeft * newCount) / (newCount + Math.max(0, later)))
+  return out(Math.min(newCount, detailLeft, Math.max(1, share)),
+    `후보 ${newCount} : 남은 바퀴 예상 ${Math.round(later)}${i.expectedLater === null ? '(어제 기록 없음 — 고르게)' : ''} · 남은 본문 ${detailLeft}`)
 }
