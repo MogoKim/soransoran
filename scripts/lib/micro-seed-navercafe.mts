@@ -30,7 +30,6 @@ import {
 import { createHash } from 'node:crypto'
 import { assessCandidate, type QualityAssessment } from './micro-seed-quality.mjs'
 import { NAVERCAFE_PREFIX, isNaverCafeSource } from './micro-seed-supply.mjs'
-import { CYCLE_READ_BUDGET_MS } from './navercafe-pacing.mjs'
 import type { CollectSourceRow } from '../../src/lib/collect-sources'
 
 // ─────────────────────────────────────────────────────────
@@ -220,11 +219,10 @@ export function judgeSession(input: SessionInput): SessionVerdict {
  * 락파일 판정.
  *
  * 🔴 우나어 실측 근거(2026-07-27): *"main crawl 이 45분을 넘기며 같은 회차가 재시도됐다."*
- *    **락 TTL 은 한 회차가 살아 있을 수 있는 시간보다 길어야 한다** — 짧으면 아직 도는 작업을 죽은 것으로 본다.
- *    회차는 바퀴 마감(`navercafe-pacing.cycleDeadlineMs` · 시작 + `CYCLE_READ_BUDGET_MS`)에 새 요청을 멈춘다 — 실행 시계는 그것 하나다
- *    (S2 ⑤ · 옛 카페당 15분 실행 timeout 상수는 지웠다).
+ *    **락 TTL 은 실행 timeout 보다 길어야 한다** — 짧으면 아직 도는 작업을 죽은 것으로 본다.
  */
 export const LOCK_PATH = '/tmp/soransoran-navercafe.lock'
+export const RUN_TIMEOUT_MS = 15 * 60 * 1000
 
 export type CollectorTerminationSignal = 'SIGINT' | 'SIGTERM'
 
@@ -242,11 +240,7 @@ export function runCollectorTerminationCleanup(i: {
     try { i.release() } finally { i.exit(i.signal === 'SIGTERM' ? 143 : 130) }
   }
 }
-/**
- * 🔴 락 TTL = 바퀴 예산 두 배 + 후처리 5분 = **30분**(옛 값 그대로). 마감은 무른 선이라(여는 중인 글 하나 · 분류 · 파일 쓰기가 뒤에 온다)
- *    예산 한 벌로는 모자라고, 두 벌이면 마감을 넘긴 회차도 TTL 안에서 끝난다. 다음 바퀴(최소 60분 뒤)보다는 짧다.
- */
-export const LOCK_MAX_AGE_MS = 2 * CYCLE_READ_BUDGET_MS + 5 * 60_000
+export const LOCK_MAX_AGE_MS = 30 * 60 * 1000
 
 export type LockVerdict = { ok: true; reason: 'FREE' | 'STALE' } | { ok: false; heldForMs: number; detail: string }
 

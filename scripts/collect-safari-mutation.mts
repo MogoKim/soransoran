@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **Safari 수집 변이 하네스**(12-14 S1 · 12-15 S2 세션 되쓰기 · 바퀴 마감) — 방어 하나를 지운 판마다 `collect-safari-check` 가 FAIL 해야 한다.
+ * 🔴 **Safari 수집 변이 하네스**(12-14 S1) — 방어 하나를 지운 판마다 `collect-safari-check` 가 FAIL 해야 한다.
  *    살아남는 변이는 죽은 방어다. 지점을 못 찾은 변이(무효)도 실패다 — 겨냥 문자열이 0곳이면 그 방어는 아무도 지키지 않는다.
  *    파일을 제자리에서 바꾸므로 🔴 이 하네스가 도는 동안 같은 worktree 에서 다른 검사를 돌리지 않는다. 끝나면 원본 해시를 복원 · 확인한다.
  */
@@ -18,9 +18,6 @@ const F = {
   store: 'scripts/lib/collect-guard-store.mts',
   collector: 'scripts/micro-seed-collect-navercafe.mts',
   runner: 'scripts/micro-seed-navercafe-run.mts',
-  lib: 'scripts/lib/micro-seed-navercafe.mts',
-  record: 'src/lib/collect-run-record.ts',
-  lane: 'scripts/lib/navercafe-list-lane.mts',
 }
 const CHECK = 'scripts/collect-safari-check.mts'
 type Edit = { file: string; find: string; replace: string }
@@ -59,39 +56,6 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '멈춤 — 막힘 사유를 끝에 던지지 않음', edits: [{ file: F.collector, find: '  if (detailStop !== null) throw detailStop\n', replace: '' }] },
   { name: '멈춤 — 보호조치에 다른 카페를 열지 않음', edits: [{ file: F.collector, find: "        if (sourceIdOf(s.id) !== source) await settleRequest(sourceIdOf(s.id), at, { ok: false, cls: 'FORBIDDEN' })", replace: '        void s' }] },
   { name: '알림 — 이미 열린 차단기 회차도 알림', edits: [{ file: F.collector, find: "      const alert = e instanceof GuardedNavigationError && e.phase === 'reserve' ? undefined : BLOCK_ALERT[code]", replace: '      const alert = BLOCK_ALERT[code]' }] },
-  // ⑦ 세션 정본 되쓰기(S2 ④)
-  { name: '되쓰기 — 이번 쿠키에 인증 쿠키가 없어도 덮음', edits: [{ file: F.adapter, find: '  if (missing.length > 0) return { ok: false, reason: `인증 — 이번에 읽은 쿠키에', replace: '  if (false) return { ok: false, reason: `인증 — 이번에 읽은 쿠키에' }] },
-  { name: '되쓰기 — 합친 결과의 인증(만료)을 안 봄', edits: [{ file: F.adapter, find: '  if (!auth.ok) return { ok: false, reason: `인증 — ${auth.reason}` }', replace: '  if (false) return { ok: false, reason: `인증 — ${auth.reason}` }' }] },
-  { name: '되쓰기 — 만료가 당겨져도 덮음', edits: [{ file: F.adapter, find: 'expiryRank(next.expires) < expiryRank(c.expires)', replace: 'false' }] },
-  { name: '되쓰기 — 세션 쿠키를 끝 없음으로 보지 않음', edits: [{ file: F.adapter, find: "const expiryRank = (e: number | undefined): number => (typeof e === 'number' && e > 0 ? Math.floor(e) : Number.POSITIVE_INFINITY)", replace: "const expiryRank = (e: number | undefined): number => (typeof e === 'number' && e > 0 ? Math.floor(e) : 0)" }] },
-  { name: '되쓰기 — 지금 정본 모양을 안 봄', edits: [{ file: F.adapter, find: "  if (judgeStorageStateShape(oldText) !== 'ok') return", replace: '  if (false) return' }] },
-  { name: '되쓰기 — 600 을 맞추지 않음', edits: [{ file: F.adapter, find: '    writeFileSync(tmp, data, { mode: SESSION_FILE_MODE })\n    chmodSync(tmp, SESSION_FILE_MODE)\n', replace: '    writeFileSync(tmp, data, { mode: 0o644 })\n    chmodSync(tmp, 0o644)\n' }] },
-  { name: '되쓰기 — 직전 사본 없이 덮음', edits: [{ file: F.adapter, find: '  writeFile600Atomic(sessionBackupPathOf(path), oldBytes)\n', replace: '' }] },
-  { name: '되쓰기 — 바뀐 것이 없어도 덮음(사본이 매번 바뀜)', edits: [{ file: F.adapter, find: '  if (!plan.changed) return { written: false, reason: `바뀐 쿠키가 없다${kept}` }\n', replace: '' }] },
-  { name: '되쓰기 — 로그인 없는 단계 쿠키도 읽음', edits: [{ file: F.adapter, find: "      if (mode !== 'account') return null\n", replace: '' }] },
-  { name: '되쓰기 — 하루 지난 사본을 지우지 않음', edits: [{ file: F.adapter, find: "  if (now.getTime() - mtimeMs <= SESSION_BACKUP_KEEP_MS) return 'kept'", replace: "  return 'kept'" }] },
-  { name: '되쓰기 — 비정상 종료 회차도 되씀(닫을 때 바로 씀)', edits: [{ file: F.collector, find: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n', replace: '      freshAccountCookies = await browser.accountCookies().catch(() => null)\n      if (freshAccountCookies !== null && sessionPath !== null) writeBackSession(sessionPath, freshAccountCookies, new Date())\n' }] },
-  { name: '되쓰기 ③-가 — 날짜 있는 인증 쿠키를 만료 없는 새 쿠키로 덮음(예고가 꺼짐)', edits: [{ file: F.adapter, find: "  const keptDated = freshStorage.filter((c) => datedAuthKeys.has(cookieKeyOf(c)) && !(typeof c.expires === 'number' && c.expires > 0))", replace: '  const keptDated: StorageCookie[] = []' }] },
-  { name: '되쓰기 — 실패 회차(본문 0)에도 사본을 지움', edits: [{ file: F.adapter, find: '  return input.loggedIn && input.bodyRows >= 1', replace: '  return input.loggedIn' }] },
-  { name: '되쓰기 — 수집기가 사본 정리 조건 없이 지움', edits: [{ file: F.collector, find: '\n    && sessionBackupPurgeAllowed({ loggedIn: freshAccountCookies !== null, bodyRows: runRecord?.bodyRows ?? 0 })) {', replace: ') {' }] },
-  { name: '되쓰기 — 수집기가 사본 정리를 부르지 않음', edits: [{ file: F.collector, find: "      if (purgeSessionBackup(sessionPath, new Date()) === 'removed')", replace: '      if ((false as boolean))' }] },
-  // ⑧ 바퀴 마감 하나(S2 ⑤)
-  { name: '마감 — 상세 단계가 바퀴 마감을 안 봄', edits: [{ file: F.collector, find: '      if (Date.now() > readUntilMs) {', replace: '      if ((false as boolean)) {' }] },
-  { name: '마감 — 마감에 그 자리에서 던짐(읽은 글 버림)', edits: [{ file: F.collector, find: '        deadlineLeft = plan.picked.length - idx\n', replace: "        throw new Error('실행 timeout')\n" }] },
-  { name: '마감 (e) — 본문을 읽고 마감에 멈춰도 실패로', edits: [{ file: F.pacing, find: '  return input.deadlineLeft !== null && input.bodyRows === 0', replace: '  return input.deadlineLeft !== null' }] },
-  { name: '마감 (e) — 마감 멈춤을 막힘 변수로 다시 묶음(끝에서 던짐)', edits: [{ file: F.collector, find: '        markRun({ deadlineLeft })\n', replace: "        markRun({ deadlineLeft })\n        detailStop = new Error('실행 timeout')\n" }] },
-  { name: '마감 (e) — 관측 칸을 남기지 않음', edits: [{ file: F.collector, find: '        markRun({ deadlineLeft })\n', replace: '' }] },
-  { name: '마감 (f) — 본문 0편 마감도 정상 종료', edits: [{ file: F.pacing, find: '  return input.deadlineLeft !== null && input.bodyRows === 0', replace: '  return input.deadlineLeft !== null && input.bodyRows < 0' }] },
-  { name: '마감 (f) — 본문 0편 마감에 던지지 않음', edits: [{ file: F.collector, find: '    throw new CycleDeadlineStop(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편', replace: '    console.log(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편' }] },
-  { name: '마감 (f) — 본문 0편 마감을 NETWORK 로 적음', edits: [{ file: F.record, find: "  if (input.cycleDeadline === true) return 'OTHER'\n", replace: '' }] },
-  { name: '마감 (f) — 수집기가 마감 예외를 실패 코드에 넘기지 않음', edits: [{ file: F.collector, find: '      cycleDeadline: e instanceof CycleDeadlineStop,\n', replace: '' }] },
-  { name: '마감 (f) — 목록 단계 마감이 보통 예외(NETWORK)', edits: [{ file: F.lane, find: "throw new CycleDeadlineStop('실행 timeout — 바퀴 마감 뒤라", replace: "throw new Error('실행 timeout — 바퀴 마감 뒤라" }] },
-  { name: '마감 — 끝나지 않은 회차 나이가 옛 15분 리터럴', edits: [{ file: F.record, find: 'export const RUN_STARTED_STALE_MS = 12.5 * 60_000 + 5 * 60_000', replace: 'export const RUN_STARTED_STALE_MS = 15 * 60_000' }] },
-  { name: '마감 (g) — 403 막힘을 마감처럼 정상 종료로', edits: [{ file: F.collector, find: '          detailStop = e\n', replace: '          deadlineLeft = 1\n' }] },
-  { name: '마감 — 카페마다 지금부터 새 시계(옛 카페당 timeout)', edits: [{ file: F.collector, find: 'const readUntilMs = cycleDeadlineMs({ nowMs: Date.now(), cycleStartedAtMs: slot.cycleStartedAtMs })', replace: 'const readUntilMs = cycleDeadlineMs({ nowMs: Date.now(), cycleStartedAtMs: null })' }] },
-  { name: '마감 — 목록 단계가 다른 시계를 봄', edits: [{ file: F.collector, find: 'timedOut: () => Date.now() > readUntilMs,', replace: 'timedOut: () => Date.now() > readUntilMs + 150_000,' }] },
-  { name: '마감 — 헬퍼가 바퀴 시작을 무시', edits: [{ file: F.pacing, find: '  return (input.cycleStartedAtMs ?? input.nowMs) + CYCLE_READ_BUDGET_MS', replace: '  return input.nowMs + CYCLE_READ_BUDGET_MS' }] },
-  { name: '마감 — 락 TTL 이 마무리 여유를 잃음', edits: [{ file: F.lib, find: 'export const LOCK_MAX_AGE_MS = 2 * CYCLE_READ_BUDGET_MS + 5 * 60_000', replace: 'export const LOCK_MAX_AGE_MS = 2 * CYCLE_READ_BUDGET_MS' }] },
 ]
 
 const sha = (f: string): string => createHash('sha256').update(readFileSync(join(ROOT, f))).digest('hex')

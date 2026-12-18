@@ -16,7 +16,7 @@ import {
 } from '../src/lib/stage-active-recovery'
 import { loaderArgs } from './lib/runner-lease.mjs'
 import { runDetachedProcessGroup } from './lib/detached-process-group.mjs'
-import { cycleDeadlineMs } from './lib/navercafe-pacing.mjs'
+import { RUN_TIMEOUT_MS } from './lib/micro-seed-navercafe.mjs'
 import {
   failStageRecoveryClaimBestEffort, hasStageRecoverySupplyReceipt, stageRecoveryClaimFromArgv,
   stageRecoveryLogPath, updateStageRecoveryIntent, validateStageRecoveryClaim,
@@ -60,10 +60,9 @@ async function main(): Promise<number> {
       // 🔴 수집기가 읽는 인자는 `--source` · `--live` 둘뿐이다 — 회차 몫은 수집기의 `cycleDetailQuota` 가 정한다
       args: [...loaderArgs(), resolve('scripts/micro-seed-collect-navercafe.mts'),
         '--source=wgang', '--live'],
-      // collector는 손 실행이라 바퀴 마감(`cycleDeadlineMs` · 지금 + 읽기 예산)에 새 요청을 멈추고 자기 종료 기록과
-      // lock 해제를 먼저 수행한다. 외부 process-group kill은 그 마감 뒤 3분 동안 끝나지 않는 비정상 후손만 정리한다.
-      cwd: process.cwd(), env, logFd,
-      timeoutMs: Math.min(left(), cycleDeadlineMs({ nowMs: Date.now(), cycleStartedAtMs: null }) - Date.now() + 3 * 60_000),
+      // collector 내부 15분 timeout이 자기 종료 기록과 lock 해제를 먼저 수행하게 한다.
+      // 외부 process-group kill은 그 뒤 3분 동안 끝나지 않는 비정상 후손만 정리한다.
+      cwd: process.cwd(), env, logFd, timeoutMs: Math.min(left(), RUN_TIMEOUT_MS + 3 * 60_000),
       signal: abortController.signal,
     })
     if (collectCode !== 0) throw new Error(`wgang 제한 수집 실패 exit ${collectCode}`)

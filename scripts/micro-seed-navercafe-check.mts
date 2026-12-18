@@ -23,7 +23,7 @@ import {
   sourceSiteOf, buildCollected, assertNaverCandidate,
   judgeSession, judgeLock, randomDelay, parseArticleId, computeDedupKey,
   ARTICLE_URL, DELAY_LIST_MS, DELAY_ARTICLE_MS,
-  LOCK_MAX_AGE_MS,
+  LOCK_MAX_AGE_MS, RUN_TIMEOUT_MS,
   SESSION_PATH_ENV, KILL_SWITCH_ENV,
   DEFAULT_SESSION_PATH, PLAYWRIGHT_SPECS, BROWSER_CHANNEL_ENV, DEFAULT_BROWSER_CHANNEL,
   browserLaunchOptions, isUnaoSessionPath, isSessionPathIgnored, summarizeCookies, AUTH_COOKIE_NAMES,
@@ -37,7 +37,6 @@ import {
   type CollectedCandidate,
 } from './lib/micro-seed-navercafe.mjs'
 import { writeJsonlAtomic } from './lib/atomic-jsonl.mjs'
-import { CYCLE_READ_BUDGET_MS } from './lib/navercafe-pacing.mjs'
 import { isNaverCafeSource } from './lib/micro-seed-supply.mjs'
 import { assessCandidate } from './lib/micro-seed-quality.mjs'
 // 🔴 원천 · 시각 정본 — fixture 도 손으로 적은 표가 아니라 정본을 본다
@@ -189,9 +188,9 @@ console.log('\n⑤ 세션 — 🔴 우나어 재사용 금지')
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑥ 락 — 🔴 TTL 이 바퀴 예산(실행 시계 하나)보다 길다')
+console.log('\n⑥ 락 — 🔴 TTL 이 실행 timeout 보다 길다')
 // ─────────────────────────────────────────────────────────
-check('🔴 락 TTL > 바퀴 예산 + 마감 뒤 마무리 여유(5분)', LOCK_MAX_AGE_MS > CYCLE_READ_BUDGET_MS + 5 * 60_000,
+check('🔴 락 TTL > 실행 timeout', LOCK_MAX_AGE_MS > RUN_TIMEOUT_MS,
   '짧으면 아직 도는 작업을 죽은 것으로 보고 같은 회차가 두 번 돈다 (우나어 2026-07-27 실측)')
 check('락이 없으면 진행', judgeLock(null, Date.now()).ok)
 check('🔴 최근 락이면 멈춘다', judgeLock(Date.now() - 60_000, Date.now()).ok === false)
@@ -626,8 +625,7 @@ check('락이 없었으면 해제도 경고도 없다',
 }
 check('🔴 stale lock 처리는 그대로다', judgeLock(Date.now() - LOCK_TTL - 1000, Date.now()).ok)
 check('🔴 살아 있는 락은 여전히 막는다', !judgeLock(Date.now() - 60_000, Date.now()).ok)
-check('🔴 LOCK_MAX_AGE_MS > CYCLE_READ_BUDGET_MS 유지', LOCK_TTL > CYCLE_READ_BUDGET_MS)
-check('🔴 락 TTL 은 30분 그대로다(바퀴 예산에서 끌어낸 값)', LOCK_TTL === 30 * 60_000)
+check('🔴 LOCK_MAX_AGE_MS > RUN_TIMEOUT_MS 유지', LOCK_TTL > RUN_TIMEOUT_MS)
 
 // ── 메타 optional 화 — 링크 수집이 살아남는가 ──
 check('🔴 링크 셀렉터가 메타와 분리돼 있다',
@@ -1286,7 +1284,7 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
     COLLECTOR_CODE.includes('detailRequests += 1'))
   check('🟢 collector 가 회차 기록을 남긴다',
     COLLECTOR_CODE.includes('appendRunRecord(') && COLLECTOR_CODE.includes("finishRun('ok')"))
-  check('🔴 이 바퀴 후보 수(관측 칸 candidateCount)가 회차 기록에 남는다 · 옛 단위 칸 이름으로 쓰지 않는다',
+  check('🔴 바퀴 몫의 근거(이 바퀴 후보 수 · 칸 이름 candidateCount)가 회차 기록에 남는다 · 옛 단위 칸 이름으로 쓰지 않는다',
     /markRun\(\{ listRows: listRows\.length, skippedSeen, candidateCount: newCount \}\)/.test(COLLECTOR_CODE)
       && !/newSincePrevious/.test(COLLECTOR_CODE))
   check('🟢 collector 가 인증을 브라우저 앞에서 본다',
@@ -1434,7 +1432,7 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
    *    그 사이에 들어온 회차가 같은 글을 다시 열었다.
    */
   check('🔴 브라우저 닫는 finally 에서 락을 풀지 않는다', (() => {
-    const at = COLLECTOR_CODE.indexOf('    if (browser) {\n      freshAccountCookies = await browser.accountCookies()')
+    const at = COLLECTOR_CODE.indexOf('if (browser) await browser.close()')
     if (at < 0) return false
     const body = COLLECTOR_CODE.slice(at, at + 300)
     return !body.includes('releaseOwnLock') && !body.includes('releaseLock(')
