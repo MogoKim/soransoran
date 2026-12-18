@@ -205,15 +205,9 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
   const invariants = ['자기 답글', '중복 답글', '고아 답글', '상한 없는 깊이', '두 화자 자동 루프',
     '삭제·신고된 대상', '안전 우회', '예산 우회']
   out.push(['canon 이 답글 안전 불변식 여덟 가지를 적는다', invariants.every((t) => d100Goal.includes(t))])
-  // 🔴 2026-12-12 창업자 결정(C-1) — Persona 에게 온 실회원 말에는 그 Persona 가 답한다 · 옛 「물러서기 · 마지막 말 멈춤」 문장은 남지 않는다
-  //    2026-12-16 — 글에 바로 단 말에는 글쓴 Persona 가 답한다 · 옛 「Persona 에게 온 말에만」 문장은 남지 않는다
-  out.push(['canon 이 실회원 대화를 적는다 — Persona 에게 온 말에는 그 Persona, 글에 바로 단 말에는 글쓴 Persona 가 답하고 실회원 원문을 고치지·보관하지·말투 재료로 쓰지 않는다',
-    d100Goal.includes('실회원 원문을 고치지 않는다 · 따로 보관하지 않는다 · 말투 재료로 쓰지 않는다. 답하려고 읽는다.')
-    && d100Goal.includes('Persona 에게 온 말에 답한다') && d100Goal.includes('글에 바로 단 말에는 글쓴 Persona 가 답한다')
-    && !d100Goal.includes('Persona 에게 온 말에만 답한다')
-    && d100Goal.includes('정체(AI 인지 · 사람인지)를 묻는 말에는 답하지 않는다')
-    && !d100Goal.includes('추가 댓글을 1건까지만 단다') && !d100Goal.includes('마지막 말이 실회원이면 멈춘다')
-    && !activeTextOf(d100Goal).includes('reply-worthiness')])
+  out.push(['canon 이 실회원을 우선한다 — 실회원 댓글이 달리면 Persona 가 물러서고 마지막 말이 실회원이면 멈춘다',
+    d100Goal.includes('실회원 대화가 우선한다') && d100Goal.includes('추가 댓글을 1건까지만 단다')
+    && d100Goal.includes('마지막 말이 실회원이면 멈춘다') && !activeTextOf(d100Goal).includes('reply-worthiness')])
   // ④ source-to-slot 판정과 용어
   out.push(['canon 이 source-to-slot 판정 하나와 원문 증거 용어를 정의한다',
     ['source-to-slot', '`sourcePostedAt`', '`sourceListedAt`', '`sourceCapturedAt`',
@@ -422,8 +416,8 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     d100Goal.includes('30~34 8% · 35~39 35% · 40~44 35% · 45~50 15% · 51~55 6% · 56+ 1%')
     && d100Goal.includes('글 쓰는 Persona 의 나이 구성은 명단으로 지킨다')
     && !d100Goal.includes('전체의 10% 로 넣고') && !d100Goal.includes('별도 cohort canary')])
-  out.push(['canon §5 에 옛 「실회원 댓글에는 자동으로 답하지 않는다」 문장이 남지 않는다(2026-12-12 C-1)',
-    !d100Goal.includes('실회원 댓글에는 자동으로 답하지 않는다')])
+  out.push(['canon §5 가 제한 canary의 실회원 댓글 자동 답글을 금지한다',
+    d100Goal.includes('실회원 댓글에는 자동으로 답하지 않는다')])
   out.push(['North Star와 canon이 실제 값(실제 상세 열람·목록 노출)을 내부에 분리해 남긴다',
     [northStar, d100Goal].every((body) => body.includes('실제 상세 열람') && body.includes('실제 목록 노출'))
     && d100Goal.includes('내부 원장에서는 두 값을 분리')
@@ -1049,8 +1043,8 @@ check('provenance 전용 컬럼이 blocker 임을 적는다',
   master.includes('임의로 적용하지 않았다') && master.includes('창업자 승인이 필요한 blocker'))
 check('--apply 가 계약을 이기지 못한다고 적는다',
   master.includes('플래그가 계약을 이기지 못하게 한다'))
-check('실회원 글은 답하려고 읽을 뿐(고치지 · 보관하지 않음)이라고 release 절에도 적는다',
-  master.includes('실회원이 쓴 글에는 답하려고 읽을 뿐이다')
+check('실회원 글 외부 전송 금지를 release 절에도 적는다',
+  master.includes('실회원이 쓴 글의 원문을 외부 모델로 보내지 않는다')
   && master.includes('`slice` 를 요약이나 익명화라고 부르지 않는다'))
 check('댓글 회차를 글 발행량과 묶지 않는다고 적는다',
   master.includes('글 발행량(d1~d10)과 묶지 않는다'))

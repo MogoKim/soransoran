@@ -411,5 +411,40 @@ export function judgeGateInputs(input: {
   }
 }
 
-// 🔴 옛 `REAL_POST_EXTERNAL_CALL_ALLOWED`(실회원 글로 외부 모델을 부르지 않는다) 자리 — 2026-12-16 창업자 승인 · 처리방침 5항으로 풀었다(C-2).
-//    범위는 제목 + 본문 앞 600자다. 판정은 작성자 유형 정본(`judgePostAuthor`) 하나다.
+// ─────────────────────────────────────────────────────────
+// 🔴 실제 회원 글의 외부 전송 정책
+// ─────────────────────────────────────────────────────────
+
+/**
+ * 🔴 **실제 회원 글로 외부 모델을 부르지 않는다 (2026-09-09).**
+ *
+ *    옛 판은 `post.content.slice(0, 600)` 을 "요약" 이라 부르고 프롬프트에 실어
+ *    외부 provider 로 보냈다. **자르는 것은 요약이 아니라 원문 일부**다.
+ *    실회원이 쓴 글의 앞 600자가 그대로 나가는 것이고, 그것은 이 저장소가
+ *    다른 모든 경로에서 지켜 온 원칙(원문 미전송)과 어긋난다.
+ *
+ * 🔴 이 상수를 스크립트가 아니라 여기 두는 이유: 스크립트 안의 플래그는
+ *    fixture 가 볼 수 없다. 여기 있으면 값이 뒤집히는 순간 검사가 깨진다.
+ *
+ * 🔴 풀려면 별도 단계에서 PII 제거 · 대상 글 유형 · 보관 금지 ·
+ *    provider 전송 계약을 먼저 확정해야 한다. 플래그 하나로 풀 일이 아니다.
+ */
+export const REAL_POST_EXTERNAL_CALL_ALLOWED = false
+
+export function judgeRealPostExternalCall(input: {
+  /** 사용자가 `--call` 을 붙였는가 */
+  asked: boolean
+  /** 정책이 허용하는가 — 생략하면 정본 상수를 쓴다 */
+  policyAllows?: boolean
+}): { allowed: boolean; reason: string } {
+  const policy = input.policyAllows ?? REAL_POST_EXTERNAL_CALL_ALLOWED
+  if (!policy) {
+    return {
+      allowed: false,
+      reason: '실제 회원 글을 외부 모델로 보내지 않는다 — 자른 원문은 요약이 아니다'
+        + ' (모델 비교는 합성 입력을 쓰는 persona:comment-eval 로 한다)',
+    }
+  }
+  if (!input.asked) return { allowed: false, reason: '--call 이 없다' }
+  return { allowed: true, reason: '정책이 허용하고 --call 이 있다' }
+}

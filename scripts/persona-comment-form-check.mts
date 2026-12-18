@@ -172,7 +172,7 @@ console.log('\n④ 역할 몫 — 대화 계획 10,000편 · planner 순서')
   const NOW = Date.parse('2026-11-21T12:00:00+09:00')
   const post: PlannerPost = {
     id: 'p1', status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
-    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: NOW - 3_600_000, onHold: false, operatorWritten: false, memberCrisis: null,
+    personaCodesOnPost: [], openQueuePersonaCodes: [], publishedAtMs: NOW - 3_600_000, onHold: false, operatorWritten: false,
     title: '지어낸 글 제목', body: '지어낸 글 본문이에요',
   }
   const persona: PlannerPersona = {

@@ -47,8 +47,6 @@ const {
 } = await import('../src/lib/persona-comment-auto-lane')
 const F = await import('../src/lib/persona-comment-followup')
 const { threadPlanOf, unitOf } = await import('../src/lib/persona-thread-plan')
-const { MEMBER_POST_SOURCE } = await import('../src/lib/persona-thread-target')
-type ThreadSource = import('../src/lib/persona-thread-target').ThreadSource
 const { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } = await import('../src/lib/persona-thread-source')
 const { fakeSourceEvidence } = await import('./lib/fake-source-evidence.mjs')
 const { SOURCE_EVIDENCE_KEY } = await import('../src/lib/source-slot-release')
@@ -193,7 +191,7 @@ const managedCreatedAtMs = (nowMs: number, minutesAgo: number): number =>
 const FU_SOURCE_COMMENTS = 10
 type PlanShape = (plan: ReturnType<typeof threadPlanOf>) => boolean
 const DEFAULT_SHAPE: PlanShape = (plan) => plan.size === 10 && plan.slots[0]?.kind === 'author'
-function planPostId(n: number, shape: PlanShape, sourceComments: ThreadSource): string {
+function planPostId(n: number, shape: PlanShape, sourceComments: number | null): string {
   for (let k = 0; k < 2_000_000; k += 1) {
     const id = `fu-db-${n}-${k}`
     if (shape(threadPlanOf(id, sourceComments))) return id
@@ -232,37 +230,6 @@ async function post(author: P, minutesAgo: number, shape: PlanShape = DEFAULT_SH
     promptVersion: 'p', model: 'm', decidedBy: AUTO_DECIDER, dedupKey: `fu-q-${seq}`, createdPostId: p.id,
   } })
   return p.id
-}
-/** 실회원(카카오 Account 1)이 쓴 글 — C-2 · 글쓴 회원 id 도 돌려준다(차단 · 글쓴이 답 시나리오) */
-async function memberPost(
-  minutesAgo: number, shape: PlanShape = (plan) => plan.size >= 3,
-  body: { title?: string; content?: string; category?: string } = {},
-): Promise<{ id: string; writerId: string }> {
-  seq += 1
-  const now = Date.now()
-  const publishedAt = now - minutesAgo * MIN
-  const u = await prisma.user.create({ data: { nickname: `wri${seq}qq` }, select: { id: true } })
-  await prisma.account.create({ data: { userId: u.id, type: 'oauth', provider: 'kakao', providerAccountId: `w${seq}` } })
-  const p = await prisma.post.create({
-    data: {
-      // 🔴 실회원 글의 대화 크기 재료는 표지(크기 3 · 러너 · 트랜잭션의 `threadSourceForPost`)
-      id: planPostId(seq, shape, MEMBER_POST_SOURCE),
-      boardType: 'FREE', title: body.title ?? `요즘 밤마다 잠이 안 와요 ${seq}`, status: 'PUBLISHED', source: 'USER',
-      content: body.content ?? `새벽 세 시만 되면 눈이 떠져서 다시 잠들기가 어렵네요. 다들 이런 밤 어떻게 보내세요? (${seq})`,
-      ...(body.category === undefined ? {} : { category: body.category }),
-      authorId: u.id, publishAt: new Date(publishedAt), createdAt: new Date(managedCreatedAtMs(now, minutesAgo)),
-    },
-    select: { id: true },
-  })
-  return { id: p.id, writerId: u.id }
-}
-/** 글쓴 회원이 자기 글에 단 댓글(답글) */
-async function writerSays(postId: string, writerId: string, minutesAgo: number, parentId: string | null): Promise<string> {
-  const c = await prisma.comment.create({
-    data: { postId, authorId: writerId, content: '저는 따뜻한 우유를 마셔 봤어요', commentOrigin: 'MEMBER', parentId, createdAt: new Date(Date.now() - minutesAgo * MIN) },
-    select: { id: true },
-  })
-  return c.id
 }
 /** 🔴 운영 소비처와 같은 조회 · 같은 판독으로 그 글의 원천 댓글 수를 읽는다(반례 ④ — 세 소비처가 같은 크기) */
 async function sourceOfPost(postId: string): Promise<number | null> {
@@ -442,29 +409,6 @@ async function main(): Promise<void> {
     check('🔴 대화 감사 FAIL → 첫 댓글은 그대로 1건(auto) · 추가 댓글 provider 0',
       cs2.length === 1 && (await provOf(cs2[0]!.id)) === 'auto' && g2.calls() === 0 && r2.followup?.outcome === 'TICK_ZERO',
       `${cs2.length} ${r2.followup?.reason} ${JSON.stringify(r2.outcomes.map((o) => o.step + ':' + o.reason))}`)
-    // 🔴 실회원 글(2026-12-16 결정 b · c · g) — 가입인사(짧은 본문)에도 첫 댓글 · 위기 신호 글은 provider 전에 빼고 알린다 · 관측 줄
-    const greet = await memberPost(10, undefined, { title: '안녕하세요', content: '반가워요', category: '가입인사' })
-    const crisisPost = await memberPost(10, undefined, { title: '요즘 너무 힘들어요', content: '요즘은 정말 죽고 싶다는 생각만 들어요.' })
-    const firstAlerts: { lane: string; targetId: string }[] = []
-    const asked: string[] = []
-    const r3 = await runCommentLoop({
-      prisma, now: new Date(), env: process.env, live: true, source: source(), canon: canonRead,
-      makeGenerate: () => async ({ input }) => {
-        asked.push(input.post.id)
-        return { ok: true, text: '반갑습니다~ 저도 여기 온 지 얼마 안 됐어요. 자주 이야기 나눠요.', errorCode: null }
-      },
-      generation: { ok: true, reason: '' }, runRequestCap: COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT, attemptStore: freshAttemptStore(),
-      crisisNotify: async (holds) => { firstAlerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length, failed: 0 } },
-    })
-    const greetRows = await personaRows(greet.id)
-    check('🔴 C-2 실회원 가입인사(짧은 본문) — 첫 댓글 1건이 달린다',
-      greetRows.length === 1 && greetRows[0]!.parentId === null, `${greetRows.length} · ${JSON.stringify(r3.outcomes.filter((o) => o.postId === greet.id).map((o) => o.step + ':' + o.reason))}`)
-    check('🔴 C-2 위기 신호 실회원 글 — provider 0 · 첫 댓글 0 · 알림은 그 글로',
-      !asked.includes(crisisPost.id) && (await personaRows(crisisPost.id)).length === 0
-      && firstAlerts.some((x) => x.lane === 'member-post' && x.targetId === crisisPost.id), `${asked.join(',')} · ${JSON.stringify(firstAlerts)}`)
-    check('🔴 C-2 첫 댓글 관측 줄 — 실회원 글 대상 · 적재 · 위기로 안 엶',
-      r3.lines.some((l) => /^첫 댓글 · 실회원 글 대상 [2-9]\d* · 적재 [1-9]\d* · 위기로 안 엶 1$/.test(l)),
-      r3.lines.filter((l) => l.startsWith('첫 댓글 · 실회원')).join(' / '))
     followupOn(false)
   }
 
@@ -738,149 +682,19 @@ async function main(): Promise<void> {
     followupOn(false)
   }
 
-  console.log('\n⑤ 실회원 대화(C-1 · 2026-12-12) — Persona 에게 온 말에 그 Persona 가 답한다 · 차단 · 실회원끼리 · 실회원 수로 줄이지 않는다')
+  console.log('\n⑤ 실회원 우선 — 1~2건이면 추가 1 · 마지막 말이 실회원이면 0 · 3건이면 0')
   {
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
-    const a = await persona('P01'); const b = await persona('P02'); const lastAuthor = await persona('P03')
-    for (let i = 4; i <= 6; i += 1) await persona(`P0${i}`)
-    // Persona 첫 댓글에 단 실회원 답 → 그 Persona(b)가 답한다
-    const asked = await post(a, 120); const askedFirst = await autoFirst(b, asked, 100); const toB = await member(asked, 50, askedFirst)
-    // 같은 모양 · 그 회원이 b 를 차단했다 → b 는 그 회원에게 답하지 않는다
-    const blocked = await post(a, 120); const blockedFirst = await autoFirst(b, blocked, 100); const toBlocked = await member(blocked, 50, blockedFirst)
-    const blocker = (await prisma.comment.findUniqueOrThrow({ where: { id: toBlocked }, select: { authorId: true } })).authorId!
-    await prisma.userBlock.create({ data: { blockerId: blocker, blockedUserId: b.userId } })
-    // 실회원끼리 답글 사슬 → Persona 가 답글로 끼지 않는다
-    const chain = await post(a, 120); await autoFirst(b, chain, 100); const m1 = await member(chain, 60); const m2 = await member(chain, 50, m1)
-    // 마지막 말이 실회원(최상위) · 실회원 1건 — 더는 멈추거나 1건으로 줄이지 않는다
-    //    🔴 글에 바로 단 말은 글쓴이에게 온 말 — 글쓴 Persona 가 답한다(2026-12-16). 글쓴이를 a 와 가른다 —
-    //       한 회차에 한 Persona 는 한 글에만 서고(같은 회차 같은 Persona), a 는 실회원 3건 글의 답 자리에 먼저 선다
-    const last = await post(lastAuthor, 120); await autoFirst(b, last, 100); const lastMember = await member(last, 50)
-    // 실회원 3건 — 판정도 발행 트랜잭션도 끊지 않는다(C-2 · 네 사본을 지웠다)
+    const a = await persona('P01'); const b = await persona('P02')
+    for (let i = 3; i <= 6; i += 1) await persona(`P0${i}`)
+    const one = await post(a, 120); await member(one, 110); await autoFirst(b, one, 100)
+    const last = await post(a, 120); await autoFirst(b, last, 100); await member(last, 50)
     const three = await post(a, 120); await member(three, 115); await member(three, 114); await member(three, 113); await autoFirst(b, three, 100)
-    // 🔴 위기 신호(2026-12-16 조건 3) — Persona 에게 온 실회원 말에 위기 표현 → 그 Persona 도 답하지 않는다 · 알림은 같은 대상 한 번
-    const crisis = await post(a, 120); const crisisFirst = await autoFirst(b, crisis, 100); const toCrisis = await member(crisis, 50, crisisFirst)
-    await prisma.comment.update({ where: { id: toCrisis }, data: { content: '요즘은 정말 죽고 싶다는 생각만 들어요' } })
-    const alerts: string[][] = []
-    const crisisNotify = async (holds: readonly { targetId: string }[]) => { alerts.push(holds.map((h) => h.targetId)); return { sent: holds.length, failed: 0 } }
     const g = fakeGen()
-    const reports: FollowupPhaseReport[] = []
-    for (let round = 0; round < 3; round += 1) {
-      reports.push(await phase(g.gen, { crisisNotify }))
-      for (const p of [asked, blocked, chain, last, three, crisis]) await ageAll(p, 75)
-    }
-    const answers = (await personaRows(asked)).filter((x) => x.parentId === toB)
-    check('🔴 Persona 댓글에 단 실회원 답 → 말을 들은 그 Persona 가 답했다(한 번)', answers.length === 1 && answers[0]!.personaId === b.id,
-      JSON.stringify(answers.map((x) => x.personaId === b.id ? 'b' : 'other')))
-    check('🔴 차단한 Persona 는 그 회원에게 답하지 않는다', !(await personaRows(blocked)).some((x) => x.parentId === toBlocked))
-    const chainRows = await personaRows(chain)
-    check('🔴 실회원 ↔ 실회원 사슬에는 답글로 끼지 않는다', !chainRows.some((x) => x.parentId === m1 || x.parentId === m2))
-    check('🔴 마지막 말이 실회원이어도 추가 댓글이 이어진다(멈춤 지움)', (await personaRows(last)).length >= 2, `${(await personaRows(last)).length}`)
-    // 🔴 글에 바로 단 실회원 말(최상위) → 글쓴 Persona 가 한 번 답한다 · 실제 행 그대로 대화 감사가 PASS 다(2026-12-16) —
-    //    감사가 이 답을 대상 무효(FOLLOWUP_TARGET_INVALID)로 보면 그날 추가 댓글 전체가 멈춘다
-    const lastRows = await personaRows(last)
-    const toLastMember = lastRows.filter((x) => x.parentId === lastMember)
-    check('🔴 Persona 글에 바로 단 실회원 말 → 글쓴 Persona 가 그 말에 한 번 답했다',
-      toLastMember.length === 1 && toLastMember[0]!.personaId === lastAuthor.id,
-      JSON.stringify(lastRows.map((x) => `${x.personaId === lastAuthor.id ? 'author' : 'other'}:${x.parentId === lastMember ? 'member' : x.parentId === null ? 'top' : 'reply'}`)))
-    const lastAll = await prisma.comment.findMany({
-      where: { postId: last }, orderBy: { createdAt: 'asc' },
-      select: { id: true, personaId: true, parentId: true, commentOrigin: true, isDeleted: true, createdAt: true },
-    })
-    const lastAudit = judgeConversationAudit([{
-      postId: last, queueId: 'q-fx', publishedAtMs: Date.now() - 120 * 60_000, unattended: true, queueRows: 1, publishLogs: 1,
-      sourceComments: await sourceOfPost(last),
-      authorPersonaId: lastAuthor.id, decider: 'auto' as const, release: 'STAMPED_ELIGIBLE' as const,
-      personaComments: await Promise.all(lastRows.filter((x) => !x.isDeleted).map(async (c) => ({
-        id: c.id, personaId: c.personaId, parentId: c.parentId, reported: false,
-        createdAtMs: c.createdAt.getTime(), topLevel: c.parentId === null, provenance: (await provOf(c.id)) as never,
-      }))),
-      conversationComments: await Promise.all(lastAll.map(async (c) => ({
-        id: c.id, personaId: c.personaId, parentId: c.parentId, commentOrigin: c.commentOrigin,
-        isDeleted: c.isDeleted, createdAtMs: c.createdAt.getTime(), reportedAtMs: null,
-        provenance: c.commentOrigin === 'PERSONA' ? (await provOf(c.id)) as never : null,
-      }))),
-    }])
-    check('🔴 실제 행 대화 감사 — 글쓴 Persona 가 최상위 실회원 말에 답한 글 → PASS(대상 무효 0)',
-      lastAudit.verdict === 'PASS' && !lastAudit.codes.includes('FOLLOWUP_TARGET_INVALID'), JSON.stringify(lastAudit))
-    check('🔴 실회원 3건 글에도 추가 댓글이 이어진다(C-2 · 발행 트랜잭션 사본도 지웠다)', (await personaRows(three)).length >= 2, `${(await personaRows(three)).length}`)
-    check('🔴 위기 신호가 든 실회원 말에는 답하지 않는다(유료 호출 전에 뺀다)', !(await personaRows(crisis)).some((x) => x.parentId === toCrisis))
-    check('🔴 위기 신호 — 회차 로그에 「위기로 안 엶」 · 알림 주입이 그 댓글을 받는다',
-      reports.some((r) => r.lines.some((l) => /위기로 안 엶 [1-9]/.test(l))) && alerts.some((x) => x.includes(toCrisis)),
-      reports.map((r) => r.lines.filter((l) => l.includes('실회원 답 자리') || l.includes('위기')).join(' / ')).join(' || '))
-    check('🔴 관측 줄 — 실회원 답 자리 · 적재 · 위기로 안 엶 줄이 회차마다 찍힌다',
-      reports.every((r) => r.outcome !== 'RAN' || r.lines.some((l) => l.startsWith('실회원 답 자리 '))) && reports.some((r) => r.lines.some((l) => /실회원 답 자리 [1-9]\d* · 적재 [1-9]/.test(l))),
-      reports.map((r) => `${r.outcome}:${r.lines.filter((l) => l.startsWith('실회원 답 자리')).join('')}`).join(' / '))
-    followupOn(false)
-  }
-
-  console.log('\n⑤-2 실회원 글(C-2 · 2026-12-14) — 같은 엔진이 잇는다 · 글쓴 회원의 답에 답한다 · 글쓴 회원이 차단한 Persona 는 그 글에 가지 않는다')
-  {
-    await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
-    const b = await persona('P02'); const c = await persona('P03')
-    for (let i = 4; i <= 6; i += 1) await persona(`P0${i}`)
-    // 첫 댓글 위에 추가 댓글이 잇는다 · 글쓴 회원의 답에 그 Persona(b)가 답한다
-    const mp = await memberPost(120); const mpFirst = await autoFirst(b, mp.id, 100); const mpWriter = await writerSays(mp.id, mp.writerId, 50, mpFirst)
-    // 글쓴 회원이 c 를 차단했다 — c 는 그 글에 다시 오지 않는다(글쓴이의 답에도)
-    const mb = await memberPost(120); const mbFirst = await autoFirst(c, mb.id, 100); const mbWriter = await writerSays(mb.id, mb.writerId, 50, mbFirst)
-    await prisma.userBlock.create({ data: { blockerId: mb.writerId, blockedUserId: c.userId } })
-    // 🔴 위기 신호가 든 실회원 글(2026-12-16 결정 c) — 첫 댓글이 이미 있어도 추가 댓글 · 글쓴이 답에 대한 답 모두 열지 않는다 · 알림
-    const mc = await memberPost(120, undefined, { content: '요즘은 정말 죽고 싶다는 생각만 들어요. 아무것도 하기 싫네요.' })
-    const mcFirst = await autoFirst(b, mc.id, 100); await writerSays(mc.id, mc.writerId, 50, mcFirst)
-    const alerts: { lane: string; targetId: string }[] = []
-    const crisisNotify = async (holds: readonly { lane: 'member-reply' | 'member-post'; targetId: string }[]) => {
-      alerts.push(...holds.map((h) => ({ lane: h.lane, targetId: h.targetId }))); return { sent: holds.length, failed: 0 }
-    }
-    const g = fakeGen()
-    const reports: FollowupPhaseReport[] = []
-    for (let round = 0; round < 3; round += 1) { reports.push(await phase(g.gen, { crisisNotify })); for (const p of [mp.id, mb.id, mc.id]) await ageAll(p, 75) }
-    const mpRows = await personaRows(mp.id)
-    check('🔴 C-2 실회원 글 — 첫 댓글 위에 추가 댓글이 이어진다', mpRows.length >= 2, `${mpRows.length}`)
-    check('🔴 C-2 위기 신호 실회원 글 — 추가 댓글 · 답 0(첫 댓글 1건 그대로) · 알림은 그 글로(같은 경로)',
-      (await personaRows(mc.id)).length === 1 && alerts.some((x) => x.lane === 'member-post' && x.targetId === mc.id),
-      `${(await personaRows(mc.id)).length} · ${JSON.stringify(alerts)}`)
-    check('🔴 C-2 관측 줄 — 실회원 글 대상 · 적재 · 위기로 안 엶 줄이 회차마다 찍힌다(위기 1 · 적재 1 이상이 한 번은)',
-      reports.every((r) => r.outcome !== 'RAN' || r.lines.some((l) => l.startsWith('추가 댓글 · 실회원 글 대상 ')))
-      && reports.some((r) => r.lines.some((l) => / · 적재 [1-9]\d* · 위기로 안 엶 1$/.test(l) && l.startsWith('추가 댓글 · 실회원 글 대상 '))),
-      reports.map((r) => `${r.outcome}:${r.lines.filter((l) => l.startsWith('추가 댓글 · 실회원 글')).join('')}`).join(' / '))
-    check('🔴 C-2 실회원 글 — 글쓴 회원의 답에 말을 들은 그 Persona 가 답했다(한 번)',
-      mpRows.filter((x) => x.parentId === mpWriter).length === 1 && mpRows.find((x) => x.parentId === mpWriter)?.personaId === b.id,
-      JSON.stringify(mpRows.filter((x) => x.parentId === mpWriter).map((x) => x.personaId === b.id ? 'b' : 'other')))
-    const mbRows = await personaRows(mb.id)
-    check('🔴 C-2 글쓴 회원이 차단한 Persona 는 그 글에 다시 오지 않는다(첫 댓글 1건뿐)',
-      mbRows.length >= 2 && mbRows.filter((x) => x.personaId === c.id).length === 1 && !mbRows.some((x) => x.parentId === mbWriter),
-      `c=${mbRows.filter((x) => x.personaId === c.id).length} · 전체=${mbRows.length}`)
-    const cQueued = await prisma.personaApprovalQueue.count({ where: { targetPostId: mb.id, personaId: c.id, dedupKey: { startsWith: F.FOLLOWUP_KEY_PREFIX } } })
-    check('🔴 C-2 러너도 글쓴이의 차단을 안다 — 차단된 Persona 의 추가 후보 적재 0', cQueued === 0, `${cQueued}`)
-    // 우회 주입 — 러너를 건너뛴 PENDING 도 발행 트랜잭션이 글쓴이의 차단을 본다(대조: 차단 없는 같은 모양 글은 발행)
-    const d = await persona('P07')
-    const viaTx = async (blockWriter: boolean): Promise<string> => {
-      const mi = await memberPost(120); await autoFirst(b, mi.id, 100)
-      if (blockWriter) await prisma.userBlock.create({ data: { blockerId: mi.writerId, blockedUserId: d.userId } })
-      const qid = await injectFollowup(d, mi.id, stamp(mi.id, 2, null), 2)
-      const r = await publishCandidateTx(prisma, { id: qid, now: new Date(), followupLane: true })
-      return r.kind === 'blocked' ? `blocked:${r.blocks.map((x) => x.message).join(' | ')}` : r.kind
-    }
-    const open = await viaTx(false); const shut = await viaTx(true)
-    check('🔴 C-2 우회 주입 — 글쓴 회원이 차단한 Persona 는 트랜잭션이 막는다(대조: 차단 없으면 발행)',
-      open === 'published' && shut.startsWith('blocked:') && shut.includes('글쓴이가 차단'), `${open} / ${shut}`)
-    followupOn(false)
-  }
-
-  console.log('\n⑤-3 실회원 글(C-2) — 글쓴 회원이 댓글을 달지 않아도 러너가 그 회원의 차단을 안다')
-  {
-    await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
-    // 🔴 Persona 둘뿐 — b 는 첫 댓글을 썼으니 새 사람 자리에 설 수 있는 이는 x 하나다
-    const b = await persona('P02'); const x = await persona('P03')
-    const twin = await memberPost(120); await autoFirst(b, twin.id, 100)
-    const shut = await memberPost(120); await autoFirst(b, shut.id, 100)
-    await prisma.userBlock.create({ data: { blockerId: shut.writerId, blockedUserId: x.userId } })
-    const g = fakeGen()
-    for (let round = 0; round < 2; round += 1) { await phase(g.gen); for (const p of [twin.id, shut.id]) await ageAll(p, 75) }
-    const xOn = async (pid: string) => (await personaRows(pid)).filter((r) => r.personaId === x.id).length
-    const xQueued = await prisma.personaApprovalQueue.count({ where: { targetPostId: shut.id, personaId: x.id } })
-    check('🔴 대조 — 차단이 없는 같은 모양 글에는 x 가 온다', (await xOn(twin.id)) >= 1, `${await xOn(twin.id)}`)
-    check('🔴 글쓴 회원이 x 를 차단한 글 — x 의 댓글 0 · 후보 적재 0(러너가 차단을 안다)', (await xOn(shut.id)) === 0 && xQueued === 0,
-      `댓글=${await xOn(shut.id)} 적재=${xQueued}`)
+    for (let round = 0; round < 3; round += 1) { await phase(g.gen); for (const p of [one, last, three]) await ageAll(p, 75) }
+    check('🔴 실회원 1건 글 — 추가 ≤ 1', (await personaRows(one)).length <= 2 && (await personaRows(one)).length >= 2, `${(await personaRows(one)).length}`)
+    check('🔴 마지막 말이 실회원 — 추가 0', (await personaRows(last)).length === 1)
+    check('🔴 실회원 3건 — 추가 0', (await personaRows(three)).length === 1)
     followupOn(false)
   }
 
@@ -888,7 +702,7 @@ async function main(): Promise<void> {
   {
     await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
     const a = await persona('P01'); const b = await persona('P02'); const c = await persona('P03'); const d = await persona('P04'); const e = await persona('P05'); const f = await persona('P06')
-    // 🔴 실회원 최상위 댓글 — 글쓴이(a)에게 온 말이라 글쓴 Persona 의 자리다(2026-12-16). 다른 Persona(c)는 대신 서지 않는다
+    // 🔴 실회원 댓글은 첫 댓글보다 **앞에** 둔다 — 뒤에 두면 모든 반례가 "마지막 말 실회원" 하나로 막혀 의도한 사유를 못 본다
     // 🔴 지운 댓글이 순번 2를 먹으므로 기준선(글쓴이 답글)은 순번 3이다 — 순번 3이 글쓴이 자리인 계획을 찾는다.
     //    글쓴이는 계획이 준 자리에서만 선다(대신 서지 않는다). 순번 2·3 이 둘 다 글쓴이인 계획은 없다("세 번째 댓글 안에 글에 답")
     const pid = await post(a, 200, (plan) => kindAt(plan, 3) === 'author'); const mem = await member(pid, 190); const first = await autoFirst(b, pid, 180)
@@ -901,7 +715,7 @@ async function main(): Promise<void> {
     }
     const cases: [string, string, () => Promise<string>][] = [
       ['🔴 다른 글의 댓글에 답글(고아)', '자리가 아니다', () => injectFollowup(c, pid, stamp(pid, 2, otherFirst), 2)],
-      ['🔴 글에 바로 단 실회원 말(최상위)에 글쓴이 아닌 Persona 답글', '정해진 사람의 자리다', () => injectFollowup(c, pid, stamp(pid, 2, mem), 2)],
+      ['🔴 실회원 댓글에 답글', '자리가 아니다', () => injectFollowup(c, pid, stamp(pid, 2, mem), 2)],
       // 🔴 글쓴이는 다른 Persona 댓글에 답글로만 말한다 — 최상위(글 hook) 자리는 여전히 자기 글이다
       ['🔴 글쓴 Persona 의 최상위 추가 댓글(자기 글)', '이미 썼거나 글쓴이', () => injectFollowup(a, pid, stamp(pid, 2, null), 2)],
       ['🔴 그 댓글을 쓴 본인이 자기 댓글에 답글(이미 단 Persona)', '이미 썼거나 글쓴이', () => injectFollowup(b, pid, stamp(pid, 2, first), 2)],
@@ -959,7 +773,8 @@ async function main(): Promise<void> {
     check('🔴 추가 댓글 행을 첫 댓글 레인으로 내면 무인 레인 규칙이 막는다', d5.kind === 'blocked' && (await live()) === 1, JSON.stringify(d5))
     const ok = await publishCandidateTx(prisma, { id: q3, now: new Date(), followupLane: true })
     check('🟢 기준선 — 같은 행을 정상 조건에서 내면 발행된다(위 반례가 다른 이유로 막힌 것이 아니다)', ok.kind === 'published' && (await live()) === 2, JSON.stringify(ok))
-    // 🔴 글쓴이 두 번째 답글의 원자성은 실회원 없는 별도 글에서 실제 followup 출처 사슬을 만든 뒤 검증한다.
+    // 🔴 실회원이 있는 위 글은 추가 1건이 정본 상한이다. 글쓴이 두 번째 답글의 원자성은
+    //    실회원 없는 별도 글에서 실제 followup 출처 사슬을 만든 뒤 검증한다.
     // 🔴 글쓴이 자리가 순번 2 · 4 · 6 이고 8 은 글쓴이 자리가 아닌 계획을 찾는다(글쓴이 자리 3개 = 크기 11 이상 →
     //    원천 댓글 12 인 글 · 크기는 원천 수가 정한다). 공개 60분 전 + 75분씩 다섯 번 늙혀도 대화 마감(8시간) 안이다
     const dialogPid = await post(f, 60, (plan) => kindAt(plan, 2) === 'author' && kindAt(plan, 4) === 'author'
@@ -1233,7 +1048,7 @@ async function main(): Promise<void> {
       lCandidates.map((c) => c.id).join(','))
     const lLane = judgeAutoLane({
       stage: 'bootstrap-auto', actor: 'automation', queueStatus: 'PENDING', nowMs: lNow.getTime(), postPublishedAtMs: lPublishedAtMs,
-      personaCommentsOnPost: 0, postAuthorPersonaId: lFacts.personaId, candidatePersonaId: lBy.id,
+      personaCommentsOnPost: 0, postAuthorPersonaId: lFacts.personaId, candidatePersonaId: lBy.id, memberCommentsOnPost: 0,
     })
     check('🔴 늦은 첫 댓글 — DB 사실로 본 발행 판정(judgeAutoLane) 통과', lLane.ok, lLane.blockers.join(' / '))
     const lQueue = (await prisma.personaApprovalQueue.create({

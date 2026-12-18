@@ -32,7 +32,6 @@ import type * as AutoLaneModule from '../src/lib/persona-comment-auto-lane'
 import type * as SourceModule from '../src/lib/persona-comment-bootstrap-source'
 import type * as PolicyModule from '../src/lib/persona-comment-attempt-policy'
 import type * as PlannerModule from '../src/lib/persona-comment-planner'
-import type * as TargetsModule from './lib/persona-comment-targets'
 import { THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -41,7 +40,6 @@ const L = (await import(process.env.AUTO_LANE_MODULE ?? lib('persona-comment-aut
 const S = (await import(process.env.BOOTSTRAP_SOURCE_MODULE ?? lib('persona-comment-bootstrap-source.ts'))) as typeof SourceModule
 const P = (await import(process.env.ATTEMPT_POLICY_MODULE ?? lib('persona-comment-attempt-policy.ts'))) as typeof PolicyModule
 const N = (await import(process.env.PLANNER_MODULE ?? lib('persona-comment-planner.ts'))) as typeof PlannerModule
-const TG = (await import(process.env.TARGETS_MODULE ?? join(here, 'lib/persona-comment-targets.ts'))) as typeof TargetsModule
 
 let failures = 0
 const lines: string[] = []
@@ -66,7 +64,7 @@ check('⑥ 🔴 재는 60분은 그대로다(단계 증거 · 퍼널 · 슬롯 �
   const base: AutoLaneModule.AutoLaneFacts = {
     stage: 'bootstrap-auto', actor: 'automation', queueStatus: 'PENDING', nowMs: NOW,
     postPublishedAtMs: NOW - 10 * MIN, personaCommentsOnPost: 0,
-    postAuthorPersonaId: 'persona-author', candidatePersonaId: 'persona-commenter',
+    postAuthorPersonaId: 'persona-author', candidatePersonaId: 'persona-commenter', memberCommentsOnPost: 0,
   }
   const lane = (o: Partial<AutoLaneModule.AutoLaneFacts>) => L.judgeAutoLane({ ...base, ...o })
   check('① 🟢 61분 된 글 · 첫 댓글 0 → 통과', lane({ postPublishedAtMs: NOW - 61 * MIN }).ok, lane({ postPublishedAtMs: NOW - 61 * MIN }).blockers.join(' / '))
@@ -150,8 +148,8 @@ check('⑥ 🔴 재는 60분은 그대로다(단계 증거 · 퍼널 · 슬롯 �
   type Post = PlannerModule.PlannerPost
   const mkPost = (o: Partial<Post> & { id: string }): Post => ({
     status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
-    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [],
-    publishedAtMs: NOW - HOUR, onHold: false, operatorWritten: false, memberCrisis: null,
+    personaCodesOnPost: [], openQueuePersonaCodes: [],
+    publishedAtMs: NOW - HOUR, onHold: false, operatorWritten: false,
     title: '요즘 잠이 잘 안 와요', body: '새벽에 자꾸 깹니다', ...o,
   })
   const mkPersona = (code: string): PlannerModule.PlannerPersona => ({
@@ -188,36 +186,6 @@ check('⑥ 🔴 재는 60분은 그대로다(단계 증거 · 퍼널 · 슬롯 �
   check('⑦ 양보 판정(`pendingFirstComments`) 블록을 찾았다', block !== '')
   check('⑦ 🔴 양보는 재는 60분(`AUTO_FIRST_COMMENT_WINDOW_MS`) 밖 글을 `isAutoLaneCandidatePost` 앞에서 뺀다 — 8시간 양보 0',
     cut >= 0 && cand >= 0 && cut < cand, `자르는 줄 ${cut} · 후보 판정 ${cand}`)
-  // 🔴 2026-12-16 판정 C-2 조건 f — 첫 댓글 planner 가 빼는 글은 양보 수에 세지 않는다(같은 함수 · 마지막 거름)
-  check('⑦ 🔴 양보 수는 첫 댓글 planner 와 같은 함수로 거른다(`plannerPostOf` → `judgePlannerPost`)',
-    block.includes('    return judgePlannerPost(plannerPostOf(p, []), nowMs).length === 0\n'))
-}
-
-// ═════════ ⑧ 실회원 글(2026-12-16 · C-2) — planner 가 보는 글 · 양보 수 ═════════
-{
-  const VIS: TargetsModule.SourcePost['visibility'] = { status: 'PUBLISHED', isMicroSeed: false, permanentNoindex: false, indexPromotionBlocked: false }
-  const src = (o: Partial<TargetsModule.SourcePost>): TargetsModule.SourcePost => ({
-    id: 'x', source: 'USER', title: '오늘 하루', content: '그냥 이런저런 이야기를 적어 봐요', boardType: 'FREE',
-    publishAtMs: NOW - 10 * MIN, category: null, sourceSite: null, authorPersonaCode: null, authorOperatorWriterId: null,
-    author: { providerId: 'kakao', isAdmin: false, accountCount: 1 }, visibility: VIS,
-    comments: [], personaCodesEverOnPost: [], authorBlockedPersonaCodes: [], ...o,
-  })
-  const persona = (o: Partial<TargetsModule.SourcePost>) => src({ source: 'SYSTEM', authorPersonaCode: 'P02', author: null, ...o })
-  const CRISIS = '요즘은 정말 죽고 싶다는 생각만 들어요'
-  const codesOf = (p: TargetsModule.SourcePost): string[] => N.judgePlannerPost(TG.plannerPostOf(p, []), NOW).map((b) => b.code)
-  check('⑧ 🔴 실회원 가입인사는 연다 · Persona 가입인사는 그대로 뺀다',
-    TG.plannerPostOf(src({ category: '가입인사' }), []).onHold === false && TG.plannerPostOf(persona({ category: '가입인사' }), []).onHold === true)
-  check('⑧ 🔴 실회원 글의 위기 신호 — 본문 · 제목 둘 다 잰다 · Persona 글은 이 판정 밖',
-    TG.memberPostCrisisOf(src({ content: CRISIS })) !== null && TG.memberPostCrisisOf(src({ title: '죽고 싶어요', content: '그냥요' })) !== null
-    && TG.memberPostCrisisOf(src({})) === null && TG.memberPostCrisisOf(persona({ content: CRISIS })) === null)
-  check('⑧ 🔴 위기 신호가 든 실회원 글은 planner 가 뺀다(POST_MEMBER_CRISIS)', codesOf(src({ content: CRISIS })).includes('POST_MEMBER_CRISIS'))
-  // 양보 수 — 러너의 마지막 거름과 같은 식으로 센다: 평범한 실회원 글 · 실회원 가입인사만 남는다
-  const waiting = [
-    src({ id: 'm' }), src({ id: 'mg', category: '가입인사' }), src({ id: 'mc', content: CRISIS }),
-    persona({ id: 'pg', category: '가입인사' }), src({ id: 'op', authorOperatorWriterId: 'op-1' }),
-  ].filter((p) => N.judgePlannerPost(TG.plannerPostOf(p, []), NOW).length === 0).map((p) => p.id)
-  check('⑧ 🔴 양보 수 — planner 가 빼는 글(위기 신호 실회원 글 · Persona 가입인사 · 운영자 글)은 세지 않는다',
-    waiting.join() === 'm,mg', waiting.join())
 }
 
 for (const l of lines) console.log(l)

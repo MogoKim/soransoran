@@ -99,7 +99,7 @@ const shaOf = (p: { system: string; user: string }): string => sha(`${p.system}\
 const C2_SOURCE = 10
 const firstPostOf = (postId: string): number | null => P.firstPostOrdinalOf(P.threadPlanOf(postId, C2_SOURCE))
 
-type Live = { id: string; commentOrigin: string; personaId: string | null; authorId: string | null }
+type Live = { id: string; commentOrigin: string; personaId: string | null }
 const followupPost = (a: {
   postId: string; title?: string; body?: string; comments?: readonly [string, string][]
   seat: Parameters<typeof R.followupInputPostOf>[0]['seat']; firstPostOrdinal?: number | null
@@ -109,11 +109,11 @@ const followupPost = (a: {
   publishedAtMs?: number
 }): CommentInput['post'] => {
   const comments = a.comments ?? SHORT_COMMENTS
-  const live: Live[] = comments.map(([id], i) => ({ id, commentOrigin: 'PERSONA', personaId: a.authorAt?.includes(i) === true ? 'pAuthor' : `pc${i}`, authorId: null }))
+  const live: Live[] = comments.map(([id], i) => ({ id, commentOrigin: 'PERSONA', personaId: a.authorAt?.includes(i) === true ? 'pAuthor' : `pc${i}` }))
   return R.followupInputPostOf({
     post: { id: a.postId, title: a.title ?? TITLE, content: a.body ?? BODY, boardType: 'FREE', publishedAtMs: a.publishedAtMs ?? FRI_2PM - 2 * 3_600_000 },
     liveComments: live, contentOf: new Map(comments), seat: a.seat,
-    persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity }, authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', ownPostTitles: [],
+    persona: { ageBand: PERSONA.ageBand, region: PERSONA.region, identity: PERSONA.identity }, authorPersonaId: 'pAuthor', ownPostTitles: [],
     firstPostOrdinal: a.firstPostOrdinal === undefined ? firstPostOf(a.postId) : a.firstPostOrdinal,
   })
 }
@@ -283,7 +283,7 @@ console.log('\n⑥ 첫 댓글 planner — 반박 0(글 1,000개 모의)')
   const NOW = Date.parse('2026-12-04T14:00:00+09:00')
   const posts: PlannerPost[] = Array.from({ length: 1000 }, (_, i) => ({
     id: `c2-p${i}`, status: 'PUBLISHED', authorPersonaCode: null, memberComments: 0, personaComments: 0,
-    personaCodesOnPost: [], openQueuePersonaCodes: [], authorBlockedPersonaCodes: [], publishedAtMs: NOW - 3_600_000 - i * 1000, onHold: false, operatorWritten: false, memberCrisis: null,
+    personaCodesOnPost: [], openQueuePersonaCodes: [], publishedAtMs: NOW - 3_600_000 - i * 1000, onHold: false, operatorWritten: false,
     title: '지어낸 글 제목', body: '지어낸 글 본문이에요',
   }))
   const personas: PlannerPersona[] = Array.from({ length: 12 }, (_, i) => ({
@@ -316,8 +316,8 @@ console.log('\n⑦ 추가 댓글 모양 — 반박은 실제 몫(7/879)만큼 ·
   const reb = Array.from({ length: 2000 }, (_, i) => `c2-share-${i}`).flatMap((postId) =>
     P.threadPlanOf(postId, C2_SOURCE).slots.filter((s) => s.kind === 'post' && s.shape === 'rebuttal').map((s) => ({ postId, s })))[0]
   const facts = (postId: string) => ({
-    postId, publishedAtMs: null, postStatus: 'PUBLISHED', authorPersonaId: 'pAuthor', postAuthorId: 'uAuthor', externalSendAllowed: true,
-    comments: [], hasOpenQueue: false, sourceComments: C2_SOURCE, memberBlocks: new Map(),
+    postId, publishedAtMs: null, postStatus: 'PUBLISHED', authorPersonaId: 'pAuthor', autoManagedPost: true,
+    comments: [], hasOpenQueue: false, sourceComments: C2_SOURCE,
   })
   check('fixture — 반박 모양의 "글에 답" 자리를 찾았다', reb !== undefined)
   if (reb !== undefined) {

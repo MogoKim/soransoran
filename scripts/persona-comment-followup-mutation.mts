@@ -30,35 +30,15 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 회차가 돈 잔량을 무시', from: 'Math.min(P.runMax, countLeft, byMoney)', to: 'Math.min(P.runMax, countLeft)' },
   { name: '🔴 첫 댓글 돈 몫 모름을 통과', from: '[f.followupUsdToday, f.commentLedgerRemainingUsd, f.firstCommentReserveUsd, f.perCallReserveUsd]', to: '[f.followupUsdToday, f.commentLedgerRemainingUsd, f.perCallReserveUsd]' },
   { name: '삭제 뒤 live 순번 재사용', from: 'ordinal: historicalPersonaCount + 1', to: 'ordinal: personaCount + 1' },
+  { name: '실회원 1~2건 축소 제거', from: 'liveReal.length > 0 ? FOLLOWUP_EXTRA_WITH_MEMBERS_MAX', to: 'liveReal.length > 0 ? FOLLOWUP_EXTRA_PER_POST_MAX' },
+  { name: '마지막 말 실회원 STOP 제거', from: "if (latest !== undefined && (latest.commentOrigin === 'MEMBER'", to: "if (false && (latest!.commentOrigin === 'MEMBER'" },
   { name: '자동 첫 댓글 요구 제거', from: "if (!livePersona.some((c) => c.provenance === 'auto')) {", to: 'if (false) {' },
   { name: '깨진 출처(broken) BLOCK 제거', from: "c.provenance === 'broken' || ", to: '' },
   { name: '출처 모름(null) BLOCK 제거', from: " || c.provenance === null)) {", to: ')) {' },
-  { name: '시간차 제거(계획의 자리)', from: '...(nowMs >= planAt ? plan.seats : [])', to: '...plan.seats' },
-  { name: '🔴 시간차 제거(답 자리 — 최소 간격)', from: 'const duePeople = people.filter((s) => nowMs >= peopleAtOf(s))', to: 'const duePeople = people' },
-  { name: '🔴 답 간격을 직전 Persona 댓글에서만 잰다(옛 시계 · 조건 2)', from: 'Math.max(b.lastPersonaMs, heardMsOf(s)) + FOLLOWUP_MIN_GAP_MS', to: 'b.lastPersonaMs + FOLLOWUP_MIN_GAP_MS' },
-  { name: '🔴 위기 신호 판정을 부르지 않는다(조건 3)', from: "judgeCrisisSignal({ title: '', body: text })?.note ?? null", to: 'null' },
-  { name: '🔴 본문 모름을 통과(위기 판정 fail-open)', from: "text === undefined ? '본문을 읽지 못했다(fail-closed)' :", to: "text === undefined ? null :" },
-  { name: '식은 글 허용', from: ': nowMs - f.publishedAtMs > FOLLOWUP_POST_AGE_MAX_MS', to: ': false' },
+  { name: '시간차 제거', from: 'if (nowMs < notBeforeMs)', to: 'if (false)' },
+  { name: '식은 글 허용', from: 'if (nowMs - f.publishedAtMs > FOLLOWUP_POST_AGE_MAX_MS)', to: 'if (false)' },
   { name: '열린 후보 무시', from: 'if (f.hasOpenQueue) return', to: 'if (false) return' },
-  { name: '계획의 자리가 실회원 댓글에 답함', from: "      if (c.commentOrigin !== 'PERSONA') return []", to: '' },
-  // ── 실회원 대화(C-1 · 2026-12-12) — Persona 에게 온 말에만 · 들은 그 Persona 가 · 그 댓글 시각에서 · 차단은 안 간다 ──
-  { name: '🔴 실회원끼리 사슬에도 답함', from: 'if (parent === undefined || parent.isDeleted || parent.personaId === null) return []', to: 'if (parent === undefined || parent.isDeleted) return []' },
-  { name: '🔴 지운 Persona 댓글에 온 말에도 답함', from: 'if (parent === undefined || parent.isDeleted || parent.personaId === null) return []', to: 'if (parent === undefined || parent.personaId === null) return []' },
-  { name: '🔴 차단한 Persona 가 답함', from: ' || (c.authorId !== null && f.memberBlocks.get(c.authorId)?.has(who) === true)', to: '' },
-  // ── 실회원 글(C-2 · 2026-12-14) — 같은 엔진 · 글쓴이가 차단한 Persona 는 그 글에 가지 않는다 ──
-  { name: '🔴 C-2 외부로 보내지 않는 글도 잇는다', from: 'if (f.externalSendAllowed !== true) {', to: 'if (f.externalSendAllowed === null) {' },
-  { name: '🔴 C-2 글쓴이가 차단한 Persona 를 제외 목록에 안 넣음', from: 'const onPost = new Set<string>(authorBlockedOf(f))', to: 'const onPost = new Set<string>()' },
-  { name: '🔴 C-2 글쓴이가 차단한 Persona 가 다시 답글 자리에 섬', from: ' && !blocked.has(who)', to: '' },
-  { name: '🔴 C-2 글쓴이가 차단한 Persona 가 답 자리에 섬', from: 'if (authorBlocked.has(who) || ', to: 'if (' },
-  { name: '🔴 답 자리 마감 제거', from: 'if (nowMs - c.createdAt.getTime() > FOLLOWUP_POST_AGE_MAX_MS) return []', to: '' },
-  { name: '🔴 답 자리 마감을 글 공개 시각에서', from: 'if (nowMs - c.createdAt.getTime() > FOLLOWUP_POST_AGE_MAX_MS) return []', to: 'if (nowMs - (f.publishedAtMs ?? 0) > FOLLOWUP_POST_AGE_MAX_MS) return []' },
-  { name: '🔴 답 자리가 말하는 횟수를 무시', from: "if (turnsOf(who) >= (who === author ? PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX : PERSONA_OTHER_TURNS_PER_POST_MAX)) return []", to: '' },
-  { name: '🔴 답 자리가 이미 답한 말에 또 답함', from: '      const o = replyTargetOpen(f, c, consumed)\n      if (!o.ok) return []\n      const speaker', to: "      const o = { threadRootId: c.id }\n      const speaker" },
-  { name: '🔴 답 자리를 아무 Persona 에게', from: "const speaker: FollowupSpeaker = { kind: who === author ? 'author' : 'returning', personaId: who }", to: "const speaker: FollowupSpeaker = { kind: 'other' }" },
-  { name: '🔴 실회원 말을 회차 맨 뒤로(답 자리 우선 제거)', from: 'Number(b.go.answersPeople) - Number(a.go.answersPeople)\n', to: '0\n' },
-  { name: '🔴 계획을 다 채운 글은 답하지 않음(옛 STOP)', from: "if (b.planClosed !== null && people.length === 0) return", to: 'if (b.planClosed !== null) return' },
-  { name: '🔴 발행 재판정이 답 자리를 안 봄', from: 'const here = [...peopleSeatsOf(f.post, f.nowMs), ', to: 'const here = [' },
-  { name: '🔴 답 자리가 총 상한을 무시', from: "  if (f.comments.filter((c) => !c.isDeleted && c.commentOrigin === 'PERSONA').length >= FOLLOWUP_TOTAL_PER_POST_MAX) return []\n", to: '' },
+  { name: '실회원 댓글에 답함', from: "if (c.commentOrigin !== 'PERSONA') return { ok: false, reason: '대상이 Persona", to: "if (false) return { ok: false, reason: '대상이 Persona" },
   { name: '신고 댓글에 답함', from: 'if (c.reported !== false) return', to: 'if (false) return' },
   { name: '이미 답한 댓글에 또 답함(같은 대상 재소비)', from: 'if (consumed.has(c.id)) return', to: 'if (false) return' },
   { name: '실회원·지운 답을 소비로 안 봄', from: 'f.comments.filter((c) => c.parentId !== null)', to: "f.comments.filter((c) => c.commentOrigin === 'PERSONA' && !c.isDeleted && c.parentId !== null)" },
@@ -143,8 +123,8 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 닫힌 행 열쇠가 자리 열쇠 모양 그대로', from: 'return `${FOLLOWUP_CLOSED_KEY_PREFIX}${dedupKey', to: 'return `${FOLLOWUP_KEY_PREFIX}${dedupKey' },
   { name: '설 사람이 없을 때 글쓴이 실제 사유 누락', from: 'why.push(authorWhy === null ? pick.reason : `${pick.reason} — ${authorWhy}`)', to: 'why.push(pick.reason)' },
   // ── 대화 계획 — 자리 · 사람 · 간격 ──
-  { name: '🔴 계획 크기를 넘겨도 잇기', from: 'const planClosed = personaCount >= planSize ?', to: 'const planClosed = false ?' },
-  { name: '🔴 계획의 자리 간격 무시', from: 'const planAt = b.lastPersonaMs + plan.gapMs', to: 'const planAt = b.lastPersonaMs' },
+  { name: '🔴 계획 크기를 넘겨도 잇기', from: 'if (personaCount >= planSize) return stop(', to: 'if (false) return stop(' },
+  { name: '🔴 계획의 자리 간격 무시', from: 'b.lastPersonaMs + here.gapMs', to: 'b.lastPersonaMs' },
   { name: '🔴 계획이 정한 자리 종류를 먼저 서 보지 않음', from: "[slot.kind, ...(['post', 'reply'] as const).filter((k) => k !== slot.kind)]", to: "['post', 'reply', slot.kind]" },
   { name: '글쓴이 답글 3회 상한 제거', from: 'turnsOf(author) >= PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX', to: 'false' },
   { name: '🔴 한 사람 두 번 상한 제거(세 번째로 돌아옴)', from: 'turnsOf(who) < PERSONA_OTHER_TURNS_PER_POST_MAX', to: 'true' },
@@ -170,25 +150,6 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 이틀 전 표식을 어제로 받음', from: 'const yesterday = kstDateString(new Date(now.getTime() - 864e5))', to: 'const yesterday = kstDateString(new Date(now.getTime() - 2 * 864e5))' },
   { name: '정본 밖 단계 허용', from: 'if (!isRuntimeStage(d.release) || !isRuntimeStage(d.capacity)) return', to: 'if (false) return' },
   { name: '🔴 공개 > 천장 허용', from: 'if (RUNTIME_STAGES.indexOf(d.release) > RUNTIME_STAGES.indexOf(d.capacity)) {', to: 'if (false) {' },
-  // 🔴 2026-12-16 — Persona 글에 바로 단 실사용자 말(최상위)에는 글쓴 Persona 가 답한다
-  { name: '🔴 최상위 실사용자 말에 답 자리를 열지 않는다(옛 식)', from: '        if (author === null) return []\n        who = author\n', to: '        return []\n' },
-  { name: '🔴 글쓴이가 Persona 가 아닌 글에도 최상위 답 자리를 연다', from: '        if (author === null) return []\n        who = author\n', to: '        who = author as string\n' },
-]
-
-/**
- * 🔴 러너 배선 변이 — 러너 원문을 바꾼 사본을 `FOLLOWUP_RUN_SOURCE` 로 주입한다(검사는 그 원문을 읽어 배선을 잰다).
- *    모듈은 그대로다 — 원문 배선 검사가 살아 있는지만 본다.
- */
-const runSource = readFileSync(join(here, 'lib/persona-comment-followup-run.mts'), 'utf-8')
-const RUN_MUTATIONS: Mutation[] = [
-  { name: '🔴 러너가 위기 신호 자리를 빼지 않는다(호출 제거 · 조건 3)', from: '      const h = holdCrisisPeopleSeats(v, f.comments, (id) => contentOf.get(id))\n', to: '      const h = { go: v, peopleSeats: 0, people: [] as string[], held: [] as { commentId: string; note: string }[] }\n' },
-  { name: '🔴 러너가 관측 줄을 0 일 때 안 찍는다(조건 4)', from: '  lines.push(`실회원 답 자리 ${peopleSeatsSeen}', to: '  if (peopleSeatsSeen > 0) lines.push(`실회원 답 자리 ${peopleSeatsSeen}' },
-  { name: '🔴 러너가 답 적재를 안 센다(조건 4)', from: 'peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 1', to: 'peopleTargetIds.has(p.go.target.commentId)) peopleEnqueued += 0' },
-  { name: '🔴 러너가 위기 신호 실회원 글을 건너뛰지 않는다(C-2 결정 c)', from: "        postCrisisHolds.push({ lane: 'member-post', postId: p.id, targetId: p.id, note: crisis })\n        continue\n", to: "        postCrisisHolds.push({ lane: 'member-post', postId: p.id, targetId: p.id, note: crisis })\n" },
-  { name: '🔴 러너가 실회원 글 관측 줄을 0 일 때 안 찍는다(C-2 조건 g)', from: '  lines.push(`추가 댓글 · 실회원 글 대상 ${memberPostsSeen}', to: '  if (memberPostsSeen > 0) lines.push(`추가 댓글 · 실회원 글 대상 ${memberPostsSeen}' },
-  { name: '🔴 러너가 실회원 글 적재를 안 센다(C-2 조건 g)', from: '      if (memberPostIds.has(input.post.id)) memberPostEnqueued += 1\n', to: '' },
-  { name: '🔴 러너가 실회원 글 위기를 알리지 않는다', from: 'await deps.crisisNotify(allCrisisHolds)', to: 'await deps.crisisNotify(crisisHolds)' },
-  { name: '🔴 러너 후보 조회가 최상위 실사용자 말이 온 Persona 글을 다시 읽지 않는다', from: '        { personaId: { not: null }, comments: { some: {\n', to: '        { personaId: { equals: \'__none__\' }, comments: { some: {\n' },
 ]
 
 const dir = mkdtempSync(join(tmpdir(), 'followup-mut-'))
@@ -197,14 +158,6 @@ const run = (code: string, tag: string): number => {
   writeFileSync(file, code)
   const r = spawnSync('npx', ['tsx', join(here, 'persona-comment-followup-check.mts')], {
     env: { ...process.env, FOLLOWUP_MODULE: file }, encoding: 'utf-8',
-  })
-  return r.status ?? 99
-}
-const runWithRunSource = (code: string, tag: string): number => {
-  const file = join(dir, `run-${tag}.mts`)
-  writeFileSync(file, code)
-  const r = spawnSync('npx', ['tsx', join(here, 'persona-comment-followup-check.mts')], {
-    env: { ...process.env, FOLLOWUP_RUN_SOURCE: file }, encoding: 'utf-8',
   })
   return r.status ?? 99
 }
@@ -225,19 +178,8 @@ try {
     if (!killed) bad++
     console.log(`${killed ? '✅' : '❌'} [${m.name}] → ${killed ? '검사가 잡았다' : '🔴 살아남았다(죽은 게이트)'} (exit ${code})`)
   })
-  RUN_MUTATIONS.forEach((m, i) => {
-    if (!runSource.includes(m.from)) {
-      bad++
-      console.log(`❌ [${m.name}] 러너 변이 자리를 찾지 못했다 — 하네스가 낡았다`)
-      return
-    }
-    const code = runWithRunSource(runSource.replace(m.from, m.to), String(i))
-    const killed = code !== 0
-    if (!killed) bad++
-    console.log(`${killed ? '✅' : '❌'} [${m.name}] → ${killed ? '검사가 잡았다' : '🔴 살아남았다(죽은 게이트)'} (exit ${code})`)
-  })
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
-console.log(`\n${bad === 0 ? '✅ PASS' : `❌ FAIL ${bad}건`} — 변이 ${MUTATIONS.length + RUN_MUTATIONS.length}개 · worktree 변경 0`)
+console.log(`\n${bad === 0 ? '✅ PASS' : `❌ FAIL ${bad}건`} — 변이 ${MUTATIONS.length}개 · worktree 변경 0`)
 process.exit(bad === 0 ? 0 : 1)

@@ -115,7 +115,7 @@ export function countManagedPosts(rows: readonly ManagedPostFacts[], clock?: Man
   for (const r of rows) {
     if (r.externalSourced === null) { drop('출처 불명'); continue }
     if (r.externalSourced) { drop('외부 커뮤니티 원문'); continue }
-    // 🔴 실회원 글은 빼지 않는다 — Persona 글과 같은 엔진의 글 하나다(2026-12-12 C-2 · 자리 · 첫 댓글 몫이 같이 센다)
+    if (r.authorKind === 'member') { drop('실회원 글'); continue }
     /**
      * 🔴 **운영자 직접 글은 자동 예산에 중립이다** (2026-09-17).
      *

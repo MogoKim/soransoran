@@ -147,22 +147,6 @@ async function memberComments(postId: string, n: number): Promise<void> {
     await prisma.comment.create({ data: { postId, authorId: u.id, content: `저도 그래요 ${seq}`, commentOrigin: 'MEMBER' } })
   }
 }
-/** 실회원(카카오 Account 1)이 쓴 글 — C-2 */
-async function memberPost(minutesAgo: number): Promise<string> {
-  seq += 1
-  const now = new Date()
-  const u = await prisma.user.create({ data: { nickname: `wri${seq}qq` }, select: { id: true } })
-  await prisma.account.create({ data: { userId: u.id, type: 'oauth', provider: 'kakao', providerAccountId: `w${seq}` } })
-  const p = await prisma.post.create({
-    data: {
-      boardType: 'FREE', title: TITLE(seq), content: BODY(seq), status: 'PUBLISHED', source: 'USER',
-      authorId: u.id, publishAt: new Date(now.getTime() - minutesAgo * 60_000),
-      createdAt: new Date(Math.max(kstDayStart(now).getTime(), now.getTime() - 1_000)),
-    },
-    select: { id: true },
-  })
-  return p.id
-}
 /** 🔴 생성 근거·Gate 가 온전한 PENDING 행 — sweep 의 트랜잭션 규칙만 시험할 때 쓴다(planner 우회) */
 async function pending(p: { id: string; code: string }, postId: string, role = 'empathy'): Promise<string> {
   const q = await prisma.personaApprovalQueue.create({
@@ -348,27 +332,22 @@ async function main(): Promise<void> {
     void c; void d
   }
 
-  console.log('\n⑤ 실회원 글 · 실회원 댓글(C-2) — 같은 엔진이 잇는다 · 글쓴 회원이 차단한 Persona 는 그 글에 가지 않는다')
+  console.log('\n⑤ 실사용자 댓글 3건 이상 → 끼어들지 않는다')
   {
     await wipe()
     const a = await persona('P01'); const b = await persona('P02')
     const busy = await post(a, 10)
     await memberComments(busy, 3)
-    const byMember = await memberPost(10)
-    const blocked = await memberPost(10)
-    // 🔴 글쓴 회원이 두 Persona 를 다 차단했다 — 이 글에 달 Persona 가 없다
-    const blockedWriter = (await prisma.post.findUniqueOrThrow({ where: { id: blocked }, select: { authorId: true } })).authorId
-    for (const who of [a, b]) await prisma.userBlock.create({ data: { blockerId: blockedWriter, blockedUserId: who.userId } })
+    const two = await post(a, 10)
+    await memberComments(two, 2)
     const f = fakeGenerate()
     await loop(f.gen)
-    check('🟢 실사용자 3건 글에도 Persona 첫 댓글 1(회원 3건 규칙을 지웠다)', (await personaComments(busy)).length === 1)
-    check('🟢 실회원 글에도 Persona 첫 댓글 1', (await personaComments(byMember)).length === 1)
-    check('🔴 글쓴 회원이 차단한 Persona 는 그 글에 달지 않는다 — 후보 적재도 0(원천이 차단을 안다)',
-      (await personaComments(blocked)).length === 0 && (await prisma.personaApprovalQueue.count({ where: { targetPostId: blocked } })) === 0)
-    const qid = await pending(b, blocked, 'question')
+    check('🔴 실사용자 3건 글 → Persona 댓글 0', (await personaComments(busy)).length === 0)
+    check('🟢 실사용자 2건 글 → Persona 댓글 1', (await personaComments(two)).length === 1)
+    const qid = await pending(b, busy, 'question')
     await sweep()
     const row = await prisma.personaApprovalQueue.findUniqueOrThrow({ where: { id: qid }, select: { status: true } })
-    check('🔴 🔴 **planner 를 우회해도 트랜잭션이 글쓴이가 차단한 Persona 를 막는다**', row.status === 'EXPIRED' && (await personaComments(blocked)).length === 0)
+    check('🔴 🔴 **planner 를 우회해도 트랜잭션이 3건 글을 막는다**', row.status === 'EXPIRED' && (await personaComments(busy)).length === 0)
   }
 
   console.log('\n⑥ 관문 실패 · 예외는 그 한 건만 — 다음 글은 계속')
