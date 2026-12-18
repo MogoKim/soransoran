@@ -4,7 +4,7 @@
 > 성격: **판단 기준 문서**. 실행 절차서가 아니다.
 > 색인 표면(`robots.ts` · sitemap(`src/lib/sitemap-files.ts`) · `canonical` · `robots` metadata · 구조화 데이터 ·
 > `SORAN_ALLOW_INDEXING`)을 바꾸기 전에 이 문서를 먼저 읽는다.
-> 2026-12-04 코드와 맞춤(#937): 목록 1쪽 색인 · 목차형 sitemap · 글 상세 구조화 데이터. (S4) RSS · llms.txt · IndexNow.
+> 2026-12-04 코드와 맞춤(#937): 목록 1쪽 색인 · 글 상세 구조화 데이터. (S4) RSS · llms.txt · IndexNow. 2026-12-18: sitemap 파일 1개면 urlset 직접.
 
 ---
 
@@ -67,7 +67,7 @@ soft delete 즉시 sitemap에서 빠지고 상세는 404가 된다.
 
 **원칙 10 — 색인 정책 변경은 실측 후에만 한다.**
 추측으로 건드리지 않는다. 변경 전후를 운영 HTML로 대조한다.
-`robots.ts`는 **정적 생성**이라 env를 바꾸면 캐시 없는 재배포가 필요하다.
+`robots.ts`는 요청마다 낸다(2026-12-18 · sitemap 파일 수를 읽는다). env 는 배포에 묶여 있어 바꾸면 재배포가 필요하다.
 
 ---
 
@@ -124,14 +124,22 @@ noindex가 붙으면 canonical 값은 크롤러가 무시한다.
 Micro Seed 원문 발췌는 목록 카드에서 Micro Seed 글의 미리보기를 그리지 않는 것으로 막는다(`post-visibility` `withListPreview`).
 그래서 목록을 noindex 로 둘 이유가 없어졌고, 1쪽만 낸다.
 
-**sitemap — 목차형 (2026-12-04 · #937)**
+**sitemap — 파일 1개 = urlset 직접 · ≥2 = 목차 + robots 줄 (2026-12-18)**
 
 ```
-/sitemap.xml         목차(sitemapindex) — robots.txt · 검색 콘솔이 들고 있는 주소 그대로
-/sitemap/<n>.xml     파일 하나에 글 5,000 편까지 · 오래된 글부터 채운다(넘어도 말없이 빠지지 않는다 — F5)
-                     0 번 파일 = 홈 · /magazine · 공개 매거진 글 · 목록 1쪽 줄 + 글
-                     목차에 없는 번호 · 꼴이 아닌 주소는 404
+파일 하나에 글 5,000 편까지 · 오래된 글부터 채운다(넘어도 말없이 빠지지 않는다 — F5)
+0 번 파일 = 홈 · /magazine · 공개 매거진 글 · 목록 1쪽 줄 + 글
+
+파일 1개   /sitemap.xml         0 번 파일(urlset)을 직접 낸다 — robots.txt · 검색 콘솔이 들고 있는 주소 그대로
+           /sitemap/0.xml       301 → https://soransoran.com/sitemap.xml (SITE.url 기준) · 그 밖 번호 404
+           robots.txt           Sitemap: /sitemap.xml 한 줄
+파일 ≥2    /sitemap.xml         목차(sitemapindex) — /sitemap/<n>.xml 목록
+           /sitemap/<n>.xml     파일 하나 · 목차에 없는 번호 · 꼴이 아닌 주소는 404
+           robots.txt           Sitemap: /sitemap.xml + 파일마다 한 줄(구글은 robots 의 줄을 직접 읽는다)
 ```
+
+판단은 `src/lib/sitemap-files.ts` 의 `renderSitemapRoot` 하나다. 12-04~12-18 목차형 동안 구글이 안쪽을 읽지 않아
+12-02~12-11 글 약 460편이 발견되지 않았다 — 구글이 따라오지 않는 층에 글 목록을 두지 않는다.
 
 글의 `lastmod` = max(글 쓴 때, 마지막 공개 댓글 때)(`src/lib/post-last-modified.ts`). `updatedAt` 을 쓰지 않는다 —
 조회 · 공감에도 움직여 읽기만 한 글이 "바뀐 글" 로 다시 제출된다. 게시판 · 전체글 줄의 `lastmod` 는 그 목록의 가장 새 글 때다(태그 줄은 `lastmod` 없음).
@@ -295,8 +303,8 @@ sitemap 에서 뺐는데 상세가 200 이면 크롤러가 링크를 타고 들�
    /best                noindex, follow · canonical 유지 · HTTP 200
 5. /write · /login      noindex, nofollow · HTTP 200
 6. /robots.txt          Allow: / · Disallow: /api/ · /admin/ · 전체 Disallow: / 0건
-7. /sitemap.xml         목차 — /sitemap/<n>.xml 파일 목록
-   /sitemap/<n>.xml     홈 + /magazine 목록 + 공개 매거진 글 + 목록 1쪽 줄 + 공개 커뮤니티 글
+7. /sitemap.xml         파일 1개면 urlset 직접(홈 + /magazine 목록 + 공개 매거진 글 + 목록 1쪽 줄 + 공개 커뮤니티 글)
+                        · /sitemap/0.xml 은 301 → /sitemap.xml · 파일 ≥2 면 목차 + robots.txt 에 파일마다 Sitemap 줄
                         /best · /write · /login · /admin/reports · 옛 게시판 목록 0건
 8. 전 route             vercel.app 0건
 ```

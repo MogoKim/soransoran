@@ -8,6 +8,8 @@
  *   4. IndexNow — 키 없음 · 색인 꺼짐 · 0개 → 요청 0 / CRON_SECRET 없음 · 틀림 → 401
  *      새 글 1회 알림: 12분 창 경계 · 오래된 글에 새 댓글 0 · 수정 시각만 바뀐 글 0 · 예약(미래) 0
  *   5. 배선 — vercel.json cron · 레이아웃 alternate · 라우트가 lib 를 부른다
+ *      sitemap: `/sitemap.xml` = renderSitemapRoot(파일 1개면 urlset) · 파일 1개일 때 `/sitemap/0.xml` 301 → `/sitemap.xml`(SITE.url) ·
+ *      robots 가 파일 수를 읽는다(2개 이상이면 파일마다 Sitemap 줄) — 2026-12-18 · 반례: 301 분기를 지우면 FAIL
  *
  * 사용법: npm run check:seo-s4
  */
@@ -286,6 +288,21 @@ console.log('\n5. 배선')
   check('키 파일 라우트 — 키 없으면 404', /if \(!key\) return new Response\('Not Found', \{ status: 404 \}\)/.test(read('src/app/indexnow-key.txt/route.ts')))
   check('레이아웃 RSS alternate', /<link rel="alternate" type="application\/rss\+xml"[^>]*href=\{RSS_PATH\}/.test(read('src/app/layout.tsx')))
   check('robots 가 같은 색인 스위치(isIndexingAllowed)', /isIndexingAllowed\(\)/.test(read('src/app/robots.ts')))
+
+  // sitemap — 파일 1개면 목차 층이 없다(2026-12-18 · seo-index-policy 문서 sitemap 절)
+  const ROOT_ROUTE = 'src/app/sitemap.xml/route.ts'
+  const FILE_ROUTE = 'src/app/sitemap/[file]/route.ts'
+  check('/sitemap.xml 라우트가 renderSitemapRoot(prisma) 하나 · 목차를 직접 내지 않는다',
+    /renderSitemapRoot\(prisma\)/.test(code(ROOT_ROUTE)) && !/renderSitemapIndex/.test(code(ROOT_ROUTE)))
+  const REDIRECT_301 = /if \(id === 0 && files === 1\) \{\s*return Response\.redirect\(new URL\('\/sitemap\.xml', SITE\.url\), 301\)/
+  const fileRoute = code(FILE_ROUTE)
+  check('파일 1개일 때 /sitemap/0.xml → 301 /sitemap.xml(SITE.url 기준 절대 주소)', REDIRECT_301.test(fileRoute))
+  // 반례 — 301 분기를 지운 라우트는 위 단언이 FAIL 이어야 한다(죽은 검사가 아니다)
+  const without301 = fileRoute.replace(/\s*if \(id === 0 && files === 1\) \{[^}]*\}/, '')
+  check('반례: 301 분기를 지우면 위 단언 FAIL', without301 !== fileRoute && !REDIRECT_301.test(without301) && !/Response\.redirect|status: 301/.test(without301))
+  const robotsCode = code('src/app/robots.ts')
+  check('robots 가 sitemap 파일 수를 읽는다(countSitemapFiles · 2개 이상이면 sitemapFileUrl 줄) · 요청마다(force-dynamic)',
+    /countSitemapFiles\(prisma\)/.test(robotsCode) && /sitemapFileUrl\(id\)/.test(robotsCode) && /export const dynamic = 'force-dynamic'/.test(robotsCode))
 }
 
 console.log(`\n${fail === 0 ? '✅ PASS' : '🔴 FAIL'} — ${pass} 통과 · ${fail} 실패`)
