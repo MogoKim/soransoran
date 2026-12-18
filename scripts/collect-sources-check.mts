@@ -126,10 +126,12 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
   check('🔴 k 는 2.5 하나 · 자리 단계는 코드 천장(D′ · 지금 d50)',
     READS_PER_SEAT === 2.5 && READ_SEAT_STAGE === HIGHEST_RUNTIME_STAGE && READ_SEAT_STAGE === RUNTIME_STAGES[RUNTIME_STAGES.length - 1])
   const table = CYCLES.map((_c, i) => cycleReadTarget(i, 'd50'))
-  check('🔴 d50 바퀴별 읽는 수 = ⌈자리 × 2.5⌉ — 5 5 3 5 10 10 8 8 13 13 5 13 20 10 · 하루 128',
-    table.join(' ') === '5 5 3 5 10 10 8 8 13 13 5 13 20 10' && table.reduce((a, b) => a + b, 0) === 128, table.join(' '))
+  // 🔴 손계산(2026-12-17 리듬 3판 §S1 · 12-15~17 weight) — d50 바퀴 자리 2·1·1·2·5·5·3·3·6·6·3·4·5·4 × 2.5 올림
+  //    (22:20 바퀴의 감긴 00:00 자리는 +1440 으로 그 바퀴 창에서 센다)
+  check('🔴 d50 바퀴별 읽는 수 = ⌈자리 × 2.5⌉ — 5 3 3 5 13 13 8 8 15 15 8 10 13 10 · 하루 129',
+    table.join(' ') === '5 3 3 5 13 13 8 8 15 15 8 10 13 10' && table.reduce((a, b) => a + b, 0) === 129, table.join(' '))
   check('🔴 기본 단계(D′)의 읽는 수가 d50 표와 같다', CYCLES.every((_c, i) => cycleReadTarget(i) === table[i]))
-  check('🔴 (e) 22:20 바퀴(d50 자리 8) R = 20', cycleSeatsOf(12, 'd50') === 8 && cycleReadTarget(12, 'd50') === 20)
+  check('🔴 (e) 22:20 바퀴(d50 자리 5 · 감긴 00:00 포함) R = 13', cycleSeatsOf(12, 'd50') === 5 && cycleReadTarget(12, 'd50') === 13)
   check('🔴 단계마다 바퀴 자리 합 = 하루 목표(고정 슬롯 d1~d10 도 같은 식)',
     RUNTIME_STAGES.every((st) => CYCLES.reduce((n, _c, i) => n + cycleSeatsOf(i, st), 0) === profileOf(st).dailyTarget),
     RUNTIME_STAGES.map((st) => `${st}:${CYCLES.reduce((n, _c, i) => n + cycleSeatsOf(i, st), 0)}`).join(' '))
@@ -183,7 +185,7 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
   {
     const collector = readFileSync('scripts/micro-seed-collect-navercafe.mts', 'utf8')
     check('🔴 (d) 손 실행(env 없음)은 지금 바퀴 R ÷ 전체 카페 수',
-      cafeReadShare({ readLeft: cycleReadTarget(12, 'd50'), cafesLeft: COLLECT_SOURCES.length }) === 5
+      cafeReadShare({ readLeft: cycleReadTarget(12, 'd50'), cafesLeft: COLLECT_SOURCES.length }) === 4
         && /const readLeft = readSlot\?\.readLeft \?\? \(cycleIdx === null \? 0 : cycleReadTarget\(cycleIdx\)\)/.test(collector)
         && /const cafesLeft = 1 \+ \(readSlot\?\.cafesAfter \?\? COLLECT_SOURCES\.map\(\(s\) => s\.id\)\)\n\s*\.filter\(\(id\) => id !== CAFE_ID && findSource\(id\) !== null\)\.length/.test(collector))
   }
