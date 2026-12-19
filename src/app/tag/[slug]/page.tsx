@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import BoardListScreen from '@/components/features/BoardListScreen'
-import { hubOf } from '@/content/hubs'
+import { hubOf, magazineLinkLabel } from '@/content/hubs'
 import { getMagazineArticleBySlug } from '@/lib/magazine'
 import { TOUCH_MIN } from '@/lib/spacing'
 import { COMMUNITY_BOARD_TYPES, OPEN_BOARD_SORTS, SHOW_TAGS } from '@/lib/board-registry'
@@ -91,7 +91,7 @@ export default async function TagPage({
                 href={`/magazine/${magazine.slug}`}
                 className={`inline-flex ${TOUCH_MIN} items-center break-keep text-link underline underline-offset-2`}
               >
-                {magazine.title}
+                {magazineLinkLabel(magazine.title)}
               </Link>
             ) : null}
           </div>

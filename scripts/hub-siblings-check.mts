@@ -8,10 +8,12 @@
  *   ④ 태그 없는 글 · 허브 아닌 태그 · 형제 0편 → 형제 없음(호출부가 최신 이어읽기로 돌아간다)
  *   ⑤ 최근 30일 댓글 많은 1 + 최신 2(그 1 제외) 순서 · 30일 밖 글은 「댓글 많은」 자리에 못 온다
  *   ⑥ Micro Seed · 승격 차단 글은 형제로 안 나온다(목록에는 보여도 추천 표면이 아니다)
+ *   ⑦ 커뮤니티 화면 나이 0 — 허브 28 의 제목 · 설명에 나이가 없고, 대표 매거진 링크 글자(magazineLinkLabel)에도 없다(DB 없이 상수만 본다)
  *
  * 🔴 격리 DB 에서만 돈다(work/pg/run-chain.sh 의 ONLY=…). 운영 DB 에 절대 붙이지 않는다 —
  *    주소 가드 + SORAN_ISOLATED_DB=yes-throwaway 둘 다 있어야 한 줄이라도 쓴다.
  * 🔴 HUB_SIBLINGS_MODULE 을 주면 그 사본의 getHubSiblings 를 쓴다 — 변이 시험(hub-siblings-mutation.mts) 전용.
+ *    HUBS_MODULE 도 같다(hubs.ts 사본 · ⑦ 나이 가드 변이).
  *
  *   DATABASE_URL=… DIRECT_URL=… SORAN_ISOLATED_DB=yes-throwaway npm run check:hub-siblings
  */
@@ -25,7 +27,9 @@ if (!/^postgresql:\/\/[^@/]*@(127\.0\.0\.1|localhost):\d+\/soran_test(\?|$)/.tes
 
 type TagsModule = typeof import('../src/lib/queries/tags')
 const T = (await import(process.env.HUB_SIBLINGS_MODULE || '../src/lib/queries/tags')) as TagsModule
-const { hubOfTags } = await import('../src/content/hubs')
+type HubsModule = typeof import('../src/content/hubs')
+const { hubOfTags, HUBS, magazineLinkLabel, MAGAZINE_LINK_NEUTRAL_LABEL } = (await import(process.env.HUBS_MODULE || '../src/content/hubs')) as HubsModule
+const { getMagazineArticleBySlug } = await import('../src/lib/magazine')
 
 let pass = 0
 let fail = 0
@@ -127,6 +131,15 @@ async function main(): Promise<void> {
   // 형제 후보가 그 둘뿐이어도 빈자리를 그 글로 채우지 않는다
   await prisma.post.updateMany({ where: { id: { in: [topPost, newest, second, third, oldHot] } }, data: { status: 'HIDDEN' } })
   expect('  후보가 Micro Seed · 승격 차단뿐이면 형제 0', await siblings(current, ['parenting']), [])
+
+  console.log('\n⑦ 커뮤니티 화면 나이 0')
+  const AGE = /\d{2}\s*대|\d{2}\s*세|나이/
+  expect('허브 28 제목 · 설명에 나이 표현 0', HUBS.filter((h) => AGE.test(h.title) || AGE.test(h.description)).map((h) => h.tagSlug), [])
+  const linked = HUBS.filter((h) => h.magazineSlug !== null)
+  expect('대표 매거진 slug 는 전부 공개 글이다', linked.filter((h) => !getMagazineArticleBySlug(h.magazineSlug ?? '')).map((h) => h.tagSlug), [])
+  expect('대표 매거진 링크 글자에 나이 0(제목에 나이가 있으면 중립 글자)', linked.filter((h) => AGE.test(magazineLinkLabel(getMagazineArticleBySlug(h.magazineSlug ?? '')?.title ?? ''))).map((h) => h.tagSlug), [])
+  expect('  반례 살아 있음 — 나이가 든 제목은 중립 글자로 바뀐다', magazineLinkLabel('50대에 친구가 줄어드는 이유'), MAGAZINE_LINK_NEUTRAL_LABEL)
+  expect('  나이 없는 제목은 그대로', magazineLinkLabel('남편이 내 말을 못 알아들을 때'), '남편이 내 말을 못 알아들을 때')
 
   await wipe()
   console.log(`\n허브 형제 격리 DB 검사 — pass=${pass} fail=${fail}`)

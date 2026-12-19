@@ -30,7 +30,7 @@ export const HUBS: readonly Hub[] = [
   { tagSlug: 'in-laws', title: '시댁 스트레스 다들 어디까지 참으세요?', description: '명절, 전화, 말 한마디로 쌓이는 시댁 이야기예요. 어디까지 맞추고 어디서 선을 긋는지 경험을 나눠요.', magazineSlug: null },
   { tagSlug: 'exercise', title: '운동 뭐부터 시작하면 좋을까요?', description: '걷기, 홈트, 헬스장처럼 운동을 시작하고 이어 가는 이야기예요. 작심삼일을 넘긴 사람들의 방법이 있어요.', magazineSlug: 'walking-minutes-50s' },
   { tagSlug: 'travel', title: '여자끼리 여행 다들 어디로 다녀오셨어요?', description: '근교 나들이부터 해외까지 다녀온 곳과 계획 중인 곳의 이야기예요. 가 본 사람의 팁을 묻고 답해요.', magazineSlug: null },
-  { tagSlug: 'parents', title: '부모님 건강·돌봄 형제끼리 어떻게 나누나요?', description: '나이 드신 부모님의 건강, 병원, 돌봄과 형제 사이의 이야기예요. 비슷한 상황을 지나는 사람들의 경험이 있어요.', magazineSlug: null },
+  { tagSlug: 'parents', title: '부모님 건강·돌봄 형제끼리 어떻게 나누나요?', description: '부모님의 건강, 병원, 돌봄과 형제 사이의 이야기예요. 비슷한 상황을 지나는 사람들의 경험이 있어요.', magazineSlug: null },
   { tagSlug: 'teen-mom', title: '중고등 아이 공부 엄마는 어디까지 관여하나요?', description: '사춘기 아이의 공부, 학원, 말다툼의 이야기예요. 중고등 엄마들이 어떻게 거리를 두는지 읽어 보세요.', magazineSlug: null },
   { tagSlug: 'hair', title: '새치 염색·머리 스타일 어떻게 하세요?', description: '새치, 염색 주기, 머릿결, 스타일 고민의 이야기예요. 미용실에서 뭐라고 말해야 할지도 서로 알려 줘요.', magazineSlug: 'gray-hair-leave-as-is' },
   { tagSlug: 'diet', title: '예전처럼 안 빠지는 살 어떻게 빼세요?', description: '식단, 간식, 몸무게 정체기의 솔직한 이야기예요. 무리하지 않고 이어 가는 각자의 방법을 나눠요.', magazineSlug: 'belly-fat-menopause' },
@@ -51,6 +51,17 @@ const BY_TAG = new Map(HUBS.map((hub) => [hub.tagSlug, hub]))
 /** 태그 하나의 허브 — 허브가 아닌 태그면 null */
 export function hubOf(tagSlug: string): Hub | null {
   return BY_TAG.get(tagSlug) ?? null
+}
+
+/**
+ * 커뮤니티 화면(태그 페이지 · 글 상세)에 그리는 대표 매거진 링크 글자.
+ * 🔴 매거진 제목은 나이를 말할 수 있다(그 글 안에서만 허용 · 12-19 창업자) — 제목에 나이가 있으면 제목 대신 중립 글자를 그린다.
+ *    hubs.ts 의 연결(magazineSlug)은 그대로 두고 글자만 바꾼다. 매거진 쪽 화면은 이 함수를 쓰지 않는다.
+ */
+const AGE_IN_TITLE = /\d{2}\s*대|\d{2}\s*세|나이/
+export const MAGAZINE_LINK_NEUTRAL_LABEL = '매거진에서 자세히 읽기'
+export function magazineLinkLabel(title: string): string {
+  return AGE_IN_TITLE.test(title) ? MAGAZINE_LINK_NEUTRAL_LABEL : title
 }
 
 /** 글에 붙은 태그 중 첫 번째 허브 — 붙인 순서가 그 글에서 중요한 순서라 앞에서부터 본다 */

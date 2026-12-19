@@ -22,7 +22,7 @@ import { formatRelativeTime } from '@/lib/date'
 import { getBlockedUserIds, getRecentDiscoveryPosts, type getPostDetail } from '@/lib/queries/posts'
 import { getHubSiblings } from '@/lib/queries/tags'
 import { prisma } from '@/lib/prisma'
-import { hubOfTags } from '@/content/hubs'
+import { hubOfTags, magazineLinkLabel } from '@/content/hubs'
 import { getMagazineArticleBySlug } from '@/lib/magazine'
 import { displayName } from '@/lib/display-name'
 import PostBody from '@/components/features/PostBody'
@@ -52,7 +52,8 @@ async function loadNextToRead(post: PostDetail['post']): Promise<{ posts: Awaite
           tagSlug: hub.tagSlug,
           title: hub.title,
           href: tagHref(hub.tagSlug),
-          ...(magazine ? { magazine: { title: magazine.title, href: `/magazine/${magazine.slug}` } } : {}),
+          // 커뮤니티 화면 글자 — 제목에 나이가 있으면 중립 글자(magazineLinkLabel)
+          ...(magazine ? { magazine: { title: magazineLinkLabel(magazine.title), href: `/magazine/${magazine.slug}` } } : {}),
         },
       }
     }

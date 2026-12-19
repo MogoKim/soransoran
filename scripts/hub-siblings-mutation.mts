@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 허브 형제 **변이 시험** — 차단 필터 줄을 지우면 hub-siblings-check 의 ① 이 FAIL 하는가.
+ * 허브 형제 **변이 시험** — 차단 필터 줄을 지우면 hub-siblings-check 의 ① 이, 나이 가드를 지우면 ⑦ 이 FAIL 하는가.
  *
  *   DATABASE_URL=… DIRECT_URL=… SORAN_ISOLATED_DB=yes-throwaway npm run check:hub-siblings-mutation
  *
@@ -22,13 +22,22 @@ const source = readFileSync(join(srcDir, 'lib', 'queries', 'tags.ts'), 'utf-8')
 
 const BLOCK_FILTER = '    ...(args.blockedIds.length ? { authorId: { notIn: [...args.blockedIds] } } : {}),\n'
 const BLOCK_ASSERT = '차단 목록을 넘기면 차단한 작성자의 글이 없다'
+const hubsSource = readFileSync(join(srcDir, 'content', 'hubs.ts'), 'utf-8')
+const AGE_GUARD = '  return AGE_IN_TITLE.test(title) ? MAGAZINE_LINK_NEUTRAL_LABEL : title\n'
+const AGE_ASSERT = '대표 매거진 링크 글자에 나이 0(제목에 나이가 있으면 중립 글자)'
 
 const dir = mkdtempSync(join(tmpdir(), 'hub-siblings-mut-'))
-const run = (code: string, tag: string): { status: number; out: string } => {
+const run = (code: string, tag: string, hubsCode?: string): { status: number; out: string } => {
   const file = join(dir, `tags-${tag}.ts`)
   writeFileSync(file, code)
+  const env: NodeJS.ProcessEnv = { ...process.env, HUB_SIBLINGS_MODULE: file }
+  if (hubsCode !== undefined) {
+    const hubsFile = join(dir, `hubs-${tag}.ts`)
+    writeFileSync(hubsFile, hubsCode)
+    env.HUBS_MODULE = hubsFile
+  }
   const r = spawnSync('npx', ['tsx', '--tsconfig', join(here, '../tsconfig.ops.json'), join(here, 'hub-siblings-check.mts')], {
-    env: { ...process.env, HUB_SIBLINGS_MODULE: file },
+    env,
     encoding: 'utf-8',
   })
   return { status: r.status ?? 99, out: `${r.stdout ?? ''}${r.stderr ?? ''}` }
@@ -52,8 +61,18 @@ try {
     console.log(`${killedByAssert ? '✅' : '❌'} [차단 필터 줄 삭제] → ${killedByAssert ? '① 이 잡았다' : '🔴 살아남았거나 ① 이 아닌 이유로 멈췄다'} (exit ${m.status})`)
     if (!killedByAssert) console.log(m.out)
   }
+  if (!hubsSource.includes(AGE_GUARD)) {
+    bad += 1
+    console.log('❌ [나이 가드 삭제] 변이 자리를 찾지 못했다 — 하네스가 낡았다')
+  } else {
+    const m = run(source, 'no-age-guard', hubsSource.replace(AGE_GUARD, '  return title\n'))
+    const killedByAssert = m.status === 1 && m.out.includes(`🔴 ${AGE_ASSERT}`)
+    if (!killedByAssert) bad += 1
+    console.log(`${killedByAssert ? '✅' : '❌'} [나이 가드 삭제] → ${killedByAssert ? '⑦ 이 잡았다' : '🔴 살아남았거나 ⑦ 이 아닌 이유로 멈췄다'} (exit ${m.status})`)
+    if (!killedByAssert) console.log(m.out)
+  }
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
-console.log(`\n${bad === 0 ? '✅ PASS' : `❌ FAIL ${bad}건`} — 변이 1개 · worktree 변경 0`)
+console.log(`\n${bad === 0 ? '✅ PASS' : `❌ FAIL ${bad}건`} — 변이 2개 · worktree 변경 0`)
 process.exit(bad === 0 ? 0 : 1)
