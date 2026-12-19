@@ -137,6 +137,12 @@ export type PlannerPersona = {
    */
   recentRoles: RoleHistory | null
   /**
+   * 🔴 **지금(KST)이 이 사람의 카드 활동 시간 안인가** (2026-12-17 · 리듬 3판 S4) — 추가 댓글 새 사람 자리의 `activeNow` 와 같은 판독
+   *    (`inActiveHoursKst` · 카드가 없거나 깨졌으면 true). 첫 댓글 후보를 고를 때 **순서만** 바꾼다 — 활동 시간인 사람을 먼저 보고,
+   *    없거나 모자라면 지금 순서대로 채운다(거르지 않는다). 생략은 사실 없음이라 true 와 같다.
+   */
+  activeNow?: boolean
+  /**
    * 🔴 생활사 판정 입력. `judgeLifeHistory` 가 이것으로 판단한다.
    *
    *    글 발행 cadence(`WEEKLY_CAP` · `TOO_SOON`)는 **댓글에 적용하지 않는다** —
@@ -466,9 +472,12 @@ export function planCommentDistribution(input: PlanInput): PlanResult {
     const orderedRoles = [...roles].sort(
       (a, b) => debt(a) - debt(b) || shareOf(b) - shareOf(a) || a.localeCompare(b),
     )
-    // 🔴 이번 회차에 적게 말한 사람 → 최근 창에서 적게 말한 사람 순
+    // 🔴 지금 활동 시간인 사람 → 이번 회차에 적게 말한 사람 → 최근 창에서 적게 말한 사람 순.
+    //    활동 시간은 순서일 뿐이다 — 밖의 사람도 뒤에서 그대로 고른다(후보 수가 줄지 않는다)
+    const asleep = (p: PlannerPersona): number => (p.activeNow === false ? 1 : 0)
     const candidates = [...input.personas].sort(
-      (a, b) => (assigned.get(a.code) ?? 0) - (assigned.get(b.code) ?? 0)
+      (a, b) => asleep(a) - asleep(b)
+        || (assigned.get(a.code) ?? 0) - (assigned.get(b.code) ?? 0)
         || a.recentComments - b.recentComments
         || comparePersonaCodes(a.code, b.code),
     )

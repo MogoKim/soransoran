@@ -38,6 +38,7 @@ import { planOpenDays, wipCountsBySpeaker } from '../src/lib/content-core/speake
 import { availablePersonasAt } from '../src/lib/supply-capacity-forecast'
 import { FORBIDDEN_POST_KEYS } from '../src/lib/original-post-publish'
 import { RUNNER_GRID, slotValidOpportunitiesOf } from './lib/stage-preflight-facts.mjs'
+import { postIdWithPlanSize } from './lib/plan-fixture-ids.mjs'
 
 let pass = 0
 let fail = 0
@@ -341,8 +342,9 @@ console.log('\n⑩ 계약 변경 전 PASS 가 승급을 여는 시도')
   // 공급 비용 계약(envelope) 시행 뒤의 날짜 — 그 전 날짜는 비용을 판정할 근거가 없어 모름이다
   const EVIDENCE_DAY = '2026-11-20'
   const post = (release: EvidencePost['release']): EvidencePost => ({
-    postId: `p-${release}-${Math.random()}`, queueId: `q-${Math.random()}`, publishedAtMs: NOW.getTime(), unattended: true,
-    queueRows: 1, publishLogs: 1, authorPersonaId: `A${(author += 1)}`, decider: 'auto', sourceComments: 6,
+    // 글 id 는 계획 크기가 6 인 것 — 아래 6건이 계획을 다 채운다
+    postId: postIdWithPlanSize(`p-${release}-${(author += 1)}`, 6), queueId: `q-${Math.random()}`, publishedAtMs: NOW.getTime(), unattended: true,
+    queueRows: 1, publishLogs: 1, authorPersonaId: `A${author}`, decider: 'auto', sourceComments: 6,
     // 첫 댓글 5분 뒤 + 추가 댓글 5건(화자 5명) — 결의 통과선을 넘는 글. 이 구획이 보는 것은 도장뿐이다
     personaComments: [
       { personaId: 'B', createdAtMs: NOW.getTime() + 5 * 60_000, topLevel: true, provenance: 'auto' as const },

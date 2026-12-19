@@ -9,7 +9,7 @@
  * 🔴 변이 자리가 정확히 1곳이 아니면(0곳 = 문장이 옮겨졌다) FAIL 이다 — 지점 0곳은 죽은 방어다.
  *
  * 지점:
- *   ① 라운드 2 제거 — 후보가 모두 관문에 막힌 글이 다음 회차(20분 뒤)를 기다린다
+ *   ① 라운드 2 제거 — 후보가 모두 관문에 막힌 글이 다음 회차(10분 뒤)를 기다린다
  *   ② 재시도 대상에서 "적재 0" 조건 제거 — 라운드 1 에서 적재된 글에도 다시 보낸다
  *   ③ 시도 기억 다시 읽기 제거 — 라운드 1 이 보낸 조합을 모르는 기억으로 후보를 만든다
  *   ④ 라운드 1 이 멈춘(stoppedReason) 회차에도 재시도한다
@@ -18,6 +18,10 @@
  *   ⑦ 재시도 호출 한도가 옛 식(라운드 1 한도 = 자리에 눌린 값)으로 돌아간다 — 자정 직후 자리 5 면 재시도 0 (밤 5-b)
  *   ⑧ 재시도 한도에서 자리 한도가 빠진다 — 재시도가 남은 자리보다 많이 부른다 (밤 5-b)
  *   ⑨ 라운드 1 이 자리 한도를 보지 않는다 — 라운드 1 이 호출 한도까지 고르고 부른다 (밤 5-b)
+ *   ⑩ 막힌 글 미룸을 끈다 — 미룬 글이 라운드 1 원천에 그대로 남는다(8시간 재생 검사가 깨진다)
+ *   ⑪ 미룸 표의 「3번부터 2시간」이 0 이 된다 — 세 번 막힌 글을 회차마다 다시 고른다
+ *   ⑫ 「전부 관문에 막힘」 판정이 사유 코드를 보지 않는다 — 다른 적재 사유가 섞인 회차도 막힌 회차로 센다
+ *   ⑬ 앞 회차에서 전부 막힌 글의 재시도 건너뛰기를 끈다 — 막힌 글 한 편 8시간이 40회를 넘는다
  *   오늘 자리(`readiness.allowance.remaining`)는 가짜 DB 의 두 읽기(오늘 관리형 글 · 오늘 발행 수)로 정한다 — 격리 DB 판은 `persona:comment-loop-db-check` 반례③
  */
 import { spawnSync } from 'node:child_process'
@@ -30,6 +34,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const LOOP = 'scripts/lib/persona-comment-loop.mts'
 const LANE = 'src/lib/persona-comment-auto-lane.ts'
 const LOOP_CHECK = 'scripts/persona-comment-loop-check.mts'
+const POLICY = 'src/lib/persona-comment-attempt-policy.ts'
 
 type Mutation = { name: string; file: string; from: string; to: string; check: string }
 const mutations: readonly Mutation[] = [
@@ -68,6 +73,22 @@ const mutations: readonly Mutation[] = [
   {
     name: '⑨ 라운드 1 이 자리 한도를 보지 않는다 — 호출 한도까지 고르고 부른다',
     file: LOOP, from: 'const limit = Math.max(0, Math.min(callCap, readiness.allowance.remaining))', to: 'const limit = callCap', check: LOOP_CHECK,
+  },
+  {
+    name: '⑩ 막힌 글 미룸을 끈다 — 미룬 글이 라운드 1 원천에 남는다',
+    file: LOOP, from: 'exceptPosts(autoLaneTargetSource(deps.source, nowMs), new Set(deferred.keys()))', to: 'exceptPosts(autoLaneTargetSource(deps.source, nowMs), new Set())', check: LOOP_CHECK,
+  },
+  {
+    name: '⑪ 미룸 표의 「3번부터 2시간」이 0 이 된다',
+    file: POLICY, from: 'Object.freeze([0, 30 * 60_000, 2 * 3_600_000])', to: 'Object.freeze([0, 30 * 60_000, 0])', check: LOOP_CHECK,
+  },
+  {
+    name: '⑫ 「전부 관문에 막힘」 판정이 사유 코드를 보지 않는다',
+    file: POLICY, from: "e.step === 'ENQUEUE_BLOCKED' && e.blockCodes.length > 0 && e.blockCodes.every((c) => c === GATE_BLOCK_CODE)", to: "e.step === 'ENQUEUE_BLOCKED'", check: LOOP_CHECK,
+  },
+  {
+    name: '⑬ 앞 회차에서 전부 막힌 글의 재시도 건너뛰기를 끈다',
+    file: LOOP, from: 'const retryPostIds = new Set([...blockedRetryIds].filter((id) => !blockedBefore.has(id)))', to: 'const retryPostIds = new Set([...blockedRetryIds])', check: LOOP_CHECK,
   },
 ]
 

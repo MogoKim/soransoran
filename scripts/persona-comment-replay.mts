@@ -379,7 +379,7 @@ async function replay(): Promise<void> {
           authorPersonaCode: post.persona?.code ?? null, authorOperatorWriterId: post.operatorWriterId, source: post.source,
           authorRealMember: { accountCount: post.author._count.accounts, providerId: post.author.providerId },
           authorIsAdmin: post.author.isAdmin, visibility: pickPostVisibility(post),
-        }).kind, sourceCommentCountOf(threadSourceOf.get(post.id) ?? null)))),
+        }).kind, sourceCommentCountOf(threadSourceOf.get(post.id) ?? null)), publishedAtMs)),
       })
       const built = buildCommentInput({
         persona: {

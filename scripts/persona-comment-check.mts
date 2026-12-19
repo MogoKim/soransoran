@@ -175,16 +175,17 @@ const SOURCE = ['시어머니 모시는 게 이렇게 힘든 줄 몰랐어요 �
     personaCode: 'P17', text: '그거 병원 가서 검사받으셔야 합니다',
     sourceTexts: SOURCE, adviceForbidden: true,
   })
+  // 🔴 경험담은 ⑤ 가 막지 않는다 — 의학 낱말은 보지 않는다(2026-12-18)
   const soft = checkCommentCandidate({
     personaCode: 'P17', text: '저도 그때 병원 가봤는데 마음이 좀 놓이더라구요',
     sourceTexts: SOURCE, adviceForbidden: true,
-  })
+  }).gates.find((x) => x.gate === '⑤')?.outcome
   const offenders: string[] = []
   if (assertive.status !== 'regenerate') offenders.push(`단정형이 ${assertive.status}`)
   if (!assertive.aiToneTags.includes('ADVICE_RISK')) offenders.push('단정형 ADVICE_RISK 없음')
-  if (soft.status === 'pass') offenders.push('조언 신호가 pass')
-  if (offenders.length) bad('위험 조언은 pass 아님', 'guard', `🔴 ${offenders.join(' / ')}`)
-  else ok('위험 조언은 pass 아님', 'guard', `단정형 regenerate · 신호 ${soft.status}`)
+  if (soft !== 'pass') offenders.push(`경험담 ⑤=${soft}`)
+  if (offenders.length) bad('단정형 조언은 pass 아님', 'guard', `🔴 ${offenders.join(' / ')}`)
+  else ok('단정형 조언은 pass 아님', 'guard', `단정형 regenerate · 경험담 ⑤ ${soft}`)
 }
 
 // ── 🔴 조언 금지가 아니면 태그도 판정도 없다 ─────────
@@ -456,7 +457,7 @@ const SOURCE = ['시어머니 모시는 게 이렇게 힘든 줄 몰랐어요 �
   else ok('⑤ 근거 둘 · 관문 하나', 'case', `1개 · regenerate · "${g?.detail}"`)
 }
 
-// ── 🔴 ⑤ 답하는 말투는 막지 않는다 · 단정 · 의학 표지는 그대로 (댓글 ③ · 2026-12-06) ────────
+// ── 🔴 ⑤ 답하는 말투 · 의학 낱말은 막지 않는다 · 단정형만 다시 만든다 (댓글 ③ 2026-12-06 · 12-18) ────────
 {
   const five = (text: string) => checkCommentCandidate({ personaCode: 'P05', text, sourceTexts: SOURCE, adviceForbidden: true })
     .gates.find((x) => x.gate === '⑤')?.outcome
@@ -466,9 +467,9 @@ const SOURCE = ['시어머니 모시는 게 이렇게 힘든 줄 몰랐어요 �
   if (answer !== 'pass') offenders.push(`답하는 말투=${answer}`)
   const note = five('참고로 저는 무 채 썰 때 채칼 써요')
   if (note !== 'pass') offenders.push(`참고로=${note}`)
-  // 그대로 두는 것: 의학 표지 review · 단정형 regenerate
+  // 의학 낱말은 보지 않는다(12-18) · 단정형 regenerate 는 그대로
   const med = five('병원 가서 검사 한번 받아 보세요')
-  if (med !== 'review') offenders.push(`의학 표지=${med}`)
+  if (med !== 'pass') offenders.push(`의학 낱말=${med}`)
   const assertive = five('그건 꼭 하셔야 해요')
   if (assertive !== 'regenerate') offenders.push(`단정형=${assertive}`)
   // 🔴 ⑦ 도 같은 답을 버리지 않는다 — 운영 카드는 모두 information 을 금지 역할로 적는다(AUTOGEN_FORBIDDEN_ROLES)
@@ -477,13 +478,13 @@ const SOURCE = ['시어머니 모시는 게 이렇게 힘든 줄 몰랐어요 �
     adviceForbidden: true, forbiddenRoles: ['advice', 'caution', 'information'], identity: { childrenCount: 2 },
   }).gates.find((x) => x.gate === '⑦')?.outcome
   if (seven !== 'pass') offenders.push(`⑦ 금지 역할 information=${seven}`)
-  if (offenders.length) bad('⑤ 답 허용 · 단정/의학 유지', 'case', `🔴 ${offenders.join(' / ')}`)
-  else ok('⑤ 답 허용 · 단정/의학 유지', 'case', '답 pass · 참고로 pass · 의학 review · 단정 regenerate')
+  if (offenders.length) bad('⑤ 답 · 의학 낱말 허용 · 단정 유지', 'case', `🔴 ${offenders.join(' / ')}`)
+  else ok('⑤ 답 · 의학 낱말 허용 · 단정 유지', 'case', '답 pass · 참고로 pass · 의학 낱말 pass · 단정 regenerate')
 }
 
 // ── 🔴 ⑤ 병합은 더 엄격한 쪽을 남긴다 ────────
 {
-  // 호칭 regenerate + 조언 review → regenerate 여야 한다 (덮어쓰면 완화된다)
+  // 호칭 regenerate 는 조언 검사를 지나도 남는다 — 조언 쪽이 걸리지 않아도 pass 로 덮이면 완화된다
   const v = checkCommentCandidate({
     personaCode: 'P07', text: '우리 또래분들도 병원 가보세요',
     sourceTexts: SOURCE, adviceForbidden: true,

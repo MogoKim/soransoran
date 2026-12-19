@@ -33,7 +33,7 @@ D100 자동 레인(공급 → 자동 READY → 발행 러너 → 자동 댓글)�
 |---|---|---|---|
 | S1 | 미리보기에 보인 글쓴이 · 댓글러 · 시각이 **저장 때 고정**되어 그대로 나간다 | 창업자가 본 것과 나간 것이 달라진다 | `src/lib/operator-schedule.ts:589`(미리보기 = 저장값) · `src/lib/operator-schedule-tx.ts:88`(그대로 저장) |
 | S2 | 쓰기 직전 다시 본다(O4 · O5 · 금지어 · 출처 카페 이름 · 본문 정리). 글쓴이가 자격을 잃으면 그 예약은 멈춘다(FAILED · 아침 보고) — 다른 사람으로 몰래 바꾸지 않는다. 댓글러가 잃으면 그 줄만 건너뛰고 보고 | 저장~발행 사이 상태 변화 | `src/lib/operator-schedule-tx.ts:182` · `:202`(본문 재검사) · `:325`(글쓴이 → FAILED) · 댓글러 → 그 줄 skipped(같은 파일 `runCommentStep`) |
-| S3 | 댓글 시각은 자동 댓글과 같은 함수(첫 줄 3~9분 · 다음 줄 `gapsOf` · 답글은 원댓글 뒤). 새 간격 규칙을 만들지 않는다 | 사람 손 글만 다른 리듬이 된다 | `src/lib/operator-schedule.ts:567` · `:637`(때가 된 걸음) |
+| S3 | 댓글 시각은 자동 댓글과 같은 함수(첫 줄 3~9분 · 다음 줄 `slotTimesOf` 자리 시각 · `slotDueAtMs` 최소 간격 · 답글은 원댓글 뒤). 새 간격 규칙을 만들지 않는다. 이미 저장된 예약 시각은 다시 계산하지 않는다 | 사람 손 글만 다른 리듬이 된다 | `src/lib/operator-schedule.ts:569` · `:639`(때가 된 걸음) |
 | S4 | 실행은 production 에서만 | Preview 가 운영 DB 를 같이 쓴다 | `src/lib/operator-schedule-tx.ts:484` · `src/app/api/internal/operator-schedule/route.ts` · `vercel.json`(1분) |
 
 ## 지운 규칙과 이유
