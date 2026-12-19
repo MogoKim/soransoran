@@ -23,7 +23,7 @@ export default function HeaderBell({ userId }: { userId: string }) {
       <svg
         aria-hidden
         viewBox="0 0 24 24"
-        className="h-6 w-6"
+        className="h-7 w-7"
         fill="none"
         stroke="currentColor"
         strokeWidth={1.8}
@@ -50,7 +50,7 @@ async function UnreadDot({ userId }: { userId: string }) {
   }
   if (!unread) return null
   return (
-    <span className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-brand ring-2 ring-surface-card">
+    <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-brand ring-2 ring-surface-card">
       <span className="sr-only">새 소식 있음</span>
     </span>
   )

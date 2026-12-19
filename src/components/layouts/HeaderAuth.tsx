@@ -44,7 +44,7 @@ export default async function HeaderAuth() {
   const { ok: isAdmin } = session.user.id ? await checkAdminForUser(session.user.id) : { ok: false }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center">
       {session.user.id ? <HeaderBell userId={session.user.id} /> : null}
       {isAdmin ? (
         <Link
@@ -65,7 +65,7 @@ export default async function HeaderAuth() {
         <svg
           aria-hidden
           viewBox="0 0 24 24"
-          className="h-6 w-6"
+          className="h-7 w-7"
           fill="none"
           stroke="currentColor"
           strokeWidth={1.8}
