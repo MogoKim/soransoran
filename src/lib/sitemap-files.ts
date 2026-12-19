@@ -1,5 +1,5 @@
 /**
- * sitemap — `/sitemap.xml`(목차) 와 `/sitemap/<번호>.xml`(파일) 이 이 모듈 하나를 읽는다.
+ * sitemap — `/sitemap.xml` 과 `/sitemap/<번호>.xml` 이 이 모듈 하나를 읽는다.
  *
  * 정본(m3 §3): sitemap · robots · canonical 정책은 단순하게 유지한다.
  * URL 기준은 SITE.url 이라 배포별 vercel.app 주소가 새지 않는다.
@@ -10,7 +10,9 @@
  * 🔴 파일 하나에 글 5,000 편까지. 넘으면 다음 파일로 나눈다 — 예전에는 `take: 5000` 하나라
  *    넘는 순간 가장 오래된 글부터 말없이 빠졌다(우나어 F5 · 274건 누락).
  *    글은 오래된 것부터 채운다 — 새 글이 늘어도 앞 파일의 경계가 움직이지 않는다.
- * 🔴 `/sitemap.xml` 은 언제나 목차다. robots.txt 와 검색 콘솔에 등록된 주소가 그것이라 주소를 바꾸지 않는다.
+ * 🔴 파일 1개 = `/sitemap.xml` 이 urlset 을 직접 낸다 · 파일 ≥2 = 목차 + robots.txt 에 파일마다 `Sitemap:` 줄
+ *    (renderSitemapRoot · 2026-12-18 · 12-04~12-18 목차형 동안 구글이 목차 아래를 읽지 않아 12-02~12-11 글 약 460편 미발견).
+ *    근거: docs/operations/2026-08-23-soransoran-seo-index-policy.md
  *    (Next 14 의 generateSitemaps 는 `/sitemap/<id>.xml` 만 만들고 `/sitemap.xml` 을 없앤다 — 그래서 라우트 둘로 직접 낸다)
  *
  * 🔴 Micro Seed 제외 — SEARCH_INDEXABLE_WHERE 가 유일한 판정 지점이다 (C-2). 글 범위는 search-targets.ts 의
@@ -165,7 +167,16 @@ export function renderUrlset(entries: readonly SitemapEntry[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows.join('\n')}\n</urlset>\n`
 }
 
-/** 파일 주소 — 목차와 파일 라우트가 같은 꼴을 쓴다 */
+/**
+ * `/sitemap.xml` 의 본문 — 파일이 1개면 그 파일(urlset)을 직접 · 2개 이상이면 목차.
+ * 라우트가 판단하지 않고 여기서 판단한다(격리 DB 검사가 같은 함수를 잰다).
+ */
+export async function renderSitemapRoot(db: Db, now: Date = new Date()): Promise<string> {
+  const files = await countSitemapFiles(db)
+  return files === 1 ? renderUrlset(await sitemapFileEntries(db, 0, now)) : renderSitemapIndex(files)
+}
+
+/** 파일 주소 — 목차 · 파일 라우트 · robots 가 같은 꼴을 쓴다(파일 ≥2 일 때) */
 export const sitemapFileUrl = (id: number): string => `${SITE.url}/sitemap/${id}.xml`
 
 export function renderSitemapIndex(fileCount: number): string {

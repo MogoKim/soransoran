@@ -5,7 +5,8 @@
  *   · 조회수만 오른 글의 lastmod 는 그대로(updatedAt 이 움직여도) · 공개 댓글이 달리면 그 때로 · 지운 댓글은 아니다
  *   · 글 주소는 postHref(옛 글 = 게시판 주소 · 새 글 = /post) · 색인 대상이 아닌 글은 없다
  *   · 목록 줄: 전체글 · 글 쓰는 게시판 · 색인 대상 글 10편 이상 태그 — 옛 게시판 목록 · 9편 태그는 없다
- *   · 5,000 편 = 파일 하나 · 5,001 편 = 파일 둘(목차도 둘)
+ *   · 5,000 편 = 파일 하나 → `/sitemap.xml`(renderSitemapRoot) 이 urlset 직접 · 5,001 편 = 파일 둘 → 목차(파일 둘)
+ *     (라우트의 `/sitemap/0.xml` 301 은 정적 검사 check:seo-s4 가 잰다)
  *
  * 🔴 격리 DB 사슬(work/pg/run-chain.sh · scripts/ci-d100-db-check.sh)에서 돈다. 운영 DB 에 절대 붙이지 않는다 —
  *    주소 가드 + SORAN_ISOLATED_DB=yes-throwaway 둘 다 있어야 한 줄이라도 쓴다.
@@ -128,7 +129,7 @@ async function main(): Promise<void> {
   ) as string[]
   expect('스위치 꺼짐 — 목록 줄 0(옛 게시판 목록도 없다)', offLists, [])
 
-  console.log('\n④ 파일 나눔 — 5,000 편 = 하나 · 5,001 편 = 둘')
+  console.log('\n④ 파일 나눔 — 5,000 편 = 하나(/sitemap.xml 이 urlset) · 5,001 편 = 둘(목차)')
   await wipe()
   const w = await prisma.user.create({ data: { nickname: '많이' }, select: { id: true } })
   const rows = Array.from({ length: S.SITEMAP_POSTS_PER_FILE }, (_, i) => ({
@@ -140,14 +141,25 @@ async function main(): Promise<void> {
   }))
   await prisma.post.createMany({ data: rows })
   expect('5,000 편 → 파일 1', await S.countSitemapFiles(prisma), 1)
+  // 파일 1개 = /sitemap.xml 이 urlset 직접 — 글 줄 수 = 글 수 + 고정 줄(홈 · 매거진 · 목록 줄)
+  const fixedLines = (await entriesOf(0)).filter((e) => !/\/post\//.test(e.url)).length
+  const isFlatRoot = (xml: string, posts: number): boolean =>
+    /^<\?xml[^>]*\?>\n<urlset /.test(xml) && !xml.includes('<sitemapindex') && (xml.match(/<url>/g) ?? []).length === posts + fixedLines
+  const root1 = await S.renderSitemapRoot(prisma, now)
+  expect('① 파일 1개 → /sitemap.xml 이 <urlset> · <sitemapindex> 0 · 줄 = 글 5,000 + 고정 줄', isFlatRoot(root1, S.SITEMAP_POSTS_PER_FILE), true)
+  // 자기 반례 — renderSitemapRoot 가 늘 목차를 내도록 바뀌면(파일 1개 목차) 단언 ① 이 깨져야 한다
+  expect('반례: 파일 1개인데 목차를 내면 단언 ① 이 FAIL', isFlatRoot(S.renderSitemapIndex(1), S.SITEMAP_POSTS_PER_FILE), false)
+  expect('③ 파일 1개여도 0.xml 번호 꼴은 0 그대로(301 은 라우트 몫)', S.parseSitemapFileParam('0.xml'), 0)
   await prisma.post.create({ data: { title: '하나 더', content: '본문', authorId: w.id, boardType: 'FORTIES', createdAt: now } })
   expect('5,001 편 → 파일 2', await S.countSitemapFiles(prisma), 2)
+  const root2 = await S.renderSitemapRoot(prisma, now)
+  expect('② 5,001 편 → /sitemap.xml 이 <sitemapindex> · <sitemap> 2개 · /sitemap/0.xml · /sitemap/1.xml',
+    [root2.includes('<sitemapindex'), (root2.match(/<sitemap>/g) ?? []).length, [...root2.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])],
+    [true, 2, [`${SITE.url}/sitemap/0.xml`, `${SITE.url}/sitemap/1.xml`]])
   const f0 = (await entriesOf(0)).filter((e) => /\/post\//.test(e.url))
   const f1 = (await entriesOf(1)).filter((e) => /\/post\//.test(e.url))
   expect('0 번 파일 글 5,000 · 1 번 파일 글 1(가장 새 글)', [f0.length, f1.length, f1[0]?.lastModified?.toISOString()], [5000, 1, now.toISOString()])
   expect('1 번 파일에는 홈 · 매거진 · 목록 줄이 없다', (await entriesOf(1)).length, 1)
-  const index = S.renderSitemapIndex(await S.countSitemapFiles(prisma))
-  expect('목차에 파일 둘', [...index.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]), [`${SITE.url}/sitemap/0.xml`, `${SITE.url}/sitemap/1.xml`])
   expect('파일 번호 꼴 — 0.xml · 1.xml 만 · 01.xml · 1 · x.xml 은 아니다', ['0.xml', '1.xml', '01.xml', '1', 'x.xml'].map(S.parseSitemapFileParam), [0, 1, null, null, null])
   const xml = S.renderUrlset(await entriesOf(1))
   expect('urlset XML 꼴', /^<\?xml version="1.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/.test(xml) && /<lastmod>\d{4}-\d{2}-\d{2}T/.test(xml), true)
