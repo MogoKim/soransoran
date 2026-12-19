@@ -6,7 +6,7 @@
  *
  *   ① 단계 목록 · 목표 — 러너 단계 d1~d50 · d100 은 표현만 · 목표는 창업자 계획(`d100Plan`)과 같다
  *   ② (2026-09-30) 승인 천장 env 는 없다 — 러너 단계 해석만 남는다(d100 은 러너 밖)
- *   ③ 슬롯 · 러너 — 하루 전체 창 · heartbeat 격자 · 60분 안 댓글 6회(144회 · 자정 포함 간격 ≤10분) · 바퀴 비중 자리 · 하루 시뮬레이션
+ *   ③ 슬롯 · 러너 — 하루 전체 창 · heartbeat 격자 · 60분 안 댓글 3회(72회 · 자정 포함 간격 ≤20분) · 바퀴 비중 자리 · 하루 시뮬레이션
  *   ④ preflight(D3~D100 한 함수) — slot-valid 기회 · 처리량 · 지연 · 계약 유효 Persona canary 하한 · 비용 상한 · 러너
  *   ⑤ 상태 기계 — **운영 `decideStage` 를 여러 날 돌린다**(저장 계약 · 증거 판정 · consumer 까지 한 줄로)
  *   ⑥ 러너 연결 — consumer env(결정 그대로 · canary 없음) → `resolveScale` · catch-up · 증명일 · 발행 천장
@@ -77,7 +77,6 @@ import { OPPORTUNITY_INVENTORY_AXIS, OPPORTUNITY_INVENTORY_BASIS, OPPORTUNITY_KI
 import { COMMENT_RUNNER_SLOTS, COMMENT_RUNNER_MAX_GAP_MINUTES } from './lib/persona-comment-runner-template'
 import { readEnvKeys } from './lib/ops-signals.mjs'
 import { markedStageEnv } from './lib/stage-decision-fixture'
-import { postIdWithPlanSize } from './lib/plan-fixture-ids.mjs'
 
 let pass = 0
 let fail = 0
@@ -143,14 +142,14 @@ const cap = publishCapacityOf(GRID)
 console.log(`   유효 발행 분 ${valid.length}개 (격자 ${GRID.gridMinutes}분 · 회차당 ${GRID.perRunMax}건 · 댓글 회차 ${GRID.commentSlots.length}개 · 시도 ${GRID.attempts}회) → 하루 용량 ${cap}건`)
 {
   const mins = COMMENT_RUNNER_SLOTS.map(minuteOfDay)
-  // 🔴 자정을 넘는 마지막→첫 회차 간격까지 센다 — 하루 어느 10분 구간에도 회차가 있다(2026-12-17 리듬 3판 · 옛 20분)
+  // 🔴 자정을 넘는 마지막→첫 회차 간격까지 센다 — 하루 어느 20분 구간에도 회차가 있다
   const gaps = [...mins.slice(1).map((m, i) => m - mins[i]!), mins[0]! + 24 * 60 - mins[mins.length - 1]!]
   check(`댓글 러너 ${COMMENT_RUNNER_SLOTS.length}회/day · 자정 포함 최대 간격 ${Math.max(...gaps)}분 ≤ ${COMMENT_RUNNER_MAX_GAP_MINUTES}분`,
-    COMMENT_RUNNER_SLOTS.length === 144 && Math.max(...gaps) <= 10 && COMMENT_RUNNER_MAX_GAP_MINUTES === 10)
-  // 🔴 24시간 격자 — 옛 낮 창의 첫 회차(08:07)와 :07 위상을 하루 전체로 잇는다. 시간마다 정확히 6회
+    COMMENT_RUNNER_SLOTS.length === 72 && Math.max(...gaps) <= 20 && COMMENT_RUNNER_MAX_GAP_MINUTES === 20)
+  // 🔴 24시간 격자 — 옛 낮 창의 첫 회차(08:07)와 :07 위상을 하루 전체로 잇는다. 시간마다 정확히 3회
   const perHour = Array.from({ length: 24 }, (_, h) => COMMENT_RUNNER_SLOTS.filter((x) => x.hour === h).length)
-  check('🔴 댓글 러너는 하루 24시간 :07 부터 10분마다 돈다 — 시간마다 6회 · 08:07 포함',
-    COMMENT_RUNNER_SLOTS.every((x) => x.minute % 10 === 7) && perHour.every((n) => n === 6)
+  check('🔴 댓글 러너는 하루 24시간 :07 · :27 · :47 에 돈다 — 시간마다 3회 · 08:07 포함',
+    COMMENT_RUNNER_SLOTS.every((x) => x.minute % 20 === 7) && perHour.every((n) => n === 3)
     && mins.includes(8 * 60 + 7), perHour.join(','))
 }
 // 🔴 (2026-11-23) 발행 창은 하루 전체 — 00:00 부터 마지막 틱(2026-12-07 5분 격자 · 23:55)까지. 자정을 넘는 댓글 회차까지 세면 모든 틱이 유효하다
@@ -158,10 +157,10 @@ check(`🔴 운영 창 = 하루 전체(${cycleLabel(PUBLISH_WINDOW_START_MINUTE)
   PUBLISH_WINDOW_START_MINUTE === 0 && PUBLISH_WINDOW_END_MINUTE === 24 * 60 - GRID.gridMinutes
   && valid.length === 24 * 60 / GRID.gridMinutes && valid[0] === 0 && valid.at(-1) === PUBLISH_WINDOW_END_MINUTE
   && cap === valid.length * GRID.perRunMax)
-check(`유효 발행 분은 전부 창 안 · 격자 위 · 60분 안 댓글 ${GRID.attempts}회`,
+check('유효 발행 분은 전부 창 안 · 격자 위 · 60분 안 댓글 3회',
   valid.every((m) => m >= PUBLISH_WINDOW_START_MINUTE && m <= PUBLISH_WINDOW_END_MINUTE && m % GRID.gridMinutes === 0
     && commentCoverageOf(m, GRID).runs >= GRID.attempts))
-// 🔴 R1 — 댓글 덮개는 자정을 넘는 회차(다음 날 00:07 · 00:17 …)도 센다. 23:30 · 마지막 틱 23:55 자리가 시도 6회를 채운다
+// 🔴 R1 — 댓글 덮개는 자정을 넘는 회차(다음 날 :07 · :27 · :47)도 센다. 23:30 · 마지막 틱 23:55 자리가 시도 3회를 채운다
 for (const m of [23 * 60 + 30, 23 * 60 + 55]) {
   const c = commentCoverageOf(m, GRID)
   check(`🔴 ${cycleLabel(m)} 자리 — 60분 안 댓글 시도 ${c.runs}회 = ${GRID.attempts}회 (자정 넘는 회차 포함 · 첫 대기 ${c.firstWait}분)`,
@@ -172,8 +171,8 @@ for (const s of RUNTIME_STAGES) {
   const probs = verifyGenericProfile(p, GRID)
   const mins = p.slots.map(minuteOfDay)
   const waits = mins.map((m) => commentCoverageOf(m, GRID).firstWait ?? 999)
-  check(`${s} (${p.dailyTarget}/day) — 창 · 격자 · 시도 ${GRID.attempts}회 · 한 분 한 건 · 첫 댓글 대기 최대 ${Math.max(...waits)}분 ≤ ${COMMENT_RUNNER_MAX_GAP_MINUTES}`,
-    probs.length === 0 && Math.max(...waits) <= COMMENT_RUNNER_MAX_GAP_MINUTES && p.slots.every((x) => x.count === 1), probs.join(' / '))
+  check(`${s} (${p.dailyTarget}/day) — 창 · 격자 · 시도 3회 · 한 분 한 건 · 첫 댓글 대기 최대 ${Math.max(...waits)}분 ≤ 20`,
+    probs.length === 0 && Math.max(...waits) <= 20 && p.slots.every((x) => x.count === 1), probs.join(' / '))
   // 🔴 하루 시뮬레이션 — 10분 heartbeat 가 운영 창 내내 오면 목표를 정확히 채우고 넘지 않는다
   const arrivals: Date[] = []
   for (let m = PUBLISH_WINDOW_START_MINUTE; m <= PUBLISH_WINDOW_END_MINUTE; m += GRID.gridMinutes) {
@@ -201,12 +200,12 @@ for (const s of ['d20', 'd30', 'd50'] as const) {
 check('🔴 GitHub 예약 합집합은 d1~d10 그대로 10회 — D20 이상은 로컬 heartbeat 격자로 돈다(yml 불변)', allStageCronLines().length === 10)
 const g100 = genericProfileOf('d100', GRID)
 // 🔴 (2026-12-07 판정 4) 10분 격자에서는 바퀴 몫이 짧은 바퀴의 틱을 넘어 d100 이 담기지 않았다(10:00 · 11:20 · 12:20 · 17:20).
-//    5분 격자 · 앞에서부터면 14바퀴 전부 담긴다 — 자리 100칸 · 격자 · 창 · 첫 댓글 시도 횟수 계약까지 통과(러너 단계 배선은 따로다)
+//    5분 격자 · 앞에서부터면 14바퀴 전부 담긴다 — 자리 100칸 · 격자 · 창 · 첫 댓글 3회 계약까지 통과(러너 단계 배선은 따로다)
 check(`🔴 d100 은 5분 격자에서 담긴다 — 자리 100칸 · 일반 프로필 계약 통과 · 용량 ${cap} ≥ 100`,
   g100.ok && g100.profile.slots.length === 100 && cap >= 100,
   g100.ok ? '' : g100.problems.join(' / '))
-// 🔴 댓글 회차가 끊긴 격자(옛 08:07~22:00 창)에서는 22시에 가까운 슬롯이 시도 횟수(`GRID.attempts`)를 못 채운다 — 자정을 감아 세도 그대로 막는다
-check(`반례 — 댓글 회차가 22시에 끝나는 격자에서 21:40 슬롯은 시도 ${GRID.attempts}회가 안 돼 계약 위반`, verifyGenericProfile({
+// 🔴 댓글 회차가 끊긴 격자(옛 08:07~22:00 창)에서는 22시에 가까운 슬롯이 시도 3회가 안 된다 — 자정을 감아 세도 그대로 막는다
+check('반례 — 댓글 회차가 22시에 끝나는 격자에서 21:40 슬롯은 시도 3회가 안 돼 계약 위반', verifyGenericProfile({
   dailyTarget: 1, postsPerWeek: 1, minDaysBetween: 5, slots: [{ hour: 21, minute: 40, count: 1 }],
 }, { ...GRID, commentSlots: GRID.commentSlots.filter((c) => minuteOfDay(c) >= 8 * 60 && minuteOfDay(c) <= 22 * 60) })
   .some((p) => p.includes('댓글 시도')))
@@ -733,8 +732,7 @@ function factsOfDay(d: StageDecision, mode: DayMode): StageEvidenceFacts | null 
   const p = profileOf(d.release)
   const slots = mode === 'short' ? p.slots.slice(0, Math.floor(p.slots.length / 2)) : p.slots
   const posts: EvidencePost[] = slots.map((sl, i) => {
-    // 글 id 는 계획 크기가 원천 관측과 같은 수인 것 — 완벽한 날이 계획을 다 채운다
-    const postId = postIdWithPlanSize(`p-${d.kstDate}-${i}`, DAY_SOURCE_COMMENTS)
+    const postId = `p-${d.kstDate}-${i}`
     const t = Date.parse(`${d.kstDate}T00:00:00+09:00`) + minuteOfDay(sl) * 60_000
     const human = mode === 'human'
     const first = mode === 'noFirst' ? [] : [{

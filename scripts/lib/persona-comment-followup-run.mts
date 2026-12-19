@@ -37,7 +37,7 @@ import type { ModelCanon } from '../../src/lib/persona-comment-provenance'
 import { buildCommentInput, postPersonaMarksOf, selfFactsOf, voiceEvidenceFromAssets, type CommentInput, type CommentInputPost } from '../../src/lib/persona-comment-input'
 import { hasMenopauseExperience, hasSpouseStrain } from '../../src/lib/persona-life-facts'
 import { priorCommentDigestsOf } from '../../src/lib/persona-comment-context'
-import { firstPostOrdinalOf, threadPlanOf, threadSizeOf } from '../../src/lib/persona-thread-plan'
+import { firstPostOrdinalOf, threadPlanOf } from '../../src/lib/persona-thread-plan'
 import { isAdviceForbidden } from '../../src/lib/persona-reaction-roles'
 import { judgeSourceContext } from '../../src/lib/persona-comment-source-context'
 import { judgeRealMember } from '../../src/lib/real-member-gate'
@@ -657,7 +657,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
       ready.push({ postId: p.id, publishedAtMs: f.publishedAtMs ?? 0, go: h.go, facts: f })
     } else {
       const live = f.comments.filter((c) => !c.isDeleted && c.commentOrigin === 'PERSONA').length
-      const size = threadSizeOf(f.postId, f.sourceComments)
+      const size = threadPlanOf(f.postId, f.sourceComments).size
       if (live > size) overPlan.push(`${p.id.slice(0, 8)} ${live}/${size}`)
     }
   }
@@ -785,7 +785,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
           persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: facts.authorPersonaId ?? null,
           postAuthorId: facts.postAuthorId,
           ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),
-          firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(postId, facts.sourceComments, slot.publishedAtMs)),
+          firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(postId, facts.sourceComments)),
         })
         let built: ReturnType<typeof buildCommentInput> | null = null
         for (const role of roles) {

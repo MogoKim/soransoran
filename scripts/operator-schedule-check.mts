@@ -8,7 +8,7 @@
  *    때가 된 걸음 · 상태 전이를 순수 함수로 본다.
  * 🔴 실행기 끝점 갈래(비밀 없음 · preview 무동작 · production 정상)는 이 묶음(B1)의 범위 밖이다 — 끝점과 함께 B2 가 더한다.
  * 🔴 `OPERATOR_SCHEDULE_MODULE` 로 시험할 모듈 사본을 바꿔 끼운다(operator-schedule-mutation 이 쓴다).
- *    시각 기대값은 사본이 아니라 **D100 정본 함수**(firstCommentDelayMs · slotTimesOf · slotDueAtMs)에서 직접 계산한다 — 사본이 함수를 바꿔 끼우면 잡힌다.
+ *    시각 기대값은 사본이 아니라 **D100 정본 함수**(firstCommentDelayMs · gapsOf)에서 직접 계산한다 — 사본이 함수를 바꿔 끼우면 잡힌다.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import type * as ScheduleModule from '../src/lib/operator-schedule'
 import { AUTHOR_ROSTER } from '../src/lib/persona-cohort'
 import { firstCommentDelayMs } from '../src/lib/persona-comment-auto-lane'
-import { slotDueAtMs, slotTimesOf } from '../src/lib/persona-thread-plan'
+import { gapsOf } from '../src/lib/persona-thread-plan'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(here, '..')
@@ -273,18 +273,10 @@ console.log('\n④ 시각 — S3(자동 댓글과 같은 함수) · S1(씨앗 �
   const publishAt = new Date(Date.UTC(2026, 11, 5, 10, 17))
   const script = baseInput().script
   const t = S.planTimes('seed-a', publishAt, script)
-  // 🔴 기대값 = 정본 함수 — 첫 줄 = 글 + 첫 댓글 지연 · 다음 줄 = slotDueAtMs(자리 목표 시각(slotTimesOf), 앞 줄)
-  const expectTimes = (seed: string, at: Date, n: number): number[] => {
-    const slots = slotTimesOf(seed, n - 1, at.getTime())
-    const out = [at.getTime() + firstCommentDelayMs(seed)]
-    for (let i = 1; i < n; i++) out.push(slotDueAtMs(slots[i - 1]!, out[i - 1]!))
-    return out
-  }
+  const g = gapsOf('seed-a', script.length)
   expect('🔴 S3 — 첫 줄 = 글 시각 + firstCommentDelayMs(씨앗)', t[0]!.getTime() - publishAt.getTime(), firstCommentDelayMs('seed-a'))
   expect('S3 — 첫 줄 지연은 3~9분', t[0]!.getTime() - publishAt.getTime() >= 3 * MIN && t[0]!.getTime() - publishAt.getTime() <= 9 * MIN, true)
-  expect('🔴 S3 — 다음 줄 = slotDueAtMs(자동 추가 댓글 자리 시각(씨앗 · 글 시각), 앞 줄)', t.map((d) => d.getTime()), expectTimes('seed-a', publishAt, script.length))
-  expect('S3 — 다음 줄은 앞 줄에서 최소 간격(5분) 이상 · 글 시각 + 대화 마감(8시간) 안',
-    t.every((x, i) => i === 0 || x.getTime() - t[i - 1]!.getTime() >= 5 * MIN) && t.every((x) => x.getTime() - publishAt.getTime() <= 8 * 60 * MIN), true)
+  expect('🔴 S3 — 다음 줄 = 앞 줄 + gapsOf(씨앗, 줄 수)', [t[1]!.getTime() - t[0]!.getTime(), t[2]!.getTime() - t[1]!.getTime()], g)
   expect('줄 순서 = 시각 순서(답글은 원댓글 뒤)', t.every((x, i) => i === 0 || x.getTime() > t[i - 1]!.getTime()), true)
   expect('🔴 S1 — 같은 씨앗 → 같은 시각', S.planTimes('seed-a', publishAt, script).map((d) => d.getTime()), t.map((d) => d.getTime()))
   expect('씨앗이 다르면 시각이 달라진다', S.planTimes('seed-b', publishAt, script).map((d) => d.getTime()).join() !== t.map((d) => d.getTime()).join(), true)
@@ -292,12 +284,7 @@ console.log('\n④ 시각 — S3(자동 댓글과 같은 함수) · S1(씨앗 �
   expect('대본 1줄 → 첫 줄만', S.planTimes('s', publishAt, [script[0]!]).map((d) => d.getTime() - publishAt.getTime()), [firstCommentDelayMs('s')])
   const long = Array.from({ length: 12 }, (_, i) => ({ body: `줄 ${i} 입니다`, replyTo: null, byAuthor: false }))
   const tl = S.planTimes('long', publishAt, long)
-  expect('긴 대본(12줄)도 자동 대화 시각 그대로', tl.map((d) => d.getTime()), expectTimes('long', publishAt, 12))
-  // 🔴 시계 — 자동 댓글과 같은 시각 함수라 새벽(KST 1~5시)에는 줄이 거의 놓이지 않는다(23시 글 · 씨앗 200 개)
-  const lateAt = new Date(Date.UTC(2026, 11, 5, 14, 0)) // KST 23:00
-  const lateLines = Array.from({ length: 200 }, (_, i) => S.planTimes(`late-${i}`, lateAt, long).slice(1)).flat()
-  const nightShare = lateLines.filter((d) => { const h = new Date(d.getTime() + 9 * 60 * MIN).getUTCHours(); return h >= 1 && h < 5 }).length / lateLines.length
-  expect('S3 — 23시 예약 글의 다음 줄 중 새벽(KST 1~5시) 비중 ≤ 12%', nightShare <= 0.12, true)
+  expect('긴 대본(12줄)도 자동 대화 간격 그대로', tl.slice(1).map((d, i) => d.getTime() - tl[i]!.getTime()), gapsOf('long', 12))
 
   const win = { startMs: Date.UTC(2026, 11, 5, 9, 0), endMs: Date.UTC(2026, 11, 5, 12, 0) }
   const ps = Array.from({ length: 50 }, (_, i) => S.pickPublishAt(`p-${i}`, win).getTime())
@@ -385,22 +372,19 @@ console.log('\n⑧ 소스 계약 — 실제 저장소 파일')
 {
   const raw = readFileSync(join(ROOT, 'src/lib/operator-schedule.ts'), 'utf8')
   const imports = [...raw.matchAll(/^import\s[^'"]*from\s+'([^']+)'/gm)].map((m) => m[1]).sort()
-  expect('🔴 import 목록이 정해진 것뿐(D100 은 글 명단 · 첫 댓글 지연 · 자리 시각 · DB 0)', imports, [
+  expect('🔴 import 목록이 정해진 것뿐(D100 은 글 명단 · 첫 댓글 지연 · 간격 셋 · DB 0)', imports, [
     './board-registry', './collect-sources', './comment-policy', './content-guard', './operator-persona-voice', './operator-writer',
     './persona-cohort', './persona-comment-auto-lane', './persona-thread-plan', './post-guard-check', './post-html', './post-policy',
     './real-member-gate', 'node:crypto',
   ])
   const persona = [...raw.matchAll(/^import\s+\{([^}]*)\}\s+from\s+'\.\/(persona-[^']+)'/gm)].map((m) => `${m[2]}:${m[1]!.trim()}`).sort()
-  expect('🔴 D100 에서 가져오는 이름 = AUTHOR_ROSTER · firstCommentDelayMs · slotDueAtMs · slotTimesOf', persona,
-    ['persona-cohort:AUTHOR_ROSTER', 'persona-comment-auto-lane:firstCommentDelayMs', 'persona-thread-plan:slotDueAtMs, slotTimesOf'])
+  expect('🔴 D100 에서 가져오는 이름 = AUTHOR_ROSTER · firstCommentDelayMs · gapsOf', persona,
+    ['persona-cohort:AUTHOR_ROSTER', 'persona-comment-auto-lane:firstCommentDelayMs', 'persona-thread-plan:gapsOf'])
   expect('Math.random · Date.now · new Date() 없음(시계 · 난수 0 — S1)', /Math\.random|Date\.now|new Date\(\)/.test(raw.replace(/\/\*[\s\S]*?\*\//g, '')), false)
   const plan = readFileSync(join(ROOT, 'src/lib/persona-thread-plan.ts'), 'utf8')
-  expect('slotTimesOf · slotDueAtMs 는 export 만 — 정본에 한 번 정의',
-    [(plan.match(/export function slotTimesOf\(postId: string, count: number, startMs: number\): number\[\] \{/g) ?? []).length,
-      (plan.match(/export function slotDueAtMs\(slotAtMs: number, lastPersonaMs: number\): number \{/g) ?? []).length], [1, 1])
-  const bodyOf = (name: string): string => plan.slice(plan.indexOf(`export function ${name}(`), plan.indexOf('\n}\n', plan.indexOf(`export function ${name}(`)))
-  const hash = createHash('sha256').update(bodyOf('slotTimesOf') + bodyOf('slotDueAtMs')).digest('hex').slice(0, 12)
-  expect('🔴 slotTimesOf · slotDueAtMs 몸이 그대로(바꾸면 자동 댓글 시각도 바뀐다 — 이 해시를 같이 고친다)', hash, 'fd4b5548eeb9')
+  expect('gapsOf 는 export 만 — 정본에 한 번 정의', (plan.match(/export function gapsOf\(postId: string, size: number\): number\[\] \{/g) ?? []).length, 1)
+  const hash = createHash('sha256').update(plan.slice(plan.indexOf('export function gapsOf('), plan.indexOf('\n}\n', plan.indexOf('export function gapsOf(')))).digest('hex').slice(0, 12)
+  expect('🔴 gapsOf 몸이 그대로(바꾸면 자동 댓글 간격도 바뀐다 — 이 해시를 같이 고친다)', hash, 'acb9f1fdd4a5')
 }
 
 console.log(`\n결과: PASS ${pass} · FAIL ${fail}`)

@@ -45,17 +45,14 @@ import { legacyRepeatBand } from './lib/persona-voice-legacy-oracle.mjs'
 import { RATIO_WINDOW_DAYS } from '../src/lib/persona-comment-governor'
 import { COMMENT_REACTION_ROLES } from '../src/lib/persona-reaction-roles'
 import { dedupKeyOf } from '../src/lib/persona-comment-queue'
-import { GATE_CODES, gateBlockNoteOf } from '../src/lib/persona-comment-gate-report'
-import { BRAND_BANNED_WORDS } from '../src/lib/content-guard'
+import { GATE_CODES } from '../src/lib/persona-comment-gate-report'
 import {
   ATTEMPT_JOURNAL_CORRUPT_FILE, ATTEMPT_JOURNAL_FILE, ATTEMPT_JOURNAL_PREVIOUS_CORRUPT_FILE, createAttemptStore,
   type AttemptFsOps, type AttemptStore,
 } from './lib/persona-comment-attempt-store.mjs'
 import {
-  BLOCKED_POST_DEFER_MS, FIRST_COMMENT_ATTEMPT_LANE, blockedPostDeferrals, failedAttemptCounts, parseAttemptJournal, previouslyBlockedPostIds, serializeAttemptJournal,
-  type AttemptEntry,
+  FIRST_COMMENT_ATTEMPT_LANE, failedAttemptCounts, parseAttemptJournal, serializeAttemptJournal, type AttemptEntry,
 } from '../src/lib/persona-comment-attempt-policy'
-import { COMMENT_RUNNER_MAX_GAP_MINUTES as RUNNER_GAP_MINUTES } from './lib/persona-comment-runner-template'
 import { THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
 import { PLANNER_SLOTS_PER_POST } from '../src/lib/persona-comment-planner'
 import { PERSONA_COMMENTS_PER_POST_MAX } from '../src/lib/persona-target-rules'
@@ -154,7 +151,7 @@ console.log('\n② 생성 전 대상 필터 · 글당 첫 대상만')
   check('🔴 기다릴 글이 없으면 0 — 이미 댓글이 있거나 · 열린 후보가 있거나 · 읽는 시간이 지난 글',
     firstCommentWaitMs([{ ...fresh, personaComments: 1 }, { ...fresh, hasOpenQueue: true }, { ...fresh, publishedAtMs: NOW - 30 * 60_000 }, { ...fresh, publishedAtMs: null }], NOW) === 0)
   check('🔴 기다림은 9분을 넘지 않는다', firstCommentWaitMs([{ ...fresh, publishedAtMs: NOW }], NOW) <= FIRST_COMMENT_DELAY_MAX_MS)
-  check('🔴 읽는 시간 상한 뒤에도 재는 60분 안에 50분이 남는다 — 정기 회차(10분 간격) 네 번 이상',
+  check('🔴 읽는 시간 상한 뒤에도 재는 60분 안에 50분이 남는다 — 정기 회차(20분 간격) 두 번 이상',
     AUTO_FIRST_COMMENT_WINDOW_MS - FIRST_COMMENT_DELAY_MAX_MS >= 50 * 60_000)
   check('🟢 61분 · 첫 댓글 0 → 대상(대화 마감 안 · 2026-12-10)', p({ publishedAtMs: NOW - 61 * 60_000 }))
   check('🟢 7시간 59분 · 첫 댓글 0 → 대상', p({ publishedAtMs: NOW - THREAD_DEADLINE_MS + 60_000 }))
@@ -712,7 +709,6 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
    *    · 회차 provider 호출 상한은 운영 기본(runRequestCap 10) → 이 글의 호출 10(한 벌 5 + 같은 회차 재시도 5) → 5 → 0
    *      (2026-11-25 회차 안 재시도 · 조합 15개를 반복 없이 다 쓰면 3회차는 보낼 새 조합이 없다)
    *    · 모든 후보가 Gate 에서 막힌다(생성문이 글 본문 그대로 → ① 복제) → 적재 0 → 다음 회차가 읽는 DB 상태는 그대로다
-   *    · (2026-12-17) 3회차(+55분)는 막힌 글 미룸에도 걸린다 — 두 번 막힌 글은 마지막 막힘(+35) + 30분까지 고르지 않는다
    */
   const MIN = 60_000
   const PUBLISHED_MS = Date.parse('2026-11-01T05:20:00.000Z') // 14:20 KST
@@ -1289,150 +1285,6 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
     }
   }
 
-  // ── R-2. 🔴 막힌 글 미룸 — 후보가 회차마다 전부 관문에 막히는 글 (2026-12-17 · 리듬 3판 S5 · 운영 로그 한 편 245회) ──
-  {
-    /**
-     * 운영 경로 그대로(`runCommentLoop` → 진짜 원천 필터 → `materializeTargets` → pipeline → 진짜 관문)를 **대화 마감 8시간 내내**
-     * 러너 주기(`COMMENT_RUNNER_MAX_GAP_MINUTES` · 10분)마다 돌린다. 생성문은 늘 글 본문 복제(① 막힘)다 — 시도 기억은 진짜 파일 저장소다.
-     * 회차 유료 요청 상한은 운영 기본(10 = 한 벌 5 + 같은 회차 재시도 5). 한 번 전부 막힌 글은 그 뒤 회차에 재시도 없이 한 벌만 보낸다.
-     */
-    const DPUB = Date.parse('2026-12-17T05:00:00.000Z') // 14:00 KST
-    const DPOOL = Array.from({ length: 25 }, (_, i) => `P${30 + i}`)
-    const DX = 'cmw9deferx0001xm0aaaaaaaa1'
-    const DY = 'cmw9defery0001xm0bbbbbbbb2'
-    const runCap = commentLoopLimitsFromEnv({}, null).limits.runRequestCap ?? 0
-    /** 공개 + 5분부터 러너 주기마다 · 공개 + 8시간까지 */
-    const ticks = (from: number): number[] => {
-      const out: number[] = []
-      for (let t = from + 5 * MIN; t <= from + THREAD_DEADLINE_MS; t += RUNNER_GAP_MINUTES * MIN) out.push(t)
-      return out
-    }
-    const deferReplay = async (posts: readonly SourcePost[], until: number = DPUB + THREAD_DEADLINE_MS) => {
-      const store = createAttemptStore({ dir: freshDir() })
-      const db = makeDb()
-      const source = sourceOf(posts, DPOOL.map((c) => persona(c)))
-      const calls: { atMs: number; postId: string }[] = []
-      const reports: { atMs: number; lines: readonly string[]; targets: number; providerCalls: number }[] = []
-      for (const t of ticks(DPUB).filter((x) => x <= until)) {
-        const r = await runCommentLoop({
-          prisma: db.prisma, now: new Date(t), env: ENV, live: true, source, canon,
-          makeGenerate: () => async ({ input }) => { calls.push({ atMs: t, postId: input.post.id }); return { ok: true, text: BODY, errorCode: null } },
-          generation: { ok: true, reason: '' }, runRequestCap: runCap, attemptStore: store,
-        })
-        reports.push({ atMs: t, lines: r.lines, targets: r.targets, providerCalls: r.providerCalls })
-      }
-      return { calls, reports, store, bypass: db.bypass }
-    }
-    const offsetsOf = (calls: readonly { atMs: number }[]): number[] => [...new Set(calls.map((c) => (c.atMs - DPUB) / MIN))]
-    const perRunOf = (calls: readonly { atMs: number }[]): string => offsetsOf(calls).map((m) => calls.filter((c) => c.atMs === DPUB + m * MIN).length).join(',')
-    /** 🔴 메인 판정(2026-12-17) — 막힌 글 한 편이 8시간에 쓰는 유료 요청 상한 */
-    const BLOCKED_POST_8H_MAX = 40
-
-    // ① 한 글 · 8시간 내내 전부 막힘 → 미룸 표대로만 다시 고른다
-    {
-      const r = await deferReplay([postAt(DX, DPUB, '동네 산책')])
-      const onX = r.calls.filter((c) => c.postId === DX)
-      const offsets = offsetsOf(onX)
-      const noDeferRuns = ticks(DPUB).length
-      console.log(`     R-2① 막힌 글 한 편 · 8시간 — 유료 요청 ${onX.length}회 · 회차 ${offsets.length}번(공개 뒤 ${offsets.join(' · ')}분) · 미룸이 없으면 ${noDeferRuns}회차 × ${runCap} = ${noDeferRuns * runCap}회`)
-      check('🔴 🔴 R-2① 막힌 글은 미룸 표대로만 다시 고른다 — 공개 뒤 5 · 15(1번 막힘 → 다음 회차) · 45(2번 → 30분) · 165 · 285 · 405분(3번부터 → 2시간)',
-        offsets.join(',') === '5,15,45,165,285,405', offsets.join(','))
-      check(`🔴 🔴 R-2① 한 편의 8시간 유료 요청 ≤ ${BLOCKED_POST_8H_MAX} — 첫 회차만 한 벌 + 재시도(10) · 그 뒤 5회차는 한 벌(5)씩 = 35 (미룸이 없으면 48회차 × 10 = 480)`,
-        onX.length <= BLOCKED_POST_8H_MAX && onX.length === 35 && perRunOf(onX) === '10,5,5,5,5,5' && runCap === 10 && noDeferRuns === 48,
-        `${onX.length} · 회차별 ${perRunOf(onX)}`)
-      const skipped = r.reports.filter((x) => x.lines.some((l) => l.startsWith('재시도 건너뜀 — 앞 회차에서도 후보가 전부 관문에 막힌 글 1편')))
-      check('🟢 R-2① 재시도를 건너뛴 회차는 이유 한 줄을 남긴다 — 둘째 회차부터 5번', skipped.length === 5, `${skipped.length}`)
-      const deferredRuns = r.reports.filter((x) => x.lines.some((l) => l.startsWith('막힌 글 미룸 1편 — 글 cmw9defe 관문 막힘')))
-      check('🟢 R-2① 미룬 회차는 이유 한 줄을 남긴다(글 id 앞 8자 · 막힌 회차 수 · 다시 고르는 KST 시각) · 유료 호출 0',
-        deferredRuns.length === r.reports.length - 6 && deferredRuns.every((x) => x.providerCalls === 0 && x.targets === 0)
-        && deferredRuns.some((x) => x.lines.some((l) => l.includes('관문 막힘 2회 · 14:45 KST 부터'))),
-        deferredRuns[0]?.lines.find((l) => l.startsWith('막힌 글 미룸')) ?? '')
-      check('🔴 R-2① Gate 우회 0 · 가짜 DB 읽기 밖 접근 0', r.bypass.length === 0, r.bypass.join(','))
-    }
-
-    // ② 미룬 글은 회차 상한을 먹지 않는다 — 같은 회차의 새 글(막힌 적 없음)이 한 벌 + 재시도 한 벌을 다 쓴다
-    {
-      // Y 는 X 의 둘째 회차(+15)에 공개된다(읽는 시간 약 6분이라 그 회차엔 아직 대상 밖) — +25 회차에 X 는 미뤄져 있다(+45 까지)
-      const Y_PUB = DPUB + 15 * MIN
-      const r = await deferReplay([postAt(DX, DPUB, '동네 산책'), postAt(DY, Y_PUB, '오늘 저녁 반찬')], DPUB + 25 * MIN)
-      const at25 = r.calls.filter((c) => c.atMs === DPUB + 25 * MIN)
-      check('🔴 🔴 R-2② 미룬 글(X)은 그 회차 대상에서 빠지고 막힌 적 없는 새 글(Y)은 재시도 그대로 — 회차 상한 10 을 다 쓴다(라운드 1 5 + 재시도 5)',
-        at25.length === runCap && at25.every((c) => c.postId === DY), at25.map((c) => c.postId.slice(0, 9)).join(','))
-      const at5 = r.calls.filter((c) => c.atMs === DPUB + 5 * MIN)
-      check('🟢 R-2② 대조 — 미루기 전(+5)에는 X 가 그 회차 상한을 쓴다', at5.length === runCap && at5.every((c) => c.postId === DX))
-      const at15 = r.calls.filter((c) => c.atMs === DPUB + 15 * MIN)
-      check('🔴 R-2② 한 번 막힌 X 는 둘째 회차(+15)에 한 벌(5)만 — 재시도 없음', at15.length === 5 && at15.every((c) => c.postId === DX), `${at15.length}`)
-    }
-
-    // ③ 실회원 글도 같은 미룸을 탄다
-    {
-      const member: SourcePost = {
-        ...postAt(DX, DPUB, '동네 산책'), source: 'USER', authorPersonaCode: null,
-        author: { providerId: 'kakao', isAdmin: false, accountCount: 1 },
-      }
-      const r = await deferReplay([member])
-      const offsets = offsetsOf(r.calls)
-      check('🔴 🔴 R-2③ 실회원 글의 첫 댓글도 같은 미룸 · 같은 재시도 건너뜀 — 회차 6번 · 35회',
-        offsets.join(',') === '5,15,45,165,285,405' && r.calls.length === 35, `${offsets.join(',')} · ${r.calls.length}`)
-    }
-
-    // ④ 순수 판정 — 「전부 관문에 막힘」만 센다 · 표 · 만료
-    {
-      const e = (o: Partial<AttemptEntry> & { attemptedAtMs: number; personaCode: string }): AttemptEntry => ({
-        postId: 'pz', reactionRole: 'other', postPublishedAtMs: DPUB, step: 'ENQUEUE_BLOCKED', failedGates: ['⑤:review'],
-        blockCodes: ['GATE_NOT_FULL_PASS'], ...o,
-      })
-      const t1 = DPUB + 10 * MIN
-      const t2 = DPUB + 20 * MIN
-      const t3 = DPUB + 30 * MIN
-      const one = [e({ attemptedAtMs: t1, personaCode: 'P1' }), e({ attemptedAtMs: t1, personaCode: 'P2' })]
-      const two = [...one, e({ attemptedAtMs: t2, personaCode: 'P3' })]
-      const three = [...two, e({ attemptedAtMs: t3, personaCode: 'P4' })]
-      check('🔴 R-2④ 표 — 1번 막힘 → 미루지 않음 · 2번 → 마지막 + 30분 · 3번 → 마지막 + 2시간',
-        BLOCKED_POST_DEFER_MS.join(',') === `0,${30 * MIN},${120 * MIN}`
-        && blockedPostDeferrals(one, t1 + MIN).size === 0
-        && blockedPostDeferrals(two, t2 + MIN).get('pz')?.notBeforeMs === t2 + 30 * MIN
-        && blockedPostDeferrals(two, t2 + 30 * MIN).size === 0
-        && blockedPostDeferrals(three, t3 + MIN).get('pz')?.notBeforeMs === t3 + 120 * MIN
-        && blockedPostDeferrals(three, t3 + MIN).get('pz')?.blockedRuns === 3)
-      const mixed = [...one, e({ attemptedAtMs: t2, personaCode: 'P3' }), e({ attemptedAtMs: t2, personaCode: 'P4', step: 'PROVIDER_FAILED', failedGates: [], blockCodes: [] })]
-      const started = [...one, e({ attemptedAtMs: t2, personaCode: 'P3', step: 'STARTED', failedGates: [], blockCodes: [] })]
-      const otherCode = [...one, e({ attemptedAtMs: t2, personaCode: 'P3', blockCodes: ['DUPLICATE_QUEUE'] })]
-      check('🔴 R-2④ 관문 막힘 말고 다른 것이 섞인 회차는 세지 않는다 — provider 실패 · 시작 기록만 · 다른 적재 사유',
-        blockedPostDeferrals(mixed, t2 + MIN).size === 0 && blockedPostDeferrals(started, t2 + MIN).size === 0
-        && blockedPostDeferrals(otherCode, t2 + MIN).size === 0)
-      check('🔴 R-2④ 기억이 끝나면(공개 + 8시간) 미룸도 끝난다 · 다른 글은 미루지 않는다',
-        blockedPostDeferrals(three, DPUB + THREAD_DEADLINE_MS + 1).size === 0
-        && blockedPostDeferrals([...three, e({ postId: 'other', attemptedAtMs: t3, personaCode: 'P9', step: 'ENQUEUED', failedGates: [], blockCodes: [] })], t3 + MIN).size === 1)
-      const onlyMixed = mixed.filter((x) => x.attemptedAtMs === t2)
-      check('🔴 R-2④ 재시도 건너뜀 대상 — 전부 막힌 회차가 한 번이라도 있던 글만(미룸이 풀린 뒤에도) · 섞인 회차만 있던 글 · 다른 글 · 기억 밖은 아니다',
-        [...previouslyBlockedPostIds(one, t1 + MIN)].join(',') === 'pz'
-        && previouslyBlockedPostIds(two, t2 + 30 * MIN).has('pz') && blockedPostDeferrals(two, t2 + 30 * MIN).size === 0
-        && previouslyBlockedPostIds(onlyMixed, t2 + MIN).size === 0
-        && !previouslyBlockedPostIds([...one, e({ postId: 'other', attemptedAtMs: t1, personaCode: 'P9', step: 'ENQUEUED', failedGates: [], blockCodes: [] })], t1 + MIN).has('other')
-        && previouslyBlockedPostIds(three, DPUB + THREAD_DEADLINE_MS + 1).size === 0)
-    }
-  }
-
-  // ── 첫 댓글 사람 순서 — 카드 활동 시간(`activeHours`)이 지금인 사람이 먼저 · 아무도 빼지 않는다 (2026-12-17 · 리듬 3판 S4) ──
-  {
-    const now = PUBLISHED_MS + 15 * MIN // 14:35 KST
-    const posts = [postAt(TARGET_ID, PUBLISHED_MS, '동네 산책')]
-    const codesOf = async (personas: readonly SourcePersona[]): Promise<string[]> => (await materializeTargets({
-      source: autoLaneTargetSource(sourceOf(posts, personas), now), limit: 5, nowMs: now, windowMs: RATIO_WINDOW_DAYS * 86_400_000,
-    })).targets.map((t) => t.target.facts.personaCode)
-    const plain = await codesOf(POOL.map((c) => persona(c)))
-    // 🔴 옛 순서의 1번을 밤 사람(20~24시)으로, 나머지는 낮 사람(9~18시)으로 둔다
-    const night = plain[0] ?? ''
-    const withHours = POOL.map((c) => ({ ...persona(c), activeHours: c === night ? [[20, 24]] as const : [[9, 18]] as const }))
-    const ordered = await codesOf(withHours)
-    check('🔴 카드 활동 시간 밖인 사람은 뒤로 간다 — 옛 1번이 활동 시간 밖이면 1번이 아니다 · 그래도 빠지지 않는다',
-      night !== '' && ordered[0] !== night && ordered.includes(night) && ordered.length === plain.length,
-      `옛 ${plain.join(',')} → ${ordered.join(',')}`)
-    const unknown = await codesOf(POOL.map((c) => ({ ...persona(c), activeHours: null })))
-    check('🟢 활동 시간을 모르는 사람(null)은 옛 순서 그대로', unknown.join(',') === plain.join(','), unknown.join(','))
-  }
-
   // ── 같은 Persona 의 다른 허용 role 은 별 조합 — planner feasible 단계에서 정확한 조합만 뺀다 ──
   {
     const posts = [postAt(TARGET_ID, PUBLISHED_MS, '동네 산책')]
@@ -1841,39 +1693,6 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
   check('🔴 첫 댓글 두 라운드가 outcomeLineOf 로 찍는다 · 추가 댓글 회차가 followupOutcomeLineOf 로 찍는다',
     loopLib.split('lines.push(outcomeLineOf(o))').length - 1 === 2
     && followLib.includes('for (const o of gen.outcomes) lines.push(followupOutcomeLineOf(o))'))
-}
-
-// ── 막힘 사유 한 줄 — 관문 [⑤:regenerate(…)] · 코드 · 개수 · 정책명만(2026-12-17 · 리듬 3판 S5) ──
-{
-  const SRC = ['오늘 동네를 한 바퀴 걸었어요. 바람이 선선했어요.']
-  const copy = checkCommentCandidate({ personaCode: 'P05', text: SRC[0]!, sourceTexts: SRC, knownNames: [] })
-  // 🔴 금지어는 이 파일에 쓰지 않는다 — 정본 목록에서 하나를 꺼낸다
-  const BANNED = BRAND_BANNED_WORDS[1]
-  const brand = checkCommentCandidate({ personaCode: 'P05', text: `${BANNED} 분들 힘내세요`, sourceTexts: SRC, knownNames: [] })
-  const notesOf = (gates: readonly { gate: string; outcome: string; detail: string }[]): string[] =>
-    gates.filter((g) => g.outcome !== 'pass').map(gateBlockNoteOf)
-  check('🔴 진짜 관문 사유가 줄에 실린다 — ① 연속 일치 · ⑤ 브랜드 금지어 개수(낱말 자체는 싣지 않는다)',
-    notesOf(copy.gates).includes('①:regenerate(20자 이상 연속 일치)')
-    && notesOf(brand.gates).includes('⑤:regenerate(브랜드 금지어 1)') && !notesOf(brand.gates).join(',').includes(BANNED),
-    `${notesOf(copy.gates).join(',')} | ${notesOf(brand.gates).join(',')}`)
-  check('🔴 ⑦ 사유 — 근거 없는 경험 종류 · 확인 범위 문구는 그대로',
-    gateBlockNoteOf({ gate: '⑦', outcome: 'regenerate', detail: '근거 없는 자기 경험 1건 (HEALTH)' }) === '⑦:regenerate(근거 없는 자기 경험 1건 (HEALTH))'
-    && gateBlockNoteOf({ gate: '⑦', outcome: 'notRun', detail: 'identity · 개인 No-Go 없음 — 가족 경유 진술 · 공통 금지만 확인' })
-      === '⑦:notRun(identity · 개인 No-Go 없음 — 가족 경유 진술 · 공통 금지만 확인)')
-  check('🔴 정책 낱말 밖 한글 · 따옴표 · 긴 detail 은 싣지 않는다 — (사유 모양 밖)',
-    gateBlockNoteOf({ gate: '⑤', outcome: 'regenerate', detail: '오늘 동네를 걸었어요' }) === '⑤:regenerate(사유 모양 밖)'
-    && gateBlockNoteOf({ gate: '③', outcome: 'review', detail: '"walk"' }) === '③:review(사유 모양 밖)'
-    && gateBlockNoteOf({ gate: '①', outcome: 'regenerate', detail: 'x'.repeat(121) }) === '①:regenerate(사유 모양 밖)')
-  check('🔴 ⑨ 는 갈래 이름만 — 걸린 낱말(출처 이름일 수 있다)은 0',
-    gateBlockNoteOf({ gate: '⑨', outcome: 'reject', detail: '출처 호칭 — 가나다카페' }) === '⑨:reject(출처 호칭)'
-    && gateBlockNoteOf({ gate: '⑨', outcome: 'reject', detail: '가나다카페' }) === '⑨:reject(사유 모양 밖)')
-  check('⑥ · ⑧ · 빈 detail 은 옛 모양(관문:결과) — 건수 · 원인 축은 러너 줄이 따로 붙인다',
-    gateBlockNoteOf({ gate: '⑥', outcome: 'regenerate', detail: '닉네임 혼입 1건 (회원 1 · Persona 호명 0)' }) === '⑥:regenerate'
-    && gateBlockNoteOf({ gate: '⑧', outcome: 'notRun', detail: '대조 발화 부족 — 표본 1 (최소 5)' }) === '⑧:notRun'
-    && gateBlockNoteOf({ gate: '②', outcome: 'review', detail: '' }) === '②:review')
-  const pipelineSrc = readFileSync('scripts/lib/persona-comment-pipeline.ts', 'utf-8')
-  check('🔴 적재 막힘 줄이 이 함수로 찍는다(만든 것 ≠ 연결된 것)',
-    pipelineSrc.includes(".filter((x) => x.outcome !== 'pass').map(gateBlockNoteOf)"))
 }
 
 console.log(`\n${fail === 0 ? '✅' : '🔴'} ${pass} pass · ${fail} fail`)

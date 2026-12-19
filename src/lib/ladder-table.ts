@@ -6,7 +6,7 @@
  *
  *    여기 적지 않는 숫자(원천이 따로 있다 — 다시 적으면 두 번째 원천이 된다):
  *      · 하루 편수            `profileOf(stage).dailyTarget` (scale-profile)
- *      · 글당 댓글 계획        `threadSizeOf(글 id, 원천 댓글 수)` (persona-thread-plan · 숫자는 persona-thread-target) — 통과선은 계획 달성률(Σ실제 ÷ Σ계획) ≥ `countRatio`
+ *      · 글당 댓글 계획        `threadSizeOf(원천 댓글 수)` (persona-thread-target) — 통과선은 계획 달성률(Σ실제 ÷ Σ계획) ≥ `countRatio`
  *      · 대화 마감            `THREAD_DEADLINE_MS` (persona-thread-target)
  *      · 첫 댓글 대기 상한     `FIRST_COMMENT_DELAY_MAX_MS` (persona-comment-auto-lane)
  *      · 감사 표본 비율        `auditTarget` (auto-ready-v2)

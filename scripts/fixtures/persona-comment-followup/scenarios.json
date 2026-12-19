@@ -22,8 +22,8 @@
       }
     },
     {
-      "name": "첫 댓글 직후 2분 → 최소 간격(5분) WAIT",
-      "nowMin": 12,
+      "name": "첫 댓글 직후 20분 → 시간차 WAIT",
+      "nowMin": 30,
       "post": {},
       "comments": [
         {
