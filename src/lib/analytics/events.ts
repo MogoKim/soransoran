@@ -19,7 +19,7 @@ import type { MagazineRecommendationSlot } from '@/content/magazine/graph/types'
 import type { MagazineRelationSurface, MagazineRelationType } from '@/lib/magazine-graph'
 
 /**
- * 1차 이벤트 6종 + 매거진 연관 글 이동 1종.
+ * 1차 이벤트 6종 + 매거진 연관 글 노출 · 이동 2종 + 글 상세 이어읽기 이동 1종.
  *
  * 깔때기: 진입(page_view) → 글쓰기 관문(write_login_prompt) → 인증 시작(write_auth_start)
  *        → 가입 완료(sign_up) → 글 복원(write_draft_restored) → 기여(post_publish · comment_publish)
@@ -89,6 +89,13 @@ export type SoranEventMap = {
    *    독자를 붙잡는지는 한 번의 클릭이 아니라 **연속 열람**이 말한다.
    */
   magazine_related_click: MagazineRelatedParams & { depth: MagazineReadDepth }
+  /**
+   * 글 상세 「같은 고민 이야기」에서 다음으로 넘어갔다 — 같은 허브의 글 · 허브 페이지 · 대표 매거진.
+   *
+   * 🔴 `hub` 는 허브의 태그 slug 다. hubs.ts 에 커밋된 닫힌 집합이고 이미 주소(/tag/slug)에 노출돼 있다.
+   *    어느 글을 눌렀는지(postId)는 싣지 않는다 — 허브가 사람을 붙잡는지가 질문이지 글 순위가 아니다.
+   */
+  next_read_click: { hub: string; kind: 'sibling' | 'hub' | 'magazine' }
 }
 
 export type SoranEventName = keyof SoranEventMap

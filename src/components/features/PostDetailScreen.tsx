@@ -3,7 +3,7 @@ import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
 import CommentSection from '@/components/features/CommentSection'
 import DeleteButton from '@/components/features/DeleteButton'
-import NextToRead from '@/components/features/NextToRead'
+import NextToRead, { type NextToReadHub } from '@/components/features/NextToRead'
 import { getPostLikeState } from '@/lib/queries/post-like'
 import { getPostScrapState } from '@/lib/queries/post-scrap'
 import { getLikedCommentIds } from '@/lib/queries/comment-like'
@@ -19,7 +19,11 @@ import { isSignupFunnelTracking } from '@/lib/signup-funnel-tracking'
 import { SIGNUP_RETURN_ANCHORS } from '@/lib/signup-return'
 import { MENU_BOARDS, SHOW_TAGS, type BoardMeta } from '@/lib/board-registry'
 import { formatRelativeTime } from '@/lib/date'
-import { getRecentDiscoveryPosts, type getPostDetail } from '@/lib/queries/posts'
+import { getBlockedUserIds, getRecentDiscoveryPosts, type getPostDetail } from '@/lib/queries/posts'
+import { getHubSiblings } from '@/lib/queries/tags'
+import { prisma } from '@/lib/prisma'
+import { hubOfTags } from '@/content/hubs'
+import { getMagazineArticleBySlug } from '@/lib/magazine'
 import { displayName } from '@/lib/display-name'
 import PostBody from '@/components/features/PostBody'
 import { SCROLL_START_MARK } from '@/lib/comment-compose-bar'
@@ -29,6 +33,32 @@ import { displayPostCounts } from '@/lib/display-counts'
 import { tagHref } from '@/lib/list-query'
 
 export type PostDetail = NonNullable<Awaited<ReturnType<typeof getPostDetail>>>
+
+/**
+ * 이어읽기 — 글이 허브 태그를 달고 있으면 같은 허브의 형제, 아니면(또는 형제 0편) 최신 글.
+ * 🔴 태그를 끈 판(SHOW_TAGS)이면 허브도 없다 — 허브 페이지가 404 라 「이 주제 전체 보기」가 죽은 링크가 된다.
+ * 🔴 최신 글 쪽은 현재 글이 섞여 있을 수 있어 넉넉히(6) 받아 NextToRead 가 걸러낸다.
+ */
+async function loadNextToRead(post: PostDetail['post']): Promise<{ posts: Awaited<ReturnType<typeof getRecentDiscoveryPosts>>; hub?: NextToReadHub }> {
+  const hub = SHOW_TAGS ? hubOfTags(post.tags.map(({ tag }) => tag.slug)) : null
+  if (hub) {
+    const siblings = await getHubSiblings(prisma, { currentPostId: post.id, tagSlugs: [hub.tagSlug], blockedIds: await getBlockedUserIds() })
+    if (siblings.length > 0) {
+      // 대표 매거진은 공개 글일 때만 — 예약 · 내린 글을 가리키면 누른 사람이 404 를 본다
+      const magazine = hub.magazineSlug ? getMagazineArticleBySlug(hub.magazineSlug) : undefined
+      return {
+        posts: siblings,
+        hub: {
+          tagSlug: hub.tagSlug,
+          title: hub.title,
+          href: tagHref(hub.tagSlug),
+          ...(magazine ? { magazine: { title: magazine.title, href: `/magazine/${magazine.slug}` } } : {}),
+        },
+      }
+    }
+  }
+  return { posts: await getRecentDiscoveryPosts(6) }
+}
 
 /**
  * 상단 메뉴에서 켤 방 — 글이 사는 게시판. 그 게시판이 메뉴에 없으면(전환 뒤 옛 게시판 글) 모아보기(전체글)를 켠다.
@@ -51,10 +81,9 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
   const session = await getRequestSession()
   // 회원가입 전환 — 수집 gate 가 열리고 로그인되지 않은 방문일 때만 tracker 와 감지 지점을 그린다.
   const tracking = await isSignupFunnelTracking()
-  // 현재 글이 pool 에 섞여 있을 수 있어 넉넉히 받아 NextToRead 가 걸러낸다.
   // 공감 상태는 getPostDetail 을 넓히지 않고 따로 읽는다 — 그 select 는 목록과 함께 쓴다.
-  const [nextPosts, likeState, isScrapped, likedCommentIds] = await Promise.all([
-    getRecentDiscoveryPosts(6),
+  const [nextToRead, likeState, isScrapped, likedCommentIds] = await Promise.all([
+    loadNextToRead(post),
     getPostLikeState(post.id, session?.user?.id),
     getPostScrapState(post.id, session?.user?.id),
     // 댓글 수와 무관하게 한 번만 묻는다. 비로그인이면 DB 를 두드리지 않는다.
@@ -180,7 +209,7 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
             afterComments={tracking ? <SignupFunnelCommentsEnd /> : undefined}
           />
 
-          <NextToRead posts={nextPosts} currentPostId={post.id} />
+          <NextToRead posts={nextToRead.posts} currentPostId={post.id} hub={nextToRead.hub} />
 
           <WriteCta boardSlug={board.slug} />
         </main>
