@@ -1,10 +1,9 @@
 /**
  * **그 글 원천의 댓글 수 판독** — 🔴 순수 함수와 조회 모양 상수뿐. DB · 시계 · 네트워크 0 (2026-12-11 리듬 P1 · 옛 `persona-thread-hot`)
  *
- * 글당 Persona 댓글 수는 실제 최종 댓글 수 분포에서 뽑은 값이다(`threadSizeOf` · `persona-thread-plan`). 크기는 원천 수의 크기를 따르지 않는다 —
- * 원천 수를 모르는 글만 1 이다. 이 파일은 "원천에서 몇 개 달렸나" 하나만 읽는다.
+ * 글당 Persona 댓글 수는 그 글 원천의 댓글 수다(`threadSizeOf` · `persona-thread-target`). 이 파일은 "원천에서 몇 개 달렸나" 하나만 읽는다.
  * 값은 큐 행에 **적재 때 이미 저장된** 원문 증거(`gateResults.sourceEvidence` · `source-slot-release` 의 `parseEvidence` 가 검증)다 —
- * 새 칸을 더하지 않는다. 원천 상대 위치(`commentsPct`) 문턱은 두지 않는다.
+ * 새 칸을 더하지 않는다. 옛 판의 「뜨거운 글」(원천 상대 위치 `commentsPct` 문턱)은 지웠다 — 원천 수를 그대로 쓰면 뜨거운 글이 저절로 길다.
  *
  * 🔴 **고객 번들에 들어가지 않는 파일이다.** 원천 판독기(`source-slot-release`)가 `node:crypto` 를 쓰므로
  *    고객·운영 화면이 읽는 숫자 파일(`persona-thread-target` · import 0)에 두지 않았다.
@@ -29,7 +28,7 @@ export const threadSourceQueueWhereOf = (postIds: readonly string[]) => ({ creat
  *    · 반복 관측(`observations[].comments`) 중 null 이 아닌 값의 최댓값
  *    · 없으면 목록 회차 관측(`response.comments`)
  *    · 둘 다 null(관측 실패 · `sourceCommentCountRead=false`) · 증거 없음 · 손상된 기록 → null
- *    🔴 조회수(`views`)나 상대 위치(`commentsPct`)로 대신하지 않는다 — 이 판독은 원천 댓글 수만 본다.
+ *    🔴 조회수(`views`)나 상대 위치(`commentsPct`)로 대신하지 않는다 — 크기는 원천 댓글 수만 본다.
  */
 export function sourceCommentCountOf(gateResults: unknown): number | null {
   const read = readSourceEvidence(gateResults)

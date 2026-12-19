@@ -57,7 +57,7 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
 | 3 | 모든 글을 상한으로 채우지 않음 | 수량은 **글의 대화 계획**이 정한다(`src/lib/persona-thread-plan.ts` — 글 id 와 공개 시각의 목표 평균으로 크기를 뽑는다). 자리마다 종류(글에 답 · 글쓴이 답글 · 다른 사람 답글) · 모양 · 간격이 정해진다(길이는 꼴이 정한다 — §4-2). 한 댓글에는 답이 하나만 달린다 |
 | 4 | 글쓴이 아닌 사람 두 번까지 · 글쓴이 제한 답글 | 글쓴이 아닌 Persona 는 그 글에 2회까지(`PERSONA_OTHER_TURNS_PER_POST_MAX`) — 두 번째는 자기 댓글에 달린 답에 답글로만. 글쓴이는 최상위 댓글 0, 서로 다른 유효 대상에 답글로 최대 3회. 정규화 일치 / bigram Jaccard ≥0.5 / 같은 도입 6자 |
 | 5 | 실회원 대화(2026-12-12 · C-1 · C-2) | 실회원 글에도 같은 엔진이 잇는다(작성자 유형 정본 `judgePostAuthor` — 외부 원문 · 운영자 · 작성자 불명 글만 뺀다 · 실회원 글에는 글쓴이 자리 없음) · 글쓴 회원이 차단한 Persona 는 그 글에 서지 않음(`authorBlockedOf`) · Persona 에게 온 말(부모가 Persona 댓글인 실회원·비회원 댓글)에는 말을 들은 그 Persona 가 답한다(`peopleSeatsOf`) · 글에 바로 단 말에는 글쓴 Persona 가 답한다(2026-12-16 · 글쓴이 횟수 상한 안 · 다른 Persona 로 바꾸지 않음 · 실회원 글에는 없음) · 마감은 그 댓글 시각에서 8시간 · 실회원끼리 이어진 답글에는 끼지 않음 · 그 회원이 차단한 Persona 는 답하지 않음(`readMemberBlockedPersonas`) · 정체를 묻는 말에는 답하지 않음(프롬프트 `IDENTITY_QUESTION_LINE`) · 실회원 댓글 수로 추가를 줄이거나 끊지 않음 · 답할 자리가 선 글이 회차 순서 먼저 |
-| 6 | 시간차 · 마감 | 계획 자리의 목표 시각(`slotTimesOf` · 실제 시차 × KST 시계)과 직전 Persona 댓글 + 최소 5분 가운데 늦은 쪽(`slotDueAtMs`) · 발행 재검사도 같은 식 · 한 회차 한 글 1건 · 회차 전체는 profile `runMax` · 같은 회차 같은 Persona 한 글 · 대화 마감(공개 뒤 8시간 · `THREAD_DEADLINE_MS`) 뒤 계획의 새 자리 0 · 실사용자에게 답할 자리는 그 댓글 시각에서 8시간 |
+| 6 | 시간차 · 마감 | 직전 Persona 댓글에서 계획이 정한 간격(마감에서 역산 · 큰 대화일수록 짧다 · 최소 10분) · 발행 재검사는 최소 10분 · 한 회차 한 글 1건 · 회차 전체는 profile `runMax` · 같은 회차 같은 Persona 한 글 · 대화 마감(공개 뒤 8시간 · `THREAD_DEADLINE_MS`) 뒤 계획의 새 자리 0 · 실사용자에게 답할 자리는 그 댓글 시각에서 8시간 |
 | 7 | 한 후보의 실패가 글을 멈추지 않음 | 계획이 정한 자리가 지금 설 수 없으면 새 사람이 대신한다 — 글에 새 댓글 → 남의 댓글에 답글(`pickFollowupSeat`). 글쓴이 자리는 계획이 준 자리에서 글쓴이만 선다 |
 | 8 | 글당 Persona 구조 상한 · 사슬 최대 6 | `PERSONA_COMMENTS_PER_POST_MAX` · `PERSONA_REPLY_CHAIN_MAX` · 트랜잭션 `recheckBeforePublish` 도 그대로 본다 |
 | 9 | 비용 · 상한 · kill switch · 멱등 · 복구 | §3 · §4 |
@@ -120,10 +120,10 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
 
 ## 4-2. 대화 계획 (2026-11-18)
 
-- 계획은 `threadPlanOf(글 id, 원천 댓글 수, 공개 시각)` 하나가 정한다. 저장하지 않는다 — 같은 글은 언제 다시 세워도 같은 계획이다.
-  크기(`threadSizeOf` · §4-3) · 자리 종류 셋 · 모양 다섯(한마디 · 공감 · 되묻기 · 경험으로 답 · 부드러운 다른 의견 —
-  다른 의견은 글에 답 · 답글 자리만, 2026-12-05 댓글 ②) · 자리마다의 시각(`slotTimesOf` · §4-3).
-  숫자는 `persona-thread-target` 한 곳에 있다(크기 분포 · 계획 최대 · 지연 곡선 · 밤 시계 · 마감 · 최소 간격 · 러너 틱).
+- 계획은 `threadPlanOf(글 id, 원천 댓글 수)` 하나가 정한다. 저장하지 않는다 — 같은 글은 언제 다시 세워도 같은 계획이다.
+  크기(2026-12-11 리듬 P1 부터 원천 댓글 수 그대로 · §4-3) · 자리 종류 셋 · 모양 다섯(한마디 · 공감 · 되묻기 · 경험으로 답 · 부드러운 다른 의견 —
+  다른 의견은 글에 답 · 답글 자리만, 2026-12-05 댓글 ②) · 간격(마감에서 역산).
+  2026-11-19 부터 숫자는 `persona-thread-target` 의 목표 평균과 마감 둘이다.
 - 🔴 모양은 자리 종류가 허용하는 것 안에서 실제 몫(`REAL_REACTION_SHARE` · 참고 댓글 879건 실측)으로 뽑는다. 첫 "글에 답"을 경험으로 몰지 않는다.
   첫 댓글 planner 는 다른 의견을 뺀 넷(`COMMENT_REACTION_ROLES`)에서 같은 몫을 쓴다 — 쓴 수 ÷ 몫이 가장 작은 역할부터, 몫 없는 역할은 맨 뒤.
   추가 댓글 자리 · 도장은 다른 의견까지(`FOLLOWUP_REACTION_ROLES`) 받는다. 못 서면 넘어가는 대체 순서에는 다른 의견이 없다.
@@ -151,18 +151,12 @@ launchd 회차(followupEligibleFor: scheduled — 정기 · 사건 깨움 · 복
 
 ## 4-3. 목표 평균 하나 · 대화 마감 · 상한 계산식 (2026-11-19 밤 1)
 
-- 🔴 크기(2026-12-17 리듬 재설계) = `threadSizeOf(글 id, 원천 댓글 수)` = 글 id 로 크기 분포(`THREAD_SIZE_SHARE` · 출처 목록 관측
-  5,715편 · 평균 약 5.3)에서 뽑은 값(1~12 · 계획 최대 `THREAD_PLAN_MAX`). 크기는 원천 수의 크기를 따르지 않는다 — 실제 최종 분포를 따른다.
-  원천 수를 모르는 글만 1 이다(값이 깨졌어도 1 · 첫 댓글만). 실회원 글은 3.
-  구조 상한 20(`THREAD_SIZE_CAP` = `PERSONA_COMMENTS_PER_POST_MAX`)은 계획 최대와 다르다 — 사람 자리 · 대화 감사 `FOLLOWUP_OVER_TOTAL` ·
-  사람이 승인한 발행 · 운영자 수동 레인이 쓰는 한 글의 Persona 댓글 상한이다.
+- 🔴 2026-12-11 리듬 P1 로 바뀌었다 — 목표 평균 줄(`THREAD_TARGETS`)과 뜨거운 글 칸은 지웠다. 크기 = `min(20, round(원천 댓글 수 × k))`,
+  k = 1(`THREAD_SOURCE_K`) · 상한 20(`THREAD_SIZE_CAP` = `PERSONA_COMMENTS_PER_POST_MAX`) · 원천 수를 모르면 1(첫 댓글만).
   원천 댓글 수는 그 글을 낸 원글 큐 행의 원천 증거에서 `sourceCommentCountOf`(`persona-thread-source`) 하나로 읽는다 —
-  추가 댓글 러너 · 발행 트랜잭션 · 단계 증거가 같은 조회 · 같은 판독이다.
-- 🔴 시각(`slotTimesOf`) — 지연 곡선(`THREAD_LAG_CURVE` · 첫 30분에 30% · 2시간에 65% · 8시간에 100%)에 KST 시계를 곱한다.
-  01~05시는 활동 0.1 로 센다(`activityRateAt` — 새벽 글은 아침에 이어진다). 자리 시각은 공개 시각부터 [공개, 공개 + 8시간 − 러너 틱 둘] 안이고
-  오름차순이다. 자리가 설 수 있는 가장 이른 시각은 `slotDueAtMs` = max(자리 시각, 앞 Persona 댓글 + 최소 간격 5분) —
-  생성 판정 · 발행 재확인 · 운영자 예약이 같은 함수를 쓴다. 대화 마감(`THREAD_DEADLINE_MS` 8시간)이 지난 글에는 새 자리를 열지 않는다
-  (생성 · 발행 트랜잭션 · 시도 기억 창이 같은 값).
+  추가 댓글 러너 · 발행 트랜잭션 · 단계 증거가 같은 조회 · 같은 판독이다. 대화 마감(`THREAD_DEADLINE_MS`)은 그대로다.
+- 간격은 마감에서 자리마다 러너 틱 하나를 떼고 크기로 나눈 평균을 0.5~1.5배로 흩는다(합 유지). 가장 긴 계획도 마감 안에 끝난다.
+  마감이 지난 글에는 새 자리를 열지 않는다(생성 · 발행 트랜잭션 · 시도 기억 창이 같은 값).
 - 상한은 `deriveCommentScale`(`src/lib/followup-profile-derive.ts`)이 하루 편수 · 글당 목표 평균 · Persona 수(조용한 Persona 는 절반)로 계산한다:
   Persona 하루/주 · 추가 댓글 하루 건수 · 회차 · Persona 하루(= Persona 하루 상한) · 하루 USD(실측 단가 · 적재율이 있을 때).
   운영 DB `Persona.dailyCap/weeklyCap` 은 `scripts/persona-comment-cap-apply.mts` 로, 호스트 profile 은 승인 파일로 그 값을 옮겨 적는다.

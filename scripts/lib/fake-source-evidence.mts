@@ -35,7 +35,7 @@ export function fakeSourceEvidence(at: Date, opts: {
    *    게시 시각은 목록보다 앞이어야 한다(부르는 쪽이 지킨다 — 어기면 판정이 POSTED_AFTER_CAPTURE 로 막는다).
    */
   capturedAt?: Date
-  /** 🔴 목록 관측 댓글 수 — 원천 판독(모름이면 대화 크기 1)을 시험할 때 준다(기본 8 · `null` 이면 모름) */
+  /** 🔴 목록 관측 댓글 수 — 대화 크기(원천 × k)를 시험할 때만 준다(기본 8 · `null` 이면 모름) */
   responseComments?: number | null
 } = {}): SourceEvidenceRecord {
   const ageH = opts.ageH ?? 4.9

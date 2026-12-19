@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 대화 계획의 크기 · 시각(리듬 3판 S2 · S3) **변이 시험** — 막는 줄 하나를 바꾸면 `persona-thread-source-check` 가 반드시 FAIL 해야 한다
+ * 글당 댓글 수 = 원천 댓글 수(리듬 P1) **변이 시험** — 막는 줄 하나를 바꾸면 `persona-thread-source-check` 가 반드시 FAIL 해야 한다
  * (옛 `persona-thread-hot-mutation` 자리)
  *
  *   npx tsx scripts/persona-thread-source-mutation.mts
@@ -24,48 +24,31 @@ const ENV: Record<Mod, string> = { target: 'THREAD_TARGET_MODULE', plan: 'THREAD
 
 type Mutation = { name: string; mod: Mod; from: string; to: string }
 const MUTATIONS: Mutation[] = [
-  // ── 숫자 ──
-  { name: '🔴 계획 최대를 올린다(12 → 20)', mod: 'target', from: 'export const THREAD_PLAN_MAX = 12\n', to: 'export const THREAD_PLAN_MAX = 20\n' },
-  { name: '🔴 구조 상한을 계획 최대로 내린다(20 → 12)', mod: 'target', from: 'export const THREAD_SIZE_CAP = 20\n', to: 'export const THREAD_SIZE_CAP = 12\n' },
-  { name: '🔴 분포 표의 몫을 손으로 옮긴다(12개 0.14 → 0.04 · 1개 0.17 → 0.27)', mod: 'target',
-    from: '[1, 0.17], [2, 0.14]', to: '[1, 0.27], [2, 0.14]' },
-  { name: '🔴 시계를 끈다(새벽 0.1 → 1)', mod: 'target', from: 'export const THREAD_NIGHT_ACTIVITY = 0.1\n', to: 'export const THREAD_NIGHT_ACTIVITY = 1\n' },
-  { name: '🔴 시차 곡선을 늦춘다(2시간 0.65 → 0.45)', mod: 'target', from: '[2 * HOUR, 0.65]', to: '[2 * HOUR, 0.45]' },
-  { name: '🔴 최소 간격을 되돌린다(5분 → 10분)', mod: 'target', from: 'export const PLAN_MIN_GAP_MS = 5 * MIN\n', to: 'export const PLAN_MIN_GAP_MS = 10 * MIN\n' },
+  // ── 숫자 · 크기 식 ──
+  { name: '🔴 배율을 바꾼다(K 1 → 0.7 · Codex 결정 없이)', mod: 'target', from: 'export const THREAD_SOURCE_K = 1\n', to: 'export const THREAD_SOURCE_K = 0.7\n' },
+  { name: '🔴 상한을 올린다(20 → 24)', mod: 'target', from: 'export const THREAD_SIZE_CAP = 20\n', to: 'export const THREAD_SIZE_CAP = 24\n' },
+  { name: '🔴 상한에서 자르지 않는다(원천 42 → 42)', mod: 'target',
+    from: 'return Math.max(1, Math.min(THREAD_SIZE_CAP, Math.round(sourceComments * THREAD_SOURCE_K)))',
+    to: 'return Math.max(1, Math.round(sourceComments * THREAD_SOURCE_K))' },
+  { name: '🔴 첫 댓글 1 보장을 뺀다(원천 0 → 0)', mod: 'target',
+    from: 'return Math.max(1, Math.min(THREAD_SIZE_CAP, Math.round(sourceComments * THREAD_SOURCE_K)))',
+    to: 'return Math.min(THREAD_SIZE_CAP, Math.round(sourceComments * THREAD_SOURCE_K))' },
+  { name: '🔴 원천 수 모름을 옛 평균으로 지어낸다(null → 6)', mod: 'target',
+    from: '|| sourceComments < 0) return 1\n', to: '|| sourceComments < 0) return 6\n' },
   // ── 실회원 글 크기(2026-12-16 · C-2) ──
   { name: '🔴 실회원 글 크기를 바꾼다(3 → 5)', mod: 'target', from: 'export const MEMBER_POST_THREAD_SIZE = 3\n', to: 'export const MEMBER_POST_THREAD_SIZE = 5\n' },
+  { name: '🔴 크기 식이 실회원 표지를 안 본다(→ 1)', mod: 'target',
+    from: '  if (sourceComments === MEMBER_POST_SOURCE) return MEMBER_POST_THREAD_SIZE\n', to: '' },
   { name: '🔴 실회원 글에 표지를 안 붙인다(원천 수 그대로)', mod: 'target',
     from: "  return authorKind === 'member' ? MEMBER_POST_SOURCE : sourceComments\n", to: '  return sourceComments\n' },
   { name: '🔴 운영자 이름 글도 실회원 크기로 센다', mod: 'target',
     from: "  return authorKind === 'member' ? MEMBER_POST_SOURCE : sourceComments\n",
     to: "  return authorKind === 'member' || authorKind === 'operator' ? MEMBER_POST_SOURCE : sourceComments\n" },
-  // ── 크기 함수 ──
-  { name: '🔴 원천 수를 하한으로 다시 넣는다(max(s, 뽑기))', mod: 'plan',
-    from: "  return pick(SIZE_CDF, unitOf('plan-size', postId))\n",
-    to: "  return Math.min(12, Math.max(1, Math.round(sourceComments), pick(SIZE_CDF, unitOf('plan-size', postId))))\n" },
-  { name: '🔴 원천 수를 상한으로 쓴다(min(s, 뽑기))', mod: 'plan',
-    from: "  return pick(SIZE_CDF, unitOf('plan-size', postId))\n",
-    to: "  return Math.max(1, Math.min(Math.round(sourceComments), pick(SIZE_CDF, unitOf('plan-size', postId))))\n" },
-  { name: '🔴 옛 판 부활 — 원천 수 그대로(분포에서 뽑지 않는다)', mod: 'plan',
-    from: "  return pick(SIZE_CDF, unitOf('plan-size', postId))\n", to: '  return Math.min(12, Math.max(1, Math.round(sourceComments)))\n' },
-  { name: '🔴 원천 수 모름을 지어낸다(null → 6)', mod: 'plan',
-    from: '|| sourceComments < 0) return 1\n', to: '|| sourceComments < 0) return 6\n' },
-  { name: '🔴 크기 함수가 실회원 표지를 안 본다(→ 1)', mod: 'plan',
-    from: '  if (sourceComments === MEMBER_POST_SOURCE) return MEMBER_POST_THREAD_SIZE\n', to: '' },
-  { name: '🔴 크기 씨앗이 글 id 가 아니다(모든 글이 같은 크기)', mod: 'plan',
-    from: "unitOf('plan-size', postId)", to: "unitOf('plan-size', 'same')" },
-  // ── 계획 · 시각 ──
-  { name: '🔴 계획이 크기 함수를 안 쓴다(원천 수 그대로)', mod: 'plan',
-    from: '  const size = threadSizeOf(postId, sourceComments)\n',
-    to: '  const size = sourceComments === null || sourceComments < 0 ? 1 : Math.min(12, Math.max(1, Math.round(sourceComments)))\n' },
-  { name: '🔴 시계를 거스르지 않는다(활동 시간을 벽시계로 그대로 쓴다)', mod: 'plan',
-    from: 'Math.floor(wallClockAfter(startMs, lagOfShare(', to: 'Math.floor(startMs + (lagOfShare(' },
-  { name: '🔴 창 끝을 마감 그대로(틱 2개를 남기지 않는다)', mod: 'plan',
-    from: 'const endMs = startMs + THREAD_DEADLINE_MS - 2 * PLAN_RUNNER_TICK_MS', to: 'const endMs = startMs + THREAD_DEADLINE_MS + 2 * PLAN_RUNNER_TICK_MS' },
-  { name: '🔴 자리 시각을 정렬하지 않는다(순번과 시각이 엇갈린다)', mod: 'plan', from: '    .sort((a, b) => a - b)\n', to: '\n' },
-  { name: '🔴 KST 가 아니라 UTC 시로 시계를 본다', mod: 'plan', from: 'const KST_OFFSET_MS = 9 * HOUR_MS', to: 'const KST_OFFSET_MS = 0 * HOUR_MS' },
-  { name: '🔴 다음 자리 시각이 최소 간격을 안 본다', mod: 'plan',
-    from: 'return Math.max(slotAtMs, lastPersonaMs + PLAN_MIN_GAP_MS)', to: 'return slotAtMs' },
+  // ── 계획 ──
+  { name: '🔴 계획이 크기 식을 안 쓴다(원천 + 1)', mod: 'plan',
+    from: '  const size = threadSizeOf(sourceComments)\n', to: '  const size = threadSizeOf(sourceComments === null ? null : sourceComments + 1)\n' },
+  { name: '🔴 크기를 글 id 씨앗에 섞는다(옛 추첨 부활)', mod: 'plan',
+    from: '  const size = threadSizeOf(sourceComments)\n', to: "  const size = Math.max(1, threadSizeOf(sourceComments) - (unitOf('plan-size', postId) < 0.5 ? 1 : 0))\n" },
   // ── 판독 ──
   { name: '🔴 반복 관측을 안 본다(목록 관측만)', mod: 'source', from: '  if (seen.length > 0) return Math.max(...seen)\n', to: '' },
   { name: '🔴 반복 관측 최솟값을 쓴다', mod: 'source', from: '  if (seen.length > 0) return Math.max(...seen)\n', to: '  if (seen.length > 0) return Math.min(...seen)\n' },
