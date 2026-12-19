@@ -20,6 +20,7 @@ import type { VoiceReferenceBundle } from '../../src/lib/persona-voice-reference
 import { countCapUsage, type PersonaCapState } from '../../src/lib/persona-cap-usage'
 import { loadMemberNames, loadPersonaDisplayNames } from './persona-name-collision-sets.mjs'
 import { readMemberBlockedPersonas } from '../../src/lib/persona-member-block'
+import { activeHoursOf } from '../../src/lib/persona-activity-rhythm'
 
 export function makeDbTargetSource(args: {
   prisma: PrismaClient
@@ -100,6 +101,8 @@ export function makeDbTargetSource(args: {
           code: true, status: true, identity: true, voiceCore: true, voiceVariations: true,
           ageBand: true, region: true, lifeStage: true, noGoTopics: true, noGoExpressions: true,
           forbiddenReactionRoles: true,
+          // 🔴 카드 활동 시간 — 첫 댓글 사람 순서(활동 시간인 사람 먼저)에만 쓴다
+          activityRhythm: true,
           // 🔴 실회원 판별 정본에 **두 값 다** 필요하다. 하나라도 빠지면 unknown 으로 막힌다
           user: { select: { providerId: true, _count: { select: { accounts: true } } } },
           comments: { where: { isDeleted: false }, select: { id: true, content: true, createdAt: true } },
@@ -137,6 +140,7 @@ export function makeDbTargetSource(args: {
         comments: p.comments.map((c) => ({ content: c.content, createdAtMs: c.createdAt.getTime() })),
         recentRoles: roleOf === null ? null
           : roleHistoryOf({ comments: p.comments.map((c) => ({ id: c.id, at: c.createdAt })), roleOf, now }),
+        activeHours: activeHoursOf(p.activityRhythm),
       }))
     },
 

@@ -6,7 +6,7 @@
  *
  * 🔴 운영 레인 소유다(파일 이름에 persona- 접두사를 쓰지 않는다 — 그 접두사는 D100 레인 규칙 · 가드의 대상이다).
  * 🔴 D100 쪽에서 가져오는 것은 순수 값 · 함수 셋뿐이다 — 글 명단(`AUTHOR_ROSTER` · O8) · 첫 댓글 지연(`firstCommentDelayMs` · S3) ·
- *    다음 줄 간격(`gapsOf` · S3). 셋 다 DB · 시계가 없다. 그 밖의 D100 모듈은 import 하지 않는다(operator-schedule-check 가 import 목록을 못박는다).
+ *    다음 줄 시각(`slotTimesOf` · `slotDueAtMs` · S3). 모두 DB · 시계가 없다. 그 밖의 D100 모듈은 import 하지 않는다(operator-schedule-check 가 import 목록을 못박는다).
  * 🔴 `post-html`(server-only)을 부르므로 서버 전용이다. 클라이언트 컴포넌트는 `import type` 만 쓴다 — 값은 서버가 props 로 넘긴다.
  * 🔴 시각은 부르는 쪽이 `nowMs` 로 넘긴다. 같은 입력 · 같은 씨앗 · 같은 nowMs 면 언제나 같은 결과다(S1).
  */
@@ -20,7 +20,7 @@ import { judgePersonaVoiceSpeaker } from './operator-persona-voice'
 import { judgeOperatorTitle } from './operator-writer'
 import { AUTHOR_ROSTER } from './persona-cohort'
 import { firstCommentDelayMs } from './persona-comment-auto-lane'
-import { gapsOf } from './persona-thread-plan'
+import { slotDueAtMs, slotTimesOf } from './persona-thread-plan'
 import { checkPostContent } from './post-guard-check'
 import { hasPostPhoto, isHtmlContent, postContentToText, sanitizePostHtml } from './post-html'
 import { MAX_POST_CONTENT_LENGTH, MIN_POST_CONTENT_LENGTH, POST_CONTENT_TOO_LONG, POST_CONTENT_TOO_SHORT } from './post-policy'
@@ -560,17 +560,19 @@ export function pickPublishAt(seed: string, window: { startMs: number; endMs: nu
 
 /**
  * 대본 줄마다 예정 시각.
- * 🔴 S3 — 첫 줄 = 글 시각 + `firstCommentDelayMs`(자동 첫 댓글 3~9분) · 다음 줄 = 앞 줄 + `gapsOf`(자동 추가 댓글 간격).
- *    새 간격 규칙을 만들지 않는다. 글 id 자리에 씨앗을 넣는다 — 같은 씨앗이면 같은 시각(S1).
- *    간격이 0 보다 크므로 줄 순서 = 시각 순서이고, 답글(앞 줄만 가리킴)은 언제나 원댓글 뒤다.
+ * 🔴 S3 — 첫 줄 = 글 시각 + `firstCommentDelayMs`(자동 첫 댓글 3~9분) · 다음 줄 = `slotDueAtMs(자리 목표 시각, 앞 줄)` —
+ *    자리 목표 시각은 자동 추가 댓글과 같은 함수(`slotTimesOf` · 실제 시차 곡선 × 시계)이고, 앞 줄에서 최소 간격을 띄우는 식도 같다.
+ *    새 시각 규칙을 만들지 않는다. 글 id 자리에 씨앗을 넣는다 — 같은 씨앗이면 같은 시각(S1).
+ *    앞 줄 + 최소 간격 이상이므로 줄 순서 = 시각 순서이고, 답글(앞 줄만 가리킴)은 언제나 원댓글 뒤다.
+ *    🔴 이미 저장된 예약 시각은 다시 계산하지 않는다(S1) — 새 예약부터 이 시각이다.
  */
 export function planTimes(seed: string, publishAt: Date, script: readonly ScriptLineInput[]): Date[] {
   if (script.length === 0) return []
-  const gaps = script.length >= 2 ? gapsOf(seed, script.length) : []
+  const slots = slotTimesOf(seed, script.length - 1, publishAt.getTime())
   const out: Date[] = []
   let t = publishAt.getTime() + firstCommentDelayMs(seed)
   for (let i = 0; i < script.length; i++) {
-    if (i > 0) t += gaps[i - 1]!
+    if (i > 0) t = slotDueAtMs(slots[i - 1]!, t)
     out.push(new Date(t))
   }
   return out

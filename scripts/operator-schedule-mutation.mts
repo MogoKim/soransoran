@@ -57,10 +57,12 @@ const MUTATIONS: Mutation[] = [
   { id: 'S1b', name: '글쓴이를 후보 순서대로', from: '.sort((a, b) => a.late - b.late || a.u - b.u)', to: '.sort((a, b) => a.late - b.late)' },
   { id: 'S1c', name: '댓글러 흩기가 씨앗을 안 봄', from: "unitOf('sched-commenter', seed, p.personaId)", to: "unitOf('sched-commenter', p.personaId)" },
   { id: 'S1d', name: '글 시각이 씨앗을 안 봄', from: "unitOf('sched-publish', seed)", to: "unitOf('sched-publish')" },
-  { id: 'S1e', name: '간격 씨앗을 고정 문자열로', from: 'gapsOf(seed, script.length)', to: "gapsOf('fixed', script.length)" },
+  { id: 'S1e', name: '자리 시각 씨앗을 고정 문자열로', from: 'slotTimesOf(seed, script.length - 1, publishAt.getTime())', to: "slotTimesOf('fixed', script.length - 1, publishAt.getTime())" },
   // S3 — 자동 댓글과 같은 함수
   { id: 'S3a', name: '첫 줄 지연을 고정 5분으로', from: 'let t = publishAt.getTime() + firstCommentDelayMs(seed)', to: 'let t = publishAt.getTime() + 5 * 60_000' },
-  { id: 'S3b', name: '다음 줄 간격을 고정 10분으로', from: '    if (i > 0) t += gaps[i - 1]!', to: '    if (i > 0) t += 10 * 60_000' },
+  { id: 'S3b', name: '다음 줄 간격을 고정 10분으로', from: '    if (i > 0) t = slotDueAtMs(slots[i - 1]!, t)', to: '    if (i > 0) t += 10 * 60_000' },
+  { id: 'S3c', name: '🔴 다음 줄이 자동 댓글 자리 시각을 안 본다(앞 줄 + 최소 간격만)', from: '    if (i > 0) t = slotDueAtMs(slots[i - 1]!, t)', to: '    if (i > 0) t = slotDueAtMs(0, t)' },
+  { id: 'S3d', name: '🔴 다음 줄 시각을 글 시각이 아닌 첫 줄 시각에서 잰다', from: 'slotTimesOf(seed, script.length - 1, publishAt.getTime())', to: 'slotTimesOf(seed, script.length - 1, publishAt.getTime() + firstCommentDelayMs(seed))' },
   // 검사 지점(S2 의 같은 정본)
   { id: 'V1', name: '본문 정리(sanitize) 제거', from: '  const content = isHtmlContent(raw) ? sanitizePostHtml(raw) : raw', to: '  const content = raw' },
   { id: 'V2', name: '글 금지어 검사 제거', from: '  const guard = checkPostContent({ title, text })', to: '  const guard = null as ReturnType<typeof checkPostContent>' },
