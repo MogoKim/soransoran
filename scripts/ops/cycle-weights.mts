@@ -6,16 +6,12 @@
  *   바퀴의 재료가 그 사이에 쓰인 글이라서다. 카페 넷을 더한 하루 평균을 반올림해 그대로 weight 에 적는다(비율로 다듬지 않는다 · 판정 2 물음 1).
  * 대조: 같은 두 목록 사이 **최대 글 번호 차**(쪽 상한과 무관 · 다른 게시판 · 지운 글 포함)로 낸 몫을 나란히 놓는다.
  *   바퀴마다 두 몫의 차가 ±2%p 안인지 본다(판정 3 물음 2). 출처 B · C 는 번호에 다른 게시판이 섞여 번호 차가 크다.
- * 🔴 **14바퀴 자료부터는 14칸 전부 실측 · 13바퀴 자료는 23:50 · 01:00 두 칸이 추정이다.**
- *   자료에 23:50 목록(파일명 분 23:40~23:59)이 하나라도 있으면 14바퀴 자료다 — 목록마다 가장 가까운 바퀴(23:50 포함)로 바로 배정하고
- *   추정 분기는 타지 않는다(12-15 부터 · 23:50 목록이 자정 뒤 00:00~00:01 에 읽힌 카페도 가장 가까운 바퀴가 23:50 이다).
- *   🔴 13바퀴 시절과 14바퀴 시절이 섞인 기간을 한 번에 세지 않는다 — `--since` 를 14바퀴 첫날 뒤로 둔다.
- *   23:50 목록이 하나도 없는 자료(13바퀴 · 22:20 → 01:00 · 옛 자료 재현용)에서만 옛 추정을 탄다. 01:00 목록은 자정 전 글을
+ * 🔴 **23:50 · 01:00 두 칸은 추정이다.** 지금 자료는 13바퀴(22:20 → 01:00)라 23:50 목록이 없다. 01:00 목록은 자정 전 글을
  *   날짜만으로 보인다(「23시 구멍」). 그래서
  *     · 자정 뒤 글(00:00~01:00)은 01:00 목록의 정확 시각으로 센다
  *     · 22:20 목록 뒤 ~ 자정 전 글은 글 번호 차(22:20 최대 번호 → 자정 뒤 가장 작은 번호) × 그 카페의 「목록 수 ÷ 번호 차」 비율로 환산하고,
  *       그 구간을 시각 비율로 23:50 앞(→ 23:50 칸) · 뒤(→ 01:00 칸)로 나눈다
- *   그 경우에만 출력의 바퀴 칸에 `*` 와 추정 각주가 붙는다.
+ *   다시 뽑는 때는 14바퀴로 돈 자료가 사흘 모인 뒤 한 번이다(판정 3 물음 2 — 표 교체는 배포 사건이다).
  * 🔴 목록이 앞 목록 시각까지 닿지 못한 칸(⚑ — 쪽 상한)은 수가 잘려 평균에서 뺀다(판정 2 물음 1-3).
  *
  * 사용: npx tsx scripts/ops/cycle-weights.mts [--dir <목록 폴더>] [--since YYYYMMDD] [--json]
@@ -57,13 +53,8 @@ function readLists(): ListFile[] {
   return out.sort((a, b) => a.at.getTime() - b.at.getTime())
 }
 
-const lists = readLists()
-const LATE = 23 * 60 + 50
-const ymdOf = (d: Date): string => new Date(d.getTime() + KST_MS).toISOString().slice(0, 10).replaceAll('-', '')
-/** 14바퀴 자료인가 — 세는 기간(since 뒤)에 23:50 목록(파일명 분 23:40~23:59)이 하나라도 있다 */
-const FOURTEEN = lists.some((l) => ymdOf(l.at) >= SINCE && kstMinute(l.at) >= LATE - 10 && kstMinute(l.at) < DAY_MIN)
-/** 목록을 읽은 시각에 가장 가까운 바퀴 — 13바퀴 자료에는 23:50 목록이 없으므로 23:50 은 고르지 않는다 */
-const DATA_CYCLES = CYCLES.map((c) => c.minute).filter((m) => FOURTEEN || m !== LATE)
+/** 목록을 읽은 시각에 가장 가까운 바퀴 — 자료에 23:50 목록이 없으므로 23:50 은 고르지 않는다(13바퀴 자료) */
+const DATA_CYCLES = CYCLES.map((c) => c.minute).filter((m) => m !== 23 * 60 + 50)
 function dataCycleOf(d: Date): number {
   const m = kstMinute(d)
   return DATA_CYCLES.reduce((best, c) => {
@@ -79,19 +70,22 @@ const push = (cafe: string, minute: number, c: Cell): void => {
   byCycle.set(minute, [...(byCycle.get(minute) ?? []), c]); cells.set(cafe, byCycle)
 }
 
+const lists = readLists()
+const LATE = 23 * 60 + 50
 const pending: { cafe: string; prev: ListFile; cur: ListFile }[] = []
 for (const cafe of [...new Set(lists.map((l) => l.cafe))].sort()) {
   const mine = lists.filter((l) => l.cafe === cafe)
   for (let i = 1; i < mine.length; i += 1) {
     const prev = mine[i - 1]!; const cur = mine[i]!
-    if (ymdOf(cur.at) < SINCE) continue
+    const ymd = new Date(cur.at.getTime() + KST_MS).toISOString().slice(0, 10).replaceAll('-', '')
+    if (ymd < SINCE) continue
     if (cur.at.getTime() - prev.at.getTime() > 4 * 3_600_000) continue // 바퀴를 건너뛴 쌍(수집이 빠진 바퀴)은 세지 않는다
     const minute = dataCycleOf(cur.at)
     const prevMax = Math.max(...prev.rows.map(idOf))
     const curMax = Math.max(...cur.rows.map(idOf))
     const exact = cur.rows.map(postedOf).filter((d): d is Date => d !== null)
     const flagged = !(exact.length > 0 && Math.min(...exact.map((d) => d.getTime())) <= prev.at.getTime())
-    if (FOURTEEN || minute !== CYCLES[0]!.minute) {
+    if (minute !== CYCLES[0]!.minute) {
       push(cafe, minute, { list: exact.filter((d) => d > prev.at && d <= cur.at).length, num: curMax - prevMax, flagged, estimated: false })
     } else pending.push({ cafe, prev, cur })
   }
@@ -135,19 +129,19 @@ const rows = CYCLES.map((c) => {
 })
 const listTotal = rows.reduce((s, r) => s + r.list, 0)
 const numTotal = rows.reduce((s, r) => s + r.num, 0)
-const files = lists.filter((l) => ymdOf(l.at) >= SINCE)
+const files = lists.filter((l) => new Date(l.at.getTime() + KST_MS).toISOString().slice(0, 10).replaceAll('-', '') >= SINCE)
 const period = files.length === 0 ? '-' : `${files[0]!.at.toISOString()} ~ ${files.at(-1)!.at.toISOString()}`
 
 if (argv.includes('--json')) {
-  console.log(JSON.stringify({ since: SINCE, period, files: files.length, dataCycles: FOURTEEN ? 14 : 13, cafes, weights: rows.map((r) => r.weight), rows }, null, 2))
+  console.log(JSON.stringify({ since: SINCE, period, files: files.length, cafes, weights: rows.map((r) => r.weight), rows }, null, 2))
 } else {
-  console.log(`\n바퀴 몫 산출 — 목록 ${files.length}개(since ${SINCE}) · ${period} · 카페 ${cafes.join(' · ')} · ${FOURTEEN ? '14바퀴 자료(전부 실측)' : '13바퀴 자료(23:50 · 01:00 추정)'}`)
+  console.log(`\n바퀴 몫 산출 — 목록 ${files.length}개(since ${SINCE}) · ${period} · 카페 ${cafes.join(' · ')}`)
   console.log('바퀴   목록몫  번호몫   차(%p)  weight  표본  카페별 목록/번호(표본)')
   for (const r of rows) {
     const ls = 100 * r.list / listTotal; const ns = 100 * r.num / numTotal; const d = ls - ns
     console.log(`${cycleLabel(r.minute)}${r.estimated ? '*' : ' '} ${ls.toFixed(1).padStart(6)}% ${ns.toFixed(1).padStart(6)}% ${(d >= 0 ? '+' : '') + d.toFixed(1).padStart(5)} ${Math.abs(d) > 2 ? '⚠' : ' '} ${String(r.weight).padStart(6)}  ${String(r.samples).padStart(4)}${r.flagged > 0 ? ` ⚑${r.flagged}` : '   '}  ${r.perCafe.join(' · ')}`)
   }
-  if (rows.some((r) => r.estimated)) console.log(`* = 추정 칸(23:50 · 01:00 — 자정 전 구간을 번호 차 × 목록/번호 비율로 환산 · 시각 비율로 나눔)`)
+  console.log(`* = 추정 칸(23:50 · 01:00 — 자정 전 구간을 번호 차 × 목록/번호 비율로 환산 · 시각 비율로 나눔)`)
   console.log(`하루 합(목록 · 반올림 전) ${listTotal.toFixed(0)} · weight 합 ${rows.reduce((s, r) => s + r.weight, 0)}`)
   console.log(`weight: [${rows.map((r) => r.weight).join(', ')}]`)
 }

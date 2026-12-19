@@ -186,8 +186,7 @@ for (const s of ['d20', 'd30', 'd50'] as const) {
   const d = cycleSlotsOf(genericDailyTarget(s))
   check(`🔴 ${s} 러너 프로필 슬롯 = 바퀴 비중 자리(cycleSlotsOf) 그대로 — 숫자는 바퀴 표 한 곳`,
     d.ok && JSON.stringify(d.slots) === JSON.stringify(profileOf(s).slots))
-  // 🔴 바퀴마다 몫(cycleQuotas)만큼 · 그 바퀴의 공개 창 안 — 23:50 바퀴의 자리(00:10~)와 22:20 바퀴의 감긴 자리(00:00 · 00:05)는
-  //    그 달력일 앞자리로 감긴다(+1440 으로 창 안을 본다)
+  // 🔴 바퀴마다 몫(cycleQuotas)만큼 · 그 바퀴의 공개 창 안 — 23:50 바퀴의 자리(00:10~)는 그 달력일 앞자리로 감긴다
   const mins = profileOf(s).slots.map(minuteOfDay)
   const quotas = cycleQuotas(genericDailyTarget(s))
   const perCycle = CYCLES.map((_, i) => {
@@ -202,8 +201,7 @@ for (const s of ['d20', 'd30', 'd50'] as const) {
 check('🔴 GitHub 예약 합집합은 d1~d10 그대로 10회 — D20 이상은 로컬 heartbeat 격자로 돈다(yml 불변)', allStageCronLines().length === 10)
 const g100 = genericProfileOf('d100', GRID)
 // 🔴 (2026-12-07 판정 4) 10분 격자에서는 바퀴 몫이 짧은 바퀴의 틱을 넘어 d100 이 담기지 않았다(10:00 · 11:20 · 12:20 · 17:20).
-//    5분 격자면 창 안에 고르게 놓아도(2026-12-17 리듬 3판 §S1) 14바퀴 전부 담긴다 — 담김은 몫 ≤ 틱 하나로 정해진다 ·
-//    자리 100칸 · 격자 · 창 · 첫 댓글 시도 횟수 계약까지 통과(러너 단계 배선은 따로다)
+//    5분 격자 · 앞에서부터면 14바퀴 전부 담긴다 — 자리 100칸 · 격자 · 창 · 첫 댓글 시도 횟수 계약까지 통과(러너 단계 배선은 따로다)
 check(`🔴 d100 은 5분 격자에서 담긴다 — 자리 100칸 · 일반 프로필 계약 통과 · 용량 ${cap} ≥ 100`,
   g100.ok && g100.profile.slots.length === 100 && cap >= 100,
   g100.ok ? '' : g100.problems.join(' / '))
@@ -215,7 +213,7 @@ check(`반례 — 댓글 회차가 22시에 끝나는 격자에서 21:40 슬롯�
 check('반례 — 격자 밖 분(09:37)은 계약 위반', verifyGenericProfile({
   dailyTarget: 1, postsPerWeek: 1, minDaysBetween: 5, slots: [{ hour: 9, minute: 37, count: 1 }],
 }, GRID).some((p) => p.includes('격자')))
-check('반례 — 목표 0 · 123(17:20 바퀴 몫 > 12틱 · 담는 끝은 102) · 소수는 만들지 않는다', !cycleSlotsOf(0).ok && !cycleSlotsOf(123).ok && !cycleSlotsOf(2.5).ok)
+check('반례 — 목표 0 · 123(17:20 바퀴 13편 > 12틱 · 담는 끝은 119) · 소수는 만들지 않는다', !cycleSlotsOf(0).ok && !cycleSlotsOf(123).ok && !cycleSlotsOf(2.5).ok)
 
 // ─────────────────────────────────────────────────────────
 section('④ preflight — slot-valid 기회 · 처리량 · 지연 · 계약 유효 Persona · 비용 상한 · 러너')
@@ -1140,10 +1138,8 @@ section('⑥ 러너 연결 — consumer env → 러너 설정 · catch-up · 발
   const now = new Date(`${t.decision.kstDate}T${String(first.hour).padStart(2, '0')}:${String(first.minute).padStart(2, '0')}:00+09:00`)
   const cu = judgeCatchUp({ stage: sc.releaseStage, now, trigger: 'local', cron: null, publishedToday: 0 })
   check(`러너 — ${cycleLabel(minuteOfDay(first))} heartbeat 가 d20 첫 슬롯을 낸다(1건 · 새벽 자리)`, cu.run && cu.allowed === 1 && minuteOfDay(first) < 8 * 60)
-  // 🔴 창은 하루 전체 — 23:30 의 밀린 몫은 메우고, 마지막 틱(23:55) 뒤의 backlog 는 버린다(다음 날로 끌고 가지 않는다)
-  //    (2026-12-17 리듬 3판 §S1) d20 22:20 바퀴 몫 2편이 창 안에 고르게 23:00 · 23:45 다 — 23:30 까지 도래 19 · 18편이면 하나가 밀렸다.
-  //    23:56 · 19편이면 23:45 자리 하나가 밀렸지만 마지막 틱 뒤라 버린다. (옛 앞에서부터는 마지막 자리 22:50 이라 23:30 · 19편이 밀린 몫이었다)
-  const lateIn = judgeCatchUp({ stage: 'd20', now: new Date(`${t.decision.kstDate}T23:30:00+09:00`), trigger: 'local', cron: null, publishedToday: 18 })
+  // 🔴 창은 하루 전체 — 마지막 자리(22:40) 뒤 23:30 의 밀린 몫은 메우고, 마지막 틱(23:55) 뒤의 backlog 는 버린다(다음 날로 끌고 가지 않는다)
+  const lateIn = judgeCatchUp({ stage: 'd20', now: new Date(`${t.decision.kstDate}T23:30:00+09:00`), trigger: 'local', cron: null, publishedToday: 19 })
   const late = judgeCatchUp({ stage: 'd20', now: new Date(`${t.decision.kstDate}T23:56:00+09:00`), trigger: 'local', cron: null, publishedToday: 19 })
   check('🔴 러너 — 23:30 밀린 몫은 창 안이라 낸다 · 마지막 틱(23:55) 넘은 backlog 는 버린다', lateIn.run && lateIn.allowed === 1 && !late.run, `${lateIn.reason} / ${late.reason}`)
   check('🔴 발행 트랜잭션 천장 — 같은 env 로 d20 · d10 env 면 d20 요청도 d10 으로 누른다(옛 canary 키는 무시)',

@@ -234,7 +234,7 @@ console.log('\n③ 몫 — 목록은 계정 몫 밖 · 계정 하루 ≤ 300 · 
         && readGuard(listSourceIdOf(s.id), end).requestsToday <= listDailyRequestsOf(s)))
     check('🔴 바퀴마다 본문 = 그 바퀴 R(자리 × k) — 후보가 넘쳐도 더 읽지 않는다',
       perCycle.every((n, i) => n === cycleReadTarget(i)), perCycle.join(' '))
-    check('🔴 하루 본문 = 129(d50 바퀴 자리 × 2.5 올림 합 · 2026-12-17 3판 weight) — 옛 하루 예산 비례(270 근처)의 절반 아래', bodies === 129, String(bodies))
+    check('🔴 하루 본문 = 128(d50 자리 50 × 2.5) — 옛 하루 예산 비례(270 근처)의 절반 아래', bodies === 128, String(bodies))
   } finally {
     resetGuardRoot()
     rmSync(dir, { recursive: true, force: true })
