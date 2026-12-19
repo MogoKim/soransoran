@@ -58,6 +58,7 @@ export type CollectFailureCode =
   | 'LOGIN_WALL'
   /** 연결이 안 됐다 · 응답이 늦었다(TCP · timeout) */
   | 'NETWORK'
+  /** 그 밖의 실패 — 🔴 바퀴 마감으로 본문 0편에 멈춘 회차도 여기다(`failureCodeOf` 의 `cycleDeadline` · `NETWORK` 와 섞지 않는다) */
   | 'OTHER'
 
 export type RunTrigger = 'schedule' | 'manual'
@@ -100,7 +101,7 @@ export type CollectRunRecord = {
   newUniqueThinRows: number
   /**
    * 🔴 **이 바퀴의 후보 수** — 고르는 한 줄(`pickCandidateOf`)을 지난 아직 안 연 글(2026-12-12 A).
-   *    다음 날 같은 바퀴의 몫을 정하는 근거다(`expectedLaterNew`). 옛 기록에는 없다 — 모르면 없는 것이다.
+   *    관측 칸이다 — 몫 계산은 읽지 않는다(카페 사이 몫은 고르게 · `collect-sources.cafeReadShare`). 옛 기록에는 없다 — 모르면 없는 것이다.
    *    🔴 A 전 판의 `newSincePrevious`(앞 바퀴 뒤 새 글)와 단위가 다르다 — 그 칸을 읽지 않는다(섞으면 바꾼 첫날 몫이 한 바퀴로 쏠린다).
    */
   candidateCount?: number | null
@@ -110,6 +111,11 @@ export type CollectRunRecord = {
   listFallback?: ListFallbackCode | null
   /** 읽은 목록 쪽 수 */
   listPages?: number | null
+  /**
+   * 🔴 **바퀴 마감으로 열지 못한 고른 글 수**(S2 ⑤ · 관측 칸). 본문을 한 편이라도 읽었으면 그 회차는 `ok` 다 —
+   *    남은 글은 다음 바퀴가 다시 본다. 마감에 안 걸린 회차 · 옛 기록에는 없다.
+   */
+  deadlineLeft?: number | null
 }
 
 /**
@@ -124,11 +130,17 @@ export type ListFallbackCode = 'LIST_ANON_BLOCKED'
  *    🔴 캡차는 판정하지 않는다 — 네이버 캡차 화면의 표식을 실측한 적이 없다. 그 화면은 회원 확인 불가 ·
  *       목록 0건 · 본문 0건 중 하나로 잡힌다(추정으로 코드를 붙이지 않는다).
  */
-export function failureCodeOf(input: { blockedBy?: string | null; loginWall?: boolean; message: string }): CollectFailureCode {
+export function failureCodeOf(input: {
+  blockedBy?: string | null; loginWall?: boolean; message: string
+  /** 🔴 바퀴 마감으로 본문 0편에 멈췄다(`navercafe-pacing.CycleDeadlineStop`) — 연결 실패가 아니다 */
+  cycleDeadline?: boolean
+}): CollectFailureCode {
   if (input.loginWall === true) return 'LOGIN_WALL'
   if (input.blockedBy === 'FORBIDDEN') return 'HTTP_403'
   if (input.blockedBy === 'RATE_LIMIT') return 'HTTP_429'
   if (input.blockedBy === 'NETWORK') return 'NETWORK'
+  // 🔴 마감 멈춤 글자(「실행 timeout — 바퀴 마감 …」)가 아래 /timeout/ 에 걸려 NETWORK 로 적히지 않게 먼저 가른다(12-16 판정 결함 4)
+  if (input.cycleDeadline === true) return 'OTHER'
   if (/셀렉터|selector|목록이 비었다/i.test(input.message)) return 'SELECTOR'
   if (/net::|ECONN|timeout|타임아웃|네트워크/i.test(input.message)) return 'NETWORK'
   return 'OTHER'
@@ -249,6 +261,14 @@ export type RunHealth = {
 }
 
 /**
+ * 🔴 **`started` 회차가 끝났어야 할 나이** — 바퀴 읽기 예산 12.5분(`navercafe-pacing.CYCLE_READ_BUDGET_MS` · 카페 넷이 바퀴 시작부터
+ *    나눠 쓴다 · 카페 시작은 바퀴 시작 뒤라 카페 회차 나이는 이 예산을 넘지 않는다) + 마감 뒤 마무리 여유 5분(락 TTL 과 같은 여유).
+ *    옛 값 15분은 지운 카페당 실행 timeout 이었다(S2 ⑤). src 는 scripts 를 읽지 않으므로 값을 적고,
+ *    `CYCLE_READ_BUDGET_MS + 5분` 과 같은지는 `collect-safari-check` 가 본다 — 시계는 하나다.
+ */
+export const RUN_STARTED_STALE_MS = 12.5 * 60_000 + 5 * 60_000
+
+/**
  * 🔴 **최신 종료 회차 하나가 현재 상태다.**
  *
  *    · 과거 실패 뒤 성공이 있으면 → 과거 오류로 내린다
@@ -269,7 +289,7 @@ export function judgeRunHealth(
    */
   if (latestAny !== null && latestAny.status === 'started') {
     const now = opts?.nowMs ?? Date.now()
-    const timeout = opts?.runTimeoutMs ?? 15 * 60_000
+    const timeout = opts?.runTimeoutMs ?? RUN_STARTED_STALE_MS
     const age = now - Date.parse(latestAny.startedAt)
     return age <= timeout
       ? {

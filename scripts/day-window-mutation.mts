@@ -67,8 +67,8 @@ const MUTATIONS: Mutation[] = [
     '  { minute: at(1, 0), weight: 2 }, // 추정\n  { minute: at(4, 0), weight: 1 },\n  { minute: at(6, 30), weight: 2 },\n  { minute: at(8, 20), weight: 3 },\n  { minute: at(10, 0), weight: 3 },\n  { minute: at(11, 20), weight: 3 },\n  { minute: at(12, 20), weight: 3 },\n  { minute: at(13, 20), weight: 2 },\n  { minute: at(15, 20), weight: 3 },\n  { minute: at(17, 20), weight: 2 },\n  { minute: at(18, 20), weight: 2 },\n  { minute: at(20, 20), weight: 2 },\n  { minute: at(22, 20), weight: 2 },\n  { minute: at(23, 50), weight: 2 }, // 추정\n', 'cycle'),
   M('바퀴 순번을 감지 않는다(01:00 전을 옛 주석대로 22:20 바퀴로 본다)', CYCLE,
     'return minuteOfDay < CYCLES[0]!.minute ? CYCLES.length - 1 : idx', 'return minuteOfDay < CYCLES[0]!.minute ? CYCLES.length - 2 : idx', 'cycle'),
-  M('수집 회차 기록의 바퀴를 감지 않는다(00:30 회차를 22:20 바퀴로 읽는다)', COLLECT,
-    'let hit = CYCLES[CYCLES.length - 1]!.minute', 'let hit = CYCLES[CYCLES.length - 2]!.minute', 'collect'),
+  M('읽는 수가 01:20 전 자리를 23:50 바퀴에 감지 않는다(23:50 바퀴 읽는 수 0)', COLLECT,
+    '    const at = m < first ? m + DAY_MINUTES : m\n', '    const at = m\n', 'collect'),
   // 하루 전체 창 · 자정 넘는 댓글 회차(R1)
   M('발행 창을 옛 08:00 시작으로 되돌린다', CATCHUP,
     'export const PUBLISH_WINDOW_START_MINUTE = 0', 'export const PUBLISH_WINDOW_START_MINUTE = 8 * 60', 'scheduler'),
