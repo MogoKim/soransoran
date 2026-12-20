@@ -14,7 +14,6 @@ import {
 import { checkContent } from '@/lib/content-guard'
 import { sanitizePostHtml, isHtmlContent } from '@/lib/post-html'
 import { firstImageUrl } from '@/lib/post-media'
-import { applyMemberBlock, syncBestEligibility } from '@/lib/best-ranking-db'
 import { BOARD_MOVE_BLOCK_MESSAGE, isMovableBoard, type MovableBoard } from '@/lib/board-move'
 import { movePostBoardTx } from '@/lib/board-move-tx'
 
@@ -122,16 +121,10 @@ export async function setPostHidden(postId: string, hidden: boolean): Promise<Ad
   // DELETED 는 이 화면이 만드는 상태가 아니다. 되돌리는 것도 여기서 하지 않는다.
   if (post.status === 'DELETED') return { error: '삭제 상태인 글은 여기서 바꾸지 않습니다.' }
 
-  // /best — 상태를 바꾼 **뒤의** 공개 자격으로 판정한다. 둘이 한 트랜잭션이다.
-  //    숨긴 글은 입성하지 않는다(이미 입성한 기록은 남고 목록·개수에서만 빠진다).
-  //    되살린 글은 원래 입성 자리로 돌아오고, 기록이 없던 글이 그때 W ≥ 2 면 되살린 순간 입성한다.
-  await prisma.$transaction(async (tx) => {
-    await tx.post.update({
-      where: { id: postId },
-      data: { status: hidden ? 'HIDDEN' : 'PUBLISHED' },
-      select: { id: true },
-    })
-    await syncBestEligibility(tx, postId)
+  await prisma.post.update({
+    where: { id: postId },
+    data: { status: hidden ? 'HIDDEN' : 'PUBLISHED' },
+    select: { id: true },
   })
 
   revalidatePath(`/admin/content/${postId}`)
@@ -194,11 +187,7 @@ export async function setCommentHidden(
   })
   if (!comment) return { error: '댓글을 찾지 못했습니다.' }
 
-  // 숨김·복구 모두 실반응 수가 바뀐다. /best 자격(W · 최초 입성)을 같은 트랜잭션에서 다시 본다.
-  await prisma.$transaction(async (tx) => {
-    await tx.comment.update({ where: { id: commentId }, data: { isDeleted: hidden }, select: { id: true } })
-    await syncBestEligibility(tx, comment.postId)
-  })
+  await prisma.comment.update({ where: { id: commentId }, data: { isDeleted: hidden }, select: { id: true } })
 
   revalidatePath(`/admin/content/${comment.postId}`)
   revalidatePath('/admin/reports')
@@ -276,16 +265,9 @@ export async function setMemberBlocked(
   if (!user) return { error: '회원을 찾지 못했습니다.' }
   if (user.isAdmin && blocked) return { error: '관리자는 차단할 수 없습니다.' }
 
-  /**
-   * 차단 여부는 /best 실회원 판정의 입력이다(best-ranking-db.ts BEST_REAL_MEMBER_WHERE).
-   * 🔴 차단·해제와 그 회원이 반응한 글들의 자격 재판정(W · 최초 입성)이 한 트랜잭션이다 —
-   *    어느 하나만 남지 않는다. 기존 입성 기록은 지우지 않는다.
-   * 🔴 영향 글이 많으면 길어진다. 기본 5초 대신 넉넉히 준다(글당 수 ms · 실측은 PR 본문).
-   */
-  await prisma.$transaction((tx) => applyMemberBlock(tx, userId, blocked), {
-    maxWait: 10_000,
-    timeout: 60_000,
-  })
+  // 차단 여부는 실회원 반응(어드민 홈 노출의 「실회원 반응」 · popularity-db.ts REAL_MEMBER_REACTION_WHERE)의 입력이다.
+  // 화면 인기(댓글 단 사람 수)는 차단 여부를 보지 않는다 — 화면에 보이는 댓글이면 센다.
+  await prisma.user.update({ where: { id: userId }, data: { isBlocked: blocked }, select: { id: true } })
 
   revalidatePath(`/admin/members/${userId}`)
   revalidatePath('/admin/members')

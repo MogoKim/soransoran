@@ -9,7 +9,7 @@
  *    그래서 PV 행 확보는 모든 판정 **뒤**에 두고, 거절은 Refused 로 던져 통째로 되돌린다.
  * 🔴 PV 행은 그 Persona 로 처음 쓸 때 만든다 — createMany(skipDuplicates)(= INSERT … ON CONFLICT DO NOTHING).
  *    두 요청이 동시에 와도 OperatorWriter.userId·code @unique 가 한 행만 남긴다. 그 뒤 다시 읽어 code 를 대조한다.
- * 🔴 /best 동기화(syncBestEligibility)를 부르지 않는다 — 운영 댓글은 /best 입력이 아니다.
+ * 홈 · /best 순서는 읽을 때 댓글 단 사람 수를 센다(popularity-db.ts withCommenters) — 여기서 따로 맞출 기록이 없다.
  */
 import type { Prisma, PrismaClient } from '@prisma/client'
 

@@ -13,7 +13,7 @@ import { loadBestPage } from '@/lib/queries/best'
 
 import type { Metadata } from 'next'
 
-// 보는 사람마다 차단 필터가 다르고, 1쪽은 반응이 생길 때마다 바뀐다 — 캐시하지 않는다.
+// 보는 사람마다 차단 필터가 다르고, 순서는 반응 · 시간에 따라 바뀐다 — 캐시하지 않는다.
 export const dynamic = 'force-dynamic'
 
 /** 🔴 page 가 `string[]` 일 수 있다 — `?page=2&page=5` 면 Next 가 배열을 준다. 첫 값을 쓴다. */
@@ -21,8 +21,7 @@ type BestSearchParams = { page?: string | string[] }
 
 /**
  * 🔴 canonical 은 지금 보고 있는 쪽이다. 1쪽은 `/best`(`?page=1` 도 여기로), 2쪽부터는 자기 자신.
- * 🔴 noindex 는 유지한다. 1쪽은 순위가 수시로 바뀌는 목록이라 색인 대상이 아니고,
- *    기록 쪽의 색인 여부는 따로 정할 일이다. 메뉴·쪽 링크는 따라갈 수 있게 둔다.
+ * 🔴 noindex 는 유지한다. 순서가 수시로 바뀌는 목록이라 색인 대상이 아니다. 메뉴·쪽 링크는 따라갈 수 있게 둔다.
  */
 export function generateMetadata({ searchParams }: { searchParams: BestSearchParams }): Metadata {
   return {
@@ -33,24 +32,20 @@ export function generateMetadata({ searchParams }: { searchParams: BestSearchPar
 }
 
 /**
- * 베스트 — 유효 반응 기준(W ≥ 2)을 처음 넘은 글을 최초 입성 최신순으로 12개씩, 끝까지.
+ * 베스트 — 주간 베스트. 쓴 지 7일 안 공개 글을 홈 「지금 뜨는 이야기」와 같은 점수순으로 12개씩.
  *
- * 입성 기준은 src/lib/best-ranking.ts, 읽기는 src/lib/queries/best.ts 다.
- * 🔴 모든 쪽이 같은 목록이다 — 순위 숫자도 "현재/지난" 구분도 없다. 입성 순서이지 인기 순위가 아니다.
- * 🔴 홈 "지금 뜨는 이야기" 와는 공개 자격(DISCOVERY_ELIGIBLE_WHERE · 차단 필터)만 공유한다.
- *    점수·후보·개수·정렬·기록은 따로 둔다 — 홈은 홈의 함수(getHomePopularViews)가 있고,
- *    홈 운영 큐레이션(PIN·HIDE)은 여기로 따라오지 않는다.
- * 🔴 이 화면은 읽기만 한다. 기록은 공감·댓글·노출 변경이 일어나는 쓰기 경로가 남긴다
- *    (best-ranking-db.ts syncBestEligibility).
+ * 창은 src/lib/best-ranking.ts, 점수는 src/lib/popularity.ts, 읽기는 src/lib/queries/best.ts 다.
+ * 🔴 순번을 그리지 않는다 — 점수순이지만 순위 숫자는 보이지 않는다.
+ * 🔴 홈과 같은 점수를 쓰되, 홈 운영 큐레이션(PIN·HIDE)은 여기로 따라오지 않는다.
  * 🔴 모아보기 영역이다. 글쓰기 진입점(FAB·빈 상태 버튼)을 두지 않는다.
  */
 export default async function BestPage({ searchParams }: { searchParams: BestSearchParams }) {
   const board = getBoardBySlug('best')!
   const page = parsePageParam(searchParams.page)
   const blockedIds = await getBlockedUserIds()
-  const result = await loadBestPage(prisma, { page, blockedIds })
+  const result = await loadBestPage(prisma, { page, blockedIds, now: new Date() })
 
-  // 없는 쪽은 빈 200 이 아니라 404 다 — 게시판과 같은 계약. 기록이 0건이면 1쪽은 빈 상태, 2쪽부터 404 다.
+  // 없는 쪽은 빈 200 이 아니라 404 다 — 게시판과 같은 계약. 창 안 글이 0건이면 1쪽은 빈 상태, 2쪽부터 404 다.
   if (result.outOfRange) notFound()
 
   return (

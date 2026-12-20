@@ -9,29 +9,17 @@
  * 쓰는 곳: src/lib/queries/posts.ts getHomePopularViews · getGuestHomePopularViews · scripts/home-popularity-*
  */
 import type { BoardType, Prisma } from '@prisma/client'
-import { COMMUNITY_BOARD_TYPES, WRITABLE_BOARD_TYPES } from '@/lib/board-registry'
+import { COMMUNITY_BOARD_TYPES } from '@/lib/board-registry'
 import { DISCOVERY_ELIGIBLE_WHERE } from '@/lib/post-visibility'
 import { EXCLUDE_GREETING } from '@/lib/greeting-policy'
-import {
-  diagnoseBoardMinimum,
-  fillBoardMinimum,
-  type BoardQuota,
-  type ScorablePost,
-} from '@/lib/popularity'
-import { withRealReactions } from '@/lib/popularity-db'
+import { rankByPopularity, type ScorablePost } from '@/lib/popularity'
+import { withCommenters } from '@/lib/popularity-db'
 import { POST_LIST_ITEM_SELECT } from '@/lib/queries/post-list-item-select'
 import { applyHomeExposure, isOverrideActive, type OverrideRow } from '@/lib/home-exposure-rules'
-import {
-  HOME_POPULAR_CANDIDATES_PER_BOARD,
-  HOME_POPULAR_COUNT,
-  HOME_POPULAR_FRESH_HOURS,
-  HOME_POPULAR_MIN_PER_BOARD,
-} from '@/lib/home-exposure'
+import { HOME_POPULAR_CANDIDATES_PER_BOARD, HOME_POPULAR_COUNT } from '@/lib/home-exposure'
 
 /** 후보를 읽는 게시판 = 커뮤니티 글이 사는 곳 전부(옛 게시판 포함 · 스위치와 무관) */
 const CANDIDATE_BOARDS = COMMUNITY_BOARD_TYPES as readonly BoardType[]
-/** 최소를 받는 게시판 = 지금 글을 쓰는 곳(스위치 꺼짐 = 옛 둘 · 켬 = 새 다섯) */
-const MINIMUM_BOARDS = WRITABLE_BOARD_TYPES as readonly BoardType[]
 
 /** 편성 입력 한 벌 — 로더가 만들고, 검사는 표본으로 직접 만든다. 게시판이 늘어도 모양이 그대로다 */
 export type HomePopularInputs<T extends ScorablePost> = {
@@ -46,22 +34,21 @@ export type HomePopularInputs<T extends ScorablePost> = {
  * 🔴 홈(모바일 · 데스크톱 같은 한 줄)과 어드민 홈 노출은 **이 한 벌**에서 함께 나온다.
  *    화면마다 따로 조회하지 않는다 — 조회가 늘고, 두 화면이 다른 시점의 후보를 보게 된다.
  *
- * 🔴 홈 전용이다. /best 는 이것을 쓰지 않는다 — 자기 입성 기준(best-ranking.ts)과
- *    읽기(queries/best.ts)가 있다. 두 화면의 점수를 합치지 않는다.
+ * 🔴 홈 전용이다. /best 는 이것을 쓰지 않는다 — 같은 점수(popularity.ts)를 자기 창(best-ranking.ts)과
+ *    읽기(queries/best.ts)로 쓴다. 홈 노출 예외(PIN·HIDE)는 /best 로 따라가지 않는다.
  *
  * getRecentDiscoveryPosts 와 짝이다. 둘 다 discovery 표면이고 고르는 기준만 다르다 —
  * 상세 하단 이어읽기는 최신순, 인기글은 점수순이라 함수를 나눈다.
  *
- * 게시판별로 따로 가져오는 이유는 배분 때문이다. 한 번에 가져오면 글이 많은 게시판이
- * 상위를 채웠을 때 다른 게시판 후보가 애초에 손에 들어오지 않는다.
+ * 게시판별로 따로 가져오는 이유는 후보 창 때문이다. 한 번에 최신 N 을 가져오면 글이 많은 게시판의
+ * 몇 시간치가 창 전체가 되어, 글이 적은 게시판의 어제 글은 점수를 겨뤄 보지도 못한다.
  *
  * 점수와 배분은 popularity.ts 가 맡는다 — 여기는 조회만 한다.
  * 차단 목록을 인자로 받는다 — 차단은 로그인 세션(auth)을 읽어야 해서 queries/posts.ts 가 구해 넘긴다.
  * `db` 를 인자로 받는다 — 화면은 prisma 를, 격리 DB 검사는 조회 수를 세는 클라이언트를 넘긴다.
  *
- * 🔴 점수의 반응은 실반응 신호(popularity-db.ts — 실회원 사람 수 + 비회원 상한 3)다. 후보를 고른 뒤 붙인다.
- *    화면에 그리는 `_count.comments`(Persona 댓글 포함 실제 개수)는 그대로 둔다 — 숫자를 바꾸지 않고
- *    순서만 실반응으로 매긴다.
+ * 🔴 점수의 반응은 댓글 단 사람 수(popularity-db.ts withCommenters — 글쓴이 제외 · Persona 포함)다. 후보를 고른 뒤 붙인다.
+ *    화면에 그리는 `_count.comments`(실제 댓글 개수)는 그대로 둔다 — 숫자를 바꾸지 않고 순서만 사람 수로 매긴다.
  */
 export async function loadHomePopularInputs(db: Prisma.TransactionClient, blockedIds: string[], now: Date) {
   const candidatesFor = (boardType: BoardType) =>
@@ -80,7 +67,7 @@ export async function loadHomePopularInputs(db: Prisma.TransactionClient, blocke
     })
 
   const [perBoard, overrides] = await Promise.all([
-    Promise.all(CANDIDATE_BOARDS.map(async (boardType) => [boardType, await withRealReactions(db, await candidatesFor(boardType))] as const)),
+    Promise.all(CANDIDATE_BOARDS.map(async (boardType) => [boardType, await withCommenters(db, await candidatesFor(boardType))] as const)),
     // 🔴 만료 판정을 SQL 로 하지 않는다. isActive 만 좁혀 가져오고
     //    expiresAt 비교는 규칙 함수가 한 곳에서 한다 — 두 곳이면 언젠가 어긋난다.
     db.homeExposureOverride.findMany({
@@ -109,7 +96,7 @@ export async function loadHomePopularInputs(db: Prisma.TransactionClient, blocke
 
   // 고정 글도 자동 후보와 같은 모양으로 맞춘다 — 점수는 쓰지 않지만 어드민이 같은 칸을 그린다.
   const pinnedPosts = activePinIds.length
-    ? await withRealReactions(db, await db.post.findMany({
+    ? await withCommenters(db, await db.post.findMany({
         where: {
           id: { in: activePinIds },
           boardType: { in: [...CANDIDATE_BOARDS] },
@@ -124,30 +111,27 @@ export async function loadHomePopularInputs(db: Prisma.TransactionClient, blocke
   return { byBoard: new Map(perBoard), pinnedPosts, overrides }
 }
 
-/** 홈 인기 편성 결과 — 섞은 한 줄 · 게시판마다 최소 진단 */
+/** 홈 인기 편성 결과 — 섞은 한 줄(모바일 · 데스크톱 같다) */
 export type HomePopularViews<T> = {
   mobile: T[]
-  /** 게시판마다 최소 진단(최소를 받는 게시판 순서) — 어드민 홈 노출이 보여 준다 */
-  boardQuotas: BoardQuota[]
 }
 
 /**
- * 홈 인기 편성 — 순수 점수 위에 홈 노출 예외를 한 겹 얹어 섞은 한 줄과 그 진단을 만든다.
+ * 홈 인기 편성 — 점수순 후보 위에 홈 노출 예외를 한 겹 얹어 섞은 한 줄을 만든다.
  *
- *   mobile       커뮤니티 게시판을 섞은 한 줄 · 글 쓰는 게시판마다 최소를 **최종 목록**에서 보장 · HOME_POPULAR_COUNT
- *   boardQuotas  최소를 받는 게시판마다 진단
+ *   mobile       커뮤니티 게시판을 섞은 한 줄 · HOME_POPULAR_COUNT
  *   (데스크톱도 같은 한 줄이다 — 게시판별 열을 두지 않는다 · brand spec §14-3)
  *
  * 🔴 applyHomeExposure 를 부르는 곳은 여기 하나다.
  *    예전에 순수 점수 함수 안에 두었더니 그 함수를 함께 쓰던 /best 까지
  *    홈 고정·숨김을 따라갔다. 홈 큐레이션은 홈(/) 과 /admin/home 의 것이다.
  *
- * 🔴 우선순위: 노출 안전(조회 단계) > HIDE > PIN > 게시판마다 최소(끼워 넣는 글은 최근 14일) > 점수.
- * 🔴 자동 후보를 미리 자르지 않는다 — 전부 넘기고 규칙 함수가 남은 자리 수를 알고 fill 로 고른다.
- * 🔴 `now` 하나를 점수·만료·신선도 판정 전부에 넘긴다.
+ * 🔴 우선순위: 노출 안전(조회 단계) > HIDE > PIN > 점수. 게시판마다 최소는 없다 — 한 게시판이 점수로 독식해도 그대로다.
+ * 🔴 자동 후보를 미리 자르지 않는다 — 점수순으로 전부 넘기고 규칙 함수가 HIDE·PIN 을 뺀 뒤 남은 자리만큼 싣는다.
+ * 🔴 `now` 하나를 점수·만료 판정 전부에 넘긴다.
  * 🔴 커뮤니티 게시판 밖 글은 받아도 버린다 — 매거진이 커뮤니티 목록에 섞이지 않는다.
  *    `byBoard` 의 열쇠가 그 글의 게시판과 달라도 글의 boardType 을 믿는다.
- * 후보가 모자라면 있는 만큼만 — 최신 글·비적격 글로 채우지 않는다.
+ * 후보가 모자라면 있는 만큼만 — 비적격 글로 채우지 않는다.
  */
 export function composeHomePopularViews<T extends ScorablePost>(
   { byBoard, pinnedPosts, overrides }: HomePopularInputs<T>,
@@ -155,7 +139,7 @@ export function composeHomePopularViews<T extends ScorablePost>(
 ): HomePopularViews<T> {
   const candidateBoards = new Set<BoardType>(CANDIDATE_BOARDS)
   const community = (p: T) => candidateBoards.has(p.boardType)
-  const candidates = [...byBoard.values()].flat().filter(community)
+  const candidates = rankByPopularity([...byBoard.values()].flat().filter(community), now)
 
   const seat = applyHomeExposure({
     candidates,
@@ -163,22 +147,6 @@ export function composeHomePopularViews<T extends ScorablePost>(
     overrides,
     take: HOME_POPULAR_COUNT,
     now,
-    fill: (rest, { slots, pinned }) =>
-      fillBoardMinimum(rest, {
-        slots,
-        pinned,
-        boards: MINIMUM_BOARDS,
-        minimum: HOME_POPULAR_MIN_PER_BOARD,
-        freshHours: HOME_POPULAR_FRESH_HOURS,
-        now,
-      }),
   })
-  const boardQuotas = diagnoseBoardMinimum(seat, {
-    boards: MINIMUM_BOARDS,
-    minimum: HOME_POPULAR_MIN_PER_BOARD,
-    freshHours: HOME_POPULAR_FRESH_HOURS,
-    now,
-  })
-
-  return { mobile: seat.posts, boardQuotas }
+  return { mobile: seat.posts }
 }

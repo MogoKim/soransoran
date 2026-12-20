@@ -81,16 +81,12 @@ export function orderPinOverrides(
   )
 }
 
-/** 예외를 얹은 결과 — 최종 목록과, 진단이 읽을 중간값 */
+/** 예외를 얹은 결과 */
 export type HomeExposureResult<T> = {
   /** 최종 목록 = 고정 글 + 자동 글 */
   posts: T[]
   /** 맨 앞에 선 고정 글 (최대 take) */
   pinned: T[]
-  /** 숨김·고정을 뺀 자동 후보 — fill 이 받은 그대로 */
-  rest: T[]
-  /** 고정 뒤 남은 자동 자리 수 */
-  slots: number
 }
 
 /**
@@ -99,7 +95,7 @@ export type HomeExposureResult<T> = {
  * 순서
  *   ① 활성 HIDE 를 뺀다
  *   ② 활성 PIN 을 orderPinOverrides 순서로 앞에 세운다 — take 에서 멈춘다
- *   ③ 남은 자동 자리(take − PIN 수)를 fill 로 채운다 — 기본은 자동 순서 앞에서부터
+ *   ③ 남은 자동 자리(take − PIN 수)를 자동 후보 순서 앞에서부터 채운다 — 순서는 호출부가 매겨 넘긴다(점수순)
  *
  * 🔴 PIN 글은 `pinnedPosts` 로 따로 받는다.
  *    자동 후보(candidates) 안에서만 찾으면, 점수가 낮아 후보에 못 든 글은
@@ -116,11 +112,7 @@ export type HomeExposureResult<T> = {
  *
  * 🔴 HIDE 때문에 자리가 줄지 않는다 — 호출부는 자동 후보를 **자르지 않고 전부** 넘긴다.
  *    미리 take 의 몇 배로 잘라 두면 HIDE 가 많을 때 적격 글이 남았는데도 목록이 짧아진다.
- *
- * 🔴 fill — **최종 자동 자리 수를 아는 곳은 여기뿐이다.** 게시판 최소 같은 배분은 중간 후보가 아니라
- *    이 자리에서 걸어야 최종 목록에서 성립한다. 그래서 자리 수와 PIN 글을 넘겨준다.
- *    fill 이 무엇을 돌려주든 불변식은 여기서 다시 지킨다 — 자동 후보 밖 · HIDE · PIN · 중복 글은 거르고
- *    자리 수만큼만 싣는다. 배분이 틀려도 숨긴 글이 되살아나거나 PIN 자리가 밀리지 않는다.
+ * 🔴 자동 후보 밖 · HIDE · PIN · 중복 글은 거르고 자리 수만큼만 싣는다.
  */
 export function applyHomeExposure<T extends { id: string }>({
   candidates,
@@ -128,7 +120,6 @@ export function applyHomeExposure<T extends { id: string }>({
   overrides,
   take,
   now = new Date(),
-  fill = (rest, { slots }) => rest.slice(0, slots),
 }: {
   candidates: readonly T[]
   /**
@@ -139,11 +130,9 @@ export function applyHomeExposure<T extends { id: string }>({
   overrides: readonly OverrideRow[]
   take: number
   now?: Date
-  /** 남은 자동 자리를 채운다. rest 는 HIDE·PIN 을 뺀 자동 후보, slots 는 남은 자리 수다 */
-  fill?: (rest: readonly T[], ctx: { slots: number; pinned: readonly T[] }) => readonly T[]
 }): HomeExposureResult<T> {
   const limit = Math.max(0, Math.trunc(take))
-  if (limit === 0) return { posts: [], pinned: [], rest: [], slots: 0 }
+  if (limit === 0) return { posts: [], pinned: [] }
 
   const active = overrides.filter((o) => isOverrideActive(o, now))
   const hidden = new Set(active.filter((o) => o.action === 'HIDE').map((o) => o.postId))
@@ -168,18 +157,13 @@ export function applyHomeExposure<T extends { id: string }>({
   }
 
   const slots = limit - pinned.length
-  const rest = candidates.filter((c) => !hidden.has(c.id) && !seen.has(c.id))
-
-  // 🔴 fill 의 결과를 믿지 않는다 — 자동 후보 안 · HIDE/PIN 아님 · 한 번씩 · 자리 수만큼
-  const allowed = new Set(rest.map((c) => c.id))
+  // 🔴 자동 후보 안 · HIDE/PIN 아님 · 한 번씩 · 자리 수만큼
   const auto: T[] = []
-  if (slots > 0) {
-    for (const post of fill(rest, { slots, pinned })) {
-      if (auto.length === slots) break
-      if (!allowed.has(post.id) || seen.has(post.id)) continue
-      seen.add(post.id)
-      auto.push(post)
-    }
+  for (const post of candidates) {
+    if (auto.length >= slots) break
+    if (hidden.has(post.id) || seen.has(post.id)) continue
+    seen.add(post.id)
+    auto.push(post)
   }
-  return { posts: [...pinned, ...auto], pinned, rest, slots }
+  return { posts: [...pinned, ...auto], pinned }
 }

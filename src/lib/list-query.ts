@@ -38,9 +38,9 @@ export const BOARD_PAGE_SIZE = 12
 export const MAGAZINE_PAGE_SIZE = 12
 
 /**
- * /best 한 쪽의 글 수. 베스트 입성 글을 최초 입성 최신순으로 이만큼씩 나눈다.
+ * /best 한 쪽의 글 수. 주간 베스트(창 안 글)를 점수순으로 이만큼씩 나눈다(best-ranking.ts).
  *
- * 🔴 전체 상한이 아니라 쪽 크기다. 1쪽과 2쪽의 뜻이 같다(1~12번째 · 13~24번째 입성 글).
+ * 🔴 전체 상한이 아니라 쪽 크기다.
  * 🔴 게시판·매거진과 값이 같지만 별칭으로 두지 않는다 — 위 MAGAZINE_PAGE_SIZE 와 같은 이유다.
  *    마지막 쪽·범위 밖 판정은 게시판과 같은 lastPageOf · isPageOutOfRange 에 이 값을 넘겨 쓴다.
  */
