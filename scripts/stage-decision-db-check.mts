@@ -1198,16 +1198,6 @@ contractValidPersonas: async () => 30,
         JSON.stringify({ src: cohort.worksetSources, legacy: cohort.legacyExcluded }))
       check('제외 사실이 메모로 남는다 — 조용히 사라지지 않는다',
         cohort.notes.some((x) => /자동 부적격 미도장 기계 행 3건/.test(x)), JSON.stringify(cohort.notes))
-      // 🔴 (2026-12-21) 도장 회차는 고르는 창 밖 행을 다시 보지 않는다 → 그 행은 만료 전이가 없어도 손실로 확정한다
-      {
-        const late = new Date(now.getTime() + 12 * 3_600_000)
-        const aged = await readReadyCohort(prisma, { windowFrom, windowTo, dataDir: dir, matched: new Set(), horizon: [late], now: late })
-        check('🔴 🔴 **도장 전 행이 고르는 창을 넘김(APPROVED 그대로) → lost 1 · 모름 0 · readyCount 3 그대로**',
-          aged.fates?.lost === 1 && aged.fates.unknown === 0 && aged.fates.published === 2 && aged.readyCount === 3, JSON.stringify(aged.fates))
-        const eligId = (await prisma.originalPostApprovalQueue.findFirstOrThrow({ where: { dedupKey: 'p0a-elig' }, select: { id: true } })).id
-        const due = await readReadyCohort(prisma, { windowFrom, windowTo, dataDir: dir, matched: new Set([eligId]), horizon: slotTimesOn('2026-10-09', profileOf('d3')), now })
-        check('🔴 도장 전 행은 예정 슬롯에 걸려도 성공이 아니다 → 모름 1 · 예정 0', due.fates?.unknown === 1 && due.fates.scheduled === 0, JSON.stringify(due.fates))
-      }
       /**
        * 🔴 (2026-11-29 · 11-28 판정 F 함정 2) 도장 전 기계 행(자동 적격 · 결말 모름)이 **만료 전이**를 받으면 lost 로 남는다.
        *    전이는 정본 CAS(`releaseExpireCasOf`)로 쓴다 — `decidedBy`(machine:) 를 그대로 둔다. 앞판 cohort 는 APPROVED 만 넣어

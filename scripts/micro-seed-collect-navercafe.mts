@@ -83,7 +83,7 @@ import {
 } from '../src/lib/collect-run-record'
 import {
   appendDetailLedger, appendRunRecord, readDetailLedger, readRunRecords, readSeenArticleIds,
-  BODY_RETRY_MAX,
+  BODY_RETRY_MAX, RUN_RECORD_DIR,
 } from './lib/collect-run-store.mjs'
 import {
   ACCOUNT_DAILY_REQUESTS, cafeReadShare, COLLECT_SOURCES, cycleDetailQuota, cycleReadTarget, cyclesAfterMinute, findSource,
@@ -95,11 +95,11 @@ import { cycleIndexAt } from '../src/lib/cycle-schedule'
 import { LoginWallStop, openAnonymousPage, openLanePages, runListPhase } from './lib/navercafe-list-lane.mjs'
 import { previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
 import {
-  isMemberGateText, judgeSessionExpiry, SESSION_EXPIRY_WARN_DAYS, SESSION_REISSUE_COMMAND,
+  alertDueToday, isMemberGateText, judgeSessionExpiry, SESSION_EXPIRY_WARN_DAYS, SESSION_REISSUE_COMMAND,
   CAFE_HOME_URL, SESSION_ALERT, concludeFailedRun, judgeCafeMembership, judgeCollectTerminal, membershipFailureCode, needsMemberCheck,
   type CafeMembership, type SessionFailureCode,
 } from '../src/lib/naver-member-gate'
-import { notifyOncePerDay, type CollectAlert } from './lib/collect-alert.mjs'
+import { buildMessage, send } from './lib/slack-notify.mjs'
 import { acquireLock, releaseLock, type LockHandle } from './lib/collect-lock.mjs'
 import { writeJsonlAtomic } from './lib/atomic-jsonl.mjs'
 import { purgeWorkingSource, writeWorkingSource, type WorkingSourceRow } from './lib/working-source.mjs'
@@ -115,7 +115,7 @@ import {
   accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, settleRequest,
 } from './lib/collect-guard-store.mjs'
 import {
-  launchSafari, purgeSessionBackup, quitSafari, sessionBackupPurgeAllowed, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
+  launchSafari, purgeSessionBackup, sessionBackupPurgeAllowed, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
 } from './lib/safari-browser.mjs'
 import {
   between, cafeDeadlineMs, CycleDeadlineStop, cycleDeadlineMs, cycleSlotOf, deadlineStopFailed, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
@@ -218,9 +218,37 @@ const terminateSafely = (signal: CollectorTerminationSignal): void => {
 process.once('SIGTERM', () => { terminateSafely('SIGTERM') })
 process.once('SIGINT', () => { terminateSafely('SIGINT') })
 
-/** 🔴 **세션 알림** — 하루 한 번(`notifyOncePerDay`). 할 일은 늘 네이버 세션 재발급이다 */
-const notifySessionAlert = (key: string, msg: Omit<CollectAlert, 'next'>): Promise<void> =>
-  notifyOncePerDay(key, { ...msg, next: SESSION_REISSUE_COMMAND })
+/**
+ * 🔴 **세션 알림 — 같은 알림은 하루 한 번** (2026-10-07).
+ *    10/4~10/7 가입 안내 사고는 3일 넘게 아무도 몰랐다. 회차가 전부 ok 로 끝났고 알림이 없었다.
+ *    · 하루 기록은 회차 기록 디렉터리 안에 둔다 — 상시 호스트 이관 묶음이 그대로 옮긴다.
+ *    · 🔴 Slack 실패가 수집을 죽이지 않는다(`send` 는 throw 하지 않는다). 기록을 못 읽으면 보낸다.
+ */
+const ALERT_STATE = join(RUN_RECORD_DIR, 'session-alerts.json')
+async function notifySessionAlert(
+  key: string,
+  msg: { severity: 'WARN' | 'BLOCKED'; title: string; reason: string },
+): Promise<void> {
+  // 🔴 어떤 경우에도 던지지 않는다 — 알림 하나 때문에 실패 기록·종료가 흔들리면 안 된다
+  try {
+    const today = kstString(new Date()).slice(0, 10)
+    let sent: Record<string, string> = {}
+    try { sent = JSON.parse(readFileSync(ALERT_STATE, 'utf-8')) as Record<string, string> } catch { /* 처음이거나 못 읽음 — 보낸다 */ }
+    if (!alertDueToday(sent, key, today)) {
+      console.log(`  🔕 오늘 이미 보낸 알림이다 — ${key}`)
+      return
+    }
+    const r = await send(buildMessage({ ...msg, next: SESSION_REISSUE_COMMAND, logPath: undefined }), { dryRun: false })
+    console.log(`  📣 Slack ${r.sent ? '보냄' : `못 보냄(${r.reason})`} — ${key}`)
+    if (!r.sent) return
+    try {
+      mkdirSync(RUN_RECORD_DIR, { recursive: true })
+      writeFileSync(ALERT_STATE, `${JSON.stringify({ ...sent, [key]: today }, null, 2)}\n`, 'utf-8')
+    } catch { /* 다음 회차가 한 번 더 보낼 뿐이다 */ }
+  } catch {
+    console.log(`  📣 Slack 알림 처리 중 오류 — ${key} (회차 결과는 바뀌지 않는다)`)
+  }
+}
 /** 가입 안내를 만난 글 — 🔴 원장에 남기지 않는다. 회원 세션으로 바뀐 뒤 다음 회차가 다시 연다 */
 let memberGateId: string | null = null
 /** 🔴 회차 시작 전 카페 홈 판정이 실패하면 목록·상세를 열지 않고 이 코드로 끝낸다 */
@@ -588,10 +616,7 @@ async function main() {
 
   try {
     // 🔴 의존성 실패도 terminal record 를 남긴다 (배포·설치 문제로 읽혀야 한다 — safaridriver 꺼짐 · 원격 자동화 꺼짐 · 다른 세션)
-    // 🔴 답하지 않는 Safari 를 끄는 것은 바퀴 실행기가 띄운 정기 회차만이다 — 손 실행은 사람이 쓰는 Safari 일 수 있다
-    browser = await launchSafari({
-      log: (line) => console.log(line), quitStaleSafari: slot.cycleStartedAtMs === null ? undefined : quitSafari,
-    }).catch((e: unknown) =>
+    browser = await launchSafari({ log: (line) => console.log(line) }).catch((e: unknown) =>
       fail(`브라우저를 띄우지 못했다 — ${e instanceof Error ? e.message : String(e)}`, 'RUNTIME_DEPENDENCY'))
     /**
      * 🔴 **창 둘** — 목록은 로그인 없는 창, 회원 확인 · 본문은 계정 창.

@@ -9,15 +9,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { BREAKER, breakerOf, canRequest, newGuardState, recordFailure, recordRequest, recordSuccess } from '../src/lib/collect-guard'
-import { ACCOUNT_PROTECTION_ALERT, BLOCK_ALERT, cycleDependencyDown, DEPENDENCY_DOWN_ALERT, failureCodeOf, judgeRunHealth, RUN_STARTED_STALE_MS, type CollectRunRecord } from '../src/lib/collect-run-record'
+import { ACCOUNT_PROTECTION_ALERT, BLOCK_ALERT, failureCodeOf, judgeRunHealth, RUN_STARTED_STALE_MS, type CollectRunRecord } from '../src/lib/collect-run-record'
 import { CYCLES } from '../src/lib/cycle-schedule'
 import { judgeSessionExpiry } from '../src/lib/naver-member-gate'
 import { SESSION_BACKUP_KEEP_MS, sessionBackupPathOf } from '../src/lib/naver-session-canon'
-import { notifyOncePerDay } from './lib/collect-alert.mjs'
 import { classifyNavigation, guardedNavigate, GuardedNavigationError, readGuard, resetGuardRoot, setGuardRoot } from './lib/collect-guard-store.mjs'
 import {
-  ACCOUNT_COOKIE_NAMES, cookiesForHost, inferPageBlock, isNaverHost, isStaleSafariError, launchSafari, navigationResponseOf, purgeSessionBackup, sessionBackupPurgeAllowed, SHORT_PAGE_CHARS,
-  WebDriverError, webDriverCookieOf, writeBackSession, type SafariBrowser, type StorageCookie, type WebDriverCookie,
+  ACCOUNT_COOKIE_NAMES, cookiesForHost, inferPageBlock, isNaverHost, navigationResponseOf, purgeSessionBackup, sessionBackupPurgeAllowed, SHORT_PAGE_CHARS,
+  webDriverCookieOf, writeBackSession, type StorageCookie, type WebDriverCookie,
 } from './lib/safari-browser.mjs'
 import {
   CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_READ_BUDGET_MS, CYCLE_STARTED_AT_ENV, cafeDeadlineMs, CycleDeadlineStop, cycleDeadlineMs, cycleSeedOf, cycleSlotOf,
@@ -365,85 +364,6 @@ console.log('\n⑦ 세션 되쓰기')
   check('🔴 하루 지난 사본 정리는 회차 끝 한 곳 — 되쓰기 뒤 · 로그인 상태로 본문을 읽은 회차만(회차 시작에서 지우지 않는다)',
     collector.split('purgeSessionBackup(sessionPath').length === 2 && purgeAt > wb && purgeAt < collector.indexOf('const open = async (page: NaverPage')
     && /sessionBackupPurgeAllowed\(\{ loggedIn: freshAccountCookies !== null, bodyRows: runRecord\?\.bodyRows \?\? 0 \}\)\) \{\n\s*try \{\n\s*if \(purgeSessionBackup\(sessionPath/.test(collector))
-}
-
-// ⑨ 답하지 않는 Safari(12-21) — 끄고 한 번만 다시 · 모두 실패한 바퀴만 알림
-console.log('\n⑨ 답하지 않는 Safari')
-{
-  // 12-20 20:43 재부팅 뒤 회차 기록에 남은 문구 그대로다
-  const stale = new WebDriverError('session not created', 'Could not create a session: The session timed out while connecting to a Safari instance. Please try again.')
-  const wrap = (cause: unknown): Error => new Error('Safari 자동화 세션을 못 열었다', { cause })
-  const okBrowser = {} as SafariBrowser
-  const run = async (fails: unknown[], quit: (() => Promise<boolean>) | null): Promise<{ opened: number; quits: number; got: boolean }> => {
-    let opened = 0
-    let quits = 0
-    const opts = quit === null ? {} : { quitStaleSafari: async () => { quits += 1; return quit() } }
-    const got = await launchSafari(opts, async () => {
-      const e = fails[opened]
-      opened += 1
-      if (e !== undefined) throw e
-      return okBrowser
-    }).then((b) => b === okBrowser, () => false)
-    return { opened, quits, got }
-  }
-  const same = (r: { opened: number; quits: number; got: boolean }, opened: number, quits: number, got: boolean): boolean =>
-    r.opened === opened && r.quits === quits && r.got === got
-  const quitOk = async (): Promise<boolean> => true
-  check('🔴 답하지 않는 Safari → 끄고 한 번 다시 열어 성공', same(await run([wrap(stale)], quitOk), 2, 1, true))
-  check('🔴 다시 열어도 같으면 실패로 끝낸다 — 두 번 끄지 않는다', same(await run([wrap(stale), wrap(stale)], quitOk), 2, 1, false))
-  check('🔴 Safari 를 못 끄면 다시 열지 않는다', same(await run([wrap(stale)], async () => false), 1, 1, false))
-  check('🔴 정상이면 Safari 를 끄지 않는다', same(await run([], quitOk), 1, 0, true))
-  check('🔴 끄는 함수를 안 넘기면(손 실행) Safari 를 끄지 않는다', same(await run([wrap(stale)], null), 1, 0, false))
-  for (const [label, cause] of [
-    ['원격 자동화 꺼짐', new WebDriverError('session not created', "You must enable 'Allow remote automation' in the Developer section")],
-    ['다른 세션', new WebDriverError('session not created', 'The Safari instance is already paired with another WebDriver session.')],
-    ['드라이버 무응답', new WebDriverError('timeout', 'The session timed out while connecting to a Safari instance')],
-    ['까닭 없음', undefined],
-  ] as const) {
-    check(`🔴 다른 실패(${label})는 Safari 를 끄지 않고 바로 실패`, !isStaleSafariError(cause) && same(await run([wrap(cause)], quitOk), 1, 0, false))
-  }
-  check('🔴 세션을 못 연 오류가 원래 까닭을 담는다(없으면 다시 열기가 영영 안 돈다)',
-    /throw new Error\(`Safari 자동화 세션을 못 열었다[\s\S]{0,260}\{ cause: e \}\)/.test(adapter))
-  check('🔴 이 사용자의 Safari 만 이름 그대로 끈다', /\['-x', '-U', String\(process\.getuid\?\.\(\) \?\? ''\), 'Safari'\]/.test(adapter))
-  const collector = text('scripts/micro-seed-collect-navercafe.mts')
-  check('🔴 수집기 — 정기 회차에서만 끄는 함수를 넘긴다 · 다른 자리는 넘기지 않는다',
-    collector.includes('quitStaleSafari: slot.cycleStartedAtMs === null ? undefined : quitSafari,') && collector.split('quitStaleSafari').length === 2)
-
-  const since = Date.parse('2026-12-20T15:00:00.000Z')
-  const rec = (over: Partial<CollectRunRecord>): CollectRunRecord => ({ startedAt: '2026-12-20T15:01:00.000Z', status: 'failed', code: 'RUNTIME_DEPENDENCY', ...over } as CollectRunRecord)
-  const old = rec({ startedAt: '2026-12-20T13:01:00.000Z', status: 'ok', code: null })
-  check('🔴 모든 카페가 브라우저를 못 열면 참 — 앞 바퀴 성공은 보지 않는다', cycleDependencyDown([[old, rec({})], [rec({})]], since))
-  check('🔴 한 곳이라도 성공 · 다른 실패 · 회차 없음이면 거짓',
-    !cycleDependencyDown([[rec({})], [rec({ status: 'ok', code: null })]], since)
-    && !cycleDependencyDown([[rec({})], [rec({ code: 'LOCK_BUSY' })]], since)
-    && !cycleDependencyDown([[rec({})], [rec({ startedAt: '2026-12-20T13:01:00.000Z' })]], since)
-    && !cycleDependencyDown([[rec({})], []], since) && !cycleDependencyDown([], since))
-  const runner = text('scripts/micro-seed-navercafe-run.mts')
-  check('🔴 실행기 — 모든 카페를 돈 뒤 그 판정이 참일 때만 알린다 · 종료 코드는 그대로',
-    /if \(failed\.length === order\.length\n\s*&& cycleDependencyDown\([^\n]*cycleStartedAt\)\) \{[\s\S]{0,120}await notifyOncePerDay\(key, alert\)\n\}/.test(runner)
-    && runner.indexOf('await notifyOncePerDay(') > runner.indexOf('failed.push(s.id)')
-    && runner.trimEnd().endsWith('process.exit(failed.length === 0 ? 0 : 1)'))
-  check('🔴 알림에 창업자가 지금 할 일이 있다', DEPENDENCY_DOWN_ALERT.next.startsWith('창업자: '))
-
-  const dir = mkdtempSync(join(tmpdir(), 'collect-alert-'))
-  try {
-    const { key, ...alert } = DEPENDENCY_DOWN_ALERT
-    let sends = 0
-    let ok = true
-    const deps = (at: string, boom = false): Parameters<typeof notifyOncePerDay>[2] => ({
-      dir, now: new Date(at), send: async () => { sends += 1; if (boom) throw new Error('x'); return { sent: ok, reason: 'x' } },
-    })
-    ok = false
-    await notifyOncePerDay(key, alert, deps('2026-12-21T00:10:00+09:00'))
-    ok = true
-    await notifyOncePerDay(key, alert, deps('2026-12-21T01:50:00+09:00'))
-    check('🔴 못 보낸 알림은 보낸 것으로 적지 않는다', sends === 2)
-    await notifyOncePerDay(key, alert, deps('2026-12-21T23:50:00+09:00'))
-    const sameDay = sends
-    await notifyOncePerDay(key, alert, deps('2026-12-22T00:10:00+09:00'))
-    check('🔴 같은 날(KST)은 한 번 · 다음 날은 다시', sameDay === 2 && (sends as number) === 3)
-    check('🔴 알림이 던져도 회차는 흔들리지 않는다', await notifyOncePerDay('OTHER', alert, deps('2026-12-22T00:10:00+09:00', true)).then(() => sends === 4, () => false))
-  } finally { rmSync(dir, { recursive: true, force: true }) }
 }
 
 console.log(`\n${failN === 0 ? '✅' : '🔴'} Safari 수집 검사 — 통과 ${pass} · 실패 ${failN}\n`)

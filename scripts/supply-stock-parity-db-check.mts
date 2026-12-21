@@ -28,9 +28,8 @@ import { resolveScale } from '../src/lib/scale-runtime'
 import { authoritativeGate } from '../src/lib/auto-ready-repo'
 import {
   loadPublishableStock, resolvePublishScale, planPublishBatch, classifyStock, loadStockClassification, upcomingSlots,
-  STOCK_BUCKETS, HISTORY_LOOKBACK_DAYS,
+  STOCK_BUCKETS, queueReadFromOf, HISTORY_LOOKBACK_DAYS,
 } from './lib/publishable-stock.mjs'
-import { queueReadFromOf } from '../src/lib/source-slot-release'
 import { snapshot, buildSpeakerLoad } from './supply-process.mjs'
 import { planSpeakerAvailability, remainingCapacity } from '../src/lib/content-core/speaker-availability'
 import { MACHINE_REVIEWED_BY } from '../src/lib/original-post-auto-publish'

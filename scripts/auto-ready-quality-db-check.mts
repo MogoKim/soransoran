@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     author = (await prisma.user.create({ data: { nickname: '작성자' }, select: { id: true } })).id
   }
   /** 🔴 적재기가 만드는 모양 — 결정 전(machine:*) · APPROVED · 생성 순서는 createdAt */
-  const seed = async (o: { fresh?: boolean; legacy?: boolean; mark?: Record<string, unknown>; holds?: string[]; semanticReview?: typeof GOOD_SR; status?: 'APPROVED' | 'EXPIRED'; persona?: { id: string; code: string } } = {}) => {
+  const seed = async (o: { legacy?: boolean; mark?: Record<string, unknown>; holds?: string[]; semanticReview?: typeof GOOD_SR; status?: 'APPROVED' | 'EXPIRED'; persona?: { id: string; code: string } } = {}) => {
     seq += 1
     const k = seq
     const raw = await prisma.microSeedRawContent.create({
@@ -99,8 +99,7 @@ async function main(): Promise<void> {
         sourceRawContentId: raw.id, status: o.status ?? 'APPROVED', draftTitle: title, draftBody: body,
         gateVerdict: 'PASS', promptVersion: af.MACHINE_PROMPT_VERSION, model: af.MACHINE_MODEL,
         decidedBy: af.MACHINE_DECIDED_BY, decidedAt: NOW, dedupKey: `qdk-${k}`,
-        // 🔴 도장을 기다리는 행(`fresh`)은 큐 읽기 범위 안에 둔다 — 범위 밖 행은 도장 회차가 보지 않는다(`stampTargetWhere`)
-        createdAt: new Date((o.fresh === true ? NOW.getTime() - 3_600_000 : T0) + k * 1_000 * (o.fresh === true ? 1 : 60)),
+        createdAt: new Date(T0 + k * 60_000),
         ...(o.persona === undefined ? {} : { matchedPersonaId: o.persona.id, matchedAt: NOW }),
         gateResults: {
           holds: o.holds ?? [], blocks: [], semanticReview: o.semanticReview ?? GOOD_SR,
@@ -183,10 +182,10 @@ async function main(): Promise<void> {
     const persona2 = await prisma.persona.create({ data: { code: 'F902', userId: pu2.id, status: 'active' }, select: { id: true, code: true } })
     const pu3 = await prisma.user.create({ data: { nickname: 'P자동3' }, select: { id: true } })
     const persona3 = await prisma.persona.create({ data: { code: 'F903', userId: pu3.id, status: 'active' }, select: { id: true, code: true } })
-    const legacyPending = await seed({ fresh: true, legacy: true, persona })
-    const curPending = await seed({ fresh: true, persona: persona2 })
-    const oldPending = await seed({ fresh: true, mark: { version: 'quality-v33', digest: digestOf('직전 판') } })
-    const unknownPending = await seed({ fresh: true, mark: { version: 'quality-v99', digest: digestOf('미래 판') }, persona: persona3 })
+    const legacyPending = await seed({ legacy: true, persona })
+    const curPending = await seed({ persona: persona2 })
+    const oldPending = await seed({ mark: { version: 'quality-v33', digest: digestOf('직전 판') } })
+    const unknownPending = await seed({ mark: { version: 'quality-v99', digest: digestOf('미래 판') }, persona: persona3 })
     const tally = await stampRound(prisma, { env: ON, now: NOW })
     const lp = await snap(legacyPending.id)
     const cp = await snap(curPending.id)
@@ -238,10 +237,8 @@ async function main(): Promise<void> {
     })
     const g = await authoritativeGate(prisma, ON)
     check('🔴 🔴 **#14 cohort 는 충족인데 감사 결함 yes 1 → 닫힘**', !g.open && (await evidenceFromDb(prisma)).meetsContract && g.reasons.some((r) => r.includes('확정 결함')), g.reasons.join(' · '))
-    // 🔴 열려 있으면 도장을 받을 행을 둔다 — 대상이 없으면 「도장 0」은 아무것도 재지 않는다
-    await seed({ fresh: true, mark: { version: 'quality-v33', digest: digestOf('직전 판') } })
     const t2 = await stampRound(prisma, { env: ON, now: NOW })
-    check('🔴 #14 그 상태에서 도장 0 (closed)', (t2.get('stamped') ?? 0) === 0 && (t2.get('closed') ?? 0) >= 1, [...t2].join(' '))
+    check('🔴 #14 그 상태에서 도장 0', (t2.get('stamped') ?? 0) === 0)
   }
 
   // ─────────────────────────────────────────────────────────

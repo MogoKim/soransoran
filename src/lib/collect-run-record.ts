@@ -232,27 +232,6 @@ export function isYieldSuccess(r: CollectRunRecord): boolean {
   return isDetailSuccess(r) && r.newUniqueThinRows > 0
 }
 
-/**
- * 🔴 **이 바퀴에서 모든 카페가 브라우저를 못 열었는가**(2026-12-21) — 카페 하나의 실패가 아니라 상시 호스트가 멈춘 것이다.
- *    12-20 20:43 재부팅 뒤 5바퀴 20회가 전부 이 코드였는데 아무 알림이 없어 다음 날 07:31 까지 몰랐다.
- *    카페마다 이 바퀴(시작 `sinceMs` 이후) 회차를 본다. 한 곳이라도 회차가 없거나 다른 결과면 거짓이다.
- */
-export function cycleDependencyDown(runsBySource: readonly (readonly CollectRunRecord[])[], sinceMs: number): boolean {
-  return runsBySource.length > 0 && runsBySource.every((runs) => {
-    const mine = runs.filter((r) => Date.parse(r.startedAt) >= sinceMs)
-    return mine.length > 0 && mine.every((r) => r.status === 'failed' && r.code === 'RUNTIME_DEPENDENCY')
-  })
-}
-
-/** 위 판정의 알림 — 수집기가 Safari 를 끄고 다시 여는 것까지 해 본 뒤에만 온다. 창업자 할 일이 있는 알림이다 */
-export const DEPENDENCY_DOWN_ALERT = {
-  key: 'RUNTIME_DEPENDENCY',
-  severity: 'BLOCKED',
-  title: '네이버 카페 수집 멈춤 — Safari 가 열리지 않는다',
-  reason: '한 바퀴에서 모든 카페가 Safari 자동화 세션을 못 열었다. 이어지면 약 6시간 뒤 새 글 발행이 멈춘다',
-  next: '창업자: 보조 Mac 화면에서 Safari 를 완전히 종료(⌘Q)하고, 떠 있는 안내 창이 있으면 닫는다. 다음 바퀴가 저절로 다시 연다 — 또 실패하면 Safari 설정의 「원격 자동화 허용」이 켜져 있는지 본다',
-} as const
-
 /** 같은 runId 의 마지막 기록만 남긴다 — `started` 뒤에 terminal 이 온다 */
 export function collapseByRunId(records: readonly CollectRunRecord[]): CollectRunRecord[] {
   const byId = new Map<string, CollectRunRecord>()
