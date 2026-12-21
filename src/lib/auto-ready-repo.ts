@@ -34,6 +34,7 @@ import { judgeDefectResolution } from './auto-ready-defect-resolution'
 /** 🔴 (quality-v4) 창업자 gold 재생 — 열림 근거 */
 import { replayFounderGold, describeFounderGold } from './founder-gold'
 import { MACHINE_PROMPT_VERSION } from './micro-seed-supply-autofill'
+import { queueReadFromOf } from './source-slot-release'
 
 type Tx = Prisma.TransactionClient
 type Db = PrismaClient | Tx
@@ -301,10 +302,20 @@ async function stampRowInTx(tx: Tx, queueId: string, now: Date): Promise<StampOu
 
 /**
  * 🔴 **도장 회차 묶음 크기.** 한 Serializable 트랜잭션이 다루는 행 수의 상한이다 —
- *    회차가 처리하는 **총량의 상한이 아니다**(행은 전부 본다). 너무 크면 트랜잭션이 길어져
+ *    회차가 처리하는 **총량의 상한이 아니다**(대상 행은 전부 본다 — `stampTargetWhere`). 너무 크면 트랜잭션이 길어져
  *    발행 트랜잭션과 직렬화 충돌이 잦아지고 timeout(20초)에 닿는다.
  */
 export const STAMP_BATCH_SIZE = 20
+
+/**
+ * 🔴 **도장 대상 — 기계 적재 · 미발행 · 큐 읽기 범위 안**(2026-12-21). 범위는 발행 재고와 같은 `queueReadFromOf` 하나다:
+ *    그보다 먼저 생긴 행은 도장을 받아도 `loadPublishableStock` 이 읽지 않아 나갈 길이 없다.
+ *    앞판은 범위가 없어 9~10월의 죽은 376행을 발행 틱마다 19묶음으로 다시 봤고, 묶음마다 열림 근거 전체를 읽었다
+ *    (2026-12-20 DB 전송 약 17.5GB 중 약 11GB).
+ */
+export const stampTargetWhere = (now: Date): Prisma.OriginalPostApprovalQueueWhereInput => ({
+  status: 'APPROVED', createdPostId: null, decidedBy: { startsWith: 'machine:' }, createdAt: { gte: queueReadFromOf(now) },
+})
 
 /**
  * 🔴 **도장 회차 — bounded Serializable batch** (2026-09-25 마스터 권고).
@@ -326,7 +337,7 @@ export async function stampRound(
   const tally = new Map<StampOutcome['kind'], number>()
   if (!autoReadyEnabled(i.env)) return tally
   const rows = await prisma.originalPostApprovalQueue.findMany({
-    where: { status: 'APPROVED', createdPostId: null, decidedBy: { startsWith: 'machine:' } },
+    where: stampTargetWhere(i.now),
     select: { id: true }, orderBy: { createdAt: 'asc' },
   })
   const bump = (k: StampOutcome['kind'], n = 1): void => { tally.set(k, (tally.get(k) ?? 0) + n) }

@@ -18,7 +18,7 @@
     "scripts/lib/content-core-run.mts": "1c7ac3482a95bf6d55ca220974fd22d1f6bb247cd675431a9073180ce34aaf15",
     "scripts/lib/content-core-prompts.mts": "af132d26792bedc460373448c48df21dbce9757990703ba598595a05b2ad9154",
     "src/lib/auto-ready-quality-cohort.ts": "80ca4176a4c40e54119235ec807c0b3cf5407f081f1e88bea8936951cfd8a75c",
-    "src/lib/auto-ready-repo.ts": "4c12db6eddbf20efa168eff6f274aee48b005d097e35332c52312feb22d3eafd",
+    "src/lib/auto-ready-repo.ts": "bce98c0e6951388898d66fff60820cf6bcaec3e90a46ccddbf67bcb8ea7612c5",
     "src/lib/auto-ready-evidence.ts": "769d34a93acc9631ef6f4f4f3491cf882d19ac9638a0a19540c5764654385b5f",
     "src/lib/review-provenance.ts": "0d7e0eba9152a441caa33512195ef848140c0fa8bdb517d8c396fd9c7a9e916a",
     "src/lib/persona-pool-card.ts": "f3784f43966de78ff62b8d8a84b89692a11493b9f3b543c5a95f26ef7e3fbb2f",
@@ -37,9 +37,9 @@
   },
   "acknowledgement": {
     "kind": "behaviorUnchanged",
-    "reason": "주석: 작업 본문 수명 상수 이름 갱신(WORKING_SOURCE_TTL_MS) · 발행 순서 설명을 게시 시각으로 · 고르는 한 줄 A",
+    "reason": "도장 회차가 읽는 행 범위만 발행 재고와 같은 큐 읽기 범위(queueReadFromOf)로 줄였다 — 범위 밖 행은 도장을 받아도 발행 재고가 읽지 않는다 · 게이트·검수·열림 근거·표본 판정은 그대로 (2026-12-21 DB 전송량)",
     "changedFiles": [
-      "src/lib/original-post-persona-match.ts"
+      "src/lib/auto-ready-repo.ts"
     ]
   }
 }
