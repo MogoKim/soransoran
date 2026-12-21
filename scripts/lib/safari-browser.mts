@@ -19,7 +19,7 @@
  * 🔴 쿠키 값은 출력하지 않는다. 이 파일의 로그 · 오류 글자에는 쿠키 이름 · 수만 나온다.
  * 🔴 DB 쓰기 0. 파일 쓰기는 세션 정본 되쓰기 하나다(`writeBackSession` — 정상 종료 회차 · 검사 3칸 · 직전 사본 · 600 · rename).
  */
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { basename, dirname, join } from 'node:path'
@@ -335,11 +335,61 @@ for (let i = 0; i < fr.length; i += 1) {
 return out;`
 
 /**
- * 🔴 **Safari 를 띄운다.** safaridriver 를 이 프로세스가 직접 띄우고(launchd 아래에서도 된다 — 12-14 14:05 실측), 세션 하나를 연다.
+ * 🔴 **떠 있는 Safari 가 자동화 연결에 답하지 않는 오류인가**(2026-12-21) — 이 문구 하나만 다시 여는 대상이다.
+ *    보조 Mac 재부팅(12-20 20:43) 뒤 5바퀴 × 4곳 20회가 전부 이 문구였고, Safari 를 끄자 다음 세션이 바로 열렸다.
+ *    원격 자동화 꺼짐 · 다른 세션 · 드라이버 무응답(`timeout`)은 Safari 를 꺼도 낫지 않는다 — 여기서 거짓이고 바로 실패한다.
+ */
+export const isStaleSafariError = (e: unknown): boolean => e instanceof WebDriverError
+  && e.code === 'session not created' && /timed out while connecting to a Safari instance/i.test(e.message)
+
+/** 끈 Safari 가 사라지기를 기다리는 한도 */
+const SAFARI_QUIT_WAIT_MS = 10_000
+
+/**
+ * 🔴 **이 사용자의 Safari 를 끈다** — 사라진 것을 확인하면 true. 상시 호스트의 Safari 는 수집 전용이라는 전제다:
+ *    부르는 쪽은 바퀴 실행기가 띄운 정기 회차뿐이다(`launchSafari` 의 `quitStaleSafari` · 손 실행은 넘기지 않는다).
+ */
+export async function quitSafari(): Promise<boolean> {
+  const mine = ['-x', '-U', String(process.getuid?.() ?? ''), 'Safari']
+  const alive = (): boolean => spawnSync('/usr/bin/pgrep', mine, { stdio: 'ignore' }).status === 0
+  for (const signal of ['-TERM', '-KILL']) {
+    spawnSync('/usr/bin/pkill', [signal, ...mine], { stdio: 'ignore' })
+    const until = Date.now() + SAFARI_QUIT_WAIT_MS
+    while (alive() && Date.now() < until) await sleep(250)
+    if (!alive()) return true
+  }
+  return false
+}
+
+export type LaunchSafariOptions = {
+  log?: (line: string) => void
+  /** 🔴 넘기면 답하지 않는 Safari 를 끄고 **한 번만** 다시 연다. 안 넘기면 Safari 를 끄지 않는다(손 실행 · 사람이 쓰는 Safari) */
+  quitStaleSafari?: () => Promise<boolean>
+}
+
+/** 🔴 **수집 브라우저를 연다** — 답하지 않는 Safari 는 끄고 한 번만 다시(`isStaleSafariError`). 정상이면 Safari 를 끄지 않는다 */
+export async function launchSafari(
+  opts: LaunchSafariOptions = {}, open: (o: LaunchSafariOptions) => Promise<SafariBrowser> = openSafari,
+): Promise<SafariBrowser> {
+  try {
+    return await open(opts)
+  } catch (e) {
+    const cause = e instanceof Error ? e.cause : undefined
+    if (opts.quitStaleSafari === undefined || !isStaleSafariError(cause)) throw e
+    opts.log?.('  🔁 Safari 가 자동화 연결에 답하지 않는다 — Safari 를 끄고 한 번만 다시 연다')
+    if (!(await opts.quitStaleSafari())) throw e
+    const browser = await open(opts)
+    opts.log?.('  🟢 다시 열었다')
+    return browser
+  }
+}
+
+/**
+ * 🔴 **Safari 세션 하나를 연다.** safaridriver 를 이 프로세스가 직접 띄우고(launchd 아래에서도 된다 — 12-14 14:05 실측), 세션 하나를 연다.
  *    실패 사유: safaridriver 가 꺼져 있다(`sudo safaridriver --enable`) · Safari 「원격 자동화 허용」이 꺼져 있다 ·
  *    다른 자동화 세션이 이미 붙어 있다(Safari 는 하나만 받는다) · Safari 를 켠 뒤 설정을 바꾸고 재시작하지 않았다(⌘Q).
  */
-export async function launchSafari(opts: { log?: (line: string) => void } = {}): Promise<SafariBrowser> {
+async function openSafari(opts: LaunchSafariOptions): Promise<SafariBrowser> {
   const log = opts.log ?? (() => {})
   const port = await freePort()
   const driver: ChildProcess = spawn(SAFARIDRIVER_PATH, ['-p', String(port)], { stdio: 'ignore' })
@@ -388,7 +438,7 @@ export async function launchSafari(opts: { log?: (line: string) => void } = {}):
   } catch (e) {
     killDriver()
     throw new Error(`Safari 자동화 세션을 못 열었다 — ${e instanceof Error ? e.message : String(e)}`
-      + ' (Safari 「원격 자동화 허용」 · 다른 자동화 세션 · ⌘Q 재시작을 확인한다)')
+      + ' (Safari 「원격 자동화 허용」 · 다른 자동화 세션 · ⌘Q 재시작을 확인한다)', { cause: e })
   }
   const S = `/session/${sessionId}`
   await wd('POST', `${S}/timeouts`, { pageLoad: PAGE_LOAD_TIMEOUT_MS, script: 15_000, implicit: 0 })
