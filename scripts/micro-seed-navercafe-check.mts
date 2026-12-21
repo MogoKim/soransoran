@@ -1872,7 +1872,8 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
     && /const terminal = judgeCollectTerminal\(\{\s*memberGateId,/.test(COLLECTOR_CODE)
     && /if \(terminal !== null\) \{\s*await endWithSessionFailure\(terminal/.test(COLLECTOR_CODE))
   check('🔴 인증 실패·가입 화면·만료 예고를 Slack 으로 보낸다(dry-run 아님)',
-    COLLECTOR_CODE.includes('notifySessionAlert(') && /dryRun:\s*false/.test(COLLECTOR_CODE))
+    COLLECTOR_CODE.includes('notifySessionAlert(') && /const notifySessionAlert = [^\n]*\n\s*notifyOncePerDay\(/.test(COLLECTOR_CODE)
+    && /dryRun:\s*false/.test(readFileSync('scripts/lib/collect-alert.mts', 'utf-8')))
   check('🔴 인증 실패 알림이 fail() 보다 먼저다', (() => {
     const authFail = COLLECTOR_CODE.indexOf('if (!auth.ok) {')
     const seg = COLLECTOR_CODE.slice(authFail, COLLECTOR_CODE.indexOf('fail(`${auth.code}', authFail))
@@ -1994,7 +1995,7 @@ console.log('\n㉘ 목록 중복 — 🔴 threshold 분모를 오염시키지 �
     /detailRequests: runRecord\?\.detailRequests \?\? 0,\s*bodyRows: runRecord\?\.bodyRows \?\? 0/.test(COLLECTOR_CODE))
   check('🔴 실패 종료가 기록 → 알림 → exit 순서 하나로 간다',
     /await concludeFailedRun\(code, \{\s*finish: \(c\) => finishRun\('failed', c\)/.test(COLLECTOR_CODE))
-  check('🔴 알림 처리 전체가 던지지 않는다', /\} catch \{\s*console\.log\(`  📣 Slack 알림 처리 중 오류/.test(COLLECTOR_CODE))
+  check('🔴 알림 처리 전체가 던지지 않는다', /\} catch \{\s*console\.log\(`  📣 Slack 알림 처리 중 오류/.test(readFileSync('scripts/lib/collect-alert.mts', 'utf-8')))
   // ⑫ body_failed 는 다음 회차가 다시 연다
   check('🔴 ⑫ 본문 실패 글은 body_failed 로 남고 재시도 한도 안에서 다시 열린다',
     COLLECTOR_CODE.includes("outcome: 'body_failed'")
