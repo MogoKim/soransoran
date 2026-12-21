@@ -21,7 +21,6 @@ const F = {
   lib: 'scripts/lib/micro-seed-navercafe.mts',
   record: 'src/lib/collect-run-record.ts',
   lane: 'scripts/lib/navercafe-list-lane.mts',
-  alert: 'scripts/lib/collect-alert.mts',
 }
 const CHECK = 'scripts/collect-safari-check.mts'
 type Edit = { file: string; find: string; replace: string }
@@ -93,19 +92,6 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '마감 — 목록 단계가 다른 시계를 봄', edits: [{ file: F.collector, find: 'timedOut: () => Date.now() > readUntilMs,', replace: 'timedOut: () => Date.now() > readUntilMs + 150_000,' }] },
   { name: '마감 — 헬퍼가 바퀴 시작을 무시', edits: [{ file: F.pacing, find: '  return (input.cycleStartedAtMs ?? input.nowMs) + CYCLE_READ_BUDGET_MS', replace: '  return input.nowMs + CYCLE_READ_BUDGET_MS' }] },
   { name: '마감 — 락 TTL 이 마무리 여유를 잃음', edits: [{ file: F.lib, find: 'export const LOCK_MAX_AGE_MS = 2 * CYCLE_READ_BUDGET_MS + 5 * 60_000', replace: 'export const LOCK_MAX_AGE_MS = 2 * CYCLE_READ_BUDGET_MS' }] },
-  // ⑨ 답하지 않는 Safari(12-21)
-  { name: '다시 열기 — 끄고 다시 열지 않음', edits: [{ file: F.adapter, find: 'if (opts.quitStaleSafari === undefined || !isStaleSafariError(cause)) throw e', replace: 'if (e !== undefined) throw e' }] },
-  { name: '다시 열기 — 아무 실패에나 Safari 를 끔', edits: [{ file: F.adapter, find: 'if (opts.quitStaleSafari === undefined || !isStaleSafariError(cause)) throw e', replace: 'if (opts.quitStaleSafari === undefined) throw e' }] },
-  { name: '다시 열기 — 오류 코드를 안 봄', edits: [{ file: F.adapter, find: "  && e.code === 'session not created' && ", replace: '  && ' }] },
-  { name: '다시 열기 — 못 껐는데도 다시 엶', edits: [{ file: F.adapter, find: '    if (!(await opts.quitStaleSafari())) throw e', replace: '    await opts.quitStaleSafari()' }] },
-  { name: '다시 열기 — 원래 까닭을 잃음(판정이 늘 거짓)', edits: [{ file: F.adapter, find: ", { cause: e })\n  }\n  const S = ", replace: ')\n  }\n  const S = ' }] },
-  { name: '다시 열기 — 손 실행에서도 Safari 를 끔', edits: [{ file: F.collector, find: 'quitStaleSafari: slot.cycleStartedAtMs === null ? undefined : quitSafari,', replace: 'quitStaleSafari: quitSafari,' }] },
-  { name: '바퀴 알림 — 한 곳만 실패해도 참', edits: [{ file: F.record, find: 'runsBySource.length > 0 && runsBySource.every((runs) => {', replace: 'runsBySource.length > 0 && runsBySource.some((runs) => {' }] },
-  { name: '바퀴 알림 — 앞 바퀴 회차까지 봄', edits: [{ file: F.record, find: '    const mine = runs.filter((r) => Date.parse(r.startedAt) >= sinceMs)', replace: '    const mine = runs' }] },
-  { name: '바퀴 알림 — 실패 코드를 안 봄', edits: [{ file: F.record, find: "mine.every((r) => r.status === 'failed' && r.code === 'RUNTIME_DEPENDENCY')", replace: "mine.every((r) => r.status === 'failed')" }] },
-  { name: '바퀴 알림 — 실행기가 보내지 않음', edits: [{ file: F.runner, find: '  await notifyOncePerDay(key, alert)\n', replace: '' }] },
-  { name: '알림 — 하루 한 번을 안 지킴', edits: [{ file: F.alert, find: '    if (!alertDueToday(sent, key, today)) {', replace: '    if ((false as boolean)) {' }] },
-  { name: '알림 — 못 보냈는데 보냈다고 적음', edits: [{ file: F.alert, find: '    if (!r.sent) return\n', replace: '' }] },
 ]
 
 const sha = (f: string): string => createHash('sha256').update(readFileSync(join(ROOT, f))).digest('hex')

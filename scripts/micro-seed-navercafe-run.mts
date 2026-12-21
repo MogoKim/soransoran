@@ -26,9 +26,8 @@ import {
   COLLECT_SOURCES, overheadPerCycle, detailCeilingPerDay, ACCOUNT_DAILY_REQUESTS, laneOf, listDailyRequestsOf,
   cycleReadTarget, cycleSeatsOf, detailRequestsSince, kstMinuteOf, READ_SEAT_STAGE, READS_PER_SEAT, sourceIdOf,
 } from '../src/lib/collect-sources'
-import { collapseByRunId, cycleDependencyDown, DEPENDENCY_DOWN_ALERT } from '../src/lib/collect-run-record'
+import { collapseByRunId } from '../src/lib/collect-run-record'
 import { CYCLES, cycleIndexAt, cycleLabel } from '../src/lib/cycle-schedule'
-import { notifyOncePerDay } from './lib/collect-alert.mjs'
 import { readRunRecords } from './lib/collect-run-store.mjs'
 import {
   CAFE_COUNT_ENV, CAFE_INDEX_ENV, CAFES_AFTER_ENV, CYCLE_STARTED_AT_ENV, cycleSeedOf, READ_LEFT_ENV, seededRandom, shuffledBy, startOffsetMs,
@@ -85,13 +84,6 @@ for (const [i, s] of order.entries()) {
     failed.push(s.id)
     console.log(`\n🟡 ${s.id} 실패 (exit ${String(r.status)}) — 다음 카페는 계속한다`)
   }
-}
-
-// 🔴 모든 카페가 브라우저를 못 연 바퀴만 알린다(하루 한 번) — 한 곳 실패는 다음 바퀴가 덮는다. 알림은 종료 코드를 바꾸지 않는다
-if (failed.length === order.length
-  && cycleDependencyDown(order.map((s) => collapseByRunId(readRunRecords(sourceIdOf(s.id)))), cycleStartedAt)) {
-  const { key, ...alert } = DEPENDENCY_DOWN_ALERT
-  await notifyOncePerDay(key, alert)
 }
 
 console.log(`\n▸ 바퀴 끝 — 카페 ${COLLECT_SOURCES.length}곳 중 실패 ${failed.length}곳${failed.length > 0 ? ` (${failed.join(' · ')})` : ''}\n`)

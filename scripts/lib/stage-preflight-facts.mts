@@ -944,14 +944,12 @@ export async function readReadyCohort(prisma: PrismaClient, i: {
       const intent = readSupplyIntent(r.gateResults)!
       const terminal = r.status === 'PUBLISHED' || READY_LOSS_STATUSES.includes(r.status)
       const stamped = r.decidedBy === AUTO_DECIDER
-      const pending = terminal ? null : pendingFateOf({
-        gateResults: r.gateResults, matched: i.matched.has(r.id), horizon: i.horizon, now: i.now, tieBreak: r.id,
-      }).fate
       return {
         id: r.id, status: r.status, hash: intent.sourceHash,
-        // 🔴 도장 전 적재 행 — 아직 자동 READY 가 아니다. 예정 슬롯에 걸려도 성공으로 세지 않는다(모름).
-        //    손실만은 확정한다 — 고르는 창을 넘긴 행은 도장 회차가 다시 보지 않는다(`stampTargetWhere` · 2026-12-21)
-        fate: !stamped && pending === 'scheduled' ? 'unknown' : pending,
+        // 🔴 도장 전 적재 행 — 아직 자동 READY 가 아니다. 예정 슬롯에 걸려도 성공으로 세지 않는다
+        fate: terminal ? null : !stamped ? 'unknown' : pendingFateOf({
+          gateResults: r.gateResults, matched: i.matched.has(r.id), horizon: i.horizon, now: i.now, tieBreak: r.id,
+        }).fate,
       }
     })
   } catch (e) {
