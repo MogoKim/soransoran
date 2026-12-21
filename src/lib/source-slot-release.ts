@@ -70,6 +70,19 @@ export function withinEligibilityWindow(clockMs: number, atMs: number): boolean 
 export const SOURCE_CLOCK_SKEW_MS = 10 * 60_000
 
 /**
+ * 🔴 **큐 읽기 범위 — 고르는 창 N + 시계 오차** (2026-11-25 밤 4 · 11-19 승인 "큐 읽기 범위" · 2026-12-12 A).
+ *    한도는 고르는 창 하나(`ELIGIBILITY_WINDOW_MS`)를 읽는다.
+ *    큐 행은 원천을 수집한 뒤에 생기고 수집은 게시 뒤다(`createdAt` ≥ 게시 시각 − 시계 오차). 그래서 이보다 먼저 생긴 행은
+ *    어느 슬롯(지금 이후)에서도 게시 뒤 N 을 넘겼다(`SOURCE_TOO_OLD_AT_SLOT`) — 읽지 않는다.
+ *    판정을 새로 하지 않는다: 읽힌 행은 전부 그대로 정본 `judgeSlotRelease` 를 지난다(N 안에 생겼어도 게시가
+ *    더 이르면 만료다). 상태를 고치지 않는다(DB write 0) — 만료 판정을 받지 못한 채 APPROVED 로 남은 죽은 행이
+ *    매 틱 다시 읽히던 것만 멈춘다.
+ *    읽는 곳 둘 — 발행 재고(`loadPublishableStock`) · 자동 READY 도장 회차(`stampTargetWhere` · 2026-12-21).
+ */
+export const queueReadFromOf = (now: Date): Date =>
+  new Date(now.getTime() - ELIGIBILITY_WINDOW_MS - SOURCE_CLOCK_SKEW_MS)
+
+/**
  * 🔴 **반응 비교 모집단의 끝(시간)** — 관측 나이 구간의 마지막 경계이고 표본 창의 길이다. **자격 한도가 아니다**(자격은 N).
  *    기록에 남은 구간 라벨(`24-72h`)이 이 값으로 만들어졌다 — 바꾸면 옛 기록이 `sourceStats.bucket:unknown` 이 된다.
  */

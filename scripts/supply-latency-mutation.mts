@@ -8,7 +8,7 @@
  *     ① 지평 끝   — 지금 창 끝까지 + 다음 창 첫 자리 1칸(`upcomingSlots`) · 판정서 §2.1 반례 표
  *     ② 게시 뒤 N — 고르는 창 N(6h · 게시 시각의 어린 끝 · `judgeSlotRelease`) · 대기 결말 lost(`pendingFateOf`) · 칸 ·
  *                   이월 셈 · 이월 기한 · 순서 점(2026-12-12 A 「고르는 한 줄」 — 옛 「수집 뒤 6시간」 지점을 옮겼다)
- *     ③ 읽기 범위 — 큐 `createdAt ≥ 지금 − N − 시계 오차` · 발행 이력 8일(`loadPublishableStock`)
+ *     ③ 읽기 범위 — 큐 `createdAt ≥ 지금 − N − 시계 오차`(`loadPublishableStock` · 도장 회차 `stampTargetWhere`) · 발행 이력 8일
  *        🔴 가짜 prisma 는 where 를 무시한다 — 이 지점은 **실제 DB 검사**(`supply-stock-parity-db-check` ⑥)만 잡을 수 있다.
  *
  * 🔴 worktree 를 고치지 않는다. `src` · `scripts` 를 OS 임시 디렉터리에 복사하고 나머지는 symlink 로 잇는다.
@@ -27,6 +27,7 @@ const STOCK = 'scripts/lib/publishable-stock.mts'
 const RELEASE = 'src/lib/source-slot-release.ts'
 const FATE = 'src/lib/ready-fate.ts'
 const FILL = 'src/lib/supply-fill-retry.ts'
+const REPO = 'src/lib/auto-ready-repo.ts'
 
 /** 검사 실행 인자 — npm 스크립트와 같은 길로 돈다 */
 const CHECKS = {
@@ -36,6 +37,7 @@ const CHECKS = {
   fill: ['tsx', 'scripts/supply-fill-retry-check.mts'],
   rank: ['tsx', 'scripts/source-rank-canon-check.mts'],
   db: ['tsx', 'scripts/supply-stock-parity-db-check.mts'],
+  stamp: ['tsx', 'scripts/auto-ready-db-check.mts'],
 } as const
 type CheckName = keyof typeof CHECKS
 
@@ -91,9 +93,12 @@ const MUTATIONS: Mutation[] = [
   M('읽기 범위', '큐 읽기 범위를 지운다(죽은 행을 매 틱 다시 읽는다)', STOCK,
     "where: { status: { in: ['APPROVED', 'EDITED'] }, createdPostId: null, createdAt: { gte: queueReadFromOf(now) } },",
     "where: { status: { in: ['APPROVED', 'EDITED'] }, createdPostId: null },", 'db'),
-  M('읽기 범위', '큐 읽기 범위에서 시계 오차를 뺀다(경계 행을 놓친다)', STOCK,
+  M('읽기 범위', '큐 읽기 범위에서 시계 오차를 뺀다(경계 행을 놓친다)', RELEASE,
     '  new Date(now.getTime() - ELIGIBILITY_WINDOW_MS - SOURCE_CLOCK_SKEW_MS)',
     '  new Date(now.getTime() - ELIGIBILITY_WINDOW_MS)', 'db'),
+  M('읽기 범위', '도장 회차가 범위 밖 죽은 행을 다시 본다(묶음마다 열림 근거를 다시 읽는다 · 2026-12-21)', REPO,
+    "decidedBy: { startsWith: 'machine:' }, createdAt: { gte: queueReadFromOf(now) },",
+    "decidedBy: { startsWith: 'machine:' },", 'stamp'),
   M('읽기 범위', '발행 이력 범위를 지운다(8일 밖 기록까지 읽는다)', STOCK,
     "where: { kind: 'post', createdAt: { gte: new Date(now.getTime() - HISTORY_LOOKBACK_DAYS * DAY_MS) } },",
     "where: { kind: 'post' },", 'db'),

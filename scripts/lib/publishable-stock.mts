@@ -26,7 +26,7 @@ import { authoritativeGate } from '../../src/lib/auto-ready-repo'
 import { prepareCandidates } from '../../src/lib/supply-candidates'
 import { judgeVoiceMatch, voiceOfGateResults } from '../../src/lib/original-post-voice-match'
 import {
-  judgeSlotRelease, matchOpportunitiesToSlots, ELIGIBILITY_WINDOW_MS, SOURCE_CLOCK_SKEW_MS,
+  judgeSlotRelease, matchOpportunitiesToSlots, queueReadFromOf,
   type ReleaseReason, type SlotOpportunity,
 } from '../../src/lib/source-slot-release'
 import { CYCLES, cycleIndexAt, cyclePublishWindow } from '../../src/lib/cycle-schedule'
@@ -136,18 +136,6 @@ const kstDayStart = (now: Date): Date => {
 }
 
 const DAY_MS = 86_400_000
-
-/**
- * 🔴 **큐 읽기 범위 — 고르는 창 N + 시계 오차** (2026-11-25 밤 4 · 11-19 승인 "큐 읽기 범위" · 2026-12-12 A).
- *    한도는 고르는 창 하나(`ELIGIBILITY_WINDOW_MS`)를 읽는다.
- *    큐 행은 원천을 수집한 뒤에 생기고 수집은 게시 뒤다(`createdAt` ≥ 게시 시각 − 시계 오차). 그래서 이보다 먼저 생긴 행은
- *    어느 슬롯(지금 이후)에서도 게시 뒤 N 을 넘겼다(`SOURCE_TOO_OLD_AT_SLOT`) — 읽지 않는다.
- *    판정을 새로 하지 않는다: 읽힌 행은 전부 그대로 정본 `judgeSlotRelease` 를 지난다(N 안에 생겼어도 게시가
- *    더 이르면 만료다). 상태를 고치지 않는다(DB write 0) — 만료 판정을 받지 못한 채 APPROVED 로 남은 죽은 행이
- *    매 틱 다시 읽히던 것만 멈춘다.
- */
-export const queueReadFromOf = (now: Date): Date =>
-  new Date(now.getTime() - ELIGIBILITY_WINDOW_MS - SOURCE_CLOCK_SKEW_MS)
 
 /**
  * 🔴 **발행 이력 읽기 범위 — 8일** (2026-11-25 밤 4). 소비자는 `availablePersonasAt`(주간 상한 7일 · 최소 간격) 하나다.
