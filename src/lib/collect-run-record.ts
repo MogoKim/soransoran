@@ -250,7 +250,7 @@ export const DEPENDENCY_DOWN_ALERT = {
   severity: 'BLOCKED',
   title: '네이버 카페 수집 멈춤 — Safari 가 열리지 않는다',
   reason: '한 바퀴에서 모든 카페가 Safari 자동화 세션을 못 열었다. 이어지면 약 6시간 뒤 새 글 발행이 멈춘다',
-  next: '창업자: 보조 Mac 화면에서 Safari 를 완전히 종료(⌘Q)하고, 떠 있는 안내 창이 있으면 닫는다. 다음 바퀴가 저절로 다시 연다',
+  next: '창업자: 보조 Mac 화면에서 Safari 를 완전히 종료(⌘Q)하고, 떠 있는 안내 창이 있으면 닫는다. 다음 바퀴가 저절로 다시 연다 — 또 실패하면 Safari 설정의 「원격 자동화 허용」이 켜져 있는지 본다',
 } as const
 
 /** 같은 runId 의 마지막 기록만 남긴다 — `started` 뒤에 terminal 이 온다 */

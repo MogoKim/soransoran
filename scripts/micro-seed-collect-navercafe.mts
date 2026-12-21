@@ -83,7 +83,7 @@ import {
 } from '../src/lib/collect-run-record'
 import {
   appendDetailLedger, appendRunRecord, readDetailLedger, readRunRecords, readSeenArticleIds,
-  BODY_RETRY_MAX, RUN_RECORD_DIR,
+  BODY_RETRY_MAX,
 } from './lib/collect-run-store.mjs'
 import {
   ACCOUNT_DAILY_REQUESTS, cafeReadShare, COLLECT_SOURCES, cycleDetailQuota, cycleReadTarget, cyclesAfterMinute, findSource,
