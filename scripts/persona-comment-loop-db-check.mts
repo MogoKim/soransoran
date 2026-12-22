@@ -655,7 +655,11 @@ async function main(): Promise<void> {
     const a = await run((code) => (code === 'P14' ? TIC : new Error('일시 오류')))
     const aLocked = a.r.outcomes.find((o) => o.personaCode === 'P14' && o.postId === lonely)
     const aLine = a.r.lines.find((l) => l.includes('P14 → 글')) ?? ''
-    check('🔴 A — planner 가 이력이 가장 적은 잠긴 P14 를 먼저 고른다', a.sent[0]?.code === 'P14', `${JSON.stringify(a.sent)} · ${a.r.generationSkipped ?? ''} · ${a.r.lines.slice(0, 6).join(' / ')}`)
+    // 🔴 (2026-12-22) 「이력이 가장 적은 P14 를 먼저」는 옛 planner 가정이다 — 존재 곡선(#1042) 뒤 후보 순서는
+    //    차례 수 → 존재 정렬 키(글 id × 사람 씨앗 · 그 시각 p) → 코드다. 글 id 가 회차마다 다르니 「누가 먼저」는 시각·씨앗에 따라 바뀐다
+    //    (12-22 CI 에서 11:52 통과 · 15:25 / 16:11 / 19:5x 실패). 이 시나리오가 요구하는 것은 순서가 아니라
+    //    「잠긴 P14 가 이 글에 시도되고 ⑧ 로 막힌다」이므로 시도 여부만 본다. 막힘은 바로 아래 줄이 본다.
+    check('🔴 A — 잠긴 P14 가 이 글에 시도된다(순서는 존재 곡선 추첨 · 순서 자체는 보지 않는다)', a.sent.some((x) => x.code === 'P14' && x.postId === lonely), `${JSON.stringify(a.sent)} · ${a.r.generationSkipped ?? ''} · ${a.r.lines.slice(0, 6).join(' / ')}`)
     check('🔴 A — 우세 3-gram 을 다시 쓴 후보는 실제 관문에서 ⑧ 후보 원인으로 막힌다',
       aLocked?.step === 'ENQUEUE_BLOCKED' && aLine.includes('⑧ 후보 원인'), aLine)
     check('🔴 A — 이 글 댓글 0 · Queue 0', (await personaComments(lonely)).length === 0
