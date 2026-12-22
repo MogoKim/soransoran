@@ -48,8 +48,11 @@ export const IMAGE_MODEL = process.env.MAGAZINE_IMAGE_MODEL || 'gpt-image-2'
 /** 검수가 보는 금지어 — 브랜드 금지어 정본 하나를 그대로 쓴다 */
 const BANNED_WORDS: readonly string[] = BRAND_BANNED_WORDS
 
-/** 제목의 나이 표현 — 나이는 본문에서만 말한다(검색 제목이 특정 나이를 밀어내지 않게) */
-const TITLE_AGE_RE = /\d+\s*(대|살|세)|[이삼사오육칠팔]십\s*대|서른|마흔|예순|쉰\s*(살|넘)|중년|나이/
+/**
+ * 제목의 나이 표현 — 나이는 본문에서만 말한다(검색 제목이 특정 나이를 밀어내지 않게).
+ * 「N살 · N세」는 20 이상만 건다 — 「7살 아이」 같은 아이 나이는 자녀 이야기의 말이지 독자의 나이가 아니다.
+ */
+const TITLE_AGE_RE = /(?<!\d)([2-9]\d|\d{3,})\s*(살|세)|\d+\s*대|[이삼사오육칠팔]십\s*대|서른|마흔|예순|쉰\s*(살|넘)|중년|나이/
 
 export type MagazineKind = 'weekly' | 'monthly'
 
@@ -110,6 +113,7 @@ export function parseBranch(name: string): { date: string; slug: string } | null
  * 이번 주에 이미 낸 글 수 — 브랜치(날짜 접두어)와 `articles.ts` 의 publishedAt 을 slug 로 합쳐 센다.
  * 합친 뒤 메인이 브랜치를 지우므로 브랜치만 세면 줄고, 글만 세면 아직 안 합친 브랜치가 빠진다.
  * 둘 중 큰 값이 아니라 합집합이다 — 하나는 합쳐 지워졌고 다른 하나는 아직 브랜치인 주에 큰 값은 1편을 덜 센다.
+ * 손으로 쓴 매거진도 센다 — 주 3 은 자동 글 상한이 아니라 매거진 전체 상한이다.
  */
 export function weeklyCount(
   today: string,
@@ -310,8 +314,8 @@ export type WeeklyDeps = {
   articles: readonly { slug: string; publishedAt: string }[]
   branches: readonly string[]
   memos: readonly WeeklyMemo[]
-  /** 허브 요약 — 꺼 둔 허브(404)는 null */
-  digest: (hub: string, post?: string) => Promise<HubDigest | null>
+  /** 허브 요약 — 꺼 둔 허브는 indexable:false 로 온다 · 2xx 가 아니면 던진다 */
+  digest: (hub: string, post?: string) => Promise<HubDigest>
   draft: (prompt: { system: string; user: string }) => Promise<{ json: unknown; inputTokens: number; outputTokens: number }>
   image: (prompt: string) => Promise<Buffer>
   toWebp: (input: Buffer) => Promise<{ ok: true; buffer: Buffer } | { ok: false; why: string }>
@@ -332,7 +336,7 @@ function failureWhy(err: unknown): string {
 async function weeklyPicks(deps: WeeklyDeps, usedPostIds: ReadonlySet<string>): Promise<QuestionPick[]> {
   for (const hub of hubOrder(lastWeeklyHub(deps.memos))) {
     const digest = await deps.digest(hub)
-    if (!digest || !digest.indexable) continue
+    if (!digest.indexable) continue
     for (const post of pickQuestion(digest, usedPostIds)) {
       const detail = await deps.digest(hub, post.id)
       const comments = (detail?.comments ?? []).filter((c) => c.postId === post.id).slice(0, QUOTE_COUNT)
@@ -349,7 +353,7 @@ async function monthlyPicks(deps: WeeklyDeps): Promise<QuestionPick[]> {
   const scored: { hub: string; score: number; digest: HubDigest }[] = []
   for (const hub of hubOrder(null)) {
     const digest = await deps.digest(hub)
-    if (!digest || !digest.indexable || digest.posts.length === 0) continue
+    if (!digest.indexable || digest.posts.length === 0) continue
     scored.push({ hub, score: digest.posts.reduce((n, p) => n + p.personaCommentCount, 0), digest })
   }
   scored.sort((a, b) => b.score - a.score)
@@ -457,7 +461,7 @@ function readMemos(branches: readonly string[]): WeeklyMemo[] {
   return [...local, ...remote].map((text) => JSON.parse(text) as WeeklyMemo)
 }
 
-async function actionsIdToken(): Promise<string> {
+export async function actionsIdToken(): Promise<string> {
   const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL
   const token = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN
   if (!url || !token) throw new Error('OIDC 토큰 요청 주소가 없다 — 워크플로 permissions 에 id-token: write 가 필요하다')
@@ -468,11 +472,24 @@ async function actionsIdToken(): Promise<string> {
   return body.value
 }
 
-function digestClient(jwt: string): WeeklyDeps['digest'] {
+type DigestFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; ok: boolean; json(): Promise<unknown> }>
+
+/**
+ * 허브 요약 클라이언트. 🔴 2xx 가 아니면 전부 던진다(exit 1) — 404 는 「API 가 아직 없다 · 주소가 틀렸다」일 수 있어
+ *    「후보 없음」(초록)으로 삼키면 매일 0편이 조용히 이어진다. 꺼 둔 허브는 서버가 200 indexable:false 로 준다.
+ * 신원 토큰은 발급 뒤 몇 분이면 끝난다 — 401 이면 한 번 새로 받아 다시 부르고, 그래도 401 이면 던진다.
+ */
+export function digestClient(getToken: () => Promise<string>, fetchImpl: DigestFetch = fetch): WeeklyDeps['digest'] {
+  let jwt: string | null = null
   return async (hub, post) => {
     const qs = new URLSearchParams({ hub, ...(post ? { post } : {}) })
-    const res = await fetch(`${SITE.url}/api/internal/hub-digest?${qs}`, { headers: { authorization: `Bearer ${jwt}` } })
-    if (res.status === 404) return null
+    const call = async () => fetchImpl(`${SITE.url}/api/internal/hub-digest?${qs}`, { headers: { authorization: `Bearer ${jwt}` } })
+    jwt ??= await getToken()
+    let res = await call()
+    if (res.status === 401) {
+      jwt = await getToken()
+      res = await call()
+    }
     if (!res.ok) throw new Error(`hub-digest ${res.status}`)
     return (await res.json()) as HubDigest
   }
@@ -561,7 +578,7 @@ async function main(): Promise<void> {
     articles: MAGAZINE_ARTICLES,
     branches,
     memos,
-    digest: digestClient(await actionsIdToken()),
+    digest: digestClient(actionsIdToken),
     ...openaiDeps(),
     toWebp: toHeroWebp,
   })

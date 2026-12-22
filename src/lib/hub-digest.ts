@@ -22,6 +22,12 @@ export const HUB_DIGEST_REF = 'refs/heads/main'
 /** GitHub 이 주는 `workflow_ref` 는 `<owner>/<repo>/<경로>@<ref>` 꼴이다 — 앞부분까지 통째로 맞춘다 */
 export const HUB_DIGEST_WORKFLOW_REF = `${HUB_DIGEST_REPOSITORY}/.github/workflows/magazine-weekly.yml@${HUB_DIGEST_REF}`
 
+/**
+ * 질문 후보 글의 작성자 축 — Persona 글만. 실회원 글 제목을 외부 모델과 공개 저장소 메모로 내보내지 않는다.
+ * 창업자가 실회원 글을 매거진 질문으로 열기로 하면 이 상수 하나를 지운다.
+ */
+export const HUB_DIGEST_POST_AUTHOR_WHERE = { personaId: { not: null } } as const
+
 /** 질문 후보를 보는 기간 */
 export const HUB_DIGEST_WINDOW_DAYS = 14
 /** 한 번에 훑는 글 수 상한 — 기간 안 글을 이만큼 읽어 Persona 댓글 수로 다시 줄 세운다 */

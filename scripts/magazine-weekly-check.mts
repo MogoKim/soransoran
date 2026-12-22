@@ -1,9 +1,10 @@
 /**
  * 매거진 생산(magazine-weekly) 검사 — 네트워크 0 · DB 0 · 고정 입력.
  *
- * 반례 8: ① 후보 0 → exit 0 · 쓰기 0  ② OpenAI 402 · 5xx → exit 1  ③ 출처 이름 든 원고 → 거절
+ * 반례 10: ① 후보 0 → exit 0 · 쓰기 0  ② OpenAI 402 · 5xx → exit 1  ③ 출처 이름 든 원고 → 거절
  *        ④ 금지어 든 원고 → 거절  ⑤ hero 실패 → 글은 통과 + 표기  ⑥ 허브 요약에 Persona 아닌 댓글 → 응답 거절
  *        ⑦ OIDC: audience · 저장소 · 브랜치가 틀린 토큰 → 401  ⑧ 이번 주 브랜치 2 + 합친 글 1 → 0편 exit 0
+ *        ⑨ 허브 요약이 404 · 5xx → exit 1(초록 0편 아님)  ⑩ 허브 요약 401 → 토큰 다시 받아 1회 재시도 · 또 401 이면 exit 1
  * 변이 2: 검수 금지어 목록을 비우면 ④ 가, 토큰의 저장소 검사를 지우면 ⑦ 이 빨개져야 한다.
  *        변이는 원본 옆에 고친 사본을 잠깐 만들어 import 하고 바로 지운다 — 원본 파일은 건드리지 않는다.
  *
@@ -147,6 +148,9 @@ async function case4(M: WeeklyModule): Promise<Case[]> {
   return [
     ['④ 검수: 금지어 든 원고 → 거절', BRAND_BANNED_WORDS.every((w) => M.review3(articleWith(M, `${w} 이야기`)).includes('금지어'))],
     ['④ 실행: 금지어 든 원고 → exit 1', r.exitCode === 1 && r.outcome === 'failed' && r.why.includes('금지어')],
+    ['④ (대조) 제목 「7살 아이 밤잠, 어떻게 재우세요?」 통과 · 「45살에 시작한 운동?」 거절(나이)',
+      !M.review3(articleWith(M, '본문', '7살 아이 밤잠, 어떻게 재우세요?')).includes('제목에 나이 표현')
+      && M.review3(articleWith(M, '본문', '45살에 시작한 운동?')).includes('제목에 나이 표현')],
   ]
 }
 
@@ -164,6 +168,8 @@ async function case5(M: WeeklyModule): Promise<Case[]> {
   ]
 }
 
+const ROUTE_FILE = join(ROOT, 'src/app/api/internal/hub-digest/route.ts')
+
 async function case6(D: DigestModule): Promise<Case[]> {
   const base = { hub: HUB, indexable: true, posts: [{ ...POST, title: `${SOURCE_TRACE_NAMES[0]} 이야기` }] }
   let leaked = false
@@ -177,6 +183,8 @@ async function case6(D: DigestModule): Promise<Case[]> {
     ['⑥ Persona 아닌 댓글이 섞이면 응답 거절(HubDigestLeakError)', leaked],
     ['⑥ (대조) Persona 댓글만이면 통과 · Persona 표식 칸 0 · 제목의 출처 이름 가림',
       ok.comments.length === 1 && !('personaId' in ok.comments[0]) && !ok.posts[0].title.includes(SOURCE_TRACE_NAMES[0])],
+    ['⑥ (대조) 질문 후보 글은 Persona 글만 — 작성자 조건이 personaId not null 이고 라우트의 글 where 에 들어 있다',
+      D.HUB_DIGEST_POST_AUTHOR_WHERE.personaId.not === null && readFileSync(ROUTE_FILE, 'utf8').includes('...HUB_DIGEST_POST_AUTHOR_WHERE,')],
   ]
 }
 
@@ -225,6 +233,50 @@ async function case8(M: WeeklyModule): Promise<Case[]> {
   ]
 }
 
+type FakeResponse = { status: number; ok: boolean; json(): Promise<unknown> }
+const respond = (status: number, body: unknown = null): FakeResponse => ({ status, ok: status >= 200 && status < 300, json: async () => body })
+
+/** 실제 digestClient 에 가짜 fetch 를 넣는다 — 상태 코드 처리는 실제 코드가 한다 */
+async function case9(M: WeeklyModule): Promise<Case[]> {
+  const out: Case[] = []
+  for (const status of [404, 503]) {
+    const digest = M.digestClient(async () => 'jwt', async () => respond(status))
+    const r = await M.runMagazineWeekly(await deps(M, { digest }))
+    out.push([`⑨ 허브 요약 ${status} → exit 1(초록 0편 아님)`, r.exitCode === 1 && r.outcome === 'failed' && r.why.includes(String(status))])
+  }
+  // 대조: 첫 허브는 꺼져 있어(200 indexable:false) 넘어가고, 후보가 있는 허브에서 만든다
+  const first = M.hubOrder(null)[0]
+  const seen: string[] = []
+  const digest = M.digestClient(async () => 'jwt', async (url) => {
+    const q = new URL(url).searchParams
+    const hub = q.get('hub') ?? ''
+    seen.push(hub)
+    if (hub === first) return respond(200, { hub, indexable: false, posts: [], comments: [] })
+    if (hub !== HUB) return respond(200, { hub, indexable: true, posts: [], comments: [] })
+    return respond(200, { hub, indexable: true, posts: [POST], comments: COMMENTS })
+  })
+  const r = await M.runMagazineWeekly(await deps(M, { digest }))
+  out.push(['⑨ (대조) indexable:false 200 이면 다음 허브로 넘어가 만든다', r.outcome === 'produced' && seen[0] === first && seen.includes(HUB)])
+  return out
+}
+
+async function case10(M: WeeklyModule): Promise<Case[]> {
+  let tokens = 0
+  const statuses = [401, 200]
+  const digest = M.digestClient(async () => `jwt-${++tokens}`, async (_url, init) => {
+    const status = statuses.shift() ?? 200
+    return respond(status, status === 200 ? { hub: HUB, indexable: true, posts: [], comments: [], auth: init.headers.authorization } : null)
+  })
+  const once = (await digest(HUB)) as unknown as { auth: string }
+  let tokens2 = 0
+  const always401 = M.digestClient(async () => `jwt-${++tokens2}`, async () => respond(401))
+  const r = await M.runMagazineWeekly(await deps(M, { digest: always401 }))
+  return [
+    ['⑩ 401 → 토큰 다시 받아 1회 재시도 · 새 토큰으로 성공', tokens === 2 && once.auth === 'Bearer jwt-2'],
+    ['⑩ 다시 받아도 401 → exit 1 · 토큰은 두 번만 받는다', r.exitCode === 1 && r.outcome === 'failed' && r.why.includes('401') && tokens2 === 2],
+  ]
+}
+
 // ─────────────────────────────────────────────────────────
 // 변이 — 원본 옆에 고친 사본을 만들어 import · 끝나면 지운다
 // ─────────────────────────────────────────────────────────
@@ -261,11 +313,13 @@ async function main(): Promise<void> {
   const M = (await import('./magazine-weekly.mjs')) as WeeklyModule
   const D = (await import('../src/lib/hub-digest')) as DigestModule
 
-  console.log('반례 8')
+  console.log('반례 10')
   for (const run of [case1, case2, case3, case4, case5]) report(await run(M))
   report(await case6(D))
   report(await case7(D))
   report(await case8(M))
+  report(await case9(M))
+  report(await case10(M))
 
   console.log('\n변이 2')
   await mutation('1: 검수 금지어 목록 비움', WEEKLY_FILE,
