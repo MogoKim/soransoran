@@ -42,7 +42,6 @@ import { followupOutcomeLineOf } from './lib/persona-comment-followup-run.mjs'
 import { checkCommentCandidate, nameMixNoteOf } from './lib/persona-comment-candidate.mjs'
 import { materializeTargets, type SourcePersona, type SourcePost } from './lib/persona-comment-targets'
 import { legacyRepeatBand } from './lib/persona-voice-legacy-oracle.mjs'
-import { RATIO_WINDOW_DAYS } from '../src/lib/persona-comment-governor'
 import { COMMENT_REACTION_ROLES } from '../src/lib/persona-reaction-roles'
 import { dedupKeyOf } from '../src/lib/persona-comment-queue'
 import { GATE_CODES, gateBlockNoteOf } from '../src/lib/persona-comment-gate-report'
@@ -57,6 +56,8 @@ import {
 } from '../src/lib/persona-comment-attempt-policy'
 import { COMMENT_RUNNER_MAX_GAP_MINUTES as RUNNER_GAP_MINUTES } from './lib/persona-comment-runner-template'
 import { THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
+import { kstHourOf, unitOf } from '../src/lib/persona-thread-plan'
+import { presenceOf, presenceParamsOf, presenceRankKey } from '../src/lib/persona-presence'
 import { PLANNER_SLOTS_PER_POST } from '../src/lib/persona-comment-planner'
 import { PERSONA_COMMENTS_PER_POST_MAX } from '../src/lib/persona-target-rules'
 import { lockfUsable, shouldRunFollowUp, MAX_FOLLOW_UPS, LOCKF_PATH, LEASE_INNER_ENV, LEASE_FD_ENV, FOLLOW_UP_FILE } from './lib/runner-lease.mjs'
@@ -878,8 +879,10 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
     /**
      * 운영 모양(본문은 합성):
      *   · 12:10 KST 공개된 글 하나 · 경쟁 글 없음 · 정기 회차 12:25 · 12:45 · 13:05(+15 · +35 · +55분)
-     *   · P14 · P24(3-gram 4/4) · P17 · P26(시작어절 2/4) · P39(말끝 2/4)는 이력 4건 — 최근 댓글이 가장 적어 planner 맨 앞
-     *   · 나머지는 이력 5~6건 · 서로 겹치지 않는 말투
+     *   · P14 · P24(3-gram 4/4) · P17 · P26(시작어절 2/4) · P39(말끝 2/4)는 이력 4건 — 12시 존재 곡선 정렬 키로 planner 맨 앞
+     *     (2026-12-22 · 옛 「최근 댓글이 가장 적은 사람 먼저」 규칙은 지웠다. 그 자리를 재현하려고 나머지를 직장인 원형으로 둔다 —
+     *      이 글 · 이 씨앗에서 직장인 원형 6명의 12시 키 최솟값 1.21 > 잠긴 5명 최댓값 0.99 · 맨 앞 다섯이 잠긴 5명인지는 아래 「재현」이 실행으로 본다)
+     *   · 나머지는 이력 5~6건 · 서로 겹치지 않는 말투 · 직장인 원형
      *   · 옛 판정은 이 5명에게 어떤 후보에도 ⑧ regenerate 였다(실측 11회 중 10회) → 60분 동안 적재 0
      */
     const PUB = Date.parse('2026-11-07T03:10:00.000Z')
@@ -896,15 +899,16 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
       P39: ['오늘 비 오는 것 같아요', '내일은 맑을 것 같아요', '산책 다녀왔어요', '점심은 김밥이에요'],
     }
     const LOCKED_CODES = Object.keys(LOCKED_PRIOR)
-    const withHistory = (code: string, texts: readonly string[]): SourcePersona => ({
+    const withHistory = (code: string, texts: readonly string[], office = false): SourcePersona => ({
       ...persona(code),
+      ...(office ? { identity: { ...(persona(code).identity as object), workStatus: '직장인' } } : {}),
       comments: texts.map((content, i) => ({ content, createdAtMs: PUB - (i + 1) * 3_600_000 })),
     })
     const pool: SourcePersona[] = [
       ...LOCKED_CODES.map((c) => withHistory(c, LOCKED_PRIOR[c]!)),
-      withHistory('P37', distinct(3000, 5)),
+      withHistory('P37', distinct(3000, 5), true),
       // 🔴 P02 는 글쓴이다 — 자기 글에 첫 댓글을 달지 않으므로 pool 에 넣지 않는다
-      ...['P01', 'P03', 'P04', 'P05', 'P06'].map((c, i) => withHistory(c, distinct(4000 + i * 200, 6))),
+      ...['P01', 'P03', 'P04', 'P05', 'P06'].map((c, i) => withHistory(c, distinct(4000 + i * 200, 6), true)),
     ]
     // 🔴 이 재현은 ⑧ 만 본다(다른 관문은 진짜 정본이 그대로 돈다)
     const replaySource = (): TargetSource =>
@@ -963,7 +967,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
     const s1 = await replay(() => CLEAN)
     const first1 = s1.outs[0]
     console.log(`     S1 깨끗한 생성 — 첫 시도 ${first1?.persona ?? '없음'} ${first1?.step ?? ''} · 적재 ${s1.created.map((c) => c.personaCode).join(',')}`)
-    check('🔴 재현 — planner 가 이력 4건인 잠긴 Persona 를 맨 앞에 세운다(정렬은 바꾸지 않았다)',
+    check('🔴 재현 — planner 가 잠긴 Persona 를 맨 앞에 세운다(12시 존재 곡선 정렬 키)',
       first1 !== undefined && LOCKED_CODES.includes(first1.persona))
     // 🔴 같은 3회차에 옛 판정을 실제로 적용한다 — planner · 회차 상한 · 조합 범위 시도 기억은 그대로, ⑧ 반복 축만 옛 oracle.
     //    다른 관문은 S1 에서 실제로 통과한 같은 문장이라 같다(이 비교는 ⑧ 의 차이만 잰다).
@@ -975,7 +979,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
         const nowMs = PUB + offsetMin * MIN
         const mat = await materializeTargets({
           source: autoLaneTargetSource(replaySource(), nowMs), limit: commentLoopLimitsFromEnv({}, null).limits.runRequestCap ?? 0,
-          nowMs, windowMs: RATIO_WINDOW_DAYS * 86_400_000, attemptedCombos: attempted,
+          nowMs, attemptedCombos: attempted,
         })
         for (const t of mat.targets) {
           const prior = pool.find((x) => x.code === t.target.facts.personaCode)!.comments.map((c) => c.content)
@@ -1414,23 +1418,28 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
     }
   }
 
-  // ── 첫 댓글 사람 순서 — 카드 활동 시간(`activeHours`)이 지금인 사람이 먼저 · 아무도 빼지 않는다 (2026-12-17 · 리듬 3판 S4) ──
+  // ── 첫 댓글 사람 순서 — 카드 identity 의 존재 곡선(지금 KST 시) 정렬 키 · 아무도 빼지 않는다 (2026-12-22 존재 곡선) ──
   {
     const now = PUBLISHED_MS + 15 * MIN // 14:35 KST
     const posts = [postAt(TARGET_ID, PUBLISHED_MS, '동네 산책')]
     const codesOf = async (personas: readonly SourcePersona[]): Promise<string[]> => (await materializeTargets({
-      source: autoLaneTargetSource(sourceOf(posts, personas), now), limit: 5, nowMs: now, windowMs: RATIO_WINDOW_DAYS * 86_400_000,
+      source: autoLaneTargetSource(sourceOf(posts, personas), now), limit: 5, nowMs: now,
     })).targets.map((t) => t.target.facts.personaCode)
+    // 기대 순서 — 러너가 카드 identity 로 존재 변수를 만들고 지금 KST 시의 p 로 정렬 키를 세운다(planner 와 같은 씨앗)
+    const orderOf = (identityOf: (code: string) => unknown): string[] => [...POOL].sort((x, y) =>
+      presenceRankKey(unitOf('first-persona', TARGET_ID, x), presenceOf(presenceParamsOf(identityOf(x), x), kstHourOf(now)))
+      - presenceRankKey(unitOf('first-persona', TARGET_ID, y), presenceOf(presenceParamsOf(identityOf(y), y), kstHourOf(now))))
     const plain = await codesOf(POOL.map((c) => persona(c)))
-    // 🔴 옛 순서의 1번을 밤 사람(20~24시)으로, 나머지는 낮 사람(9~18시)으로 둔다
-    const night = plain[0] ?? ''
-    const withHours = POOL.map((c) => ({ ...persona(c), activeHours: c === night ? [[20, 24]] as const : [[9, 18]] as const }))
-    const ordered = await codesOf(withHours)
-    check('🔴 카드 활동 시간 밖인 사람은 뒤로 간다 — 옛 1번이 활동 시간 밖이면 1번이 아니다 · 그래도 빠지지 않는다',
-      night !== '' && ordered[0] !== night && ordered.includes(night) && ordered.length === plain.length,
-      `옛 ${plain.join(',')} → ${ordered.join(',')}`)
-    const unknown = await codesOf(POOL.map((c) => ({ ...persona(c), activeHours: null })))
-    check('🟢 활동 시간을 모르는 사람(null)은 옛 순서 그대로', unknown.join(',') === plain.join(','), unknown.join(','))
+    const plainWant = orderOf(() => persona('x').identity)
+    check('🔴 첫 댓글 순서 = 카드 identity 존재 곡선의 정렬 키 순서(같은 원형이면 씨앗 · 이동 · 진폭으로)',
+      plain.join(',') === plainWant.join(','), `${plain.join(',')} · 기대 ${plainWant.join(',')}`)
+    // 한 사람만 전업(14시 p 0.7) · 나머지는 직장인(14시 p 0.15) — 기대 순서가 옛 순서와 달라지는 배치를 계산으로 고른다
+    const configOf = (home: string) => (c: string): Record<string, unknown> => ({ ...(persona(c).identity as object), workStatus: c === home ? '전업' : '직장인' })
+    const home = POOL.find((h) => orderOf(configOf(h)).join(',') !== plain.join(',')) ?? ''
+    const ordered = await codesOf(POOL.map((c) => ({ ...persona(c), identity: configOf(home)(c) })))
+    check('🔴 카드 identity 를 바꾸면 순서가 존재 곡선대로 바뀐다 · 아무도 빠지지 않는다',
+      home !== '' && ordered.join(',') === orderOf(configOf(home)).join(',') && ordered.join(',') !== plain.join(',') && ordered.length === plain.length,
+      `전업 ${home} · 옛 ${plain.join(',')} → ${ordered.join(',')}`)
   }
 
   // ── 같은 Persona 의 다른 허용 role 은 별 조합 — planner feasible 단계에서 정확한 조합만 뺀다 ──
@@ -1440,7 +1449,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
     const attempted = new Set([dedupKeyOf(TARGET_ID, 'P14', 'other')])
     const mat = await materializeTargets({
       source: autoLaneTargetSource(sourceOf(posts, [persona('P14')]), PUBLISHED_MS + 15 * MIN), limit: 6,
-      nowMs: PUBLISHED_MS + 15 * MIN, windowMs: RATIO_WINDOW_DAYS * 86_400_000, attemptedCombos: attempted,
+      nowMs: PUBLISHED_MS + 15 * MIN, attemptedCombos: attempted,
     })
     const roles = mat.targets.map((t) => t.target.facts.reactionRole)
     check('🔴 같은 Persona 의 다른 허용 role 은 별 조합 — other 만 빠지고 다른 role 로 이어진다',
@@ -1448,7 +1457,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
       && mat.counts.attemptExcluded >= 1, `roles ${roles.join(',')} · 제외 ${mat.counts.attemptExcluded}`)
     const plain = await materializeTargets({
       source: autoLaneTargetSource(sourceOf(posts, [persona('P14')]), PUBLISHED_MS + 15 * MIN), limit: 6,
-      nowMs: PUBLISHED_MS + 15 * MIN, windowMs: RATIO_WINDOW_DAYS * 86_400_000,
+      nowMs: PUBLISHED_MS + 15 * MIN,
     })
     check('🟢 기억을 넘기지 않으면 옛 동작 그대로 — 제외 0', plain.counts.attemptExcluded === 0 && plain.targets.length > 0)
   }
@@ -1467,7 +1476,7 @@ console.log('\n⑨ 🔴 첫 댓글 재시도 — 같은 글 첫 댓글 window �
       && failedAttemptCounts([entry('ENQUEUE_BLOCKED')], PUBLISHED_MS - 20 * MIN + WINDOW_MS + 1).size === 0)
     const firstOf = async (recentFailedAttempts?: ReadonlyMap<string, number>) => (await materializeTargets({
       source: autoLaneTargetSource(sourceOf([postAt(TARGET_ID, PUBLISHED_MS, '동네 산책')], [persona('P14'), persona('P15')]), now), limit: 6,
-      nowMs: now, windowMs: RATIO_WINDOW_DAYS * 86_400_000, ...(recentFailedAttempts === undefined ? {} : { recentFailedAttempts }),
+      nowMs: now, ...(recentFailedAttempts === undefined ? {} : { recentFailedAttempts }),
     })).targets[0]?.target.facts.personaCode
     const before = await firstOf()
     const after = await firstOf(failed)

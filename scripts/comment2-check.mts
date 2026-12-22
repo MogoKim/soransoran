@@ -17,6 +17,7 @@
  *
  * 🔴 변이(`comment2-mutation.mts`)가 이 검사를 모듈 경로 env 로 다시 부른다 — 기본은 저장소 파일이다.
  */
+import { presenceParamsOf } from '../src/lib/persona-presence'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -65,8 +66,10 @@ const BASE = {
    * 🔴 계획 해시는 리듬 3판(2026-12-17 · 크기 = 최종 댓글 수 분포에서 한 번 · 원천 수의 크기는 따르지 않는다 · 시각 = 시차 곡선 × 시계)에서 다시 고정했다 —
    *    크기 식과 간격이 자리 목표 시각으로 바뀌어 리듬 P1 값(`5b660e60…`)은 근거를 잃었다. 글 500개 × 원천 0~24 · 공개 `C2_AT` 로 센다.
    *    자리 종류 · 모양 씨앗은 그대로다
+   *    🔴 2026-12-22 존재 곡선 — 대화 시계가 상수(새벽 0.1 · 그 밖 1)에서 존재 곡선 24칸(낮 평균 1)으로 바뀌어 자리 **시각**만 다시 고정했다
+   *    (옛 값 `5a252948…`). 크기 · 자리 종류 · 모양은 시계를 읽지 않는다 — 바뀐 것은 시각뿐이다. 열린 글은 배포 뒤 남은 자리 시각이 새 시계로 다시 놓인다
    */
-  planBySource: '5a25294882d263e68cc5dfe1deb08cf2c2fa2f70eee3a67c3277846242ac943d',
+  planBySource: '2673aa153c6c0f0faf1fce8d83fdd9de80cb8ab091b7266c6566f0585e7175df',
   firstPrompt: 'ca771776335a1aaed3902cb064a4000b655e21f6622ddc2c72505a85089f4507',
   followupPrompt: '797b0877dbaeda79f342e13520516c465c40f448b3b4876d69d2be550b89e2bc',
 }
@@ -291,7 +294,7 @@ console.log('\n⑥ 첫 댓글 planner — 반박 0(글 1,000개 모의)')
   }))
   const personas: PlannerPersona[] = Array.from({ length: 12 }, (_, i) => ({
     code: `P${String(i + 1).padStart(2, '0')}`, status: 'active', realMember: { accountCount: 0, providerId: null }, seedComplete: true,
-    forbiddenReactionRoles: [], recentComments: 0, recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
+    forbiddenReactionRoles: [], recentFailures: 0, presence: presenceParamsOf(null, 'fixture'), recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
     life: { noGoTopics: [], noGoExpressions: [] },
   }))
   // 첫 댓글 materializer 와 같은 역할 목록을 넘긴다(`persona-comment-targets` 의 reactionRoles)
