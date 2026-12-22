@@ -21,8 +21,10 @@ import { slotDueAtMs, threadPlanOf } from '../src/lib/persona-thread-plan'
 import { MEMBER_POST_SOURCE, PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS } from '../src/lib/persona-thread-target'
 import { postIdWithPlanSize } from './lib/plan-fixture-ids.mjs'
 import {
-  blockedCountsOf, kstDayRangeOf, kstHourOf, passTableOf, rhythmMetricsOf, seatKindsOf, type RhythmMetrics, type SeatRow,
+  PRESENCE_DAWN_TOP_N, PRESENCE_PERSON_MIN_COMMENTS, blockedCountsOf, isDawnHour, kstDayRangeOf, kstHourOf, passTableOf,
+  presenceMetricsOf, presencePassTableOf, rhythmMetricsOf, seatKindsOf, type RhythmMetrics, type SeatRow,
 } from './lib/rhythm-metrics.mjs'
+import { presenceDawnShare } from '../src/lib/persona-presence-table'
 import {
   ReplayInputError, actualRhythmInputOf, nightSummaryOf, parseKstIso, parseReplayInput, replayOf, replayRhythmInputOf,
   replayRunnerOf, tickAtOrAfter, type ReplayInput,
@@ -129,7 +131,7 @@ const three: ReplayInput = parseReplayInput(JSON.parse(JSON.stringify({
   const r = replayOf({ posts }, { deployAtMs: null, runner: replayRunnerOf(1000) })
   const night = r.emits.filter((e) => { const h = kstHourOf(e.atMs); return h >= 1 && h < 5 }).length
   const share = night / r.emits.length
-  check('③ 23:00 공개 글 60편(계획 12) — 재생 댓글 중 01~05시 ≤ 12%', share <= 0.12 && r.emits.length === 60 * 12,
+  check('③ 23:00 공개 글 60편(계획 12) — 재생 댓글 중 01:00~04:59 ≤ 12%(3판 재생 선 · 그 창 그대로)', share <= 0.12 && r.emits.length === 60 * 12,
     `${night}/${r.emits.length} = ${(100 * share).toFixed(1)}%`)
   const before1 = r.emits.filter((e) => e.atMs < at('2026-12-17T01:00')).length
   const after5 = r.emits.filter((e) => e.atMs >= at('2026-12-17T05:00')).length
@@ -235,8 +237,8 @@ const three: ReplayInput = parseReplayInput(JSON.parse(JSON.stringify({
   const hourCommentMs = [...postComments.filter((x) => x.atMs < day.toMs).map((x) => x.atMs), at('2026-12-16T01:30'), at('2026-12-16T05:30'), at('2026-12-16T06:30')]
   const readAtMs = at('2026-12-17T03:00')
   const m = rhythmMetricsOf({ posts, postComments, hourCommentMs, readAtMs })
-  check('⑥ 시간대 — 그날 댓글 9개 · 새벽(01:00~04:59) 1 · 옛 기준선(01:00~05:59) 2 · 6~8시 1',
-    m.commentTotal === 9 && m.nightCount === 1 && m.nightWideCount === 2 && m.morningShare === 1 / 9, `${m.commentTotal} · ${m.nightCount} · ${m.nightWideCount}`)
+  check('⑥ 시간대 — 그날 댓글 9개 · 새벽(01:00~05:59) 2(01:30 · 05:30) · 6~8시 1',
+    m.commentTotal === 9 && m.nightCount === 2 && m.morningShare === 1 / 9, `${m.commentTotal} · ${m.nightCount}`)
   check('⑥ 가장 바쁜 한 시간 = 9시 3개', m.busiest?.hour === 9 && m.busiest.count === 3)
   check('⑥ 글당 [4,1,0,2] · 0개 1편 · 1개짜리 1편 · 중앙 1.5 · 평균 1.75',
     JSON.stringify(m.perPostCounts) === '[4,1,0,2]' && m.zeroPosts === 1 && m.onePosts === 1 && m.perPostMedian === 1.5 && m.perPostMean === 1.75)
@@ -258,7 +260,10 @@ const three: ReplayInput = parseReplayInput(JSON.parse(JSON.stringify({
     rowOf(m, '막힌 글', open).mark === '미관측' && rowOf(m, '하루 댓글 비용', open).mark === '미관측')
   const done = { dayComplete: true, blockedTop: 245, costUsd: 0.64 }
   check('⑥ 막힘 245 → 🔴 · 비용 $0.64 → ✅ · 하루 댓글 9 → 🔴', rowOf(m, '막힌 글', done).mark === '🔴' && rowOf(m, '하루 댓글 비용', done).mark === '✅' && rowOf(m, '하루 댓글', done).mark === '🔴')
-  check('⑥ 새벽 1/9 = 11% → 🔴(≤ 8%)', rowOf(m, '새벽', done).mark === '🔴')
+  check('⑥ 새벽 2/9 = 22% → 🔴(3~5%) · 통과선 칸에 표 파일 기대치를 적는다',
+    rowOf(m, '새벽', done).mark === '🔴' && rowOf(m, '새벽', done).line.includes(`${(100 * presenceDawnShare()).toFixed(1)}%`), rowOf(m, '새벽', done).line)
+  const dawnOk = rhythmMetricsOf({ posts, postComments, hourCommentMs: [at('2026-12-16T03:00'), ...Array.from({ length: 24 }, (_, i) => at('2026-12-16T10:00') + i * MIN)], readAtMs })
+  check('⑥ 새벽 1/25 = 4% → ✅(3~5% 안)', rowOf(dawnOk, '새벽', done).mark === '✅', rowOf(dawnOk, '새벽', done).value)
 
   // 자리 종류
   const row = (id: string, postId: string, parentId: string | null, personaId: string | null, origin: string, hm: string, isDeleted = false): SeatRow =>
@@ -299,6 +304,40 @@ const three: ReplayInput = parseReplayInput(JSON.parse(JSON.stringify({
   check('⑥ 막힘 줄 — 그 글들의 ENQUEUE_BLOCKED 만 센다', b.get('cmuxrq5a') === 2 && b.get('cmother1') === 1 && !b.has('cmzzzzzz'))
   check('⑥ 날짜 모양 — 틀린 날짜는 null · KST 하루 = 24시간', kstDayRangeOf('2026-13-01') === null && kstDayRangeOf('2026-12-16')!.toMs - kstDayRangeOf('2026-12-16')!.fromMs === 24 * HOUR)
   check('⑥ KST ISO — 다른 시간대 표기는 null', parseKstIso('2026-12-19T22:44Z') === null && parseKstIso('2026-12-19T22:44+09:00') === at('2026-12-19T22:44'))
+}
+
+// ═════════ ⑥-2 존재 곡선 §6 — 30일 사람별 자국 · fixture ═════════
+{
+  const from = at('2026-11-17T00:00')
+  const c = (personaId: string | null, dayIdx: number, hour: number) => ({ postId: '', atMs: from + dayIdx * 24 * HOUR + hour * HOUR + 5 * MIN, personaId })
+  // 넓은 사람(12개 시) · 좁은 사람(3개 시) · 표본 미달(7개) · 사람 없음 — 사람별 칸은 8개 이상 말한 사람만
+  const wide = Array.from({ length: 12 }, (_, i) => c('wide', i, 8 + i))
+  const narrow = Array.from({ length: 9 }, (_, i) => c('narrow', i, 20 + (i % 3)))
+  const thin = Array.from({ length: 7 }, (_, i) => c('thin', i, 10))
+  const pm = presenceMetricsOf([...wide, ...narrow, ...thin, c(null, 0, 3), c('wide', 30, 3)], from, 30)
+  check(`⑥-2 사람별 칸 — ${PRESENCE_PERSON_MIN_COMMENTS}개 이상 말한 사람만(2명) · 시간대 중앙 (12+3)/2 · 상위 3시간 중앙 (3/12+1)/2 · 창 밖 0`,
+    pm.persons === 2 && pm.hoursMedian === 7.5 && pm.top3Median === (3 / 12 + 1) / 2 && pm.comments === 12 + 9 + 7 + 1,
+    `${pm.persons} · ${pm.hoursMedian} · ${pm.top3Median} · ${pm.comments}`)
+  check('⑥-2 새벽 — 01:00~05:59 만(wide 의 없음 · 사람 없음 03시 1개) · 비중 1/29', pm.dawnCount === 1 && pm.dawnShare === 1 / 29, `${pm.dawnCount}`)
+  // 새벽 인원/일 · 상위 31명 몫
+  const dawnRows = [
+    ...Array.from({ length: 30 }, (_, d) => Array.from({ length: 10 }, (_, k) => c(`d${(d * 10 + k) % 120}`, d, 1 + (k % 5)))).flat(),
+  ]
+  const pd = presenceMetricsOf(dawnRows, from, 30)
+  check('⑥-2 새벽에 말한 사람/일 — 하루 10명 · 30일 → 10.0', pd.dawnPersonsPerDay === 10, `${pd.dawnPersonsPerDay}`)
+  check(`⑥-2 새벽 몫 상위 ${PRESENCE_DAWN_TOP_N}명 — 120명에게 고루(각 2~3) → ≤ 1/3`, (pd.dawnTopNShare ?? 1) <= 1 / 3, `${pd.dawnTopNShare}`)
+  const fewRows = Array.from({ length: 30 }, (_, d) => Array.from({ length: 10 }, (_, k) => c(`f${k}`, d, 2))).flat()
+  const pf = presenceMetricsOf(fewRows, from, 30)
+  check('⑥-2 새벽을 같은 10명이 30일 내내 → 상위 31명 몫 100% → 🔴', pf.dawnTopNShare === 1
+    && presencePassTableOf(pf, true).find((r) => r.name.startsWith('새벽 몫'))!.mark === '🔴')
+  const rowsP = presencePassTableOf(pm, true)
+  check('⑥-2 §6 다섯 줄 — 시간대 7.5 🔴 · 상위 3시간 62.5% 🔴 · 새벽 기대치는 표 파일 값',
+    rowsP.length === 5 && rowsP[0]!.mark === '🔴' && rowsP[1]!.mark === '🔴'
+    && rowsP[2]!.line.includes(`${(100 * presenceDawnShare()).toFixed(1)}%`), JSON.stringify(rowsP.map((r) => r.mark)))
+  check('⑥-2 창이 안 끝났으면 다섯 줄 전부 미관측', presencePassTableOf(pm, false).every((r) => r.mark === '미관측'))
+  const empty = presenceMetricsOf([], from, 30)
+  check('⑥-2 댓글 0 → 비중 · 중앙 null(0 으로 적지 않는다)', empty.dawnShare === null && empty.hoursMedian === null && empty.dawnTopNShare === null)
+  check('⑥-2 새벽 창 = 01~05시(다섯 칸)', [0, 1, 2, 3, 4, 5, 6].map(isDawnHour).join() === 'false,true,true,true,true,true,false')
 }
 
 // ═════════ ⑦ 정적 ═════════

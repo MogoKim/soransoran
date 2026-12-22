@@ -347,8 +347,6 @@ const EXPECTED_D100_DB_COMMANDS = [
   'sitemap:db-check',
   'persona:comment-loop-db-check',
   'persona:followup-db-check',
-  // 2026-12-11 activityRhythm 재생성 스크립트 — dry-run · --apply · --restore 왕복을 같은 격리 DB 한 번에서 잰다(새 job·step 없음)
-  'persona:active-hours-regen-db-check',
   'persona:autogen-db-check',
   'persona:creative-db-check',
   'persona:remediation-db-check',

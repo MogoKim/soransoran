@@ -8,8 +8,8 @@
  *    뽑기는 `node:crypto` 씨앗이 필요해서 함수는 `persona-thread-plan` 에 있다. 이 파일에는 표만 있다.
  *
  * 🔴 **댓글 시각 = 실제 시차 곡선 × 시계** (`threadPlanOf` · 리듬 3판 S3). 자리마다 「공개 뒤 활동 시간 얼마」를 곡선
- *    (`THREAD_LAG_CURVE`)에서 뽑고, 새벽(KST `THREAD_NIGHT_START_KST_HOUR`~`THREAD_NIGHT_END_KST_HOUR`시)의 한 시간은
- *    `THREAD_NIGHT_ACTIVITY` 활동 시간으로 센다. 모든 자리는 공개 뒤 「대화 마감 − 러너 틱 2개」 안에 놓인다.
+ *    (`THREAD_LAG_CURVE`)에서 뽑고, 한 시간이 몇 활동 시간인지는 시계(`activityRateAt` · 커뮤니티 존재 곡선을 낮 평균 1 로 맞춘 값 ·
+ *    `persona-presence-table`)가 정한다. 모든 자리는 공개 뒤 「대화 마감 − 러너 틱 2개」 안에 놓인다.
  *
  * 🔴 계획은 저장하지 않는다 — 세 곳이 언제 다시 세워도 같은 값이어야 해서, 크기는 큐 행에 **적재 때 이미 저장된**
  *    원천 관측(`gateResults.sourceEvidence`) · 글 id · 글 공개 시각으로만 정한다. 뒤에 자라는 값(관측 artifact 의 최신 값)을 읽지 않는다.
@@ -44,12 +44,6 @@ export const THREAD_SIZE_SHARE: readonly (readonly [size: number, share: number]
 export const THREAD_LAG_CURVE: readonly (readonly [activeMs: number, share: number])[] = [
   [0, 0], [30 * MIN, 0.30], [1 * HOUR, 0.47], [2 * HOUR, 0.65], [3 * HOUR, 0.75], [4 * HOUR, 0.82], [6 * HOUR, 0.92], [8 * HOUR, 1],
 ]
-/** 🔴 시계 — KST 이 시각부터(포함) … */
-export const THREAD_NIGHT_START_KST_HOUR = 1
-/** … 이 시각 전까지(제외) 의 한 시간은 … */
-export const THREAD_NIGHT_END_KST_HOUR = 5
-/** … 이만큼의 활동 시간으로 센다(그 밖의 한 시간은 1). 값은 12-17 창업자 결정 · 목록 실측 새벽 속도는 낮의 약 7분의 1 이다 */
-export const THREAD_NIGHT_ACTIVITY = 0.1
 /** 🔴 대화 마감 — 공개 뒤 이 시간이 지나면 새 자리를 열지 않는다. 계획의 자리는 이 마감 − 러너 틱 2개 안에 놓인다 */
 export const THREAD_DEADLINE_MS = 8 * HOUR
 /** 🔴 같은 글의 Persona 댓글 사이 가장 짧은 간격 — 생성 판정 · 발행 재판정이 같이 본다(`FOLLOWUP_MIN_GAP_MS`) */

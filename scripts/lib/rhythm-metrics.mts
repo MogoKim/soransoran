@@ -5,16 +5,15 @@
  * 두 명령의 숫자가 다른 집계에서 나오면 「재생이 실제와 다르다」와 「집계가 다르다」를 가를 수 없다.
  *
  * · 사람이 읽는 시각은 전부 KST 다(UTC ms + 9시간 · `Date` 의 로컬 시간대를 쓰지 않는다).
- * · 새벽 창은 계획의 시계와 같은 창이다(`THREAD_NIGHT_START_KST_HOUR` 이상 `THREAD_NIGHT_END_KST_HOUR` 미만 = 01:00~04:59).
- *   12-17 아침 실측(`measure/night-seats`)은 01:00~05:59 를 셌다 — 그 기준선과 맞대려고 그 수도 나란히 낸다.
+ * · 새벽 창은 존재 곡선의 새벽 창과 같다(`PRESENCE_DAWN_HOURS` = 01:00~05:59 · 12-17 실측 `measure/night-seats` 와 같은 창).
+ *   새벽 비중의 기대치는 손 숫자가 아니라 표 파일에서 계산한다(`presenceDawnShare()` = Σp(h)/N).
  * · 이 파일의 통과선(`RHYTHM_PASS_LINES`)은 3판 §7 표를 옮긴 것이다. 아무것도 막지 않는다 — 관측 명령이 나란히 보여 줄 뿐이다.
  *   🔴 통과선을 바꿀 때는 설계 문서를 먼저 고친다.
  * · 모르는 값은 `null` 로 둔다. 0 으로 적지 않는다(미관측은 미관측).
  */
 import { otherVoicesMaxOf, threadPlanOf, threadSizeOf } from '../../src/lib/persona-thread-plan'
-import {
-  THREAD_DEADLINE_MS, THREAD_NIGHT_END_KST_HOUR, THREAD_NIGHT_START_KST_HOUR, type ThreadSource,
-} from '../../src/lib/persona-thread-target'
+import { PRESENCE_DAWN_HOURS, presenceDawnShare } from '../../src/lib/persona-presence-table'
+import { THREAD_DEADLINE_MS, type ThreadSource } from '../../src/lib/persona-thread-target'
 import { tallyOf, type LedgerEntry } from '../../src/lib/llm-ledger'
 
 export const MIN_MS = 60_000
@@ -60,9 +59,8 @@ export const LONG_GAP_MS = 60 * MIN_MS
 /** 글당 댓글 수 분포의 끝 칸 — 이 수 이상은 한 칸(`12+`)으로 센다(계획 최대와 같은 값이지만 관측 칸이라 따로 둔다) */
 export const PER_POST_TOP_BUCKET = 12
 
-const isNightHour = (h: number): boolean => h >= THREAD_NIGHT_START_KST_HOUR && h < THREAD_NIGHT_END_KST_HOUR
-/** 옛 기준선(12-17 `measure/night-seats` · 01:00~05:59) — 대조용 */
-const isNightHourWide = (h: number): boolean => h >= THREAD_NIGHT_START_KST_HOUR && h <= THREAD_NIGHT_END_KST_HOUR
+/** 새벽 창(KST 01:00~05:59) — 존재 곡선 표와 같은 창 */
+export const isDawnHour = (h: number): boolean => PRESENCE_DAWN_HOURS.includes(h)
 
 // ─────────────────────────────────────────────────────────
 // 집계
@@ -95,12 +93,9 @@ export type RhythmMetrics = {
   postsByHour: number[]
   commentsByHour: number[]
   commentTotal: number
-  /** 새벽(시계 창 01:00~04:59) 댓글 수 · 비중(댓글 0 이면 null) */
+  /** 새벽(01:00~05:59) 댓글 수 · 비중(댓글 0 이면 null) */
   nightCount: number
   nightShare: number | null
-  /** 옛 기준선 창(01:00~05:59) — 대조용 */
-  nightWideCount: number
-  nightWideShare: number | null
   morningShare: number | null
   busiest: { hour: number; count: number } | null
   /** 공개 뒤 시차 누적 비중(눈금 `LAG_MARKS_MS`) — 글에 달린 댓글이 0 이면 null */
@@ -153,8 +148,7 @@ export function rhythmMetricsOf(input: RhythmInput): RhythmMetrics {
   for (const ms of input.hourCommentMs) commentsByHour[kstHourOf(ms)]! += 1
   const commentTotal = input.hourCommentMs.length
   const sumHours = (pred: (h: number) => boolean): number => commentsByHour.reduce((a, n, h) => a + (pred(h) ? n : 0), 0)
-  const nightCount = sumHours(isNightHour)
-  const nightWideCount = sumHours(isNightHourWide)
+  const nightCount = sumHours(isDawnHour)
   const morning = sumHours((h) => h >= MORNING_FROM_KST_HOUR && h < MORNING_TO_KST_HOUR)
   const busiestHour = commentTotal === 0 ? null : commentsByHour.reduce((best, n, h) => (n > commentsByHour[best]! ? h : best), 0)
 
@@ -189,7 +183,6 @@ export function rhythmMetricsOf(input: RhythmInput): RhythmMetrics {
   return {
     postsByHour, commentsByHour, commentTotal,
     nightCount, nightShare: share(nightCount, commentTotal),
-    nightWideCount, nightWideShare: share(nightWideCount, commentTotal),
     morningShare: share(morning, commentTotal),
     busiest: busiestHour === null ? null : { hour: busiestHour, count: commentsByHour[busiestHour]! },
     lagShares, within2hShare: share(lags.filter((l) => l <= WITHIN_2H_MS).length, lags.length),
@@ -307,7 +300,8 @@ export function ledgerSummaryOf(entries: readonly LedgerEntry[]): { paidRequests
 
 /** 🔴 3판 §7 「배포 뒤 확인」 표의 통과 칸 · S1 목표. 관측 표시용 — 아무것도 막지 않는다. 바꿀 때는 설계를 먼저 고친다 */
 export const RHYTHM_PASS_LINES = {
-  nightShareMax: 0.08,
+  /** 새벽 01:00~05:59 비중 — 존재 곡선 2판 §6(옛 「≤ 8%」 는 시계 0.1 · 01:00~04:59 창의 선이었다) */
+  nightShare: [0.03, 0.05] as const,
   within2hMin: 0.6,
   perPostMedian: [4, 5] as const,
   onePostsMax: 13,
@@ -346,8 +340,9 @@ export function passTableOf(m: RhythmMetrics, ctx: PassContext): PassRow[] {
   const openNote = settled ? '' : ` (마감 전 ${m.openPosts}편)`
   const dayNote = ctx.dayComplete ? '' : ' (하루 진행 중)'
   const rows: PassRow[] = [
-    { name: '새벽 01~05시 댓글(시계 창)', value: `${m.nightCount}/${m.commentTotal} ${pct(m.nightShare)}${dayNote}`, line: `≤ ${pct(L.nightShareMax)}`,
-      mark: mark(ctx.dayComplete && m.nightShare !== null, (m.nightShare ?? 1) <= L.nightShareMax) },
+    { name: '새벽 01:00~05:59 댓글', value: `${m.nightCount}/${m.commentTotal} ${pct(m.nightShare)}${dayNote}`,
+      line: `${pct(L.nightShare[0])}~${pct(L.nightShare[1])}(표 기대 ${pct(presenceDawnShare())})`,
+      mark: mark(ctx.dayComplete && m.nightShare !== null, (m.nightShare ?? 1) >= L.nightShare[0] && (m.nightShare ?? 1) <= L.nightShare[1]) },
     { name: '공개 2시간 안 댓글', value: `${pct(m.within2hShare)}${openNote}`, line: `≥ ${pct(L.within2hMin)}`,
       mark: mark(settled && m.within2hShare !== null, (m.within2hShare ?? 0) >= L.within2hMin) },
     { name: '글당 댓글 중앙', value: `${m.perPostMedian ?? '—'}${openNote}`, line: `${L.perPostMedian[0]}~${L.perPostMedian[1]}`,
@@ -377,6 +372,105 @@ export function passTableOf(m: RhythmMetrics, ctx: PassContext): PassRow[] {
 }
 
 // ─────────────────────────────────────────────────────────
+// 존재 곡선 §6 — 30일 · 사람별 자국(2026-12-22 · 설계 2판 §6)
+// ─────────────────────────────────────────────────────────
+
+/** §6 은 30일 창이다 */
+export const PRESENCE_WINDOW_DAYS = 30
+/** 「1인 시간대 수 · 상위 3시간」을 셀 사람 — 창 안 Persona 댓글이 이 수 이상인 사람(실제 사람 기준선 §2 와 같은 표본 하한) */
+export const PRESENCE_PERSON_MIN_COMMENTS = 8
+/** 새벽 몫 상위 N명 — 불면 변형 31명과 같은 수(설계 2판 §4 · Q-2) */
+export const PRESENCE_DAWN_TOP_N = 31
+
+/** 🔴 §6 합격선 — 관측 표시용 · 아무것도 막지 않는다. 바꿀 때는 설계를 먼저 고친다 */
+export const PRESENCE_PASS_LINES = {
+  hoursMedianMin: 10,
+  top3MedianMax: 0.5,
+  dawnShare: [0.03, 0.05] as const,
+  dawnPersonsPerDay: [8, 15] as const,
+  dawnTopNShareMax: 1 / 3,
+} as const
+
+export type PresenceMetrics = {
+  /** 창 안 KST 하루 수 */
+  days: number
+  comments: number
+  /** `PRESENCE_PERSON_MIN_COMMENTS` 이상 말한 사람 수 */
+  persons: number
+  /** 사람별 서로 다른 KST 시 수의 중앙 */
+  hoursMedian: number | null
+  /** 사람별 가장 많이 말한 3개 시의 몫의 중앙 */
+  top3Median: number | null
+  dawnCount: number
+  dawnShare: number | null
+  /** KST 하루마다 새벽에 말한 서로 다른 사람 수의 평균 */
+  dawnPersonsPerDay: number | null
+  /** 창 전체 새벽 댓글 중 상위 `PRESENCE_DAWN_TOP_N` 명의 몫 */
+  dawnTopNShare: number | null
+}
+
+/**
+ * 🔴 순수 — `comments` 는 창 [fromMs, fromMs + days × 24h) 안의 살아 있는 Persona 댓글(personaId 없는 것은 사람별 칸에서 뺀다).
+ *    창 밖 시각이 들어오면 세지 않는다.
+ */
+export function presenceMetricsOf(comments: readonly RhythmComment[], fromMs: number, days: number): PresenceMetrics {
+  const toMs = fromMs + days * DAY_MS
+  const inWin = comments.filter((c) => c.atMs >= fromMs && c.atMs < toMs)
+  const byPerson = new Map<string, number[]>()
+  for (const c of inWin) {
+    if (c.personaId === null) continue
+    const hours = byPerson.get(c.personaId) ?? Array<number>(24).fill(0)
+    hours[kstHourOf(c.atMs)]! += 1
+    byPerson.set(c.personaId, hours)
+  }
+  const counted = [...byPerson.values()].filter((hs) => hs.reduce((a, n) => a + n, 0) >= PRESENCE_PERSON_MIN_COMMENTS)
+  const hoursOf = counted.map((hs) => hs.filter((n) => n > 0).length)
+  const top3Of = counted.map((hs) => {
+    const total = hs.reduce((a, n) => a + n, 0)
+    return [...hs].sort((a, b) => b - a).slice(0, 3).reduce((a, n) => a + n, 0) / total
+  })
+  const dawn = inWin.filter((c) => isDawnHour(kstHourOf(c.atMs)))
+  const dawnByPerson = new Map<string, number>()
+  const dawnByDay = new Map<number, Set<string>>()
+  for (const c of dawn) {
+    if (c.personaId === null) continue
+    dawnByPerson.set(c.personaId, (dawnByPerson.get(c.personaId) ?? 0) + 1)
+    const day = Math.floor((c.atMs - fromMs) / DAY_MS)
+    const set = dawnByDay.get(day) ?? new Set<string>()
+    set.add(c.personaId)
+    dawnByDay.set(day, set)
+  }
+  const dawnPersonDays = [...dawnByDay.values()].reduce((a, s) => a + s.size, 0)
+  const topN = [...dawnByPerson.values()].sort((a, b) => b - a).slice(0, PRESENCE_DAWN_TOP_N).reduce((a, n) => a + n, 0)
+  return {
+    days, comments: inWin.length, persons: counted.length,
+    hoursMedian: medianOf(hoursOf), top3Median: medianOf(top3Of),
+    dawnCount: dawn.length, dawnShare: share(dawn.length, inWin.length),
+    dawnPersonsPerDay: days > 0 ? dawnPersonDays / days : null,
+    dawnTopNShare: share(topN, dawn.length),
+  }
+}
+
+/** §6 다섯 줄 — `complete` 는 창이 읽은 시각에 끝났는가(아니면 전부 미관측) */
+export function presencePassTableOf(pm: PresenceMetrics, complete: boolean): PassRow[] {
+  const L = PRESENCE_PASS_LINES
+  const within = (v: number | null, [lo, hi]: readonly [number, number]): boolean => v !== null && v >= lo && v <= hi
+  return [
+    { name: `1인 시간대 수 중앙(${PRESENCE_PERSON_MIN_COMMENTS}개 이상 말한 ${pm.persons}명)`, value: `${pm.hoursMedian ?? '—'}`, line: `≥ ${L.hoursMedianMin}`,
+      mark: mark(complete && pm.hoursMedian !== null, (pm.hoursMedian ?? 0) >= L.hoursMedianMin) },
+    { name: '1인 상위 3시간 비중 중앙', value: pct(pm.top3Median), line: `≤ ${pct(L.top3MedianMax)}`,
+      mark: mark(complete && pm.top3Median !== null, (pm.top3Median ?? 1) <= L.top3MedianMax) },
+    { name: `새벽 01:00~05:59 비중(${pm.days}일)`, value: `${pm.dawnCount}/${pm.comments} ${pct(pm.dawnShare)}`,
+      line: `${pct(L.dawnShare[0])}~${pct(L.dawnShare[1])}(표 기대 ${pct(presenceDawnShare())})`,
+      mark: mark(complete && pm.dawnShare !== null, within(pm.dawnShare, L.dawnShare)) },
+    { name: '새벽에 말한 사람/일', value: pm.dawnPersonsPerDay === null ? '—' : pm.dawnPersonsPerDay.toFixed(1), line: `${L.dawnPersonsPerDay[0]}~${L.dawnPersonsPerDay[1]}명`,
+      mark: mark(complete && pm.dawnPersonsPerDay !== null, within(pm.dawnPersonsPerDay, L.dawnPersonsPerDay)) },
+    { name: `새벽 몫 상위 ${PRESENCE_DAWN_TOP_N}명`, value: pct(pm.dawnTopNShare), line: `≤ ${pct(L.dawnTopNShareMax)}`,
+      mark: mark(complete && pm.dawnTopNShare !== null, (pm.dawnTopNShare ?? 1) <= L.dawnTopNShareMax + 1e-9) },
+  ]
+}
+
+// ─────────────────────────────────────────────────────────
 // 출력 — 사람이 읽는 줄
 // ─────────────────────────────────────────────────────────
 
@@ -388,7 +482,7 @@ export function metricsLines(m: RhythmMetrics, label = ''): string[] {
   return [
     `${head}① 시간대별 공개 글 ${hoursLine(m.postsByHour)}`,
     `${head}① 시간대별 Persona 댓글 ${hoursLine(m.commentsByHour)} · 합 ${m.commentTotal}`,
-    `${head}② 새벽(01:00~04:59 · 시계 창) ${m.nightCount} = ${pct(m.nightShare)} · (옛 기준선 01:00~05:59 ${m.nightWideCount} = ${pct(m.nightWideShare)})`
+    `${head}② 새벽(01:00~05:59) ${m.nightCount} = ${pct(m.nightShare)} (표 기대 ${pct(presenceDawnShare())})`
       + ` · 6~8시 ${pct(m.morningShare)} · 가장 바쁜 시간 ${m.busiest === null ? '—' : `${m.busiest.hour}시 ${m.busiest.count}개`}`,
     `${head}③ 공개 뒤 시차 누적 ${m.lagShares === null ? '— (글에 달린 댓글 0)' : m.lagShares.map((x) => `${x.markMs < HOUR_MS ? `${x.markMs / MIN_MS}분` : `${x.markMs / HOUR_MS}h`} ${pct(x.share)}`).join(' · ')}`,
     `${head}④ 글당 Persona 댓글 ${m.perPostDist.filter((d) => d.posts > 0).map((d) => `${d.bucket}개 ${d.posts}편`).join(' · ') || '—'}`
