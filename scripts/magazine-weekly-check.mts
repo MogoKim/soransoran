@@ -3,7 +3,7 @@
  *
  * 반례 10: ① 후보 0 → exit 0 · 쓰기 0  ② OpenAI 402 · 5xx → exit 1  ③ 출처 이름 든 원고 → 거절
  *        ④ 금지어 든 원고 → 거절  ⑤ hero 실패 → 글은 통과 + 표기  ⑥ 허브 요약에 Persona 아닌 댓글 → 응답 거절
- *        ⑦ OIDC: audience · 저장소 · 브랜치가 틀린 토큰 → 401  ⑧ 이번 주 브랜치 2 + 합친 글 1 → 0편 exit 0
+ *        ⑦ OIDC: audience · 저장소 · 브랜치가 틀린 토큰 → 401  ⑧ 오늘 브랜치(또는 오늘 글) 있음 → 0편 exit 0 · 어제 것은 안 막음
  *        ⑨ 허브 요약이 404 · 5xx → exit 1(초록 0편 아님)  ⑩ 허브 요약 401 → 토큰 다시 받아 1회 재시도 · 또 401 이면 exit 1
  * 변이 2: 검수 금지어 목록을 비우면 ④ 가, 토큰의 저장소 검사를 지우면 ⑦ 이 빨개져야 한다.
  *        변이는 원본 옆에 고친 사본을 잠깐 만들어 import 하고 바로 지운다 — 원본 파일은 건드리지 않는다.
@@ -223,13 +223,18 @@ async function case7(D: DigestModule): Promise<Case[]> {
 
 async function case8(M: WeeklyModule): Promise<Case[]> {
   const calls: string[] = []
-  const branches = ['magazine/2026-12-22-first-story', 'magazine/2026-12-23-second-story', 'magazine/2026-12-18-last-week']
-  const articles = [{ slug: 'merged-story', publishedAt: '2026-12-21' }, { slug: 'old', publishedAt: '2026-12-20' }]
+  // deps() 의 now 가 가리키는 오늘(KST) 기준 — 오늘 브랜치 1 · 어제 브랜치 1 · 어제 합친 글 1
+  const today = M.kstDate(NOW)
+  const yesterday = M.addDays(today, -1)
+  const branches = [`magazine/${today}-same-day-dispatch`, `magazine/${yesterday}-yesterday-story`]
+  const articles = [{ slug: 'merged-yesterday', publishedAt: yesterday }]
   const r = await M.runMagazineWeekly(await deps(M, { branches, articles, calls, digest: fakeDigest(true, calls) }))
-  const two = await M.runMagazineWeekly(await deps(M, { branches: branches.slice(1), articles }))
+  const next = await M.runMagazineWeekly(await deps(M, { branches: branches.slice(1), articles }))
+  const merged = await M.runMagazineWeekly(await deps(M, { branches: [], articles: [{ slug: 'merged-today', publishedAt: today }] }))
   return [
-    ['⑧ 이번 주 브랜치 2 + 합친 글 1 = 3 → 0편 exit 0 · 허브 요약 호출 0', r.exitCode === 0 && r.outcome === 'week-full' && r.count === 3 && calls.length === 0],
-    ['⑧ (대조) 이번 주 2편이면 만든다 · 지난주 브랜치 · 지난주 글은 안 센다', two.outcome === 'produced'],
+    ['⑧ 오늘 브랜치 있음(같은 날 dispatch) → 0편 exit 0 · 허브 요약 호출 0', r.exitCode === 0 && r.outcome === 'day-full' && r.slugs.join() === 'same-day-dispatch' && calls.length === 0],
+    ['⑧ 오늘 글이 이미 합쳐져 브랜치가 없어도 → 0편', merged.outcome === 'day-full'],
+    ['⑧ (대조) 어제 브랜치 · 어제 글만 있으면 만든다 — 주 단위 상한은 없다', next.outcome === 'produced'],
   ]
 }
 

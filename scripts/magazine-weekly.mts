@@ -6,7 +6,7 @@
  * 저장소 파일 셋(`articles.ts` 1편 · `public/magazine/<slug>/hero.webp` · `drafts/magazine-weekly/<slug>.json` 메모)에 쓴다.
  * 커밋 · 브랜치 push 는 워크플로가 한다. PR 은 열지 않는다 — 메인이 아침에 diff 를 읽고 연다(사람 계정이라 CI 가 돈다).
  *
- * 🔴 종료 코드: 후보 없음 · 이번 주 3편 채움만 0. 그 밖의 실패(허브 요약 · OpenAI 402/5xx/인증 · 원고 모양 · 검수)는 1 —
+ * 🔴 종료 코드: 후보 없음 · 오늘 이미 1편 있음만 0. 그 밖의 실패(허브 요약 · OpenAI 402/5xx/인증 · 원고 모양 · 검수)는 1 —
  *    「0편」과 「돈이 떨어져 못 만듦」이 같은 초록으로 보이면 아무도 모른다.
  * 🔴 히어로만 실패하면 글은 내고 메모 · 요약에 적는다(heroImage 는 없어도 되는 칸이다).
  * 🔴 운영 DB 를 읽지 않는다. 허브 정보는 내부 API(`/api/internal/hub-digest` · OIDC)로만 받는다.
@@ -34,8 +34,6 @@ const ARTICLES_TS = join(ROOT, 'src/content/magazine/articles.ts')
 const MEMO_DIR = 'drafts/magazine-weekly'
 const ARTICLES_END_MARKER = '\n} satisfies Record<string, MagazineArticleBody>'
 
-/** 한 주(월~일 KST)에 내는 글 수 상한 */
-export const WEEKLY_MAX = 3
 /** 인용하는 댓글 수 */
 export const QUOTE_COUNT = 3
 /** 모델이 쓰는 본문 블록 상한(인용 · CTA 는 스크립트가 붙인다) */
@@ -80,20 +78,13 @@ export function kstDate(now: Date): string {
   return new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
 }
 
-function addDays(date: string, days: number): string {
+export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
 }
 
-/** 그 날이 든 주의 월요일 · 일요일(KST 날짜) */
-export function kstWeek(today: string): { start: string; end: string } {
-  const dow = new Date(`${today}T00:00:00Z`).getUTCDay() // 0=일
-  const start = addDays(today, dow === 0 ? -6 : 1 - dow)
-  return { start, end: addDays(start, 6) }
-}
-
-/** 달의 마지막 이틀 — 매일 깨어나는 틀 안의 월 1 소개 자리(마지막 날이 주 상한에 막혀도 하루 더 기회가 있다) */
+/** 달의 마지막 이틀 — 매일 깨어나는 틀 안의 월 1 소개 자리(마지막 날에 이미 글이 있어도 하루 더 기회가 있다) */
 export function isMonthlyWindow(today: string): boolean {
   return addDays(today, 2).slice(0, 7) !== today.slice(0, 7)
 }
@@ -110,25 +101,23 @@ export function parseBranch(name: string): { date: string; slug: string } | null
 }
 
 /**
- * 이번 주에 이미 낸 글 수 — 브랜치(날짜 접두어)와 `articles.ts` 의 publishedAt 을 slug 로 합쳐 센다.
- * 합친 뒤 메인이 브랜치를 지우므로 브랜치만 세면 줄고, 글만 세면 아직 안 합친 브랜치가 빠진다.
- * 둘 중 큰 값이 아니라 합집합이다 — 하나는 합쳐 지워졌고 다른 하나는 아직 브랜치인 주에 큰 값은 1편을 덜 센다.
- * 손으로 쓴 매거진도 센다 — 주 3 은 자동 글 상한이 아니라 매거진 전체 상한이다.
+ * 오늘 이미 낸 글 — 상한은 「깨어날 때마다 1편」 하나다(12-22 재도출 · 옛 「주 3」은 12-19 측정 설계의 숫자라 지웠다).
+ * 매일 1회 깨어나는 cron 이 그 상한을 이미 만들므로, 이 가드가 막는 것은 같은 날 손으로 다시 누른 dispatch 와
+ * 오늘 날짜로 이미 들어간 글(합쳐져 브랜치가 지워진 것 포함)이다. 브랜치(날짜 접두어)와 `articles.ts` 의 publishedAt 을 본다.
+ * 얼마나 낼지는 숫자가 아니라 후보(Persona 댓글 ≥3 인 질문)가 정한다 — 후보 없는 날은 0편이다.
  */
-export function weeklyCount(
+export function producedToday(
   today: string,
   branches: readonly string[],
   articles: readonly { slug: string; publishedAt: string }[],
-): number {
-  const { start, end } = kstWeek(today)
-  const inWeek = (d: string) => d >= start && d <= end
+): string[] {
   const slugs = new Set<string>()
   for (const name of branches) {
     const b = parseBranch(name)
-    if (b && inWeek(b.date)) slugs.add(b.slug)
+    if (b && b.date === today) slugs.add(b.slug)
   }
-  for (const a of articles) if (inWeek(a.publishedAt)) slugs.add(a.slug)
-  return slugs.size
+  for (const a of articles) if (a.publishedAt === today) slugs.add(a.slug)
+  return [...slugs]
 }
 
 /** 허브 순서 — 마지막으로 쓴 허브의 다음부터 태그 표 순서로 한 바퀴 */
@@ -322,7 +311,7 @@ export type WeeklyDeps = {
 }
 
 export type WeeklyResult =
-  | { exitCode: 0; outcome: 'week-full'; count: number }
+  | { exitCode: 0; outcome: 'day-full'; slugs: string[] }
   | { exitCode: 0; outcome: 'no-candidate' }
   | { exitCode: 0; outcome: 'produced'; article: MagazineArticle; memo: WeeklyMemo; hero: Buffer | null }
   | { exitCode: 1; outcome: 'failed'; why: string }
@@ -376,8 +365,8 @@ function uniqueSlug(base: string, taken: ReadonlySet<string>): string {
 export async function runMagazineWeekly(deps: WeeklyDeps): Promise<WeeklyResult> {
   const today = kstDate(deps.now)
   try {
-    const count = weeklyCount(today, deps.branches, deps.articles)
-    if (count >= WEEKLY_MAX) return { exitCode: 0, outcome: 'week-full', count }
+    const done = producedToday(today, deps.branches, deps.articles)
+    if (done.length > 0) return { exitCode: 0, outcome: 'day-full', slugs: done }
 
     const usedPostIds = new Set(deps.memos.filter((m) => m.kind === 'weekly').flatMap((m) => m.postIds))
     const picks = deps.kind === 'monthly' ? await monthlyPicks(deps) : await weeklyPicks(deps, usedPostIds)
@@ -542,7 +531,7 @@ function writeOutputs(result: Extract<WeeklyResult, { outcome: 'produced' }>): v
 
 function summaryLines(result: WeeklyResult, dryRun: boolean): string[] {
   const head = `## 매거진 ${dryRun ? '(dry-run) ' : ''}— ${result.outcome}`
-  if (result.outcome === 'week-full') return [head, `이번 주 ${result.count}편 — 상한 ${WEEKLY_MAX} 채움 · 0편`]
+  if (result.outcome === 'day-full') return [head, `오늘 이미 ${result.slugs.join(', ')} — 하루 1편 · 0편`]
   if (result.outcome === 'no-candidate') return [head, '후보 없음 · 0편']
   if (result.outcome === 'failed') return [head, `🔴 실패 — ${result.why}`]
   const { memo, article } = result
