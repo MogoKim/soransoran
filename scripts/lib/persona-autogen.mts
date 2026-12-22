@@ -14,7 +14,6 @@
  *
  * 🔴 DB · 네트워크 · LLM 없음. 정본 말투 자산(로컬 파일)만 읽는다 — `voicePoolFor`.
  */
-import { presenceParamsOf } from '../../src/lib/persona-presence'
 import { comparePersonaCodes } from '../../src/lib/persona-code'
 import { noGoExpressionKey } from '../../src/lib/persona-no-go'
 import { createHash } from 'node:crypto'
@@ -223,9 +222,7 @@ export function judgeAutogenCandidate(
     // 🔴 운영 materializer 와 같은 뜻 — identity · voiceCore · lifeStage 가 모두 있는가
     seedComplete: seedComplete(seed),
     forbiddenReactionRoles: card.forbiddenReactionRoles,
-    recentFailures: 0,
-    // 🔴 운영 materializer 와 같은 판독 — 카드의 생활 칸 · 코드(자격 판정은 존재를 묻지 않는다)
-    presence: presenceParamsOf(pm, c.code),
+    recentComments: 0,
     // 🔴 아직 없는 사람 — 측정한 이력 0 이다(모름이 아니다)
     recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
     life: {

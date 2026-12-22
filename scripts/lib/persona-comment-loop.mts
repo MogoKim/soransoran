@@ -448,6 +448,7 @@ async function runFirstCommentRound(i: {
   deps: CommentLoopDeps
   source: TargetSource
   nowMs: number
+  windowMs: number
   limit: number
   entries: readonly AttemptEntry[]
   warnings: string[]
@@ -460,7 +461,7 @@ async function runFirstCommentRound(i: {
 }> {
   const { deps, nowMs, limit } = i
   const material = await materializeTargets({
-    source: i.source, limit, nowMs,
+    source: i.source, limit, nowMs, windowMs: i.windowMs,
     attemptedCombos: attemptedComboKeys(i.entries, nowMs),
     voiceFailedPostPersonas: voiceFailedPostPersonaKeys(i.entries, nowMs),
     recentFailedAttempts: failedAttemptCounts(i.entries, nowMs),
@@ -591,7 +592,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
     const previewDeferredLine = deferredLineOf(previewDeferred)
     if (previewDeferredLine !== null) lines.push(previewDeferredLine)
     const preview = await materializeTargets({
-      source: exceptPosts(autoLaneTargetSource(deps.source, nowMs), new Set(previewDeferred.keys())), limit: COMMENT_LOOP_PREVIEW, nowMs,
+      source: exceptPosts(autoLaneTargetSource(deps.source, nowMs), new Set(previewDeferred.keys())), limit: COMMENT_LOOP_PREVIEW, nowMs, windowMs,
       ...(previewMemory.ok ? {
         attemptedCombos: attemptedComboKeys(previewMemory.entries, nowMs),
         voiceFailedPostPersonas: voiceFailedPostPersonaKeys(previewMemory.entries, nowMs),
@@ -686,7 +687,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
     const blockedBefore = previouslyBlockedPostIds(memory.entries, nowMs)
     const round1Warnings: string[] = []
     const r1 = await runFirstCommentRound({
-      deps, source: exceptPosts(autoLaneTargetSource(deps.source, nowMs), new Set(deferred.keys())), nowMs, limit,
+      deps, source: exceptPosts(autoLaneTargetSource(deps.source, nowMs), new Set(deferred.keys())), nowMs, windowMs, limit,
       entries: memory.entries, warnings: round1Warnings,
     })
     const material = r1.material
@@ -744,7 +745,7 @@ export async function runCommentLoop(deps: CommentLoopDeps): Promise<CommentLoop
         const round2Warnings: string[] = []
         if (memory2.warning !== undefined && !attemptWarnings.includes(memory2.warning)) round2Warnings.push(memory2.warning)
         const r2 = await runFirstCommentRound({
-          deps, source: onlyPosts(autoLaneTargetSource(deps.source, nowMs), retryPostIds), nowMs,
+          deps, source: onlyPosts(autoLaneTargetSource(deps.source, nowMs), retryPostIds), nowMs, windowMs,
           limit: retryCallLimit, entries: memory2.entries, warnings: round2Warnings,
         })
         lines.push(`재시도 — 후보가 모두 관문에 막힌 글 ${retryPostIds.size}편 · 후보 ${r2.candidates.length}건`)

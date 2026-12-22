@@ -35,7 +35,7 @@ process.env.SORAN_PERSONA_COMMENT_STAGE = 'bootstrap-auto'
 delete process.env.SORAN_PERSONA_COMMENT_FOLLOWUP
 delete process.env.SORAN_PERSONA_COMMENT_FOLLOWUP_PROFILE
 
-// ── 🔴 검사 시계 — 대화 계획의 자리 시각은 공개 시각의 KST 시계(존재 곡선 · 새벽은 낮의 약 1/9)를 따른다. 실제로 도는 시각에
+// ── 🔴 검사 시계 — 대화 계획의 자리 시각은 공개 시각의 KST 시계(새벽 01~05시 활동 0.1)를 따른다. 실제로 도는 시각에
 //    결과가 기대지 않게 KST 13:00 으로 고정한다(날짜는 그날 그대로). 모듈을 읽기 **전에** 고정한다 ──
 const { pinCheckClockKst, withPinnedDbDefaults } = await import('./lib/check-clock.mjs')
 const CLOCK = pinCheckClockKst('13:00')
@@ -51,8 +51,7 @@ const {
   AUTO_LANE_ACTIVITY_DECIDED_BY, AUTO_LANE_DECIDED_BY, COMMENT_LOOP_RUN_REQUEST_CAP_DEFAULT, isAutoLaneCandidatePost, judgeAutoLane,
 } = await import('../src/lib/persona-comment-auto-lane')
 const F = await import('../src/lib/persona-comment-followup')
-const { kstHourOf, threadPlanOf, threadSizeOf, unitOf } = await import('../src/lib/persona-thread-plan')
-const { presenceOf, presenceParamsOf, presenceRankKey } = await import('../src/lib/persona-presence')
+const { threadPlanOf, threadSizeOf, unitOf } = await import('../src/lib/persona-thread-plan')
 const { MEMBER_POST_SOURCE } = await import('../src/lib/persona-thread-target')
 type ThreadSource = import('../src/lib/persona-thread-target').ThreadSource
 const { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf } = await import('../src/lib/persona-thread-source')
@@ -1645,52 +1644,44 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log('\n⑬ 존재 곡선 — 새 사람 자리는 카드 identity 의 존재(지금 KST 시)로 줄을 세운다 · DB activityRhythm 은 읽지 않는다 · 거르지 않는다 (2026-12-22)')
+  console.log('\n⑬ 활동 시간 — 새 사람 자리는 지금(KST)이 DB activityRhythm.activeHours 안인 Persona 만 · 깨짐/없음은 통과 (2026-12-11 리듬 P4)')
   {
-    // 옛 「활동 시간 밖」 값(02~04시) — 이제 러너가 읽지 않으므로 아무 영향이 없어야 한다
-    const OLD_OFF = { activeHours: [[2, 4]], weekdayBias: 0.5, burstiness: 0.3 }
-    /** 첫 자리가 새 사람의 글 답(`post`)인 글 · 새 사람 후보 둘(c · d) */
+    const nowH = new Date(Date.now() + KST_OFFSET_MS).getUTCHours()
+    // 🔴 시 경계를 넘어도 흔들리지 않게 — 지금 시와 다음 시를 둘 다 비켜 가는 구간 · 「안」은 하루 전체
+    const OFF = { activeHours: nowH >= 1 && nowH <= 4 ? [[14, 16]] : [[2, 4]], weekdayBias: 0.5, burstiness: 0.3 }
+    const ON = { activeHours: [[0, 24]], weekdayBias: 0.5, burstiness: 0.3 }
+    /** 첫 자리가 새 사람의 글 답(`post`)인 글 · 그 자리 씨앗 순서로 앞선 사람(first)과 뒤 사람(second) */
     const setup = async () => {
       await wipe(); await stageDecisionToday(); writeProfile(PROFILE); followupOn(true)
       const a = await persona('P01'); const b = await persona('P02'); const c = await persona('P03'); const d = await persona('P04')
       const pid = await post(a, 200, (plan) => plan.size >= 3 && plan.slots[0]?.kind === 'post')
       await autoFirst(b, pid, 180)
-      return { pid, c, d }
+      const rank = (x: P) => unitOf('followup-persona', pid, '2', x.id)
+      const [first, second] = rank(c) < rank(d) ? [c, d] : [d, c]
+      return { pid, first: first!, second: second! }
     }
-    const setIdentity = async (x: P, identity: object) => { await prisma.persona.update({ where: { id: x.id }, data: { identity } }) }
     const rhythm = async (x: P, v: object) => { await prisma.persona.update({ where: { id: x.id }, data: { activityRhythm: v } }) }
     const newBy = async (pid: string, x: P) => (await personaRows(pid)).filter((r) => r.personaId === x.id).length
-    /** 러너와 같은 키 — (글, 순번 2, 사람) 씨앗 × 카드 identity 의 지금 KST 시 존재 */
-    const expectedOf = async (pid: string, xs: readonly P[]): Promise<P> => {
-      const hour = kstHourOf(Date.now())
-      const keyed = await Promise.all(xs.map(async (x) => {
-        const row = await prisma.persona.findUniqueOrThrow({ where: { id: x.id }, select: { identity: true } })
-        return { x, key: presenceRankKey(unitOf('followup-persona', pid, '2', x.id), presenceOf(presenceParamsOf(row.identity, x.code), hour)) }
-      }))
-      return keyed.sort((m, n) => m.key - n.key)[0]!.x
+    {
+      const { pid, first, second } = await setup()
+      await rhythm(first, OFF); await rhythm(second, ON)
+      const r = await phase(fakeGen().gen)
+      check('🔴 ① 씨앗으로 앞선 사람이 활동 시간 밖이면 새 사람 자리에 서지 않고 안인 사람이 선다(러너가 DB 값을 읽는다)',
+        (await newBy(pid, first)) === 0 && (await newBy(pid, second)) === 1, `${nowH}시 ${JSON.stringify(r.lines)}`)
     }
     {
-      const { pid, c, d } = await setup()
-      await rhythm(c, OLD_OFF); await rhythm(d, OLD_OFF)
-      const want = await expectedOf(pid, [c, d])
-      const other = want.id === c.id ? d : c
+      const { pid, first, second } = await setup()
+      await rhythm(first, OFF); await rhythm(second, OFF)
       const r = await phase(fakeGen().gen)
-      check('🔴 ① 둘 다 옛 「활동 시간 밖」이어도 새 사람 자리에 존재 곡선 키 1번이 선다(DB activityRhythm 무시 · 거르지 않는다)',
-        (await newBy(pid, want)) === 1 && (await newBy(pid, other)) === 0, `${kstHourOf(Date.now())}시 ${JSON.stringify(r.lines)}`)
+      check('🔴 ② 둘 다 활동 시간 밖이면 새 사람 자리에 아무도 서지 않는다',
+        (await newBy(pid, first)) === 0 && (await newBy(pid, second)) === 0, `${nowH}시 ${JSON.stringify(r.lines)}`)
     }
     {
-      const { pid, c, d } = await setup()
-      const plainWant = await expectedOf(pid, [c, d])
-      // 같은 원형에서 1번이던 사람을 직장인(13시 p 낮음) · 다른 사람을 전업(13시 p 높음)으로
-      const demoted = plainWant.id === c.id ? c : d
-      const promoted = demoted.id === c.id ? d : c
-      await setIdentity(demoted, { menopauseStatus: '중', maritalStatus: '기혼', workStatus: '직장인' })
-      await setIdentity(promoted, { menopauseStatus: '중', maritalStatus: '기혼', workStatus: '전업' })
-      const want = await expectedOf(pid, [c, d])
-      const other = want.id === c.id ? d : c
+      const { pid, first, second } = await setup()
+      await rhythm(first, { activeHours: 'x' }); await rhythm(second, OFF)
       const r = await phase(fakeGen().gen)
-      check(`🔴 ② 러너는 DB 카드 identity 로 존재를 잰다 — 기대 1번 ${want.id === plainWant.id ? '그대로' : '바뀜'} · 그 사람이 선다`,
-        (await newBy(pid, want)) === 1 && (await newBy(pid, other)) === 0, `${kstHourOf(Date.now())}시 ${JSON.stringify(r.lines)}`)
+      check('🔴 ③ 깨진 activityRhythm 은 사실 없음(null) — 통과해 씨앗 순서대로 선다',
+        (await newBy(pid, first)) === 1 && (await newBy(pid, second)) === 0, `${nowH}시 ${JSON.stringify(r.lines)}`)
     }
     followupOn(false)
   }

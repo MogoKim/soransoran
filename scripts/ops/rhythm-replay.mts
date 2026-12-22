@@ -9,11 +9,11 @@
  * 같은 집계(`rhythmMetricsOf`)로 「실제(입력의 댓글)」와 「재생(새 계획)」을 나란히 낸다.
  *
  *   --deploy-at=2026-12-19T22:44       전환 밤 — 그 시각 전 공개 글은 그때까지의 실제 Persona 댓글을 두고 그 시각부터 새 계획으로 잇는다.
- *                                     그 밤 23시~05시의 시간대별 댓글 · 새벽(01:00~05:59) 수 · 「지난 자리」 수
+ *                                     그 밤 23시~05시의 시간대별 댓글 · 새벽(01:00~04:59) 수 · 「지난 자리」 수
  *   --deploy-compare=2026-12-19        같은 밤을 배포 22:44 · 23:20 · 23:50 으로 한 번에 비교
  *   --tick-cap=10                      회차 전체 상한(운영 profile 의 runMax · 기본 10)
  *
- * 🔴 넣지 않은 것: 사람 제약(카드 하루 · 주간 상한 · 같은 사람 반복 · 존재 곡선) · 관문 막힘 · 생성 실패 · 실회원에게 답하는 자리 · 회차 소요.
+ * 🔴 넣지 않은 것: 사람 제약(카드 하루 · 주간 상한 · 같은 사람 반복 · 활동 시간) · 관문 막힘 · 생성 실패 · 실회원에게 답하는 자리 · 회차 소요.
  * 🔴 시계: 입력의 시각만 쓴다(`Date.now()` 0). 같은 입력 → 같은 출력.
  *
  * 입력 모양:
@@ -46,7 +46,7 @@ const HELP = `사용: npm run ops:rhythm-replay -- --input=<json> [--deploy-at=<
   --deploy-at       전환 밤(그 시각 전 실제 댓글 보존 · 그 시각부터 새 계획) · 예 2026-12-19T22:44 (KST)
   --deploy-compare  그 날짜 밤을 배포 ${DEPLOY_COMPARE_KST.join(' · ')} 로 비교
   --tick-cap        회차 전체 상한(기본 ${REPLAY_TICK_CAP_DEFAULT})
-  넣지 않은 것: 사람 제약(카드 상한 · 같은 사람 반복 · 존재 곡선) · 관문 막힘 · 생성 실패 · 실회원에게 답하는 자리.
+  넣지 않은 것: 사람 제약(카드 상한 · 같은 사람 반복 · 활동 시간) · 관문 막힘 · 생성 실패 · 실회원에게 답하는 자리.
 
 입력 모양:
 ${REPLAY_INPUT_SHAPE}`
@@ -100,7 +100,7 @@ if (compareDay !== null) {
 
 const kinds = input!.posts.reduce((m, p) => m.set(p.authorKind, (m.get(p.authorKind) ?? 0) + 1), new Map<string, number>())
 const unknownSource = input!.posts.filter((p) => p.authorKind === 'persona' && p.sourceComments === null).length
-const notIncluded = '사람 제약(카드 하루 · 주간 상한 · 같은 사람 반복 · 존재 곡선) · 관문 막힘 · 생성 실패 · 실회원에게 답하는 자리 · 회차 소요'
+const notIncluded = '사람 제약(카드 하루 · 주간 상한 · 같은 사람 반복 · 활동 시간) · 관문 막힘 · 생성 실패 · 실회원에게 답하는 자리 · 회차 소요'
 
 if (JSON_OUT) {
   console.log(JSON.stringify({

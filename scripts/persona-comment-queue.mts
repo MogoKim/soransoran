@@ -251,6 +251,7 @@ const material = await materializeTargets({
   source: makeDbTargetSource({ prisma, windowStart: new Date(nowMs - windowMs) }),
   limit: TARGET_LIMIT,
   nowMs,
+  windowMs,
 })
 
 console.log(`\n  공개 글 ${material.counts.posts}건 · Persona ${material.counts.personas}명`)

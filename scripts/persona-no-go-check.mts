@@ -11,7 +11,6 @@
  *   ⑤ C9 — 활동이 늘어도 지속 자격 유지 · 역할 쏠림은 회차에서 막힘 · 증명일 글쓴이 겹침은 FAIL
  *   ⑥ 가짜 활동 · 가짜 소재 · 임계 완화 0
  */
-import { presenceParamsOf } from '../src/lib/persona-presence'
 import { readFileSync } from 'node:fs'
 
 import {
@@ -122,7 +121,7 @@ console.log('\n④ C8 — 개인 말버릇은 없어도 되는 칸 · 소재 경
   })
   const who = (code: string, recentRoles: RoleHistory | null): PlannerPersona => ({
     code, status: 'active', realMember: { accountCount: 0, providerId: null }, seedComplete: true,
-    forbiddenReactionRoles: [], recentFailures: 0, presence: presenceParamsOf(null, 'fixture'), recentRoles, life: { noGoTopics: [], noGoExpressions: [] },
+    forbiddenReactionRoles: [], recentComments: 0, recentRoles, life: { noGoTopics: [], noGoExpressions: [] },
   })
   const plan = (personas: PlannerPersona[], roles = ['empathy']) => planCommentDistribution({
     posts: [post('x')], personas, reactionRoles: roles, limit: 1, nowMs: NOW, recentRoleCounts: {},

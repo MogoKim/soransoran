@@ -24,7 +24,6 @@
  *      양보 판정 안 · `isAutoLaneCandidatePost` 앞에 있는지 본다(만든 것과 연결된 것은 다르다).
  *      파일 경로는 `FOLLOWUP_RUN_FILE` env 로 바꿀 수 있다(변이용)
  */
-import { presenceParamsOf } from '../src/lib/persona-presence'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -157,7 +156,7 @@ check('⑥ 🔴 재는 60분은 그대로다(단계 증거 · 퍼널 · 슬롯 �
   })
   const mkPersona = (code: string): PlannerModule.PlannerPersona => ({
     code, status: 'active', realMember: { accountCount: 0, providerId: null },
-    seedComplete: true, forbiddenReactionRoles: [], recentFailures: 0, presence: presenceParamsOf(null, 'fixture'), recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
+    seedComplete: true, forbiddenReactionRoles: [], recentComments: 0, recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
     life: { noGoTopics: [], noGoExpressions: [] },
   })
   // 🔴 id 순으로는 늦은 글이 앞이다 — 나이가 같은 점수로 묶이면 늦은 글이 먼저 뽑힌다

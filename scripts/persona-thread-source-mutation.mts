@@ -29,8 +29,7 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 구조 상한을 계획 최대로 내린다(20 → 12)', mod: 'target', from: 'export const THREAD_SIZE_CAP = 20\n', to: 'export const THREAD_SIZE_CAP = 12\n' },
   { name: '🔴 분포 표의 몫을 손으로 옮긴다(12개 0.14 → 0.04 · 1개 0.17 → 0.27)', mod: 'target',
     from: '[1, 0.17], [2, 0.14]', to: '[1, 0.27], [2, 0.14]' },
-  { name: '🔴 시계를 끈다(모든 시간 1)', mod: 'plan', from: '  return ACTIVITY_RATE_BY_HOUR[kstHourOf(ms)]!\n', to: '  return 1\n' },
-  { name: '🔴 시계를 낮 평균으로 맞추지 않는다(존재 곡선 그대로)', mod: 'plan', from: '  return all.map((p) => p / day)\n', to: '  return all.map((p) => p)\n' },
+  { name: '🔴 시계를 끈다(새벽 0.1 → 1)', mod: 'target', from: 'export const THREAD_NIGHT_ACTIVITY = 0.1\n', to: 'export const THREAD_NIGHT_ACTIVITY = 1\n' },
   { name: '🔴 시차 곡선을 늦춘다(2시간 0.65 → 0.45)', mod: 'target', from: '[2 * HOUR, 0.65]', to: '[2 * HOUR, 0.45]' },
   { name: '🔴 최소 간격을 되돌린다(5분 → 10분)', mod: 'target', from: 'export const PLAN_MIN_GAP_MS = 5 * MIN\n', to: 'export const PLAN_MIN_GAP_MS = 10 * MIN\n' },
   // ── 실회원 글 크기(2026-12-16 · C-2) ──

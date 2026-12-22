@@ -39,11 +39,8 @@ const MUTATIONS: Mutation[] = [
   // O5 · 글쓴이 아님 · 겹침 0
   { id: 'O5', name: '글쓴이가 차단한 댓글러 통과', from: "    if (blockedByAuthor.has(c.userId)) { bump(counts, 'BLOCKED_BY_AUTHOR'); continue }\n", to: '' },
   { id: 'C1', name: '글쓴이가 댓글러가 됨', from: "    if (c.personaId === author.personaId) { bump(counts, 'IS_AUTHOR'); continue }\n", to: '' },
-  { id: 'C2', name: '댓글러 겹침(한 사람이 줄마다)', from: '    const [who] = remaining.splice(best, 1)\n', to: '    const who = remaining[best]\n' },
-  { id: 'P1', name: '🔴 줄 시각의 존재를 무시(씨앗 순서만)', from: 'presenceRankKey(e.u, presenceOf(e.params, hour))', to: 'presenceRankKey(e.u, 1)' },
-  { id: 'P2', name: '🔴 줄 시각을 UTC 시로 잼', from: 'const hour = kstHourOf(times[line]!.getTime())', to: 'const hour = times[line]!.getUTCHours()' },
-  { id: 'P3', name: '🔴 카드 identity 대신 빈 카드로 존재를 잼(모두 같은 원형)', from: 'params: presenceParamsOf(e.c.identity, e.c.code)', to: 'params: presenceParamsOf(null, e.c.code)' },
-  { id: 'C3', name: '글쓴이 답글 줄을 남이 씀', from: '    if (l.byAuthor) return { ...author, line, byAuthor: true }\n', to: '' },
+  { id: 'C2', name: '댓글러 겹침(한 사람이 줄마다)', from: '{ ...ordered[next++]!, line, byAuthor: false }', to: '{ ...ordered[0]!, line, byAuthor: false }' },
+  { id: 'C3', name: '글쓴이 답글 줄을 남이 씀', from: 'l.byAuthor ? { ...author, line, byAuthor: true }', to: 'false ? { ...author, line, byAuthor: true }' },
   // O7 — Persona 이름 글 = PV 행
   { id: 'O7', name: '고른 사람의 행을 운영자 이름 칸(OP)으로', from: '  return { ok: true, pvCode: speaker.pvCode }', to: "  return { ok: true, pvCode: speaker.pvCode.replace('PV', 'OP') }" },
   // 고르는 순서(막지 않음)
@@ -58,7 +55,7 @@ const MUTATIONS: Mutation[] = [
   // S1 — 씨앗 고정
   { id: 'S1a', name: '글쓴이 흩기가 씨앗을 안 봄', from: "unitOf('sched-author', seed, e.c.personaId)", to: "unitOf('sched-author', e.c.personaId)" },
   { id: 'S1b', name: '글쓴이를 후보 순서대로', from: '.sort((a, b) => a.late - b.late || a.u - b.u)', to: '.sort((a, b) => a.late - b.late)' },
-  { id: 'S1c', name: '댓글러 흩기가 씨앗을 안 봄', from: "unitOf('sched-commenter', seed, e.picked.personaId)", to: "unitOf('sched-commenter', e.picked.personaId)" },
+  { id: 'S1c', name: '댓글러 흩기가 씨앗을 안 봄', from: "unitOf('sched-commenter', seed, p.personaId)", to: "unitOf('sched-commenter', p.personaId)" },
   { id: 'S1d', name: '글 시각이 씨앗을 안 봄', from: "unitOf('sched-publish', seed)", to: "unitOf('sched-publish')" },
   { id: 'S1e', name: '자리 시각 씨앗을 고정 문자열로', from: 'slotTimesOf(seed, script.length - 1, publishAt.getTime())', to: "slotTimesOf('fixed', script.length - 1, publishAt.getTime())" },
   // S3 — 자동 댓글과 같은 함수
