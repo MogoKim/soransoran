@@ -4,19 +4,24 @@
  *    네트워크 0 · DB 0 · Safari 0 · 운영 HOME 0 — 보호장치 장부는 임시 디렉터리(`setGuardRoot`)에만 쓴다.
  *    변이 하네스: `scripts/collect-safari-mutation.mts`.
  */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { BREAKER, breakerOf, canRequest, newGuardState, recordFailure, recordRequest, recordSuccess } from '../src/lib/collect-guard'
-import { ACCOUNT_PROTECTION_ALERT, BLOCK_ALERT } from '../src/lib/collect-run-record'
+import { ACCOUNT_PROTECTION_ALERT, BLOCK_ALERT, cycleDependencyDown, DEPENDENCY_DOWN_ALERT, failureCodeOf, judgeRunHealth, RUN_STARTED_STALE_MS, type CollectRunRecord } from '../src/lib/collect-run-record'
 import { CYCLES } from '../src/lib/cycle-schedule'
+import { judgeSessionExpiry } from '../src/lib/naver-member-gate'
+import { SESSION_BACKUP_KEEP_MS, sessionBackupPathOf } from '../src/lib/naver-session-canon'
+import { notifyOncePerDay } from './lib/collect-alert.mjs'
 import { classifyNavigation, guardedNavigate, GuardedNavigationError, readGuard, resetGuardRoot, setGuardRoot } from './lib/collect-guard-store.mjs'
 import {
-  ACCOUNT_COOKIE_NAMES, cookiesForHost, inferPageBlock, isNaverHost, navigationResponseOf, SHORT_PAGE_CHARS, webDriverCookieOf, type StorageCookie,
+  ACCOUNT_COOKIE_NAMES, cookiesForHost, inferPageBlock, isNaverHost, isStaleSafariError, launchSafari, navigationResponseOf, purgeSessionBackup, sessionBackupPurgeAllowed, SHORT_PAGE_CHARS,
+  WebDriverError, webDriverCookieOf, writeBackSession, type SafariBrowser, type StorageCookie, type WebDriverCookie,
 } from './lib/safari-browser.mjs'
 import {
-  CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_READ_BUDGET_MS, CYCLE_STARTED_AT_ENV, cafeDeadlineMs, cycleSeedOf, cycleSlotOf,
+  CAFE_COUNT_ENV, CAFE_INDEX_ENV, CYCLE_READ_BUDGET_MS, CYCLE_STARTED_AT_ENV, cafeDeadlineMs, CycleDeadlineStop, cycleDeadlineMs, cycleSeedOf, cycleSlotOf,
+  deadlineStopFailed,
   DWELL_FLOOR_MS, DWELL_JITTER, DWELL_MAX_MS, DWELL_MIN_MS, fitDwellMs, readDwellMs, seededRandom, shuffledBy,
   START_OFFSET_MAX_MS, startOffsetMs,
 } from './lib/navercafe-pacing.mjs'
@@ -114,6 +119,64 @@ check('실행기 env 를 그대로 읽는다', (() => {
   const s = cycleSlotOf({ [CYCLE_STARTED_AT_ENV]: '1000', [CAFE_INDEX_ENV]: '2', [CAFE_COUNT_ENV]: '4' })
   return s.cycleStartedAtMs === 1000 && s.cafeIndex === 2 && s.cafeCount === 4
 })())
+// 🔴 S2 ⑤ — 실행 시계는 바퀴 마감 하나다(옛 카페당 15분 timeout 지움)
+check('바퀴 마감 = 바퀴 시작 + 예산(손 실행은 지금 + 예산)',
+  cycleDeadlineMs({ nowMs: 9_000, cycleStartedAtMs: 1_000 }) === 1_000 + CYCLE_READ_BUDGET_MS
+  && cycleDeadlineMs({ nowMs: 9_000, cycleStartedAtMs: null }) === 9_000 + CYCLE_READ_BUDGET_MS)
+check('🔴 마지막 카페 몫의 끝 = 바퀴 마감(두 시계가 어긋나지 않는다)',
+  cafeDeadlineMs({ nowMs: 5_000, cycleStartedAtMs: 1_000, cafeIndex: 3, cafeCount: 4 })
+    === cycleDeadlineMs({ nowMs: 5_000, cycleStartedAtMs: 1_000 }))
+{
+  const collector = text('scripts/micro-seed-collect-navercafe.mts')
+  const detailLoop = collector.slice(collector.indexOf('for (const [idx, id] of plan.picked.entries())'))
+  check('🔴 수집기 실행 시계는 바퀴 마감 하나다(카페당 timeout 상수가 없다)',
+    /const readUntilMs = cycleDeadlineMs\(\{ nowMs: Date\.now\(\), cycleStartedAtMs: slot\.cycleStartedAtMs \}\)/.test(collector)
+    && !/RUN_TIMEOUT_MS/.test(collector) && !/RUN_TIMEOUT_MS/.test(text('scripts/lib/micro-seed-navercafe.mts')))
+  check('🔴 목록 단계도 같은 마감을 본다', /timedOut: \(\) => Date\.now\(\) > readUntilMs,/.test(collector))
+  const deadlineBranch = detailLoop.slice(detailLoop.indexOf('if (Date.now() > readUntilMs) {'), detailLoop.indexOf('await sleep(between(OPEN_GAP_MS'))
+  const verdictAt = collector.indexOf('if (deadlineStopFailed({ deadlineLeft, bodyRows: runRecord?.bodyRows ?? 0 })) {')
+  check('🔴 상세 단계 — 마감이 지나면 새 글을 열지 않고 멈춘다(열지 못한 고른 글 수를 관측 칸에 남긴다)',
+    /^\s*for \(const \[idx, id\] of plan\.picked\.entries\(\)\) \{\n\s*if \(Date\.now\(\) > readUntilMs\) \{\n(\s*\/\/.*\n)?\s*deadlineLeft = plan\.picked\.length - idx\n\s*markRun\(\{ deadlineLeft \}\)\n[^\n]*\n\s*break\n/m.test(collector)
+    && detailLoop.indexOf('if (Date.now() > readUntilMs)') < detailLoop.indexOf('detailRequests += 1'))
+  check('🔴 (e) 본문을 읽고 마감에 멈춘 회차는 정상 종료 — 실패 판정이 아니다 · 막힘 변수(detailStop)를 쓰지 않는다',
+    deadlineStopFailed({ deadlineLeft: 1, bodyRows: 2 }) === false && !/detailStop|throw/.test(deadlineBranch))
+  check('🔴 (e) 마감 판정은 읽은 글을 파일로 남긴 뒤 · 막힘을 던진 뒤 · 종료 판정 앞이고, 되쓰기는 그 뒤다',
+    verdictAt > collector.indexOf('if (collected.length > 0) {') && verdictAt > collector.indexOf('if (detailStop !== null) throw detailStop')
+      && verdictAt < collector.indexOf('const terminal = judgeCollectTerminal(') && collector.indexOf('writeBackSession(sessionPath') > verdictAt)
+  check('🔴 (f) 본문 0편으로 마감에 걸리면 실패다(조용히 넘기지 않는다)',
+    deadlineStopFailed({ deadlineLeft: 3, bodyRows: 0 }) === true
+      && /if \(deadlineStopFailed\(\{ deadlineLeft, bodyRows: runRecord\?\.bodyRows \?\? 0 \}\)\) \{\n\s*throw new CycleDeadlineStop\(`실행 timeout — 바퀴 마감/.test(collector))
+  check('마감에 안 걸렸으면 마감 실패가 아니다', deadlineStopFailed({ deadlineLeft: null, bodyRows: 0 }) === false)
+  // 🔴 (12-16 판정 결함 4) 본문 0편 마감은 NETWORK(연결 · 응답 실패)와 다른 코드로 적는다
+  const deadlineMsg = new CycleDeadlineStop('실행 timeout — 바퀴 마감을 넘겼다(본문 0편 · 남은 3편은 다음 바퀴)').message
+  check('🔴 (f) 본문 0편 마감은 OTHER 로 적는다 — 같은 글자라도 마감 표시가 없으면 NETWORK(둘이 섞이지 않는다)',
+    failureCodeOf({ message: deadlineMsg, cycleDeadline: true }) === 'OTHER' && failureCodeOf({ message: deadlineMsg }) === 'NETWORK'
+    && failureCodeOf({ message: 'x', cycleDeadline: true, loginWall: true }) === 'LOGIN_WALL'
+    && failureCodeOf({ message: 'x', cycleDeadline: true, blockedBy: 'FORBIDDEN' }) === 'HTTP_403')
+  check('🔴 (f) 수집기 catch 가 마감 예외를 실패 코드로 넘기고 · 목록 단계도 마감에 같은 예외를 던진다',
+    /cycleDeadline: e instanceof CycleDeadlineStop,/.test(collector)
+    && /if \(d\.timedOut\(\)\) throw new CycleDeadlineStop\(/.test(text('scripts/lib/navercafe-list-lane.mts'))
+    && !/if \(d\.timedOut\(\)\) throw new Error\(/.test(text('scripts/lib/navercafe-list-lane.mts')))
+  check('🔴 마감 OTHER 는 차단 알림이 아니다(BLOCK_ALERT 밖)', BLOCK_ALERT.OTHER === undefined)
+  check('🔴 회차 기록에 마감 관측 칸이 있다', /deadlineLeft\?: number \| null/.test(text('src/lib/collect-run-record.ts')))
+  // 🔴 (12-16 판정 그 밖의 결함) 「끝나지 않은 회차」 나이도 같은 시계에서 — 옛 15분 리터럴(카페당 timeout) 대신 바퀴 예산 + 마무리 5분
+  check('🔴 started 회차가 끝났어야 할 나이 = 바퀴 예산 + 마감 뒤 마무리 5분(시계는 하나)',
+    RUN_STARTED_STALE_MS === CYCLE_READ_BUDGET_MS + 5 * 60_000 && !/15 \* 60_000/.test(text('src/lib/collect-run-record.ts')))
+  {
+    const NOWR = Date.UTC(2026, 11, 16, 3, 0)
+    const rec = (ageMs: number): CollectRunRecord => ({
+      runId: 'r', source: 'navercafe:x', trigger: 'schedule', mode: 'detail', status: 'started',
+      startedAt: new Date(NOWR - ageMs).toISOString(), endedAt: null, code: null, listRows: 0, detailRequests: 0, bodyRows: 0,
+      thinRows: 0, skippedSeen: 0, repeatedRows: 0, newUniqueThinRows: 0,
+    })
+    check('🔴 바퀴 예산 안의 started 는 도는 중 · 예산 + 마무리를 넘긴 started 는 끝나지 않은 회차',
+      judgeRunHealth([rec(CYCLE_READ_BUDGET_MS + 60_000)], { nowMs: NOWR }).code === 'RUN_IN_PROGRESS'
+      && judgeRunHealth([rec(RUN_STARTED_STALE_MS + 60_000)], { nowMs: NOWR }).code === 'RUN_STALE_STARTED')
+  }
+  check('🔴 락 TTL 은 바퀴 예산에서 끌어낸 30분이다',
+    /export const LOCK_MAX_AGE_MS = 2 \* CYCLE_READ_BUDGET_MS \+ 5 \* 60_000/.test(text('scripts/lib/micro-seed-navercafe.mts'))
+    && 2 * CYCLE_READ_BUDGET_MS + 5 * 60_000 === 30 * 60_000)
+}
 const seedA = cycleSeedOf(new Date(Date.UTC(2026, 11, 14, 13, 20)))
 check('바퀴 씨앗은 KST 날짜 · 시각', seedA === '2026-12-14T22:20')
 const a1 = seededRandom(seedA)
@@ -175,7 +238,7 @@ check('🔴 수집기는 Safari 로 뜬다 — Playwright · Chrome 경로 0',
   /await launchSafari\(/.test(collector) && !/loadChromium|PLAYWRIGHT_SPECS|browserLaunchOptions|BROWSER_CHANNEL_ENV/.test(collector))
 check('🔴 본문 연달아 빔 2편이면 멈춘다', /const EMPTY_BODY_STOP = 2\n/.test(collector)
   && /if \(emptyInRow >= EMPTY_BODY_STOP\) \{[\s\S]{0,200}break/.test(collector) && /\n      emptyInRow = 0\n/.test(collector))
-check('🔴 본문 단계에서 막히면 다음 요청 없이 멈추고, 읽은 글을 남긴 뒤 던진다',
+check('🔴 (g) 본문 단계에서 막히면(403 등) 다음 요청 없이 멈추고, 읽은 글을 남긴 뒤 던진다 — 마감과 달리 실패다',
   /detailStop = e\n[\s\S]{0,200}break/.test(collector)
   && collector.indexOf('if (detailStop !== null) throw detailStop') > collector.indexOf('if (collected.length > 0) {')
   && collector.indexOf('if (detailStop !== null) throw detailStop') < collector.indexOf('const terminal = judgeCollectTerminal('))
@@ -190,6 +253,198 @@ check('🔴 실행기가 씨앗 순서로 돌고 바퀴 시각 · 순번을 넘�
   /for \(const \[i, s\] of order\.entries\(\)\)/.test(runner) && /\[CYCLE_STARTED_AT_ENV\]: String\(cycleStartedAt\)/.test(runner)
   && /await new Promise\(\(r\) => setTimeout\(r, offset\)\)/.test(runner))
 check('실행기 dry-run 은 기다리지 않는다(지연은 --live 뒤)', runner.indexOf('if (!LIVE)') < runner.indexOf('setTimeout(r, offset)'))
+
+// ⑦ 세션 정본 되쓰기(S2 ④) — 임시 디렉터리 · 값은 출력하지 않는다
+console.log('\n⑦ 세션 되쓰기')
+{
+  const dir = mkdtempSync(join(tmpdir(), 'collect-safari-writeback-'))
+  const NOW = Date.UTC(2026, 11, 15, 3, 0)
+  const oldJar = [
+    { name: 'NID_AUT', value: 'a0', domain: '.naver.com', path: '/', expires: 1900000000.5, httpOnly: true, secure: true, sameSite: 'Lax' },
+    { name: 'NID_SES', value: 's0', domain: '.naver.com', path: '/', expires: -1, httpOnly: true, secure: true, sameSite: 'Lax' },
+    { name: 'NID_JKL', value: 'j0', domain: 'nid.naver.com', path: '/', expires: 1900000000, httpOnly: false, secure: true, sameSite: 'Lax' },
+  ]
+  const oldText = `${JSON.stringify({ cookies: oldJar, origins: [] }, null, 2)}\n`
+  const wdc = (name: string, value: string, expiry?: number, domain = 'naver.com'): WebDriverCookie =>
+    ({ name, value, domain, path: '/', secure: true, httpOnly: true, ...(expiry === undefined ? {} : { expiry }) })
+  const good: WebDriverCookie[] = [wdc('NID_AUT', 'a1', 1900003600), wdc('NID_SES', 's1'), wdc('NEW_ONE', 'n1', 1900000000, '.cafe.naver.com')]
+  let seq = 0
+  const fresh = (text: string): string => {
+    seq += 1
+    const p = join(dir, `s${seq}`, 'soransoran-storage-state.json')
+    mkdirSync(join(dir, `s${seq}`), { mode: 0o700 })
+    writeFileSync(p, text, { mode: 0o600 })
+    chmodSync(p, 0o600)
+    return p
+  }
+  const mode = (p: string): number => statSync(p).mode & 0o777
+  const unchanged = (p: string, text: string, r: { written: boolean }): boolean =>
+    !r.written && readFileSync(p, 'utf-8') === text && mode(p) === 0o600 && !existsSync(sessionBackupPathOf(p))
+  try {
+    // 통과 — 같은 열쇠는 값 · 만료만 바뀌고, 다른 주소 쿠키는 남고, 새 쿠키는 붙는다 · 600 · 직전 사본
+    const p1 = fresh(oldText)
+    const r1 = writeBackSession(p1, good, new Date(NOW))
+    const next = JSON.parse(readFileSync(p1, 'utf-8')) as { cookies: (StorageCookie & { sameSite?: string })[]; origins: unknown[] }
+    const by = (n: string) => next.cookies.find((c) => c.name === n)
+    check('🔴 검사 3칸을 지나면 덮는다 — 값 · 만료만 새것 · 도메인 표기 · 다른 칸 그대로 · 다른 주소 쿠키 남음 · 새 쿠키 붙음',
+      r1.written && by('NID_AUT')?.value === 'a1' && by('NID_AUT')?.expires === 1900003600 && by('NID_AUT')?.domain === '.naver.com'
+      && by('NID_AUT')?.sameSite === 'Lax' && by('NID_SES')?.value === 's1' && by('NID_SES')?.expires === -1
+      && by('NID_JKL')?.value === 'j0' && by('NEW_ONE')?.value === 'n1' && next.cookies.length === 4 && Array.isArray(next.origins))
+    check('🔴 덮은 정본 · 직전 사본이 둘 다 600 이고 사본은 옛 바이트 그대로',
+      mode(p1) === 0o600 && existsSync(sessionBackupPathOf(p1)) && mode(sessionBackupPathOf(p1)) === 0o600
+      && readFileSync(sessionBackupPathOf(p1), 'utf-8') === oldText)
+    check('🔴 되쓰기 사유에 쿠키 값이 없다', !/a1|s1|n1|a0|s0/.test(r1.reason))
+    const again = writeBackSession(p1, good, new Date(NOW))
+    check('바뀐 쿠키가 없으면 쓰지 않는다', !again.written && readFileSync(sessionBackupPathOf(p1), 'utf-8') === oldText)
+    // (f) 인증 쿠키 없음 · 만료 당겨짐 · 모양 깨짐 → 정본 바이트 불변 · 600 · 사본 0
+    const p2 = fresh(oldText)
+    check('🔴 이번에 읽은 쿠키에 NID_AUT 가 없으면 덮지 않는다(정본 바이트 불변 · 600)',
+      unchanged(p2, oldText, writeBackSession(p2, [wdc('NID_SES', 's1'), wdc('NEW_ONE', 'n1')], new Date(NOW))))
+    const p3 = fresh(oldText)
+    check('🔴 NID_AUT 만료가 앞당겨지면 덮지 않는다',
+      unchanged(p3, oldText, writeBackSession(p3, [wdc('NID_AUT', 'a1', 1800000000), wdc('NID_SES', 's1')], new Date(NOW))))
+    const p4 = fresh(oldText)
+    check('🔴 세션 쿠키(NID_SES · 끝 없음)를 날짜 있는 쿠키로 바꾸면 당겨진 것이다 — 덮지 않는다',
+      unchanged(p4, oldText, writeBackSession(p4, [wdc('NID_AUT', 'a1', 1900003600), wdc('NID_SES', 's1', 1900003600)], new Date(NOW))))
+    const broken = `${JSON.stringify({ cookies: oldJar }, null, 2)}\n`
+    const p5 = fresh(broken)
+    check('🔴 지금 정본이 storageState 모양이 아니면(origins 없음) 덮지 않는다', unchanged(p5, broken, writeBackSession(p5, good, new Date(NOW))))
+    const p6 = fresh('{ not json')
+    check('🔴 지금 정본이 깨진 JSON 이면 덮지 않는다', unchanged(p6, '{ not json', writeBackSession(p6, good, new Date(NOW))))
+    const p7 = fresh(oldText)
+    check('🔴 합친 결과의 NID_AUT 가 이미 만료면 덮지 않는다',
+      unchanged(p7, oldText, writeBackSession(p7, good, new Date(1900003600 * 1000 + 1000))))
+    // (12-16 판정 결함 1) ③-가 — 정본의 인증 쿠키에 만료 날짜가 있는데 새 쿠키에 만료가 없으면(-1) 그 쿠키는 덮지 않는다
+    const p8 = fresh(oldText)
+    const r8 = writeBackSession(p8, [wdc('NID_AUT', 'a1'), wdc('NID_SES', 's0')], new Date(NOW))
+    check('🔴 반례 — 정본 NID_AUT 날짜 있음 · 새 쿠키 만료 없음(-1) → 정본 바이트 불변 · 사유에 이름만(값 없음)',
+      unchanged(p8, oldText, r8) && r8.reason.includes('만료 날짜 유지 NID_AUT') && !/a1|s0|a0/.test(r8.reason))
+    const p9 = fresh(oldText)
+    const r9 = writeBackSession(p9, [wdc('NID_AUT', 'a1'), wdc('NID_SES', 's1'), wdc('NEW_ONE', 'n1', 1900000000, '.cafe.naver.com')], new Date(NOW))
+    const next9 = JSON.parse(readFileSync(p9, 'utf-8')) as { cookies: StorageCookie[] }
+    const by9 = (n: string) => next9.cookies.find((c) => c.name === n)
+    check('🔴 다른 쿠키가 바뀌어 덮어도 날짜 있는 NID_AUT 는 옛 값 · 옛 만료 그대로(세션 쿠키 NID_SES 는 새 값)',
+      r9.written && by9('NID_AUT')?.value === 'a0' && by9('NID_AUT')?.expires === 1900000000.5
+      && by9('NID_SES')?.value === 's1' && by9('NEW_ONE')?.value === 'n1' && r9.reason.includes('만료 날짜 유지 NID_AUT'))
+    // 가드가 「세션 만료 7일 전」 예고를 살린다 — 5일 뒤 만료 정본 + 만료 없는 새 쿠키 → 되쓴 뒤에도 예고 true
+    const soon = Math.floor(NOW / 1000) + 5 * 86_400
+    const soonJar = oldJar.map((c) => (ACCOUNT_COOKIE_NAMES.includes(c.name) ? { ...c, expires: soon } : c))
+    const soonText = `${JSON.stringify({ cookies: soonJar, origins: [] }, null, 2)}\n`
+    check('정본 예고 전제 — 되쓰기 전 5일 뒤 만료면 예고 true', judgeSessionExpiry(soonJar, NOW).warn)
+    const p10 = fresh(soonText)
+    const r10 = writeBackSession(p10, [wdc('NID_AUT', 'a1'), wdc('NID_SES', 's1'), wdc('NEW_ONE', 'n1', 1900000000, '.cafe.naver.com')], new Date(NOW))
+    const after10 = (JSON.parse(readFileSync(p10, 'utf-8')) as { cookies: StorageCookie[] }).cookies
+    const v10 = judgeSessionExpiry(after10, NOW)
+    check('🔴 가드가 judgeSessionExpiry 의 7일 전 경고를 살린다 — 되쓴 뒤에도 예고 true · 가장 이른 만료가 날짜',
+      r10.written && v10.warn && v10.soonest !== null && v10.soonest.daysLeft === 5
+      && after10.filter((c) => ACCOUNT_COOKIE_NAMES.includes(c.name)).every((c) => c.expires === soon))
+    // 사본 정리 — 하루 지난 사본만 지운다
+    const bak = sessionBackupPathOf(p1)
+    check('하루 안 사본은 남긴다', purgeSessionBackup(p1, new Date(NOW)) === 'kept' && existsSync(bak))
+    const old = (NOW - SESSION_BACKUP_KEEP_MS - 60_000) / 1000
+    utimesSync(bak, old, old)
+    check('🔴 하루 지난 사본은 지운다', purgeSessionBackup(p1, new Date(NOW)) === 'removed' && !existsSync(bak))
+    check('사본이 없으면 none', purgeSessionBackup(p2, new Date(NOW)) === 'none')
+    // (12-16 판정 결함 6) 사본 정리는 로그인 상태로 본문을 1편 이상 읽은 회차만 — 실패 회차가 되돌릴 사본을 지우지 않는다
+    check('🔴 사본 정리는 로그인 상태 · 본문 1편 이상인 회차만(본문 0 · 로그인 없음이면 지우지 않는다)',
+      sessionBackupPurgeAllowed({ loggedIn: true, bodyRows: 1 }) && !sessionBackupPurgeAllowed({ loggedIn: true, bodyRows: 0 })
+      && !sessionBackupPurgeAllowed({ loggedIn: false, bodyRows: 5 }))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  // (g) 배선 — 계정 단계만 읽고 · 닫기 전에 읽고 · 정상 종료가 확정된 뒤 한 번만 쓴다
+  check('🔴 되쓰기 재료는 계정 단계일 때만 읽는다(로그인 없는 단계면 null)',
+    /async accountCookies\(\) \{\n\s+if \(mode !== 'account'\) return null/.test(adapter))
+  check('🔴 수집기는 브라우저를 닫기 전에 계정 쿠키를 읽는다',
+    /freshAccountCookies = await browser\.accountCookies\(\)\.catch\(\(\) => null\)\n\s+await browser\.close\(\)/.test(collector))
+  const wb = collector.indexOf('writeBackSession(sessionPath')
+  check('🔴 되쓰기는 한 곳 · 정상 종료가 확정된 뒤(본문 단계 막힘을 던진 뒤 · 종료 판정 실패가 끝난 뒤)',
+    collector.split('writeBackSession(').length === 2 && wb > collector.indexOf('if (detailStop !== null) throw detailStop')
+    && wb > collector.indexOf('await endWithSessionFailure(terminal,') && wb < collector.indexOf('const open = async (page: NaverPage'))
+  const purgeAt = collector.indexOf('purgeSessionBackup(sessionPath')
+  check('🔴 하루 지난 사본 정리는 회차 끝 한 곳 — 되쓰기 뒤 · 로그인 상태로 본문을 읽은 회차만(회차 시작에서 지우지 않는다)',
+    collector.split('purgeSessionBackup(sessionPath').length === 2 && purgeAt > wb && purgeAt < collector.indexOf('const open = async (page: NaverPage')
+    && /sessionBackupPurgeAllowed\(\{ loggedIn: freshAccountCookies !== null, bodyRows: runRecord\?\.bodyRows \?\? 0 \}\)\) \{\n\s*try \{\n\s*if \(purgeSessionBackup\(sessionPath/.test(collector))
+}
+
+// ⑨ 답하지 않는 Safari(12-21) — 끄고 한 번만 다시 · 모두 실패한 바퀴만 알림
+console.log('\n⑨ 답하지 않는 Safari')
+{
+  // 12-20 20:43 재부팅 뒤 회차 기록에 남은 문구 그대로다
+  const stale = new WebDriverError('session not created', 'Could not create a session: The session timed out while connecting to a Safari instance. Please try again.')
+  const wrap = (cause: unknown): Error => new Error('Safari 자동화 세션을 못 열었다', { cause })
+  const okBrowser = {} as SafariBrowser
+  const run = async (fails: unknown[], quit: (() => Promise<boolean>) | null): Promise<{ opened: number; quits: number; got: boolean }> => {
+    let opened = 0
+    let quits = 0
+    const opts = quit === null ? {} : { quitStaleSafari: async () => { quits += 1; return quit() } }
+    const got = await launchSafari(opts, async () => {
+      const e = fails[opened]
+      opened += 1
+      if (e !== undefined) throw e
+      return okBrowser
+    }).then((b) => b === okBrowser, () => false)
+    return { opened, quits, got }
+  }
+  const same = (r: { opened: number; quits: number; got: boolean }, opened: number, quits: number, got: boolean): boolean =>
+    r.opened === opened && r.quits === quits && r.got === got
+  const quitOk = async (): Promise<boolean> => true
+  check('🔴 답하지 않는 Safari → 끄고 한 번 다시 열어 성공', same(await run([wrap(stale)], quitOk), 2, 1, true))
+  check('🔴 다시 열어도 같으면 실패로 끝낸다 — 두 번 끄지 않는다', same(await run([wrap(stale), wrap(stale)], quitOk), 2, 1, false))
+  check('🔴 Safari 를 못 끄면 다시 열지 않는다', same(await run([wrap(stale)], async () => false), 1, 1, false))
+  check('🔴 정상이면 Safari 를 끄지 않는다', same(await run([], quitOk), 1, 0, true))
+  check('🔴 끄는 함수를 안 넘기면(손 실행) Safari 를 끄지 않는다', same(await run([wrap(stale)], null), 1, 0, false))
+  for (const [label, cause] of [
+    ['원격 자동화 꺼짐', new WebDriverError('session not created', "You must enable 'Allow remote automation' in the Developer section")],
+    ['다른 세션', new WebDriverError('session not created', 'The Safari instance is already paired with another WebDriver session.')],
+    ['드라이버 무응답', new WebDriverError('timeout', 'The session timed out while connecting to a Safari instance')],
+    ['까닭 없음', undefined],
+  ] as const) {
+    check(`🔴 다른 실패(${label})는 Safari 를 끄지 않고 바로 실패`, !isStaleSafariError(cause) && same(await run([wrap(cause)], quitOk), 1, 0, false))
+  }
+  check('🔴 세션을 못 연 오류가 원래 까닭을 담는다(없으면 다시 열기가 영영 안 돈다)',
+    /throw new Error\(`Safari 자동화 세션을 못 열었다[\s\S]{0,260}\{ cause: e \}\)/.test(adapter))
+  check('🔴 이 사용자의 Safari 만 이름 그대로 끈다', /\['-x', '-U', String\(process\.getuid\?\.\(\) \?\? ''\), 'Safari'\]/.test(adapter))
+  const collector = text('scripts/micro-seed-collect-navercafe.mts')
+  check('🔴 수집기 — 정기 회차에서만 끄는 함수를 넘긴다 · 다른 자리는 넘기지 않는다',
+    collector.includes('quitStaleSafari: slot.cycleStartedAtMs === null ? undefined : quitSafari,') && collector.split('quitStaleSafari').length === 2)
+
+  const since = Date.parse('2026-12-20T15:00:00.000Z')
+  const rec = (over: Partial<CollectRunRecord>): CollectRunRecord => ({ startedAt: '2026-12-20T15:01:00.000Z', status: 'failed', code: 'RUNTIME_DEPENDENCY', ...over } as CollectRunRecord)
+  const old = rec({ startedAt: '2026-12-20T13:01:00.000Z', status: 'ok', code: null })
+  check('🔴 모든 카페가 브라우저를 못 열면 참 — 앞 바퀴 성공은 보지 않는다', cycleDependencyDown([[old, rec({})], [rec({})]], since))
+  check('🔴 한 곳이라도 성공 · 다른 실패 · 회차 없음이면 거짓',
+    !cycleDependencyDown([[rec({})], [rec({ status: 'ok', code: null })]], since)
+    && !cycleDependencyDown([[rec({})], [rec({ code: 'LOCK_BUSY' })]], since)
+    && !cycleDependencyDown([[rec({})], [rec({ startedAt: '2026-12-20T13:01:00.000Z' })]], since)
+    && !cycleDependencyDown([[rec({})], []], since) && !cycleDependencyDown([], since))
+  const runner = text('scripts/micro-seed-navercafe-run.mts')
+  check('🔴 실행기 — 모든 카페를 돈 뒤 그 판정이 참일 때만 알린다 · 종료 코드는 그대로',
+    /if \(failed\.length === order\.length\n\s*&& cycleDependencyDown\([^\n]*cycleStartedAt\)\) \{[\s\S]{0,120}await notifyOncePerDay\(key, alert\)\n\}/.test(runner)
+    && runner.indexOf('await notifyOncePerDay(') > runner.indexOf('failed.push(s.id)')
+    && runner.trimEnd().endsWith('process.exit(failed.length === 0 ? 0 : 1)'))
+  check('🔴 알림에 창업자가 지금 할 일이 있다', DEPENDENCY_DOWN_ALERT.next.startsWith('창업자: '))
+
+  const dir = mkdtempSync(join(tmpdir(), 'collect-alert-'))
+  try {
+    const { key, ...alert } = DEPENDENCY_DOWN_ALERT
+    let sends = 0
+    let ok = true
+    const deps = (at: string, boom = false): Parameters<typeof notifyOncePerDay>[2] => ({
+      dir, now: new Date(at), send: async () => { sends += 1; if (boom) throw new Error('x'); return { sent: ok, reason: 'x' } },
+    })
+    ok = false
+    await notifyOncePerDay(key, alert, deps('2026-12-21T00:10:00+09:00'))
+    ok = true
+    await notifyOncePerDay(key, alert, deps('2026-12-21T01:50:00+09:00'))
+    check('🔴 못 보낸 알림은 보낸 것으로 적지 않는다', sends === 2)
+    await notifyOncePerDay(key, alert, deps('2026-12-21T23:50:00+09:00'))
+    const sameDay = sends
+    await notifyOncePerDay(key, alert, deps('2026-12-22T00:10:00+09:00'))
+    check('🔴 같은 날(KST)은 한 번 · 다음 날은 다시', sameDay === 2 && (sends as number) === 3)
+    check('🔴 알림이 던져도 회차는 흔들리지 않는다', await notifyOncePerDay('OTHER', alert, deps('2026-12-22T00:10:00+09:00', true)).then(() => sends === 4, () => false))
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
 
 console.log(`\n${failN === 0 ? '✅' : '🔴'} Safari 수집 검사 — 통과 ${pass} · 실패 ${failN}\n`)
 process.exit(failN === 0 ? 0 : 1)

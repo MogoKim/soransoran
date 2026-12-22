@@ -37,7 +37,7 @@ import {
   verdictShapeOk, type AuditJudge, type OpenState,
 } from './auto-ready-v2'
 import {
-  INTEGRITY_AUDITOR, INTEGRITY_MODEL, INTEGRITY_PROMPT_VERSION, authoritativeGate, stampRound, type StampOutcome,
+  INTEGRITY_AUDITOR, INTEGRITY_MODEL, INTEGRITY_PROMPT_VERSION, authoritativeGate, stampRound, stampTargetWhere, type StampOutcome,
 } from './auto-ready-repo'
 import {
   SEMANTIC_AUDIT_CONTRACT_VERSION, SEMANTIC_AUDIT_MODEL, SEMANTIC_AUDIT_PROMPT_VERSION,
@@ -148,9 +148,7 @@ export async function stampRoundAuditAware(
   if (autoReadyEnabled(i.env)) {
     const reasons = await auditBlockReasons(prisma, i.now)
     if (reasons.length > 0) {
-      const waiting = await prisma.originalPostApprovalQueue.count({
-        where: { status: 'APPROVED', createdPostId: null, decidedBy: { startsWith: 'machine:' } },
-      })
+      const waiting = await prisma.originalPostApprovalQueue.count({ where: stampTargetWhere(i.now) })
       return new Map([['closed', waiting]])
     }
   }

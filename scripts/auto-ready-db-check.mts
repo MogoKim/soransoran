@@ -28,6 +28,7 @@ import {
   authoritativeGate, stampAutoReady, stampRound, selectAudits, recordAuditResult,
   unresolvedDefectCount, runAuditRound, INTEGRITY_AUDITOR, INTEGRITY_MODEL, STAMP_BATCH_SIZE, isTransientTxLost,
 } from '../src/lib/auto-ready-repo'
+import { queueReadFromOf } from '../src/lib/source-slot-release'
 import { publishOriginalPostTx } from '../src/lib/original-post-publish-tx'
 import {
   MACHINE_PROMPT_VERSION, MACHINE_MODEL, MACHINE_SITE_PREFIX, MACHINE_PROFILE,
@@ -310,6 +311,39 @@ async function main(): Promise<void> {
       [...rc].map(([k, v]) => `${k} ${v}`).join(' '))
     // 🔴 이 행들은 이후 구간의 발행 대상이 되지 않게 치운다(도장만 찍힌 채 남으면 selector 가 고른다)
     await prisma.originalPostApprovalQueue.updateMany({ where: { id: { in: [...many, extra.id] } }, data: { status: 'EXPIRED' } })
+  }
+
+  console.log('\n⑤-b-2 🔴 🔴 도장 회차 — 큐 읽기 범위 밖 행은 보지 않는다 (2026-12-21 DB 전송량)')
+  {
+    // 🔴 묶음 하나를 넘는 수로 둔다 — 앞판은 이 행들 때문에 묶음마다 열림 근거를 다시 읽었다
+    // 앞 절이 남긴 도장 대상은 잠시 치웠다가 되돌린다 — 이 절이 만든 행만 센다
+    const left = (await prisma.originalPostApprovalQueue.findMany({
+      where: { status: 'APPROVED', createdPostId: null, decidedBy: { startsWith: 'machine:' } }, select: { id: true },
+    })).map((r) => r.id)
+    await prisma.originalPostApprovalQueue.updateMany({ where: { id: { in: left } }, data: { status: 'EXPIRED' } })
+    const dead: string[] = []
+    for (let i = 0; i < STAMP_BATCH_SIZE + 1; i += 1) dead.push((await machineRow()).id)
+    const edge = queueReadFromOf(NOW)
+    await prisma.originalPostApprovalQueue.updateMany({ where: { id: { in: dead } }, data: { createdAt: new Date(edge.getTime() - 1) } })
+    let tx = 0
+    const counted = new Proxy(prisma, {
+      get(t, k) {
+        const v = Reflect.get(t, k) as unknown
+        if (k === '$transaction') tx += 1
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v
+      },
+    })
+    const r0 = await stampRound(counted, { env: ON, now: NOW })
+    check('🔴 🔴 **범위 밖 행만 있으면 묶음 트랜잭션 0 · 근거 조회 0 · 집계 빈 값**', tx === 0 && r0.size === 0, `tx ${tx} · ${[...r0].join(' ')}`)
+    const atEdge = await machineRow()
+    await prisma.originalPostApprovalQueue.update({ where: { id: atEdge.id }, data: { createdAt: edge } })
+    const r1 = await stampRound(counted, { env: ON, now: NOW })
+    check('🔴 🔴 **범위 경계 행은 도장을 받는다 — 묶음은 그 하나뿐이다**', tx === 1 && r1.get('stamped') === 1 && r1.size === 1, `tx ${tx} · ${[...r1].join(' ')}`)
+    check('🔴 범위 밖 행은 그대로다(도장 0 · 상태 변경 0)', await prisma.originalPostApprovalQueue.count({
+      where: { id: { in: dead }, status: 'APPROVED', decidedBy: 'machine:auto-draft-v5', createdPostId: null },
+    }) === dead.length)
+    await prisma.originalPostApprovalQueue.updateMany({ where: { id: { in: [...dead, atEdge.id] } }, data: { status: 'EXPIRED' } })
+    await prisma.originalPostApprovalQueue.updateMany({ where: { id: { in: left } }, data: { status: 'APPROVED' } })
   }
 
   console.log('\n⑤-c 🔴 🔴 도장 트랜잭션이 엔진에서 사라졌다(P2028) — 한 번만 새로 시작 · 부분 커밋 0 · 중복 도장 0 (2026-09-30 운영 반례)')

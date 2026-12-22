@@ -342,6 +342,8 @@
     "member-response:db-check": "tsx --tsconfig tsconfig.ops.json scripts/member-response-db-check.mts",
     "notifications:db-check": "tsx --tsconfig tsconfig.ops.json scripts/notifications-db-check.mts",
     "sitemap:db-check": "tsx --tsconfig tsconfig.ops.json scripts/sitemap-db-check.mts",
+    "check:hub-siblings": "tsx --tsconfig tsconfig.ops.json scripts/hub-siblings-check.mts",
+    "check:hub-siblings-mutation": "tsx --tsconfig tsconfig.ops.json scripts/hub-siblings-mutation.mts",
     "check:post-structured-data": "tsx --tsconfig tsconfig.ops.json scripts/post-structured-data-check.mts",
     "check:seo-s4": "tsx --tsconfig tsconfig.ops.json scripts/seo-s4-check.mts",
     "check:comment-compose": "tsx scripts/comment-compose-check.mts",

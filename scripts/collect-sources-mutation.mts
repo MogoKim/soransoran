@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **카페 표 · 회원 확인 · 출처 이름 · 공급 계약 2 변이 하네스** (12-02 지시서 07) — 방어 하나를 지운 판마다
+ * 🔴 **카페 표 · 회원 확인 · 출처 이름 · 공급 계약 2 · 읽는 수(S2 ① · 카페 사이 고르게) 변이 하네스** (12-02 지시서 07 · 12-15 S2) — 방어 하나를 지운 판마다
  *    그 방어를 지키는 검사가 FAIL 해야 한다. 살아남는 변이는 죽은 방어다. 지점을 못 찾은 변이(무효)도 실패다 —
  *    겨냥 문자열이 0곳이면 그 방어는 아무도 지키지 않는다. 끝나면 원본 해시를 복원 · 확인한다.
  */
@@ -22,6 +22,8 @@ const F = {
   carry: 'src/lib/supply-fill-retry.ts',
   runner: 'scripts/supply-process.mts',
   recovery: 'scripts/stage-active-recovery.mts',
+  cafeRunner: 'scripts/micro-seed-navercafe-run.mts',
+  pacing: 'scripts/lib/navercafe-pacing.mts',
 }
 const CHECK = {
   sources: 'scripts/collect-sources-check.mts',
@@ -82,6 +84,40 @@ const MUTATIONS: { name: string; check: string; edits: Edit[] }[] = [
     edits: [{ file: F.runner, find: '  const carried = carryAt.carried', replace: '  const carried = 0' }] },
   { name: '계약 2 — 이월이 수요를 덮은 회차에 이월을 적재하지 않는다', check: CHECK.process,
     edits: [{ file: F.runner, find: '(worksetEmpty || !policy.llm ? planCarryOverFill(', replace: '(worksetEmpty ? planCarryOverFill(' }] },
+  // 읽는 수 = 이 바퀴 공개 자리 × k (S2 ①)
+  { name: '읽는 수 — k 를 3 으로', check: CHECK.sources,
+    edits: [{ file: F.table, find: 'export const READS_PER_SEAT = 2.5', replace: 'export const READS_PER_SEAT = 3' }] },
+  { name: '읽는 수 — 자리 단계를 코드 천장이 아니라 가장 낮은 단계로', check: CHECK.sources,
+    edits: [{ file: F.table, find: 'export const READ_SEAT_STAGE: RuntimeStage = HIGHEST_RUNTIME_STAGE', replace: "export const READ_SEAT_STAGE: RuntimeStage = 'd1'" }] },
+  { name: '읽는 수 — 01:20 전 자리를 23:50 바퀴로 감지 않는다', check: CHECK.sources,
+    edits: [{ file: F.table, find: '    const at = m < first ? m + DAY_MINUTES : m\n', replace: '    const at = m\n' }] },
+  { name: '읽는 수 — 올림 대신 내림', check: CHECK.sources,
+    edits: [{ file: F.table, find: '  return Math.ceil(cycleSeatsOf(i, stage) * READS_PER_SEAT)', replace: '  return Math.floor(cycleSeatsOf(i, stage) * READS_PER_SEAT)' }] },
+  { name: '몫 — 후보 수로 자르지 않는다', check: CHECK.sources,
+    edits: [{ file: F.table, find: '  return out(Math.min(newCount, share, detailLeft), ', replace: '  return out(Math.min(share, detailLeft), ' }] },
+  { name: '몫 — 남은 본문 예산(하루 천장)으로 자르지 않는다', check: CHECK.sources,
+    edits: [{ file: F.table, find: '  return out(Math.min(newCount, share, detailLeft), ', replace: '  return out(Math.min(newCount, share), ' }] },
+  { name: '몫 — 이 카페 몫을 보지 않는다(후보 전부)', check: CHECK.sources,
+    edits: [{ file: F.table, find: '  return out(Math.min(newCount, share, detailLeft), ', replace: '  return out(Math.min(newCount, detailLeft), ' }] },
+  { name: '몫 — 옛 「오늘 마지막 바퀴는 남은 예산을 다 쓴다」 되살림', check: CHECK.sources,
+    edits: [{ file: F.table, find: "  if (detailLeft === 0) return out(0, `남은 본문 예산 0 (남은 ${budgetLeft} · 남은 바퀴 몫 ${reserve})`)\n",
+      replace: "  if (detailLeft === 0) return out(0, `남은 본문 예산 0 (남은 ${budgetLeft} · 남은 바퀴 몫 ${reserve})`)\n  if (i.cyclesAfter <= 0) return out(Math.min(newCount, detailLeft), 'x')\n" }] },
+  { name: '카페 사이 (a) — 남은 카페 수로 나누지 않는다(남은 R 전부)', check: CHECK.sources,
+    edits: [{ file: F.table, find: '  return left === 0 ? 0 : Math.ceil(left / Math.max(1, Math.floor(input.cafesLeft)))', replace: '  return left === 0 ? 0 : left + 0 * input.cafesLeft' }] },
+  { name: '카페 사이 (c) — 남은 카페 수를 하나 더 센다(마지막 카페가 남은 R 을 다 못 받는다)', check: CHECK.sources,
+    edits: [{ file: F.table, find: '  return left === 0 ? 0 : Math.ceil(left / Math.max(1, Math.floor(input.cafesLeft)))', replace: '  return left === 0 ? 0 : Math.ceil(left / (Math.max(1, Math.floor(input.cafesLeft)) + 1))' }] },
+  { name: '카페 사이 (d) — 손 실행이 이 카페 하나로 나눈다(R 전부)', check: CHECK.sources,
+    edits: [{ file: F.collector, find: '    const cafesLeft = 1 + (readSlot?.cafesAfter ?? COLLECT_SOURCES.map((s) => s.id))', replace: '    const cafesLeft = 1 + (readSlot?.cafesAfter ?? [])' }] },
+  { name: '차감 — 앞 바퀴 회차까지 뺀다', check: CHECK.sources,
+    edits: [{ file: F.table, find: '    return Number.isFinite(at) && at >= sinceMs && typeof d', replace: '    return Number.isFinite(at) && typeof d' }] },
+  { name: '실행기 (b) — 카페가 끝나도 남은 R 을 줄이지 않는다', check: CHECK.sources,
+    edits: [{ file: F.cafeRunner, find: '  readLeft = Math.max(0, readLeft - spent)\n', replace: '' }] },
+  { name: '실행기 — 안 돈 카페를 넘기지 않는다', check: CHECK.sources,
+    edits: [{ file: F.cafeRunner, find: "[CAFES_AFTER_ENV]: order.slice(i + 1).map((x) => x.id).join(',')", replace: "[CAFES_AFTER_ENV]: ''" }] },
+  { name: '수집기 — 몫 대신 남은 R 전부를 쓴다', check: CHECK.sources,
+    edits: [{ file: F.collector, find: '    const readShare = cafeReadShare({ readLeft, cafesLeft })', replace: '    const readShare = readLeft + 0 * cafesLeft' }] },
+  { name: '실행기 env — 깨진 남은 R 도 숫자로 읽는다', check: CHECK.sources,
+    edits: [{ file: F.pacing, find: "  if (v === undefined || !/^\\d+$/.test(v)) return null", replace: '  if (v === undefined) return null' }] },
   // 회복 수집
   { name: '회복 수집 — 옛 인자(--board · --max · --thin)로 되돌린다', check: CHECK.recovery,
     edits: [{ file: F.recovery, find: "        '--source=wgang', '--live'],", replace: "        '--board=wgang:all', `--max=${intent.collectMax}`, '--thin', '--live']," }] },

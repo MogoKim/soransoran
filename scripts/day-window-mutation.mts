@@ -5,7 +5,7 @@
  *   npx tsx scripts/day-window-mutation.mts
  *
  *   하루 전체 발행 창 · 바퀴 비중 자리(`cycleSlots`) · 자정 넘는 댓글 회차 · 발행도 그날 결정 전에는 전날 결정으로 ·
- *   14바퀴(23:50 바퀴) · 산출 weight · 바퀴 순번 감기 · 결정 기준 02:50 · 감사 24시간(결정 전 새벽 자리의 감사 재시도) · 자정 넘는 첫 댓글 예산 — 고친 줄을 하나씩 되돌리거나 바꾸면
+ *   창 안에 고르게(01:00 바퀴 끝 자름) · 14바퀴(23:50 바퀴) · 산출 weight · 바퀴 순번 감기 · 결정 기준 02:50 · 감사 24시간(결정 전 새벽 자리의 감사 재시도) · 자정 넘는 첫 댓글 예산 — 고친 줄을 하나씩 되돌리거나 바꾸면
  *   그 계약을 재는 검사가 반드시 FAIL 해야 한다.
  *   한 변이라도 살아남으면 exit 1.
  *
@@ -46,10 +46,15 @@ type CheckName = keyof typeof CHECKS
 type Mutation = { name: string; file: string; from: string; to: string; caughtBy: CheckName }
 const M = (name: string, file: string, from: string, to: string, caughtBy: CheckName): Mutation => ({ name, file, from, to, caughtBy })
 const MUTATIONS: Mutation[] = [
-  // ① 바퀴 비중 자리 — 앞에서부터 한 틱 한 건(2026-12-07 판정 3) · 5분 격자(판정 4) · 창 시작 · 몫 > 틱
-  M('자리를 옛 「창 안에 고르게」 식으로 되돌린다', CYCLE,
-    'const m = w.start + HEARTBEAT_INTERVAL_MINUTES * k',
-    'const m = w.start + HEARTBEAT_INTERVAL_MINUTES * Math.floor(((2 * k + 1) * ticks) / (2 * q))', 'cycle'),
+  // ① 바퀴 비중 자리 — 창 안에 고르게 한 틱 한 건(2026-12-17 리듬 3판 §S1) · 01:00 바퀴 끝 자름 · 5분 격자(판정 4) · 창 시작 · 몫 > 틱
+  M('자리를 옛 「창 앞에서부터」(창 시작 + 틱 × k · 12-07 판정 3) 식으로 되돌린다', CYCLE,
+    'const m = w.start + HEARTBEAT_INTERVAL_MINUTES * Math.floor((2 * k + 1) * ticks / (2 * q))',
+    'const m = w.start + HEARTBEAT_INTERVAL_MINUTES * k', 'cycle'),
+  M('01:00 바퀴 끝 자름을 뺀다(몫 10편의 마지막 자리 04:10 — 감사 재시도가 결정 뒤)', CYCLE,
+    'const end = holdsDecision ? Math.min(w.end, STAGE_DECISION_BASE_MINUTE - 45 + HEARTBEAT_INTERVAL_MINUTES) : w.end',
+    'const end = w.end', 'supplyCycle'),
+  M('01:00 바퀴 자른 끝을 한 틱 늦춘다(−40 · 몫 10편의 마지막 02:10 자리 → 재시도 03:10)', CYCLE,
+    'STAGE_DECISION_BASE_MINUTE - 45 + HEARTBEAT_INTERVAL_MINUTES', 'STAGE_DECISION_BASE_MINUTE - 40 + HEARTBEAT_INTERVAL_MINUTES', 'supplyCycle'),
   M('자정 넘는 자리를 그 달력일 앞자리로 감지 않는다(00:xx 자리가 어느 날에도 도래하지 않는다)', CYCLE,
     'minutes.push(m >= DAY_MINUTES ? m - DAY_MINUTES : m)', 'minutes.push(m)', 'cycle'),
   M('격자를 10분으로 되돌린다(D100 몫이 네 바퀴에서 넘친다)', CYCLE,
@@ -59,16 +64,18 @@ const MUTATIONS: Mutation[] = [
     '(CYCLES[j]!.minute + SUPPLY_AFTER_COLLECT_MINUTES + HEARTBEAT_INTERVAL_MINUTES)', '(CYCLES[j]!.minute + SUPPLY_AFTER_COLLECT_MINUTES)', 'cycle'),
   M('몫이 틱보다 큰 바퀴를 막지 않는다(120편이 담긴 척한다)', CYCLE, '    if (q > ticks) {', '    if (false) {', 'cycle'),
   // ①-2 23:50 바퀴 · 산출 weight · 순번 감기(2026-12-07 Fable 판정 3 조건 7)
-  M('23:50 행을 지운다(13바퀴로 돌아간다)', CYCLE, '  { minute: at(23, 50), weight: 173 }, // 추정\n', '', 'cycle'),
-  M('23:50 행 몫을 01:00 에 합친다(옛 재료 구간 22:20 → 01:00 · d100 01:00 몫 13 > 10)', CYCLE,
-    '  { minute: at(1, 0), weight: 89 }, // 추정', '  { minute: at(1, 0), weight: 262 }, // 추정', 'supplyCycle'),
+  M('23:50 행을 지운다(13바퀴로 돌아간다)', CYCLE, '  { minute: at(23, 50), weight: 187 },\n', '', 'cycle'),
+  //   (2026-12-17 리듬 3판 §S1) 새 weight 로 합치면(82 + 187 = 269) d100 01:00 몫이 10 — 자른 끝 10틱에 담겨 `supplyCycle` 관계로는
+  //   빨개지지 않는다. 산출 weight 문자열 · D100 몫 손계산을 재는 `cycle` 이 잡는다.
+  M('23:50 행 몫을 01:00 에 합친다(옛 재료 구간 22:20 → 01:00 · weight 82 + 187)', CYCLE,
+    '  { minute: at(1, 0), weight: 82 },', '  { minute: at(1, 0), weight: 269 },', 'cycle'),
   M('weight 를 옛 손값(하루 30편 비율 · 23:50 은 2)으로 되돌린다', CYCLE,
-    '  { minute: at(1, 0), weight: 89 }, // 추정\n  { minute: at(4, 0), weight: 61 },\n  { minute: at(6, 30), weight: 41 },\n  { minute: at(8, 20), weight: 83 },\n  { minute: at(10, 0), weight: 168 },\n  { minute: at(11, 20), weight: 168 },\n  { minute: at(12, 20), weight: 122 },\n  { minute: at(13, 20), weight: 106 },\n  { minute: at(15, 20), weight: 203 },\n  { minute: at(17, 20), weight: 214 },\n  { minute: at(18, 20), weight: 96 },\n  { minute: at(20, 20), weight: 201 },\n  { minute: at(22, 20), weight: 300 },\n  { minute: at(23, 50), weight: 173 }, // 추정\n',
-    '  { minute: at(1, 0), weight: 2 }, // 추정\n  { minute: at(4, 0), weight: 1 },\n  { minute: at(6, 30), weight: 2 },\n  { minute: at(8, 20), weight: 3 },\n  { minute: at(10, 0), weight: 3 },\n  { minute: at(11, 20), weight: 3 },\n  { minute: at(12, 20), weight: 3 },\n  { minute: at(13, 20), weight: 2 },\n  { minute: at(15, 20), weight: 3 },\n  { minute: at(17, 20), weight: 2 },\n  { minute: at(18, 20), weight: 2 },\n  { minute: at(20, 20), weight: 2 },\n  { minute: at(22, 20), weight: 2 },\n  { minute: at(23, 50), weight: 2 }, // 추정\n', 'cycle'),
+    '  { minute: at(1, 0), weight: 82 },\n  { minute: at(4, 0), weight: 70 },\n  { minute: at(6, 30), weight: 51 },\n  { minute: at(8, 20), weight: 100 },\n  { minute: at(10, 0), weight: 250 },\n  { minute: at(11, 20), weight: 227 },\n  { minute: at(12, 20), weight: 146 },\n  { minute: at(13, 20), weight: 147 },\n  { minute: at(15, 20), weight: 320 },\n  { minute: at(17, 20), weight: 297 },\n  { minute: at(18, 20), weight: 129 },\n  { minute: at(20, 20), weight: 211 },\n  { minute: at(22, 20), weight: 243 },\n  { minute: at(23, 50), weight: 187 },\n',
+    '  { minute: at(1, 0), weight: 2 },\n  { minute: at(4, 0), weight: 1 },\n  { minute: at(6, 30), weight: 2 },\n  { minute: at(8, 20), weight: 3 },\n  { minute: at(10, 0), weight: 3 },\n  { minute: at(11, 20), weight: 3 },\n  { minute: at(12, 20), weight: 3 },\n  { minute: at(13, 20), weight: 2 },\n  { minute: at(15, 20), weight: 3 },\n  { minute: at(17, 20), weight: 2 },\n  { minute: at(18, 20), weight: 2 },\n  { minute: at(20, 20), weight: 2 },\n  { minute: at(22, 20), weight: 2 },\n  { minute: at(23, 50), weight: 2 },\n', 'cycle'),
   M('바퀴 순번을 감지 않는다(01:00 전을 옛 주석대로 22:20 바퀴로 본다)', CYCLE,
     'return minuteOfDay < CYCLES[0]!.minute ? CYCLES.length - 1 : idx', 'return minuteOfDay < CYCLES[0]!.minute ? CYCLES.length - 2 : idx', 'cycle'),
-  M('수집 회차 기록의 바퀴를 감지 않는다(00:30 회차를 22:20 바퀴로 읽는다)', COLLECT,
-    'let hit = CYCLES[CYCLES.length - 1]!.minute', 'let hit = CYCLES[CYCLES.length - 2]!.minute', 'collect'),
+  M('읽는 수가 01:20 전 자리를 23:50 바퀴에 감지 않는다(23:50 바퀴 읽는 수 0)', COLLECT,
+    '    const at = m < first ? m + DAY_MINUTES : m\n', '    const at = m\n', 'collect'),
   // 하루 전체 창 · 자정 넘는 댓글 회차(R1)
   M('발행 창을 옛 08:00 시작으로 되돌린다', CATCHUP,
     'export const PUBLISH_WINDOW_START_MINUTE = 0', 'export const PUBLISH_WINDOW_START_MINUTE = 8 * 60', 'scheduler'),
@@ -92,15 +99,16 @@ const MUTATIONS: Mutation[] = [
   M('감사 계약이 자정 넘는 빈 시간을 보지 않는다', AUDIT,
     '  const gaps = mins.map((m, i) => ({ from: m, gap: (i + 1 < mins.length ? mins[i + 1]! : mins[0]! + DAY_MINUTES) - m }))',
     '  const gaps = mins.slice(0, -1).map((m, i) => ({ from: m, gap: mins[i + 1]! - m }))', 'audit'),
-  //   (2026-12-07 판정 3) 02:50 에서는 지금 표의 결정 전 마지막 자리(d100 01:35)만 재면 위상 :20 도 통과한다(재시도 02:20 + 한 틱).
+  //   (2026-12-17 3판) 지금 표의 결정 전 마지막 자리는 d100 02:00 이라 위상 :20 이면 그 재시도가 02:50 + 한 틱 — 실제 몫으로도 잡힌다.
+  //   옛 표(마지막 01:35)에서는 10편 여유(마지막 02:05)만 이 변이를 잡았다.
   //   관계를 묶는 것은 01:00 몫 10편 여유(마지막 02:05)다 — 위상 :20 이면 그 재시도가 02:50 이라 한 틱이 넘친다.
   M('감사 위상을 :20 · :50 으로 늦춘다(01:00 몫 10편의 마지막 02:05 자리 재시도가 02:50 — 한 틱이 결정 뒤)', AUDIT,
     'export const AUDIT_PHASE_MINUTE = 10', 'export const AUDIT_PHASE_MINUTE = 20', 'supplyCycle'),
   M('결정 기준을 01:00 몫 10편의 감사 재시도 전(02:40)으로 당긴다', CYCLE,
     'export const STAGE_DECISION_BASE_MINUTE = at(2, 50)', 'export const STAGE_DECISION_BASE_MINUTE = at(2, 40)', 'supplyCycle'),
-  M('결정 기준을 02:20 으로 되돌린다(01:00 몫 10편 여유가 없다 · 추정 칸이 틀리면 깨진다)', CYCLE,
+  M('결정 기준을 02:20 으로 되돌린다(01:00 몫 10편 여유가 없다)', CYCLE,
     'export const STAGE_DECISION_BASE_MINUTE = at(2, 50)', 'export const STAGE_DECISION_BASE_MINUTE = at(2, 20)', 'supplyCycle'),
-  M('결정 기준을 옛 01:50 으로 되돌린다(d100 01:20~01:35 자리의 감사 재시도 02:10 이 결정 뒤)', CYCLE,
+  M('결정 기준을 옛 01:50 으로 되돌린다(자른 끝이 01:00 바퀴 창 시작 앞이라 새벽 자리를 만들지 못한다)', CYCLE,
     'export const STAGE_DECISION_BASE_MINUTE = at(2, 50)', 'export const STAGE_DECISION_BASE_MINUTE = at(1, 50)', 'supplyCycle'),
   // ⑤ 자정 근처 첫 댓글 — 예산 하한 = min(KST 자정, 지금 − 60분)
   M('첫 댓글 예산 하한을 KST 자정으로 되돌린다(23:55 글이 00:05 회차 예산에서 빠진다)', BOOTSTRAP,
