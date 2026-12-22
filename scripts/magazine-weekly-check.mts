@@ -1,0 +1,284 @@
+/**
+ * 매거진 생산(magazine-weekly) 검사 — 네트워크 0 · DB 0 · 고정 입력.
+ *
+ * 반례 8: ① 후보 0 → exit 0 · 쓰기 0  ② OpenAI 402 · 5xx → exit 1  ③ 출처 이름 든 원고 → 거절
+ *        ④ 금지어 든 원고 → 거절  ⑤ hero 실패 → 글은 통과 + 표기  ⑥ 허브 요약에 Persona 아닌 댓글 → 응답 거절
+ *        ⑦ OIDC: audience · 저장소 · 브랜치가 틀린 토큰 → 401  ⑧ 이번 주 브랜치 2 + 합친 글 1 → 0편 exit 0
+ * 변이 2: 검수 금지어 목록을 비우면 ④ 가, 토큰의 저장소 검사를 지우면 ⑦ 이 빨개져야 한다.
+ *        변이는 원본 옆에 고친 사본을 잠깐 만들어 import 하고 바로 지운다 — 원본 파일은 건드리지 않는다.
+ *
+ * 🔴 가짜는 실제보다 강하지 않게: OpenAI 오류는 SDK 의 실제 오류 클래스로 만들고, hero 변환은 실제 sharp 변환을 쓴다.
+ * 🔴 출처 이름 · 금지어는 이 파일에 적지 않는다 — 정본 목록에서 읽어 넣는다(공개 저장소).
+ */
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type JWK } from 'jose'
+import OpenAI from 'openai'
+import sharp from 'sharp'
+
+import { SOURCE_TRACE_NAMES } from '../src/lib/collect-sources'
+import { BRAND_BANNED_WORDS } from '../src/lib/content-guard'
+
+type WeeklyModule = typeof import('./magazine-weekly.mjs')
+type DigestModule = typeof import('../src/lib/hub-digest')
+type Case = [name: string, ok: boolean]
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const WEEKLY_FILE = join(ROOT, 'scripts/magazine-weekly.mts')
+const DIGEST_FILE = join(ROOT, 'src/lib/hub-digest.ts')
+
+let failures = 0
+function report(cases: readonly Case[]): void {
+  for (const [name, ok] of cases) {
+    console.log(`  ${ok ? '✅' : '🔴'} ${name}`)
+    if (!ok) failures += 1
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+// 고정 입력
+// ─────────────────────────────────────────────────────────
+
+/** 2026-12-24(목) 10:00 KST — 그 주는 12-21(월) ~ 12-27(일) */
+const NOW = new Date('2026-12-24T01:00:00Z')
+const HUB = 'menopause'
+const POST = { id: 'post-1', title: '갱년기 열감은 보통 언제까지 가나요', personaCommentCount: 5 }
+const COMMENTS = [1, 2, 3, 4].map((n) => ({ id: `c-${n}`, postId: POST.id, body: `저는 이렇게 지나갔어요 ${n}` }))
+
+const GOOD_DRAFT = {
+  slug: 'how-long-do-hot-flashes-last',
+  title: '갱년기 열감은 언제까지 계속되나요?',
+  description: '열감이 얼마나 이어지는지, 대화에서 나온 경험과 함께 정리했습니다.',
+  cluster: 'menopause-symptom',
+  medical: true,
+  blocks: [
+    { type: 'p', text: '사람마다 다르지만 몇 달에서 몇 년까지 이어질 수 있습니다. 심하면 진료를 받아 보세요.' },
+    { type: 'h2', text: '대화에서 나온 이야기' },
+    { type: 'list', items: ['얇게 겹쳐 입기', '밤에는 방을 서늘하게'] },
+  ],
+  ctaText: '이 주제의 이야기를 더 읽어 보세요.',
+  heroPrompt: 'A calm bedroom by an open window at dawn',
+  heroAlt: '새벽빛이 드는 창가의 조용한 침실',
+}
+
+type Digest = Awaited<ReturnType<NonNullable<Parameters<WeeklyModule['runMagazineWeekly']>[0]['digest']>>>
+
+function fakeDigest(withCandidate: boolean, calls: string[]) {
+  return async (hub: string, post?: string): Promise<Digest> => {
+    calls.push(`${hub}${post ? `/${post}` : ''}`)
+    if (!withCandidate || hub !== HUB) return { hub, indexable: true, posts: [], comments: [] }
+    return { hub, indexable: true, posts: [POST], comments: post === POST.id || !post ? COMMENTS : [] }
+  }
+}
+
+async function samplePng(): Promise<Buffer> {
+  return sharp({ create: { width: 1536, height: 1024, channels: 3, background: { r: 200, g: 190, b: 180 } } }).png().toBuffer()
+}
+
+async function deps(
+  M: WeeklyModule,
+  over: Partial<Parameters<WeeklyModule['runMagazineWeekly']>[0]> & { calls?: string[]; drafts?: unknown[] } = {},
+) {
+  const calls = over.calls ?? []
+  const { toHeroWebp } = await import('./lib/magazine-hero-webp.mjs')
+  const png = await samplePng()
+  return {
+    now: NOW,
+    kind: 'weekly' as const,
+    articles: [],
+    branches: [],
+    memos: [],
+    digest: fakeDigest(true, calls),
+    draft: async () => {
+      over.drafts?.push(1)
+      return { json: GOOD_DRAFT, inputTokens: 100, outputTokens: 200 }
+    },
+    image: async () => png,
+    toWebp: toHeroWebp,
+    ...over,
+  }
+}
+
+const apiError = (status: number) => OpenAI.APIError.generate(status, { error: { message: `status ${status}` } }, `status ${status}`, new Headers())
+
+// ─────────────────────────────────────────────────────────
+// 반례 — 모듈을 받아 돌린다(변이 때 고친 사본을 넣는다)
+// ─────────────────────────────────────────────────────────
+
+async function case1(M: WeeklyModule): Promise<Case[]> {
+  const drafts: unknown[] = []
+  const r = await M.runMagazineWeekly(await deps(M, { digest: fakeDigest(false, []), drafts }))
+  return [['① 후보 0 → exit 0 · 원고 요청 0 · 쓸 글 0', r.exitCode === 0 && r.outcome === 'no-candidate' && drafts.length === 0]]
+}
+
+async function case2(M: WeeklyModule): Promise<Case[]> {
+  const out: Case[] = []
+  for (const status of [402, 503]) {
+    const r = await M.runMagazineWeekly(await deps(M, { draft: async () => { throw apiError(status) } }))
+    out.push([`② OpenAI ${status} → exit 1 · 이유에 상태 코드`, r.exitCode === 1 && r.outcome === 'failed' && r.why.includes(String(status))])
+  }
+  return out
+}
+
+function articleWith(M: WeeklyModule, text: string, title = GOOD_DRAFT.title) {
+  const draft = M.parseDraft({ ...GOOD_DRAFT, title }, 'weekly')
+  const article = M.composeArticle(draft, { slug: 's', today: '2026-12-24', hub: { slug: HUB, label: '갱년기' }, commentIds: ['c-1'], hero: null })
+  return { ...article, body: [...article.body, { type: 'p' as const, text }] }
+}
+
+async function case3(M: WeeklyModule): Promise<Case[]> {
+  const name = SOURCE_TRACE_NAMES[0]
+  const r = await M.runMagazineWeekly(await deps(M, {
+    draft: async () => ({ json: { ...GOOD_DRAFT, blocks: [...GOOD_DRAFT.blocks, { type: 'p', text: `${name}에서도 그랬어요` }] }, inputTokens: 1, outputTokens: 1 }),
+  }))
+  return [
+    ['③ 검수: 출처 이름 든 원고 → 거절', M.review3(articleWith(M, `${name}에서 본 이야기`)).includes('출처 카페 이름')],
+    ['③ 실행: 출처 이름 든 원고 → exit 1 · 쓸 글 0', r.exitCode === 1 && r.outcome === 'failed' && r.why.includes('출처')],
+  ]
+}
+
+async function case4(M: WeeklyModule): Promise<Case[]> {
+  const word = BRAND_BANNED_WORDS[0]
+  const r = await M.runMagazineWeekly(await deps(M, {
+    draft: async () => ({ json: { ...GOOD_DRAFT, description: `${word}도 읽는 이야기` }, inputTokens: 1, outputTokens: 1 }),
+  }))
+  return [
+    ['④ 검수: 금지어 든 원고 → 거절', BRAND_BANNED_WORDS.every((w) => M.review3(articleWith(M, `${w} 이야기`)).includes('금지어'))],
+    ['④ 실행: 금지어 든 원고 → exit 1', r.exitCode === 1 && r.outcome === 'failed' && r.why.includes('금지어')],
+  ]
+}
+
+async function case5(M: WeeklyModule): Promise<Case[]> {
+  const failedHero = await M.runMagazineWeekly(await deps(M, { image: async () => { throw apiError(500) } }))
+  const okHero = await M.runMagazineWeekly(await deps(M))
+  return [
+    ['⑤ hero 실패 → 글은 통과(exit 0) · heroImage 없음 · 메모에 실패 표기',
+      failedHero.exitCode === 0 && failedHero.outcome === 'produced' && failedHero.hero === null
+      && !failedHero.article.heroImage && failedHero.memo.hero.ok === false],
+    ['⑤ (대조) hero 성공 → 실제 변환 1200×675 webp · 인용 3 · CTA = 허브 주소',
+      okHero.outcome === 'produced' && okHero.hero !== null && okHero.article.heroImage?.width === 1200 && okHero.article.heroImage?.height === 675
+      && okHero.article.body.some((b) => b.type === 'quotes' && b.commentIds.length === 3)
+      && okHero.article.body.some((b) => b.type === 'cta' && b.href === `/tag/${HUB}`)],
+  ]
+}
+
+async function case6(D: DigestModule): Promise<Case[]> {
+  const base = { hub: HUB, indexable: true, posts: [{ ...POST, title: `${SOURCE_TRACE_NAMES[0]} 이야기` }] }
+  let leaked = false
+  try {
+    D.shapeHubDigest({ ...base, comments: [{ id: 'm-1', postId: POST.id, content: '실회원 댓글', personaId: null }] })
+  } catch (err) {
+    leaked = err instanceof D.HubDigestLeakError
+  }
+  const ok = D.shapeHubDigest({ ...base, comments: [{ id: 'p-1', postId: POST.id, content: 'Persona 댓글', personaId: 'persona-1' }] })
+  return [
+    ['⑥ Persona 아닌 댓글이 섞이면 응답 거절(HubDigestLeakError)', leaked],
+    ['⑥ (대조) Persona 댓글만이면 통과 · Persona 표식 칸 0 · 제목의 출처 이름 가림',
+      ok.comments.length === 1 && !('personaId' in ok.comments[0]) && !ok.posts[0].title.includes(SOURCE_TRACE_NAMES[0])],
+  ]
+}
+
+async function case7(D: DigestModule): Promise<Case[]> {
+  const { privateKey, publicKey } = await generateKeyPair('RS256')
+  const jwk: JWK = { ...(await exportJWK(publicKey)), kid: 'k1', alg: 'RS256' }
+  const jwks = createLocalJWKSet({ keys: [jwk] })
+  const claims = {
+    repository: D.HUB_DIGEST_REPOSITORY,
+    ref: D.HUB_DIGEST_REF,
+    workflow_ref: D.HUB_DIGEST_WORKFLOW_REF,
+  }
+  const sign = (over: Record<string, unknown>, aud = D.HUB_DIGEST_AUDIENCE, exp = '5m') =>
+    new SignJWT({ ...claims, ...over })
+      .setProtectedHeader({ alg: 'RS256', kid: 'k1' })
+      .setIssuer(D.ACTIONS_OIDC_ISSUER)
+      .setAudience(aud)
+      .setIssuedAt()
+      .setExpirationTime(exp)
+      .sign(privateKey)
+  // 라우트와 같은 길 — Bearer 를 꺼내 검증하고 false 면 401
+  const status = async (jwt: string) => {
+    const token = D.bearerToken(`Bearer ${jwt}`)
+    return token && (await D.verifyActionsToken(token, { jwks })) ? 200 : 401
+  }
+  return [
+    ['⑦ (대조) 맞는 토큰 → 200', (await status(await sign({}))) === 200],
+    ['⑦ audience 틀림 → 401', (await status(await sign({}, 'other-audience'))) === 401],
+    ['⑦ 저장소 다름(포크) → 401', (await status(await sign({ repository: 'someone/soransoran' }))) === 401],
+    ['⑦ ref 가 main 아님 → 401', (await status(await sign({ ref: 'refs/heads/magazine/x' }))) === 401],
+    ['⑦ 다른 워크플로 → 401', (await status(await sign({ workflow_ref: `${D.HUB_DIGEST_REPOSITORY}/.github/workflows/other.yml@refs/heads/main` }))) === 401],
+    ['⑦ 만료 → 401', (await status(await sign({}, D.HUB_DIGEST_AUDIENCE, '-1m'))) === 401],
+    ['⑦ Bearer 없음 → 401', D.bearerToken(null) === null && D.bearerToken('Basic abc') === null],
+  ]
+}
+
+async function case8(M: WeeklyModule): Promise<Case[]> {
+  const calls: string[] = []
+  const branches = ['magazine/2026-12-22-first-story', 'magazine/2026-12-23-second-story', 'magazine/2026-12-18-last-week']
+  const articles = [{ slug: 'merged-story', publishedAt: '2026-12-21' }, { slug: 'old', publishedAt: '2026-12-20' }]
+  const r = await M.runMagazineWeekly(await deps(M, { branches, articles, calls, digest: fakeDigest(true, calls) }))
+  const two = await M.runMagazineWeekly(await deps(M, { branches: branches.slice(1), articles }))
+  return [
+    ['⑧ 이번 주 브랜치 2 + 합친 글 1 = 3 → 0편 exit 0 · 허브 요약 호출 0', r.exitCode === 0 && r.outcome === 'week-full' && r.count === 3 && calls.length === 0],
+    ['⑧ (대조) 이번 주 2편이면 만든다 · 지난주 브랜치 · 지난주 글은 안 센다', two.outcome === 'produced'],
+  ]
+}
+
+// ─────────────────────────────────────────────────────────
+// 변이 — 원본 옆에 고친 사본을 만들어 import · 끝나면 지운다
+// ─────────────────────────────────────────────────────────
+
+const made = new Set<string>()
+process.on('exit', () => { for (const f of made) if (existsSync(f)) unlinkSync(f) })
+
+async function withMutant<T>(file: string, find: string, replace: string, run: (mod: T) => Promise<Case[]>): Promise<Case[] | null> {
+  const source = readFileSync(file, 'utf8')
+  if (source.split(find).length !== 2) return null
+  const ext = file.endsWith('.mts') ? '.mts' : '.ts'
+  const copy = join(dirname(file), `.mutant-magazine-weekly-${process.pid}${ext}`)
+  made.add(copy)
+  writeFileSync(copy, source.replace(find, replace))
+  try {
+    return await run((await import(pathToFileURL(copy).href)) as T)
+  } finally {
+    unlinkSync(copy)
+    made.delete(copy)
+  }
+}
+
+async function mutation(name: string, file: string, find: string, replace: string, run: (mod: never) => Promise<Case[]>): Promise<void> {
+  const cases = await withMutant(file, find, replace, run as (mod: unknown) => Promise<Case[]>)
+  if (cases === null) {
+    report([[`변이 ${name} — 지점을 정확히 1곳 찾지 못함(죽은 변이)`, false]])
+    return
+  }
+  const caught = cases.some(([, ok]) => !ok)
+  report([[`변이 ${name} → 잡힘(${cases.filter(([, ok]) => !ok).map(([n]) => n).join(' · ') || '없음'})`, caught]])
+}
+
+async function main(): Promise<void> {
+  const M = (await import('./magazine-weekly.mjs')) as WeeklyModule
+  const D = (await import('../src/lib/hub-digest')) as DigestModule
+
+  console.log('반례 8')
+  for (const run of [case1, case2, case3, case4, case5]) report(await run(M))
+  report(await case6(D))
+  report(await case7(D))
+  report(await case8(M))
+
+  console.log('\n변이 2')
+  await mutation('1: 검수 금지어 목록 비움', WEEKLY_FILE,
+    'const BANNED_WORDS: readonly string[] = BRAND_BANNED_WORDS',
+    'const BANNED_WORDS: readonly string[] = []',
+    (mod: WeeklyModule) => case4(mod))
+  await mutation('2: 토큰 저장소 검사 지움', DIGEST_FILE,
+    '    if (payload.repository !== HUB_DIGEST_REPOSITORY) return false\n',
+    '',
+    (mod: DigestModule) => case7(mod))
+
+  console.log(failures === 0 ? '\n✅ magazine-weekly 검사 통과' : `\n🔴 실패 ${failures}`)
+  process.exitCode = failures === 0 ? 0 : 1
+}
+
+await main()

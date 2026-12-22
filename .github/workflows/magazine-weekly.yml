@@ -1,0 +1,99 @@
+# 매거진 생산 — 매일 10:00 KST 에 한 번 깨어, 후보가 있을 때만 · 한 주(월~일 KST) 3편까지 글 1편을 만든다.
+#
+# 하는 일은 `scripts/magazine-weekly.mts` 에 있다. 이 파일은 깨우기 · 신원 토큰 · 브랜치 push 만 한다.
+#
+# 🔴 운영 DB 주소를 받지 않는다. 허브 정보는 내부 API(`/api/internal/hub-digest`)로만 읽고,
+#    그 API 는 이 워크플로의 GitHub 신원 토큰(OIDC · 저장소 · main · 이 파일)만 연다 — 나눠 가진 비밀값이 없다.
+# 🔴 비밀값은 OPENAI_API_KEY 하나다.
+# 🔴 PR 을 열지 않는다. `magazine/<날짜>-<slug>` 브랜치만 push 하고, 메인이 아침에 사람 계정으로 PR 을 연다 —
+#    기본 토큰이 연 PR 에는 CI 가 돌지 않는다.
+# 🔴 종료 코드: 후보 없음 · 주 3편 채움만 초록. 402 · 5xx · 인증 · 원고 모양 · 검수 실패는 빨강.
+#    hero 만 실패하면 글은 내고 요약에 적는다.
+# 🔴 dry_run 이면 push 하지 않고 원고 · 메모 · hero 를 아티팩트로만 올린다. 손으로 누를 때 기본값이 dry_run 이다.
+name: magazine-weekly
+
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'true 면 push 하지 않고 아티팩트만'
+        type: boolean
+        default: true
+      kind:
+        description: 'weekly = 허브 질문 1편 · monthly = 월 소개 1편'
+        type: choice
+        options: [weekly, monthly]
+        default: weekly
+
+concurrency:
+  group: magazine-weekly
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  produce:
+    # 신원 토큰 검증이 main 만 받는다 — 다른 브랜치에서 누르면 돌지 않고 끝낸다
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      # 아직 합치지 않은 매거진 브랜치의 메모(쓴 질문 · 마지막 허브)를 읽으려고 받아 둔다.
+      # 브랜치가 하나도 없으면 얕은 fetch 가 1 로 끝나므로 있을 때만 받는다(목록을 못 읽으면 본체의 ls-remote 가 빨갛게 끝낸다)
+      - name: 매거진 브랜치 받기
+        run: |
+          if git ls-remote --exit-code --heads origin 'magazine/*' > /dev/null; then
+            git fetch --no-tags --depth=1 origin '+refs/heads/magazine/*:refs/remotes/origin/magazine/*'
+          fi
+
+      - name: 글 1편 만들기
+        id: produce
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          MAGAZINE_KIND: ${{ inputs.kind }}
+          MAGAZINE_DRY_RUN: ${{ inputs.dry_run }}
+        run: npm run magazine:weekly
+
+      - name: 아티팩트(dry_run)
+        if: inputs.dry_run && steps.produce.outputs.produced == 'true'
+        env:
+          SLUG: ${{ steps.produce.outputs.slug }}
+        run: |
+          mkdir -p magazine-weekly-out
+          git diff -- src/content/magazine/articles.ts > magazine-weekly-out/articles.diff
+          cp "drafts/magazine-weekly/${SLUG}.json" magazine-weekly-out/
+          if [ -f "public/magazine/${SLUG}/hero.webp" ]; then cp "public/magazine/${SLUG}/hero.webp" magazine-weekly-out/; fi
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.dry_run && steps.produce.outputs.produced == 'true'
+        with:
+          name: magazine-weekly-${{ steps.produce.outputs.slug }}
+          path: magazine-weekly-out/
+
+      - name: 브랜치 push
+        if: ${{ !inputs.dry_run && steps.produce.outputs.produced == 'true' }}
+        env:
+          SLUG: ${{ steps.produce.outputs.slug }}
+          BRANCH: ${{ steps.produce.outputs.branch }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git add src/content/magazine/articles.ts "drafts/magazine-weekly/${SLUG}.json"
+          if [ -f "public/magazine/${SLUG}/hero.webp" ]; then git add "public/magazine/${SLUG}/hero.webp"; fi
+          git commit -m "매거진 1편: ${SLUG}"
+          git push origin "$BRANCH"
