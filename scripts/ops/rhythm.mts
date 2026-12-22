@@ -6,7 +6,7 @@
  *
  * 무엇을 내나(그 KST 하루 00:00~24:00 · 사람이 읽는 시각은 전부 KST):
  *   ① 시간대별 공개 자동 글 수(Persona 가 쓴 공개 글 · 매거진 밖) · Persona 댓글 수(그날 달린 것 전부 — 어느 글이든)
- *   ② 새벽 비중(01:00~05:59 · 표 파일 기대치와 나란히) · 6~8시 비중 · 가장 바쁜 한 시간
+ *   ② 새벽 비중(계획 시계 창 01:00~04:59 · 옛 기준선 01:00~05:59 도 나란히) · 6~8시 비중 · 가장 바쁜 한 시간
  *   ③ 그날 자동 글의 공개 뒤 시차 누적(30분 · 1 · 2 · 3 · 4 · 6 · 8시간)
  *   ④ 글당 Persona 댓글 수 분포 · 중앙 · 평균 · 1개짜리
  *   ⑤ 계획 대비 — 글마다 `threadSizeOf(글 id, 원천 수)` 로 계획 크기를 다시 세운 합 · 달성률(러너 · 단계 증거와 같은 판독)
@@ -14,8 +14,7 @@
  *   ⑦ 첫 댓글까지 — 10분 안 편수 / 전체 · 중앙
  *   ⑧ 이웃한 공개 글의 5분 간격 쌍 · 60분 넘는 공백
  *   ⑨ 호스트 파일이 있을 때만 — 러너 로그의 글별 `ENQUEUE_BLOCKED` 줄 상위 5 · 그날 댓글 장부의 유료 요청 수 · 비용. 없으면 「미관측」
- *   ⑩ 존재 곡선 §6 — 그날까지 30일(KST) Persona 댓글의 사람별 시간대 수 · 상위 3시간 · 새벽 비중 · 새벽 인원/일 · 새벽 몫 상위 31명
- *   끝에 3판 §7 · 존재 곡선 §6 통과선과 나란히 한 표. 🔴 이 명령은 아무것도 막지 않는다 — 종료 코드는 조회 · 인자 실패 때만 0 이 아니다.
+ *   끝에 3판 §7 통과선과 나란히 한 표. 🔴 이 명령은 아무것도 막지 않는다 — 종료 코드는 조회 · 인자 실패 때만 0 이 아니다.
  *
  * 🔴 출력하지 않는 것: 글 · 댓글 본문 · 제목 · 닉네임 · 실회원 원문. 글 id 는 앞 8자만.
  * 🔴 자동 출처(첫 댓글 · 추가 댓글 레인 표식)는 읽지 않는다 — 살아 있는 Persona 댓글 전부를 센다. 단계 증거(출처 축)와 수가 다를 수 있다.
@@ -30,15 +29,14 @@ import { PrismaClient } from '@prisma/client'
 import {
   THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, threadSourceQueueWhereOf,
 } from '../../src/lib/persona-thread-source'
-import { threadSourceForPost } from '../../src/lib/persona-thread-target'
+import { THREAD_NIGHT_END_KST_HOUR, THREAD_NIGHT_START_KST_HOUR, threadSourceForPost } from '../../src/lib/persona-thread-target'
 import { ledgerPathOf, readLedgerDay } from '../lib/llm-ledger-store.mjs'
 import { loadEnvLocal } from '../lib/micro-seed-time.mjs'
 import { LOG_DIR, fillDbConnection } from '../lib/ops-signals.mjs'
 import { commentLoopLedgerDir } from '../lib/persona-comment-loop.mjs'
 import {
-  PRESENCE_WINDOW_DAYS, SEAT_KINDS, SEAT_LABEL, blockedCountsOf, isDawnHour, kstDayRangeOf, kstHourOf, kstStampOf, ledgerSummaryOf,
-  metricsLines, passTableLines, passTableOf, presenceMetricsOf, presencePassTableOf, rhythmMetricsOf, seatKindsOf,
-  type SeatKind, type SeatRow,
+  SEAT_KINDS, SEAT_LABEL, blockedCountsOf, kstDayRangeOf, kstHourOf, kstStampOf, ledgerSummaryOf, metricsLines,
+  passTableLines, passTableOf, rhythmMetricsOf, seatKindsOf, type SeatKind, type SeatRow,
 } from '../lib/rhythm-metrics.mjs'
 
 /** 댓글 러너 launchd 의 표준 출력 파일 이름(`persona-comment-runner-template` 의 StandardOutPath) */
@@ -47,7 +45,7 @@ const BLOCKED_TOP = 5
 
 const argv = process.argv.slice(2)
 const HELP = `사용: npm run ops:rhythm -- --date=YYYY-MM-DD [--json]
-  읽기 전용(findMany 만). 그 KST 하루의 글 · 댓글 리듬과 3판 §7 통과선 · 그날까지 30일 존재 곡선 §6 을 나란히 낸다. 아무것도 막지 않는다.`
+  읽기 전용(findMany 만). 그 KST 하루의 글 · 댓글 리듬과 3판 §7 통과선을 나란히 낸다. 아무것도 막지 않는다.`
 if (argv.includes('--help') || argv.includes('-h')) { console.log(HELP); process.exit(0) }
 const known = (a: string): boolean => a === '--json' || a.startsWith('--date=')
 const unknownArgs = argv.filter((a) => !known(a))
@@ -57,7 +55,7 @@ const JSON_OUT = argv.includes('--json')
 const range = kstDayRangeOf(DATE)
 if (range === null) { console.error(`🔴 --date=YYYY-MM-DD 가 필요하다(받은 값 "${DATE}")\n${HELP}`); process.exit(2) }
 
-const isNight = (ms: number): boolean => isDawnHour(kstHourOf(ms))
+const isNight = (ms: number): boolean => { const h = kstHourOf(ms); return h >= THREAD_NIGHT_START_KST_HOUR && h < THREAD_NIGHT_END_KST_HOUR }
 
 async function readBlocked(id8s: ReadonlySet<string>): Promise<Map<string, number> | null> {
   const path = join(LOG_DIR, RUNNER_LOG_FILE)
@@ -110,12 +108,6 @@ async function main(): Promise<number> {
     const queue = dayPostIds.length === 0 ? [] : await prisma.originalPostApprovalQueue.findMany({
       where: threadSourceQueueWhereOf(dayPostIds), select: THREAD_SOURCE_QUEUE_SELECT,
     })
-    // ⑩ 존재 곡선 §6 — 그날 끝까지 30일(KST) 살아 있는 Persona 댓글 · 사람 id · 시각만
-    const windowFromMs = toMs - PRESENCE_WINDOW_DAYS * 24 * 3_600_000
-    const windowComments = await prisma.comment.findMany({
-      where: { commentOrigin: 'PERSONA', isDeleted: false, createdAt: { gte: new Date(windowFromMs), lt: to } },
-      select: { personaId: true, createdAt: true },
-    })
     await prisma.$disconnect()
 
     const sourceByPost = threadSourceByPost(queue)
@@ -159,9 +151,6 @@ async function main(): Promise<number> {
       blockedTop: blockedTop === null ? null : (blockedTop[0]?.[1] ?? 0),
       costUsd,
     })
-    const presence = presenceMetricsOf(
-      windowComments.map((c) => ({ postId: '', atMs: c.createdAt.getTime(), personaId: c.personaId })), windowFromMs, PRESENCE_WINDOW_DAYS)
-    const presencePass = presencePassTableOf(presence, readAtMs >= toMs)
 
     if (JSON_OUT) {
       console.log(JSON.stringify({
@@ -171,7 +160,6 @@ async function main(): Promise<number> {
         blockedTop: blockedTop === null ? null : blockedTop.map(([id8, n]) => ({ post: id8, lines: n })),
         ledger: ledger === null ? null : ledger,
         pass,
-        presence: { from: kstStampOf(windowFromMs), ...presence, pass: presencePass },
       }, null, 2))
       return 0
     }
@@ -181,7 +169,7 @@ async function main(): Promise<number> {
     out.push(...metricsLines(metrics))
     const seatLine = (m: Map<SeatKind, number>): string => SEAT_KINDS.map((k) => `${SEAT_LABEL[k]} ${m.get(k) ?? 0}`).join(' · ')
     out.push(`⑥ 자리 종류(그날 Persona 댓글) ${seatLine(seatTally.all)}`)
-    out.push(`   새벽(01:00~05:59) ${seatLine(seatTally.night)}`)
+    out.push(`   새벽(01:00~04:59) ${seatLine(seatTally.night)}`)
     out.push(`   그 밖           ${seatLine(seatTally.other)}`)
     if (unknownReasons.size > 0) out.push(`   판독 불가 이유 ${[...unknownReasons].map(([r, n]) => `${r} ${n}`).join(' · ')}`)
     out.push(blockedTop === null
@@ -192,8 +180,6 @@ async function main(): Promise<number> {
       : 'error' in ledger ? `⑨ 댓글 장부 — 미관측(읽지 못함: ${ledger.error})`
         : `⑨ 댓글 장부 ${DATE} 유료 요청 ${ledger.paidRequests}회 · 정산 $${ledger.settledUsd.toFixed(4)} · 열린 예약 $${ledger.openReservedUsd.toFixed(4)}`)
     out.push('', '3판 §7 통과선과 나란히(막지 않는다 · 미관측은 미관측):', ...passTableLines(pass))
-    out.push('', `⑩ 존재 곡선 §6 — ${kstStampOf(windowFromMs)} ~ ${DATE} 끝 KST (${PRESENCE_WINDOW_DAYS}일 · Persona 댓글 ${presence.comments}개):`,
-      ...passTableLines(presencePass))
     out.push('', '· 자동 출처 표식은 읽지 않는다 — 살아 있는 Persona 댓글 전부를 센다(단계 증거의 출처 축과 수가 다를 수 있다).')
     console.log(out.join('\n'))
     return 0

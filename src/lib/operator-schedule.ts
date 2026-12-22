@@ -20,8 +20,7 @@ import { judgePersonaVoiceSpeaker } from './operator-persona-voice'
 import { judgeOperatorTitle } from './operator-writer'
 import { AUTHOR_ROSTER } from './persona-cohort'
 import { firstCommentDelayMs } from './persona-comment-auto-lane'
-import { presenceOf, presenceParamsOf, presenceRankKey } from './persona-presence'
-import { kstHourOf, slotDueAtMs, slotTimesOf } from './persona-thread-plan'
+import { slotDueAtMs, slotTimesOf } from './persona-thread-plan'
 import { checkPostContent } from './post-guard-check'
 import { hasPostPhoto, isHtmlContent, postContentToText, sanitizePostHtml } from './post-html'
 import { MAX_POST_CONTENT_LENGTH, MIN_POST_CONTENT_LENGTH, POST_CONTENT_TOO_LONG, POST_CONTENT_TOO_SHORT } from './post-policy'
@@ -512,11 +511,9 @@ export function pickAuthor(
  * 대본 줄마다 말할 사람을 고른다.
  * · 글쓴이 답글 줄 = 글쓴이(고르지 않는다)
  * · 나머지 줄 = O4 를 지난 · 글쓴이가 아닌 · 글쓴이가 차단하지 않은(O5) Persona 를 줄마다 **서로 다르게**.
- *   줄마다 그 줄 예정 시각(KST 시)의 존재 곡선 정렬 키(`presenceRankKey` — 자동 댓글과 같은 키 · 🟣 P-10)가 가장 작은 사람.
- *   아무도 거르지 않는다(새벽 줄이어도 사람은 선다). 댓글러는 글 명단과 무관하다(명단은 글쓴이만).
+ *   댓글러는 글 명단과 무관하다(명단은 글쓴이만).
  * 모자라면 사유별 사람 수를 돌려준다 — 저장을 막는다.
  *
- * @param times 줄마다 예정 시각(`planTimes`) — 줄 수와 같다
  * @param blockedByAuthor 글쓴이가 차단한 userId 들(O5) — 쓰기 직전에도 다시 본다(S2)
  */
 export function pickCommenters(
@@ -524,36 +521,30 @@ export function pickCommenters(
   script: readonly ScriptLineInput[],
   author: PickedPersona,
   seed: string,
-  times: readonly Date[],
   blockedByAuthor: ReadonlySet<string> = new Set(),
 ): CommenterPick {
   const needed = script.filter((l) => !l.byAuthor).length
   const counts = new Map<CandidateExclusion, number>()
-  const eligible: { picked: PickedPersona; c: ScheduleCandidate }[] = []
+  const eligible: PickedPersona[] = []
   for (const c of candidates) {
     if (c.personaId === author.personaId) { bump(counts, 'IS_AUTHOR'); continue }
     const s = judgeScheduleSpeaker(c)
     if (!s.ok) { bump(counts, s.code); continue }
     if (blockedByAuthor.has(c.userId)) { bump(counts, 'BLOCKED_BY_AUTHOR'); continue }
-    eligible.push({ picked: pickedOf(c, s.pvCode), c })
+    eligible.push(pickedOf(c, s.pvCode))
   }
   if (eligible.length < needed) {
     bump(counts, 'TOO_FEW')
     return { ok: false, reasons: reasonsOf(counts), needed, available: eligible.length }
   }
-  const remaining = eligible.map((e) => ({ ...e, u: unitOf('sched-commenter', seed, e.picked.personaId), params: presenceParamsOf(e.c.identity, e.c.code) }))
-  const lines = script.map((l, line): LineSpeaker => {
-    if (l.byAuthor) return { ...author, line, byAuthor: true }
-    const hour = kstHourOf(times[line]!.getTime())
-    let best = 0
-    let bestKey = Number.POSITIVE_INFINITY
-    remaining.forEach((e, i) => {
-      const key = presenceRankKey(e.u, presenceOf(e.params, hour))
-      if (key < bestKey || (key === bestKey && e.u < remaining[best]!.u)) { best = i; bestKey = key }
-    })
-    const [who] = remaining.splice(best, 1)
-    return { ...who!.picked, line, byAuthor: false }
-  })
+  const ordered = eligible
+    .map((p) => ({ p, u: unitOf('sched-commenter', seed, p.personaId) }))
+    .sort((a, b) => a.u - b.u)
+    .map((x) => x.p)
+  let next = 0
+  const lines = script.map((l, line): LineSpeaker => (
+    l.byAuthor ? { ...author, line, byAuthor: true } : { ...ordered[next++]!, line, byAuthor: false }
+  ))
   return { ok: true, lines }
 }
 
@@ -612,11 +603,10 @@ export function previewSchedule(
   const a = pickAuthor(opts.candidates, v.value.criteria, v.value.boardType, opts.autoPostedToday, opts.seed)
   if (!a.ok) return { ok: false, issues: [], authorReasons: a.reasons, commenterReasons: [] }
   const blocked = opts.blocksByUser?.get(a.author.userId) ?? new Set<string>()
-  // 🔴 시각이 먼저다 — 줄마다 말할 사람은 그 줄 시각의 존재로 고른다(시각은 씨앗 · 창 · 대본만으로 정해진다)
+  const c = pickCommenters(opts.candidates, v.value.script, a.author, opts.seed, blocked)
+  if (!c.ok) return { ok: false, issues: [], authorReasons: [], commenterReasons: c.reasons }
   const publishAt = pickPublishAt(opts.seed, v.value.window)
   const times = planTimes(opts.seed, publishAt, v.value.script)
-  const c = pickCommenters(opts.candidates, v.value.script, a.author, opts.seed, times, blocked)
-  if (!c.ok) return { ok: false, issues: [], authorReasons: [], commenterReasons: c.reasons }
   const lines = v.value.script.map((l, i): PlannedLine => {
     const who = c.lines[i]!
     return {

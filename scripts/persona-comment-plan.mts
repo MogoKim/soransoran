@@ -116,6 +116,7 @@ const material = await materializeTargets({
   // 🔴 shadow 회차는 shadowLimit 로 돈다. 공개 상한이 0 이어도 계획은 만들어진다
   limit: WANT_SHADOW ? readiness.shadowLimit : readiness.allowance.remaining,
   nowMs,
+  windowMs: RATIO_WINDOW_DAYS * 86_400_000,
   digestChars: DIGEST_CHARS,
   // 🔴 앞 댓글 발췌 — 운영 회차와 같은 상수(댓글 ②)
   commentDigestChars: PRIOR_COMMENT_DIGEST_CHARS,

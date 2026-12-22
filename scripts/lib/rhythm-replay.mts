@@ -11,7 +11,7 @@
  *                 회차 전체 상한(운영 profile 의 `runMax` — 코드 상수가 아니라 인자) · 대화 마감(`THREAD_DEADLINE_MS`) 뒤에는 열지 않는다.
  *                 자리가 모자라면 운영 순서(`orderFollowupGo`)와 같은 식 — 진척률 낮은 글 → 최신 글 → 글 id.
  *   · 운영자 글    러너 대상이 아니다 — 입력의 Persona 댓글을 그대로 둔다(시간대 합에만 든다).
- * 🔴 넣지 않은 것(출력에도 적는다): 사람 제약(카드 하루 · 주간 상한 · 같은 사람 반복 · 존재 곡선) · 관문 막힘 · 생성 실패 ·
+ * 🔴 넣지 않은 것(출력에도 적는다): 사람 제약(카드 하루 · 주간 상한 · 같은 사람 반복 · 활동 시간) · 관문 막힘 · 생성 실패 ·
  *    실회원에게 답하는 자리 · 회차 소요 시간. 그래서 재생은 「계획과 러너 격자만으로 나오는 리듬」의 위쪽 끝이다.
  *
  * 전환 밤(`deployAtMs`): 그 시각 전에 공개된 글은 그 시각 전의 실제 Persona 댓글을 그대로 두고, 그 시각부터 새 계획의
@@ -20,9 +20,11 @@
  */
 import { firstCommentDelayMs } from '../../src/lib/persona-comment-auto-lane'
 import { slotDueAtMs, threadPlanOf, type PlanSeatKind, type ThreadPlan } from '../../src/lib/persona-thread-plan'
-import { PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS, threadSourceForPost } from '../../src/lib/persona-thread-target'
+import {
+  PLAN_RUNNER_TICK_MS, THREAD_DEADLINE_MS, THREAD_NIGHT_END_KST_HOUR, THREAD_NIGHT_START_KST_HOUR, threadSourceForPost,
+} from '../../src/lib/persona-thread-target'
 import { COMMENT_RUNNER_SLOTS } from './persona-comment-runner-template'
-import { HOUR_MS, MIN_MS, isDawnHour, kstDayRangeOf, kstHourOf, type RhythmInput, type RhythmPost } from './rhythm-metrics.mjs'
+import { HOUR_MS, MIN_MS, kstDayRangeOf, kstHourOf, type RhythmInput, type RhythmPost } from './rhythm-metrics.mjs'
 
 // ─────────────────────────────────────────────────────────
 // 입력 모양 — 엄격히 본다. 모르는 칸 · 모르는 값이면 멈춘다
@@ -276,16 +278,16 @@ export function parseKstIso(s: string): number | null {
 export type NightSummary = {
   label: string
   byHour: { hour: number; count: number }[]
-  /** 새벽(01:00~05:59 · 존재 곡선 창) 댓글 수 */
+  /** 계획 시계의 새벽(01:00~04:59) 댓글 수 */
   night: number
-  /** 「지난 자리」 — 전체 · 그 밤 창 안 · 새벽(01:00~05:59) 안 */
+  /** 「지난 자리」 — 전체 · 그 밤 창 안 · 새벽(01:00~04:59) 안 */
   overdue: number
   overdueInWindow: number
   overdueNight: number
   total: number
 }
 
-const isClockNight = (ms: number): boolean => isDawnHour(kstHourOf(ms))
+const isClockNight = (ms: number): boolean => { const h = kstHourOf(ms); return h >= THREAD_NIGHT_START_KST_HOUR && h < THREAD_NIGHT_END_KST_HOUR }
 
 export function nightSummaryOf(label: string, emitsOrMs: readonly ReplayEmit[] | readonly number[], nightStartMs: number): NightSummary {
   const all: { atMs: number; overdue: boolean }[] = emitsOrMs.map((e: ReplayEmit | number) =>

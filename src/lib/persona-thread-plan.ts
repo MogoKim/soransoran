@@ -6,8 +6,7 @@
  *
  * 🔴 크기는 실제 최종 댓글 수 분포에서 글 id 씨앗으로 한 번 뽑는다(`threadSizeOf` · 최대 12). 원천 수의 크기는 따르지 않는다.
  *    자리 시각은 실제 시차 곡선 × 시계로 공개 시각에서 정한다(`slotTimesOf`). 자리 종류 · 모양 · 순서도 글 id 씨앗이다.
- *    숫자(분포 표 · 곡선 · 계획 최대 · 구조 상한 · 대화 마감)는 `persona-thread-target` 에, 시계의 재료(존재 곡선 표)는
- *    `persona-presence-table` 에만 있다.
+ *    숫자(분포 표 · 곡선 · 시계 · 계획 최대 · 구조 상한 · 대화 마감)는 `persona-thread-target` 에만 있다.
  *
  * · 1번 자리는 첫 댓글 레인(`persona-comment-auto-lane`)의 것이다. 이 파일은 2번 자리부터 정한다.
  * · 자리 종류는 셋뿐이다 — 글에 답(새 사람) · 글쓴이가 앞 댓글에 답 · 다른 사람이 앞 댓글에 답.
@@ -15,11 +14,11 @@
  */
 import { createHash } from 'node:crypto'
 
-import { PRESENCE_DAY_HOURS, communityPresenceAt } from './persona-presence-table'
 import { REAL_REACTION_SHARE, type ReactionType } from './persona-reaction-roles'
 import {
   MEMBER_POST_SOURCE, MEMBER_POST_THREAD_SIZE, PLAN_AUTHOR_SEATS_MAX, PLAN_MIN_GAP_MS, PLAN_RUNNER_TICK_MS,
-  THREAD_DEADLINE_MS, THREAD_LAG_CURVE, THREAD_SIZE_SHARE, type ThreadSource,
+  THREAD_DEADLINE_MS, THREAD_LAG_CURVE, THREAD_NIGHT_ACTIVITY, THREAD_NIGHT_END_KST_HOUR, THREAD_NIGHT_START_KST_HOUR,
+  THREAD_SIZE_SHARE, type ThreadSource,
 } from './persona-thread-target'
 
 export { PLAN_MIN_GAP_MS, THREAD_DEADLINE_MS } from './persona-thread-target'
@@ -62,24 +61,10 @@ export function threadSizeOf(postId: string, sourceComments: ThreadSource): numb
   return pick(SIZE_CDF, unitOf('plan-size', postId))
 }
 
-/** KST 시(0~23) — UTC ms + 9시간. 🔴 `Date` 의 로컬 시간대를 쓰지 않는다 */
-export function kstHourOf(ms: number): number {
-  return Math.floor((((ms + KST_OFFSET_MS) % DAY_MS) + DAY_MS) % DAY_MS / HOUR_MS)
-}
-
-/**
- * 🔴 **시계 = 커뮤니티 존재 곡선을 낮 평균 1 로 맞춘 24칸** — 새벽 상수를 따로 두지 않는다(겹 하나 · 존재 곡선 2026-12-22).
- *    새벽 한 시간은 낮의 약 9분의 1 · 저녁 봉우리는 1 을 조금 넘는다. 값은 `persona-presence-table` 이 정한다.
- */
-const ACTIVITY_RATE_BY_HOUR: readonly number[] = (() => {
-  const all = Array.from({ length: 24 }, (_, h) => communityPresenceAt(h))
-  const day = PRESENCE_DAY_HOURS.reduce((a, h) => a + all[h]!, 0) / PRESENCE_DAY_HOURS.length
-  return all.map((p) => p / day)
-})()
-
-/** 이 시각(UTC ms)의 한 시간이 몇 활동 시간인가 — KST 시로 본다(낮 09~16시 평균 = 1) */
+/** 이 시각(UTC ms)의 한 시간이 몇 활동 시간인가 — KST 시로 본다. 🔴 `Date` 의 로컬 시간대를 쓰지 않는다 */
 export function activityRateAt(ms: number): number {
-  return ACTIVITY_RATE_BY_HOUR[kstHourOf(ms)]!
+  const kstHour = Math.floor((((ms + KST_OFFSET_MS) % DAY_MS) + DAY_MS) % DAY_MS / HOUR_MS)
+  return kstHour >= THREAD_NIGHT_START_KST_HOUR && kstHour < THREAD_NIGHT_END_KST_HOUR ? THREAD_NIGHT_ACTIVITY : 1
 }
 
 /** 다음 정시(UTC 정시 = KST 정시) */
@@ -125,7 +110,7 @@ export function lagOfShare(u: number): number {
  * 🔴 **계획의 자리 시각 — 실제 시차 곡선 × 시계 · 대화 마감 안.** 2번 자리부터 `count` 개, 오름차순(순번이 클수록 늦다).
  *    창 = [공개, 공개 + 대화 마감 − 러너 틱 2개]. 창의 활동 시간 합 A 를 구하고, 자리 i 마다 몫 u(글 id 씨앗)를
  *    곡선의 역함수로 활동 시간으로 바꿔 A / (곡선 끝) 로 줄인 뒤, 시계를 거슬러 벽시계 시각으로 놓는다.
- *    새벽(KST 01~05시)은 활동이 낮의 약 9분의 1 이라 자리가 거의 놓이지 않는다. 공개 시각에서 전부 정해진다 — 뒤늦게 생기는 자리가 없다.
+ *    새벽(KST 1~5시)은 활동이 10분의 1 이라 자리가 거의 놓이지 않는다. 공개 시각에서 전부 정해진다 — 뒤늦게 생기는 자리가 없다.
  *    🔴 운영 레인 예약 글(`operator-schedule` · 정책 S3)이 같은 함수를 부른다 — 새 시각 규칙을 만들지 않으려고 export 한다.
  */
 export function slotTimesOf(postId: string, count: number, startMs: number): number[] {

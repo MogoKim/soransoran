@@ -8,8 +8,7 @@
  *   ① 숫자 · 크기 — 계획 최대 12 · 구조 상한 20(다른 값) · 숫자 파일 import 0 · 분포 표 합 1 · 크기 식
  *      (같은 글 id → 같은 크기 · 원천 수의 크기를 따르지 않는다 · 1만 글 id 분포 = 표 ±2%p · 평균 5~5.6 · 최대 12 · 실회원 3 · 모름 · 손상 1)
  *   ② 계획 — 계획 크기 = 크기 식 · 자리 = 크기 − 1 · 결정적(같은 글 → 같은 시각) · 자리 시각 ≤ 공개 + 8시간 − 틱 2개 ·
- *      23시 공개 글의 새벽(1~5시) 자리 ≤ 12% · 13시 공개 글의 2시간 안 자리 60~75% · 자리 시각 오름차순 ·
- *      시계 = 존재 곡선 표를 낮 평균 1 로 맞춘 24칸(새벽 평균 = 낮의 1/12~1/8)
+ *      23시 공개 글의 새벽(1~5시) 자리 ≤ 12% · 13시 공개 글의 2시간 안 자리 60~70% · 자리 시각 오름차순
  *   ③ 판독 — 반복 관측 최댓값 → 목록 관측 → 모름(null) · 조회수 · 상대 위치로 대신하지 않는다 · 손상 · 증거 없음 → null
  *   ④ 연결 — 러너 · 발행 트랜잭션 · 단계 증거가 같은 조회 · 같은 판독을 실제로 부른다(옛 `sameRead` 그대로 옮김)
  *   ⑤ 증거 — 글당 댓글 통과선 = 계획 달성률(Σ실제 ÷ Σ계획) ≥ countRatio · 미달은 큰 계획 글에서 보인다 ·
@@ -30,7 +29,6 @@ import { LADDER_RULE } from '../src/lib/ladder-table'
 import { DECISION_WRITER } from '../src/lib/stage-decision-contract'
 import { SOURCE_EVIDENCE_KEY } from '../src/lib/source-slot-release'
 import { fakeSourceEvidence } from './lib/fake-source-evidence.mjs'
-import { PRESENCE_DAWN_HOURS, PRESENCE_DAY_HOURS, communityPresenceAt } from '../src/lib/persona-presence-table'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const lib = join(here, '../src/lib')
@@ -119,34 +117,14 @@ const MIN = 60_000
     `가장 늦은 자리 공개 뒤 ${(Math.max(...everyHour.flatMap(({ t0, plan }) => plan.slots.map((x) => x.atMs - t0))) / HOUR).toFixed(2)}시간`)
   const late = ids.flatMap((id) => PL.threadPlanOf(id, 30, kstAt(23)).slots)
   const night = late.filter((x) => kstHour(x.atMs) >= 1 && kstHour(x.atMs) < 5).length / late.length
-  check('② 🔴 반례 ⑤ 23시 공개 글 1천 편 — 자리 중 새벽(KST 1~5시) 비중 ≤ 12%(시계가 새벽을 약 9분의 1 로 센다)',
+  check('② 🔴 반례 ⑤ 23시 공개 글 1천 편 — 자리 중 새벽(KST 1~5시) 비중 ≤ 12%(시계가 새벽을 10분의 1 로 센다)',
     night <= 0.12, `${(night * 100).toFixed(1)}%`)
   const noon = ids.flatMap((id) => PL.threadPlanOf(id, 30, start).slots)
   const early = noon.filter((x) => x.atMs - start <= 2 * HOUR).length / noon.length
-  // 13~15시는 표의 봉우리라 시계가 낮 평균보다 빨리 간다(벽시계 2시간 ≈ 활동 2.2시간) — 곡선의 2시간 몫 0.65 보다 조금 위
-  const act2h = PL.activeMsBetween(start, start + 2 * HOUR) / HOUR
-  check('② 🔴 반례 ⑦ 13시 공개 글 1천 편 — 2시간 안 자리 비중 60~75%(실제 시차 곡선 · 봉우리 시계)', early >= 0.6 && early <= 0.75,
-    `${(early * 100).toFixed(1)}% · 벽시계 2시간 = 활동 ${act2h.toFixed(2)}시간`)
-  // 🔴 시계를 실제로 거쳐 자리를 놓는가 — 03시 공개 글은 벽시계 2시간이 활동 약 0.2시간이라 2시간 안 자리가 적다(벽시계 그대로면 ≈ 65%)
-  const dawnPub = kstAt(3)
-  const dawnSlots = ids.flatMap((id) => PL.threadPlanOf(id, 30, dawnPub).slots)
-  const dawnEarly = dawnSlots.filter((x) => x.atMs - dawnPub <= 2 * HOUR).length / dawnSlots.length
-  check('② 🔴 03시 공개 글 1천 편 — 2시간 안 자리 ≤ 35%(시계가 새벽을 느리게 센다 · 벽시계 그대로면 60~70%)', dawnEarly <= 0.35,
-    `${(dawnEarly * 100).toFixed(1)}% · 벽시계 2시간 = 활동 ${(PL.activeMsBetween(dawnPub, dawnPub + 2 * HOUR) / HOUR).toFixed(2)}시간`)
-  // 시계 = 존재 곡선 Σp(h)/N 을 낮(09~16시) 평균 1 로 맞춘 값 — 손 숫자 0 · 새벽 상수 0
-  const comm = Array.from({ length: 24 }, (_, h) => communityPresenceAt(h))
-  const dayAvg = PRESENCE_DAY_HOURS.reduce((a, h) => a + comm[h]!, 0) / PRESENCE_DAY_HOURS.length
-  const rates = Array.from({ length: 24 }, (_, h) => PL.activityRateAt(kstAt(h) + 30 * MIN))
-  const dawnAvg = PRESENCE_DAWN_HOURS.reduce((a, h) => a + rates[h]!, 0) / PRESENCE_DAWN_HOURS.length
-  const dayRate = PRESENCE_DAY_HOURS.reduce((a, h) => a + rates[h]!, 0) / PRESENCE_DAY_HOURS.length
-  check('② 🔴 시계 = 표의 커뮤니티 존재 ÷ 낮 평균 — 24칸 전부 · 낮 09~16시 평균 1 · 한 시간 안은 같은 값',
-    rates.every((r, h) => Math.abs(r - comm[h]! / dayAvg) < 1e-12) && Math.abs(dayRate - 1) < 1e-12
-    && PL.activityRateAt(kstAt(13)) === PL.activityRateAt(kstAt(13) + 59 * MIN),
-    rates.map((r) => r.toFixed(2)).join(' '))
-  check('② 🔴 반례 ⑥(존재) 시계의 새벽 01~05시 평균 = 낮의 1/12~1/8 · 0 인 칸 없음',
-    dawnAvg >= 1 / 12 && dawnAvg <= 1 / 8 && rates.every((r) => r > 0), `새벽 평균 ${dawnAvg.toFixed(3)} = 낮의 1/${(1 / dawnAvg).toFixed(1)}`)
-  check('② 시계는 KST 로 본다(UTC ms + 9시간) — 03시 KST 는 새벽 · 03시 UTC(= 12시 KST)는 낮',
-    PL.activityRateAt(kstAt(3)) < 0.2 && PL.activityRateAt(Date.parse('2026-12-17T03:00:00Z')) > 0.9)
+  check('② 🔴 반례 ⑦ 13시 공개 글 1천 편 — 2시간 안 자리 비중 60~70%(실제 시차 곡선)', early >= 0.6 && early <= 0.7, `${(early * 100).toFixed(1)}%`)
+  check('② 시계 — KST 1~5시만 0.1 · 0 시 · 5 시는 1(UTC ms + 9시간 · 로컬 시간대 무관)',
+    PL.activityRateAt(kstAt(1)) === 0.1 && PL.activityRateAt(kstAt(4) + 59 * MIN) === 0.1
+    && PL.activityRateAt(kstAt(0) + 59 * MIN) === 1 && PL.activityRateAt(kstAt(5)) === 1 && PL.activityRateAt(kstAt(13)) === 1)
   check('② 곡선의 역 — 몫 0.30 → 30분 · 0.65 → 2시간 · 0.92 → 6시간(구간 안 선형)',
     Math.abs(PL.lagOfShare(0.30) - 30 * MIN) < 1 && Math.abs(PL.lagOfShare(0.65) - 2 * HOUR) < 1 && Math.abs(PL.lagOfShare(0.92) - 6 * HOUR) < 1)
   check('② 🔴 다음 자리의 가장 이른 시각 = max(그 자리 목표 시각, 직전 Persona 댓글 + 최소 간격 5분)',

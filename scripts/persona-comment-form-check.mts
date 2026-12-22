@@ -12,7 +12,6 @@
  * ⑥ 꼴이 저장 레코드(`toCandidateRecord`)와 생성 경로 로그에 들어가지 않는다
  * 🔴 네트워크 0 · provider 0 · DB 0. 실제 함수를 돌려 값을 본다. 🔴 fixture 문장은 전부 지어낸 것이다.
  */
-import { presenceParamsOf } from '../src/lib/persona-presence'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -178,7 +177,7 @@ console.log('\n④ 역할 몫 — 대화 계획 10,000편 · planner 순서')
   }
   const persona: PlannerPersona = {
     code: 'P01', status: 'active', realMember: { accountCount: 0, providerId: null }, seedComplete: true,
-    forbiddenReactionRoles: [], recentFailures: 0, presence: presenceParamsOf(null, 'fixture'), recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
+    forbiddenReactionRoles: [], recentComments: 0, recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
     life: { noGoTopics: [], noGoExpressions: [] },
   }
   const firstRole = (recentRoleCounts: Record<string, number>, roles: readonly string[] = COMMENT_REACTION_ROLES): string | undefined =>

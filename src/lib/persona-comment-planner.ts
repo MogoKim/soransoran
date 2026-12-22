@@ -28,8 +28,6 @@ import { COMMENT_REACTION_ROLES, isReactionType, REAL_REACTION_SHARE } from './p
 import type { CapBlockCode } from './persona-cap'
 import { roleRoundVerdict, type RoleHistory } from './persona-reserve'
 import { judgeRealMember, type RealMemberProbe } from './real-member-gate'
-import { presenceOf, presenceRankKey, type PresenceParams } from './persona-presence'
-import { kstHourOf, unitOf } from './persona-thread-plan'
 import {
   judgeTargetPost, type TargetPostFacts,
 } from './persona-target-rules'
@@ -130,11 +128,8 @@ export type PlannerPersona = {
   seedComplete: boolean
   /** 이 Persona 가 맡지 않는 반응 역할 */
   forbiddenReactionRoles: readonly string[]
-  /**
-   * 🔴 **방금 탈락한 시도 수**(`failedAttemptCounts` · 첫 댓글 기억) — 이번 회차 배정과 같이 「차례를 쓴 것」으로 센다.
-   *    탈락한 사람이 다음 글의 1번으로 다시 서지 않게 한다(격리가 아니라 순서 · 뒤로 갈 뿐 빠지지 않는다).
-   */
-  recentFailures: number
+  /** 최근 창에서 이 Persona 가 단 댓글 수 */
+  recentComments: number
   /**
    * 🔴 **이 사람의 최근 역할 이력 — 필수다** (2026-10-01 · C9 보정). 판정은 `roleRoundVerdict` 하나.
    *    `null` = 읽지 못했다 → 이번 회차에서 이 사람을 뺀다(fail-closed). 이력 0 은 `{ roleCounts: {}, unresolvedRoleEvents: 0 }`.
@@ -142,10 +137,11 @@ export type PlannerPersona = {
    */
   recentRoles: RoleHistory | null
   /**
-   * 🔴 **존재 곡선 변수**(`presenceParamsOf` · 카드 identity · 코드) — 첫 댓글 후보 순서를 회차 시각의 존재로 세운다.
-   *    거르지 않는다 — 새벽의 대부분 사람도 드물게 앞에 선다(`persona-presence`).
+   * 🔴 **지금(KST)이 이 사람의 카드 활동 시간 안인가** (2026-12-17 · 리듬 3판 S4) — 추가 댓글 새 사람 자리의 `activeNow` 와 같은 판독
+   *    (`inActiveHoursKst` · 카드가 없거나 깨졌으면 true). 첫 댓글 후보를 고를 때 **순서만** 바꾼다 — 활동 시간인 사람을 먼저 보고,
+   *    없거나 모자라면 지금 순서대로 채운다(거르지 않는다). 생략은 사실 없음이라 true 와 같다.
    */
-  presence: PresenceParams
+  activeNow?: boolean
   /**
    * 🔴 생활사 판정 입력. `judgeLifeHistory` 가 이것으로 판단한다.
    *
@@ -476,14 +472,13 @@ export function planCommentDistribution(input: PlanInput): PlanResult {
     const orderedRoles = [...roles].sort(
       (a, b) => debt(a) - debt(b) || shareOf(b) - shareOf(a) || a.localeCompare(b),
     )
-    // 🔴 이번 회차에 차례를 적게 쓴 사람(배정 + 방금 탈락) → 존재 곡선 정렬 키(`presenceRankKey` · 회차 시각의 p · 글 × 사람 씨앗) 순.
-    //    존재는 순서일 뿐이다 — 아무도 빼지 않는다(후보 수가 줄지 않는다)
-    const turns = (p: PlannerPersona): number => (assigned.get(p.code) ?? 0) + p.recentFailures
-    const keyOf = new Map(input.personas.map((p) => [p.code,
-      presenceRankKey(unitOf('first-persona', post.id, p.code), presenceOf(p.presence, kstHourOf(input.nowMs)))]))
+    // 🔴 지금 활동 시간인 사람 → 이번 회차에 적게 말한 사람 → 최근 창에서 적게 말한 사람 순.
+    //    활동 시간은 순서일 뿐이다 — 밖의 사람도 뒤에서 그대로 고른다(후보 수가 줄지 않는다)
+    const asleep = (p: PlannerPersona): number => (p.activeNow === false ? 1 : 0)
     const candidates = [...input.personas].sort(
-      (a, b) => turns(a) - turns(b)
-        || keyOf.get(a.code)! - keyOf.get(b.code)!
+      (a, b) => asleep(a) - asleep(b)
+        || (assigned.get(a.code) ?? 0) - (assigned.get(b.code) ?? 0)
+        || a.recentComments - b.recentComments
         || comparePersonaCodes(a.code, b.code),
     )
     const blocks: PlanBlock[] = []

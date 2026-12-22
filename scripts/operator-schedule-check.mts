@@ -247,42 +247,24 @@ console.log('\n③ 댓글러 고르기 — O4 · O5 · 글쓴이 아님 · 서�
   const author = { personaId: 'id-A', code: 'P01', pvCode: 'PV01', userId: 'u-A', nickname: '글쓴이' }
   const script = baseInput().script
   const pool = ['P09', 'P13', 'P14', 'P15', 'P16'].map((c) => cand(c))
-  // 줄마다 예정 시각(KST 14:10 · 14:40 · 15:20) — 줄의 시각으로 존재를 잰다
-  const T = ['14:10', '14:40', '15:20'].map((hm) => new Date(`2026-12-05T${hm}:00+09:00`))
-  const r = S.pickCommenters(pool, script, author, 'seed', T)
+  const r = S.pickCommenters(pool, script, author, 'seed')
   expect('글쓴이 답글 줄 = 글쓴이', r.ok && r.lines[1]!.personaId, 'id-A')
   expect('🔴 나머지 줄은 서로 다른 사람', r.ok && new Set([r.lines[0]!.personaId, r.lines[2]!.personaId]).size, 2)
   expect('댓글러는 글 명단과 무관(명단 밖도 고른다)', r.ok && r.lines.filter((l) => !l.byAuthor).every((l) => !AUTHOR_ROSTER.includes(l.code)), true)
   expect('줄 번호 · 글쓴이 표시가 대본과 같다', r.ok && r.lines.map((l) => [l.line, l.byAuthor]), [[0, false], [1, true], [2, false]])
-  const withAuthor = S.pickCommenters([cand('P01', { personaId: 'id-A', userId: 'u-A' }), cand('P13')], [script[0]!, script[2]!], author, 'seed', T)
+  const withAuthor = S.pickCommenters([cand('P01', { personaId: 'id-A', userId: 'u-A' }), cand('P13')], [script[0]!, script[2]!], author, 'seed')
   expect('🔴 글쓴이는 댓글러가 되지 않는다 → 모자람', withAuthor.ok ? null : [withAuthor.needed, withAuthor.available, withAuthor.reasons.map((x) => x.code)], [2, 1, ['IS_AUTHOR', 'TOO_FEW']])
-  const bad = S.pickCommenters([cand('P13', { status: 'retired' }), cand('P14', { pendingReports: 2 }), cand('P15', { accountCount: 1 }), cand('P16')], [script[0]!], author, 'seed', T)
+  const bad = S.pickCommenters([cand('P13', { status: 'retired' }), cand('P14', { pendingReports: 2 }), cand('P15', { accountCount: 1 }), cand('P16')], [script[0]!], author, 'seed')
   expect('🔴 O4 — 활동 중 아님 · 신고 대기 · 실회원은 빠진다', bad.ok && bad.lines[0]!.code, 'P16')
-  const blocked = S.pickCommenters([cand('P13'), cand('P14')], [script[0]!, script[2]!], author, 'seed', T, new Set(['u-P13']))
+  const blocked = S.pickCommenters([cand('P13'), cand('P14')], [script[0]!, script[2]!], author, 'seed', new Set(['u-P13']))
   expect('🔴 O5 — 글쓴이가 차단한 사람은 빠진다', blocked.ok ? null : blocked.reasons.map((x) => [x.code, x.count]), [['BLOCKED_BY_AUTHOR', 1], ['TOO_FEW', 1]])
-  const onlyAuthorLines = S.pickCommenters([], [script[0]!, { body: '글쓴이 답', replyTo: 0, byAuthor: true }], author, 'seed', T)
+  const onlyAuthorLines = S.pickCommenters([], [script[0]!, { body: '글쓴이 답', replyTo: 0, byAuthor: true }], author, 'seed')
   expect('필요한 사람 수 = 글쓴이 줄 뺀 줄 수', onlyAuthorLines.ok ? null : [onlyAuthorLines.needed, onlyAuthorLines.available], [1, 0])
   expect('🔴 O7 — 댓글러도 그 Persona 의 PV 행(코드 P13 → PV13)', r.ok && r.lines.map((l) => l.pvCode === `PV${l.code.slice(1)}`), [true, true, true])
-  const spreadC = new Set(Array.from({ length: 30 }, (_, i) => { const x = S.pickCommenters(pool, [script[0]!], author, `c-${i}`, T); return x.ok ? x.lines[0]!.code : '' }))
+  const spreadC = new Set(Array.from({ length: 30 }, (_, i) => { const x = S.pickCommenters(pool, [script[0]!], author, `c-${i}`); return x.ok ? x.lines[0]!.code : '' }))
   expect('씨앗을 바꾸면 다른 댓글러도 나온다', spreadC.size > 2, true)
-  const same = [S.pickCommenters(pool, script, author, 'k', T), S.pickCommenters([...pool].reverse(), script, author, 'k', T)]
+  const same = [S.pickCommenters(pool, script, author, 'k'), S.pickCommenters([...pool].reverse(), script, author, 'k')]
   expect('🔴 S1 — 같은 씨앗이면 후보 순서와 무관하게 같은 사람들', same.map((x) => x.ok && x.lines.map((l) => l.code).join()).every((x, _, a) => x === a[0]), true)
-  // 🔴 존재 곡선(🟣 P-10) — 자동 댓글과 같은 정렬 키 · 줄의 KST 시 · 거르지 않는다
-  const home = cand('P20', { identity: { workStatus: '전업' } })
-  const office = cand('P21', { identity: { workStatus: '직장인' } })
-  const at = (hm: string): Date => new Date(`2026-12-05T${hm}:00+09:00`)
-  const shareOf = (hm: string): number => Array.from({ length: 300 }, (_, i) => S.pickCommenters([office, home], [script[0]!], author, `p-${i}`, [at(hm)]))
-    .filter((x) => x.ok && x.lines[0]!.code === 'P20').length / 300
-  const ten = shareOf('10:10')
-  expect(`🔴 10시 줄 — 전업(p 0.85)이 직장인(p 0.15)보다 자주 선다(300 씨앗 중 75~95% · 실제 ${(ten * 100).toFixed(1)}%)`, ten >= 0.75 && ten <= 0.95, true)
-  const noon = shareOf('12:10')
-  expect(`🔴 줄 시각이 바뀌면 몫이 바뀐다 — 12시(직장인 점심 0.60 · 전업 0.70) 35~65% · 실제 ${(noon * 100).toFixed(1)}%`, noon >= 0.35 && noon <= 0.65, true)
-  const dawn = S.pickCommenters([office, home], [script[0]!, script[2]!], author, 'dawn', [at('03:10'), at('03:40')])
-  expect('🔴 새벽 줄이어도 아무도 거르지 않는다(두 줄 · 두 사람)', dawn.ok && dawn.lines.map((l) => l.code).sort().join(), 'P20,P21')
-  const utc = new Date('2026-12-05T10:10:00Z') // = 19:10 KST
-  const kstShare = Array.from({ length: 300 }, (_, i) => S.pickCommenters([office, home], [script[0]!], author, `p-${i}`, [utc]))
-    .filter((x) => x.ok && x.lines[0]!.code === 'P20').length / 300
-  expect(`🔴 시각은 KST 로 본다 — 10:10Z(= 19:10 KST · 직장인 0.45 · 전업 0.45) 는 10시 KST 몫과 다르다(실제 ${(kstShare * 100).toFixed(1)}%)`, kstShare < 0.7, true)
 }
 
 // ─────────────────────────────────────────────────────────
@@ -405,13 +387,12 @@ console.log('\n⑧ 소스 계약 — 실제 저장소 파일')
   const imports = [...raw.matchAll(/^import\s[^'"]*from\s+'([^']+)'/gm)].map((m) => m[1]).sort()
   expect('🔴 import 목록이 정해진 것뿐(D100 은 글 명단 · 첫 댓글 지연 · 자리 시각 · DB 0)', imports, [
     './board-registry', './collect-sources', './comment-policy', './content-guard', './operator-persona-voice', './operator-writer',
-    './persona-cohort', './persona-comment-auto-lane', './persona-presence', './persona-thread-plan', './post-guard-check', './post-html', './post-policy',
+    './persona-cohort', './persona-comment-auto-lane', './persona-thread-plan', './post-guard-check', './post-html', './post-policy',
     './real-member-gate', 'node:crypto',
   ])
   const persona = [...raw.matchAll(/^import\s+\{([^}]*)\}\s+from\s+'\.\/(persona-[^']+)'/gm)].map((m) => `${m[2]}:${m[1]!.trim()}`).sort()
-  expect('🔴 D100 에서 가져오는 이름 = AUTHOR_ROSTER · firstCommentDelayMs · 존재 곡선(자동 댓글과 같은 키) · 자리 시각', persona,
-    ['persona-cohort:AUTHOR_ROSTER', 'persona-comment-auto-lane:firstCommentDelayMs', 'persona-presence:presenceOf, presenceParamsOf, presenceRankKey',
-      'persona-thread-plan:kstHourOf, slotDueAtMs, slotTimesOf'])
+  expect('🔴 D100 에서 가져오는 이름 = AUTHOR_ROSTER · firstCommentDelayMs · slotDueAtMs · slotTimesOf', persona,
+    ['persona-cohort:AUTHOR_ROSTER', 'persona-comment-auto-lane:firstCommentDelayMs', 'persona-thread-plan:slotDueAtMs, slotTimesOf'])
   expect('Math.random · Date.now · new Date() 없음(시계 · 난수 0 — S1)', /Math\.random|Date\.now|new Date\(\)/.test(raw.replace(/\/\*[\s\S]*?\*\//g, '')), false)
   const plan = readFileSync(join(ROOT, 'src/lib/persona-thread-plan.ts'), 'utf8')
   expect('slotTimesOf · slotDueAtMs 는 export 만 — 정본에 한 번 정의',
