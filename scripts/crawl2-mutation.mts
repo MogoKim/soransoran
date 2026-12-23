@@ -39,7 +39,7 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   { name: '고르기 — 댓글 0 도 후보', edits: [{ file: F.table, find: '!(r.commentCount >= 1)', replace: '!(r.commentCount >= 0)' }] },
   { name: '고르기 — 댓글 못 읽음(null)을 후보로', edits: [{ file: F.table, find: 'if (r.commentCount === null || !(r.commentCount >= 1)', replace: 'if (r.commentCount !== null && !(r.commentCount >= 1)' }] },
   { name: '고르기 — 순서 점을 구간 가운데가 아니라 어린 끝으로', edits: [{ file: F.table, find: '  return listRowSpanOf(r, listedAtMs)!.orderMs', replace: '  return listRowSpanOf(r, listedAtMs)!.youngestMs' }] },
-  { name: '고르기 — 점수 순으로', edits: [{ file: F.supply, find: '  const ordered = sortBySourceRank(rows, (r) => ({ latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId }))', replace: '  const ordered = [...rows].sort((a, b) => b.score - a.score)' }] },
+  { name: '고르기 — 목록에 온 순서 그대로(게시 최신순을 안 봄)', edits: [{ file: F.supply, find: '  const ordered = sortBySourceRank(rows, (r) => ({ latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId }))', replace: '  const ordered = [...rows]' }] },
   { name: '고르기 — 게시 시각을 보지 않는다(글 번호만)', edits: [{ file: F.supply, find: 'latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId', replace: 'latestAtMs: null, tieBreak: r.sourceArticleId' }] },
   { name: '고르기 — 수집기가 본문을 역순으로 연다', edits: [{ file: F.collector, find: 'for (const [idx, id] of plan.picked.entries())', replace: 'for (const [idx, id] of [...plan.picked].reverse().entries())' }] },
   { name: '고르기 — 수집기가 못 읽은 댓글 수를 그대로 넘긴다(0 으로 읽힘)', edits: [{ file: F.collector, find: 'commentCount: r.sourceCommentCountRead ? r.sourceCommentCount : null,', replace: 'commentCount: r.sourceCommentCount,' }] },
