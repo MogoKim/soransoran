@@ -26,7 +26,7 @@ const check = (label: string, ok: boolean): void => {
 const ok = (o: Partial<ThinRow> = {}): ThinRow => ({
   sourceArticleId: '4234470', sourceSite: '82cook',
   url: 'https://www.82cook.com/entiz/read.php?bn=15&num=4234470',
-  title: '당근에서 집안일 도와주실 분', commentCount: 10, score: 0,
+  title: '당근에서 집안일 도와주실 분', commentCount: 10,
   bodyLength: 816, bodyHead: '가'.repeat(300),
   axis: SOURCE_AXIS, safetyVerdict: 'pass', safetyReasons: '',
   reason: '', runId: '20260907-113234', fetchedAt: '2026-09-07T02:32:34.000Z', ...o,
@@ -99,7 +99,8 @@ console.log('\n③ 없는 값은 안전한 기본값으로')
     const e = toDetailRecord({})
     return e.access === 'failed' && e.bodyLength === 0 && e.title === ''
   })())
-  check('숫자가 아닌 값은 0 으로', toDetailRecord({ score: NaN }).score === 0)
+  check('숫자가 아닌 값은 0 으로', toDetailRecord({ commentCount: NaN }).commentCount === 0)
+  check('🔴 늘 0 이던 점수 칸은 detail · raw-detail 계약에 없다(2026-12-23)', !('score' in toDetailRecord(ok())) && !('score' in toRawDetailRecord(ok())))
   check('유지 필드가 그대로 온다', (() => {
     const t = ok()
     const x = toDetailRecord(t)
@@ -190,7 +191,7 @@ console.log('\n⑥ 🔴 상수를 건드리지 않았다')
   const LISTED = '2026-09-16T12:33:31.020Z'
   const withTimes: ThinRow = {
     sourceArticleId: '1', sourceSite: 'navercafe:remonterrace', url: 'https://x/1',
-    title: '제목', commentCount: 0, score: 0, bodyLength: 120, bodyHead: '본문',
+    title: '제목', commentCount: 0, bodyLength: 120, bodyHead: '본문',
     axis: SOURCE_AXIS, safetyVerdict: 'pass', safetyReasons: '', reason: 'r',
     runId: 'run', fetchedAt: LISTED,
     sourcePostedAt: POSTED, sourceListedAt: LISTED, sourceCapturedAt: LISTED,

@@ -27,7 +27,7 @@ import { HANJA_LANGUAGE_FIT } from './cjk-ideograph'
  */
 export const THIN_COLUMNS: readonly string[] = [
   'sourceArticleId', 'sourceSite', 'url', 'title',
-  'commentCount', 'score', 'bodyLength', 'bodyHead',
+  'commentCount', 'bodyLength', 'bodyHead',
   'axis', 'safetyVerdict', 'safetyReasons', 'reason',
   'runId', 'fetchedAt',
   /**
@@ -216,7 +216,6 @@ export type ThinRow = {
   url: string
   title: string
   commentCount: number
-  score: number
   bodyLength: number
   bodyHead: string
   axis: string
@@ -236,7 +235,7 @@ export type ThinRow = {
  * 그 숫자만으로는 원문을 복원할 수 없다.
  */
 export function toThinRow(input: {
-  id: string; url: string; title: string; commentCount: number; score: number
+  id: string; url: string; title: string; commentCount: number
   /** 🔴 마스킹까지 끝난 본문. 여기서 자른다 */
   maskedBody: string
   bodyHeadChars: number
@@ -267,7 +266,6 @@ export function toThinRow(input: {
     url: input.url,
     title: input.title,
     commentCount: input.commentCount,
-    score: input.score,
     // 🔴 자르기 전 길이 — 자른 뒤 길이를 쓰면 전부 300 으로 보여 쓸모가 없다
     bodyLength: input.maskedBody.length,
     bodyHead: input.maskedBody.slice(0, input.bodyHeadChars),

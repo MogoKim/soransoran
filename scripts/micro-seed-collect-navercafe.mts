@@ -27,7 +27,8 @@
  *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 이 바퀴 공개 자리 × k 가운데 이 카페 몫 · 고를 수 있는 글 · 하루 상한).
  * 🔴 **고르는 한 줄(2026-12-12 A)**: 목록은 로그인 없는 창(`navercafe-list:<cafe>` 장부 · 50줄 쪽 · 후보 창이 덮일 때까지) →
  *    회원 확인 → 댓글 ≥1 · 쓴 지 N 안인 글을 게시 최신순으로 골라 그 순서로 본문을 연다(계정 창 · `pickCandidateOf`).
- *    목록 단계는 `lib/navercafe-list-lane.mts`.
+ *    목록 단계는 `lib/navercafe-list-lane.mts`. 고른 **뒤** 화제 레인 그림자(`SORAN_HOT_LANE` · 기본 shadow · `lib/hot-lane-pick.ts`)가
+ *    「화제 자리라면 골랐을 글」 을 `hot-lane-shadow-<KST 날짜>.jsonl` 에 한 줄 남긴다 — 고른 글 · 요청 수 · 회차 기록은 그대로다.
  *    바퀴 시각은 `cycle-schedule.ts` 가 정하고, 원천을 차례로 부르는 것은 `micro-seed-navercafe-run.mts` 다.
  *
  * ⚠️ **브라우저는 `--live` 일 때만 뜬다.**
@@ -51,7 +52,7 @@
  *          배포 전 호스트에서 목록 화면(size=50 · 시각 라벨 · 조회 칸 · 고정 글)을 확인하는 자리다
  */
 import {
-  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
+  appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
 } from 'node:fs'
 
 import { classifyDetail } from './lib/micro-seed-detail-classify.mjs'
@@ -108,7 +109,7 @@ import {
   type CapturedComment, type VoiceEvidenceRow,
 } from './lib/voice-evidence-capture.mjs'
 import { planAutoFetch, AUTO_SKIP_LIST_FLAGS } from './lib/micro-seed-supply.mjs'
-import { selectionScore, type QualityAssessment } from './lib/micro-seed-quality.mjs'
+import { hotLaneModeOf, hotLaneShadowFileName, hotLaneShadowLine } from './lib/hot-lane-pick'
 import { articleIdHashOf } from '../src/lib/source-slot-release'
 import { loadEnvLocal, kstString } from './lib/micro-seed-time.mjs'
 import {
@@ -709,7 +710,6 @@ async function main() {
     const plan = planAutoFetch(
       pool.map((r) => ({
         sourceArticleId: r.sourceArticleId,
-        score: selectionScore({ stage: r.qualitySignals.stage, flags: r.qualityFlags, signals: r.qualitySignals } as QualityAssessment),
         flags: r.qualityFlags,
         // 🔴 게시 최신이 먼저 — 날짜만 알면 구간 가운데(`postedSpanOf`)
         postedOrderAt: new Date(orderAt.get(r.sourceArticleId)!).toISOString(),
@@ -731,6 +731,26 @@ async function main() {
         const ageH = (listedAtMs - orderAt.get(id)!) / 3_600_000
         return `${id} 댓글 ${r.sourceCommentCount}/${ageH.toFixed(1)}h`
       }).join(' · ')}${plan.picked.length > 8 ? ' …' : ''}`)
+    }
+
+    /**
+     * 🔴 **화제 레인 그림자**(2026-12-23 · 설계 3판 PR-A) — 위 고르기가 끝난 **뒤** 「화제 자리라면 골랐을 글」 을 한 줄 남긴다.
+     *    `plan` 은 읽기만 한다 — 고른 글 · 요청 수 · 회차 기록이 그대로다(`hot-lane-pick-check` 동등성 500벌).
+     *    이미 연 글 · 자동 제외 플래그는 지금 고르기가 뺀 그대로 뺀다. 출처 열쇠는 내부 키(`CAFE_ID`) — 제목 · 본문 조각은 싣지 않는다.
+     *    🔴 쓰기 실패는 수집을 멈추지 않는다(stderr 한 줄).
+     */
+    if (hotLaneModeOf(process.env) === 'shadow') {
+      try {
+        const blocked = new Set(plan.skipped.filter((x) => x.reason !== 'OVER_MAX').map((x) => x.sourceArticleId))
+        const line = hotLaneShadowLine({
+          sourceKey: CAFE_ID, rows: pool.filter((r) => !blocked.has(r.sourceArticleId)),
+          listedAtMs, R: q.quota, picked: plan.picked, mode: 'shadow',
+        })
+        mkdirSync(DATA_DIR, { recursive: true })
+        appendFileSync(join(DATA_DIR, hotLaneShadowFileName(listedAtMs)), `${JSON.stringify(line)}\n`)
+      } catch (e) {
+        console.error(`  ⚠️ 화제 그림자 기록 실패(수집은 계속) — ${e instanceof Error ? e.message : String(e)}`)
+      }
     }
 
     // ── ③ 상세 ──
