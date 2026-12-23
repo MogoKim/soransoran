@@ -94,7 +94,7 @@ export function thinRowFromCollected(input: {
   const c = input.collected
   return toThinRow({
     id: S(c.sourceArticleId), url: S(c.sourceUrl), title: S(c.originalTitle),
-    commentCount: Number(c.sourceCommentCount ?? 0),
+    commentCount: Number(c.sourceCommentCount ?? 0), score: 0,
     maskedBody: input.maskedBody, bodyHeadChars: input.bodyHeadChars, imageCount: input.imageCount,
     axis: input.axis, safetyVerdict: input.safetyVerdict, safetyReasons: input.safetyReasons,
     reason: input.reason, runId: input.runId, fetchedAt: input.fetchedAt,

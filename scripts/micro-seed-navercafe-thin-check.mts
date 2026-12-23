@@ -90,7 +90,7 @@ check('🔴 hardExclude 는 축과 무관하게 남기지 않는다', (() => {
 // ── ④ 저장 계약 — 🔴 전문이 나가지 않는다 ──
 const mkRow = (body: string): Record<string, unknown> => toThinRow({
   id: '447520', url: 'https://cafe.naver.com/x/447520', title: '제목',
-  commentCount: 7, maskedBody: body, bodyHeadChars: CAFE_BODY_HEAD_CHARS,
+  commentCount: 7, score: 0, maskedBody: body, bodyHeadChars: CAFE_BODY_HEAD_CHARS,
   axis: 'seedOriginality', safetyVerdict: 'pass', safetyReasons: [],
   reason: '', runId: 'R', fetchedAt: '2026-09-07T00:00:00.000Z',
   sourceSite: 'navercafe:remonterrace',
@@ -100,7 +100,7 @@ check('🔴 sourceSite 가 navercafe 로 남는다 — 82cook 으로 둔갑하�
   mkRow('가').sourceSite === 'navercafe:remonterrace')
 check('🔴 기본값은 82cook 이다 — 기존 호출부가 바뀌지 않는다', (() => {
   const r = toThinRow({
-    id: '1', url: '', title: 't', commentCount: 0, maskedBody: '가',
+    id: '1', url: '', title: 't', commentCount: 0, score: 0, maskedBody: '가',
     bodyHeadChars: 300, axis: 'a', safetyVerdict: 'pass', safetyReasons: [],
     reason: '', runId: 'R', fetchedAt: '',
   })
@@ -211,7 +211,7 @@ for (const [cafe, site] of [['remonterrace', R], ['wgang', W]] as const) {
     planCafeThin({ rows: [row({ sourceSite: site })], seen: NONE }).targets.length === 1)
   check(`🟢 [${cafe}] 얇은 행의 sourceSite 가 그대로 남는다`, (() => {
     const r = toThinRow({
-      id: '1', url: '', title: 't', commentCount: 0, maskedBody: '가',
+      id: '1', url: '', title: 't', commentCount: 0, score: 0, maskedBody: '가',
       bodyHeadChars: CAFE_BODY_HEAD_CHARS, axis: 'seedOriginality', safetyVerdict: 'pass',
       safetyReasons: [], reason: '', runId: 'R', fetchedAt: '', sourceSite: site,
     })
@@ -381,7 +381,7 @@ console.log('\n⑩ 🔴 후보 수를 고유 원천 수로 오해하지 않는�
 
   // ── ④ 실제 행: toThinRow 가 세 칸을 싣고, 저장 관문을 통과한다 ──
   const thin = toThinRow({
-    id: '1', url: 'https://x/1', title: '제목', commentCount: 0,
+    id: '1', url: 'https://x/1', title: '제목', commentCount: 0, score: 0,
     maskedBody: '본문', bodyHeadChars: CAFE_BODY_HEAD_CHARS,
     axis: 'sourceCandidate', safetyVerdict: 'pass', safetyReasons: [],
     reason: 'r', runId: 'run', fetchedAt: LISTED,
@@ -396,7 +396,7 @@ console.log('\n⑩ 🔴 후보 수를 고유 원천 수로 오해하지 않는�
 
   // ── ⑤ 🔴 times 를 안 주면 세 칸이 빈 문자열이다 — 82cook 이 그 경우다 ──
   const noTimes = toThinRow({
-    id: '2', url: 'u', title: 't', commentCount: 0,
+    id: '2', url: 'u', title: 't', commentCount: 0, score: 0,
     maskedBody: 'b', bodyHeadChars: CAFE_BODY_HEAD_CHARS,
     axis: 'sourceCandidate', safetyVerdict: 'pass', safetyReasons: [],
     reason: 'r', runId: 'run', fetchedAt: LISTED,

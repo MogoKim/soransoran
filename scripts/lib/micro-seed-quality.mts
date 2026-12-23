@@ -32,6 +32,8 @@ import { findCjkIdeograph } from '../../src/lib/cjk-ideograph'
 // 근거는 실측이지만 표본이 목록 25건 · 상세 4건뿐이다.
 // **후보 50건이 누적되면 재조정한다.** 지금 이 값을 정본으로 굳히지 않는다.
 
+/** 댓글이 이만큼 달렸으면 사람들이 반응한 글이다. 실측 상위 24% 지점 */
+export const HIGH_ENGAGEMENT_MIN = 5
 /** 이미지에 기댄 글의 텍스트 잔량 — 본문이 거의 없고 줄도 없다 */
 export const IMAGE_LIKELY_BODY_MAX = 50
 export const IMAGE_LIKELY_LINE_MAX = 2
@@ -41,6 +43,7 @@ export type QualityFlag =
   | 'hanjaLanguageFit'
   // 목록 단계 — 본문 없이 판정한다
   | 'lowEngagement'
+  | 'highEngagement'
   | 'clickbaitTitle'
   | 'titleTruncated'
   | 'targetLikely'
@@ -57,7 +60,7 @@ export type QualityFlag =
  * 🔴 `medicalOrAdLikely` 는 여기 없다. 제목에서도 드러나기 때문이다 —
  *    `눈썹거상은 얼마정도 할까요?` 는 제목만으로 충분하다. **있는 텍스트만 보는 것**은 억지 계산이 아니다.
  * 🔴 인용 · 미디어(`quotedOrMediaLikely`) · 링크 과다(`linkHeavyBody`) 플래그는 지웠다(2026-12-06 · REDESIGN-1206 §3-D) —
- *    계산만 하고 어느 판정 · 순서에도 쓰이지 않았다. 같은 이유로 선별 점수와 반응 많음 플래그도 지웠다(2026-12-23).
+ *    계산만 하고 어느 판정 · 순서에도 쓰이지 않았다(`planAutoFetch` 는 점수를 순서·관문에 쓰지 않는다).
  *    상업 유도 낱말은 남긴다 — `medicalOrAdLikely` 로 수집 보류 · 82쿡 건너뛰기에 쓰인다.
  */
 export const DETAIL_ONLY_FLAGS: readonly QualityFlag[] = [
@@ -149,7 +152,7 @@ const PRACTICAL_CONCERN =
 // 본문 위험 신호 (Q-1 보강)
 //
 // 🔴 이 둘도 **거부하지 않는다.** 4232047 이 계기다 —
-//    제목만으로는 깨끗해 보여 옛 선별 점수 75 로 상위권이었는데,
+//    제목만으로는 깨끗해 보여 score 75 로 상위권이었는데,
 //    본문 첫 줄이 "장영란이 눈썹거상했다면서요" 였고 피부과와 가격 문의가 이어졌다.
 //    사람이 본문을 읽어야만 걸러졌다. 그 판단을 플래그로 앞당긴다.
 // ─────────────────────────────────────────────────────────
@@ -255,6 +258,7 @@ export function assessCandidate(input: QualityInput): QualityAssessment {
   //    ⚠️ 이 값은 **수집 시점의 스냅샷**이다. 최신 글일수록 0 에 가깝다.
   //       lowEngagement 를 거부 근거로 쓰면 아직 시간이 안 지난 글을 버린다.
   if (commentCount === 0) flags.push('lowEngagement')
+  if (commentCount >= HIGH_ENGAGEMENT_MIN) flags.push('highEngagement')
 
   // ── 본문 (상세 단계에서만) ──────────────────────────
   const bodyLength = body.length
@@ -283,3 +287,27 @@ export function assessCandidate(input: QualityInput): QualityAssessment {
   }
 }
 
+// ─────────────────────────────────────────────────────────
+// 정렬 — 창업자가 먼저 볼 것을 위로
+// ─────────────────────────────────────────────────────────
+
+/**
+ * 선별 점수. 🔴 **순서를 정할 뿐 거부하지 않는다.** 점수가 낮아도 목록에 남는다.
+ *
+ * 실측 근거: 이 정렬로 25건을 세우면 창업자가 실제로 고른 3건이 전부 상위에 온다.
+ * 댓글수만으로 정렬하면 1순위가 `제주도관광 망하겠어요`(댓글 9) 인데,
+ * 그 글은 fetch 까지 하고 **발행하지 않았다** — 본문 62자에 URL 이 65% 였다.
+ */
+export function selectionScore(a: QualityAssessment): number {
+  let score = 0
+  if (a.flags.includes('targetLikely')) score += 40
+  if (a.flags.includes('personalExperienceLikely')) score += 15
+  if (a.flags.includes('practicalConcernLikely')) score += 15
+  if (a.flags.includes('highEngagement')) score += 20
+  else if (!a.flags.includes('lowEngagement')) score += 8
+
+  if (a.flags.includes('medicalOrAdLikely')) score -= 25
+  if (a.flags.includes('clickbaitTitle')) score -= 10
+  if (a.flags.includes('imageLikelyBody')) score -= 25
+  return score
+}

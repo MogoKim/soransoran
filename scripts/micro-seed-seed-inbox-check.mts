@@ -380,7 +380,9 @@ console.log('\n⑪ 추천 기준 — 🔴 Seed Inbox 는 triage 다 (2026-09-04 
     check(`   이유를 사람 말로 적는다 (${why})`, v.reason.includes(why))
   }
 
-  // 🔵 watch · 상위권 점수도 DETAIL 사유다 — 댓글이 이미 붙고 있다는 뜻이다(반응 많음 플래그는 2026-12-23 지웠다)
+  // 🔵 화제성 · watch 도 DETAIL 사유다 — 댓글이 이미 붙고 있다는 뜻이다
+  check('🔵 highEngagement → 상세 읽기',
+    verdict({ originalTitle: '중드 추천 부탁드려요~', qualityFlags: ['highEngagement'] }, 'infoSeed', { watch: false, total: 20 }).verdict === 'needsDetail')
   check('🔵 watch → 상세 읽기',
     verdict({ originalTitle: '중드 추천 부탁드려요~' }, 'infoSeed', { watch: true, total: 20 }).verdict === 'needsDetail')
   check(`🔵 상위권 점수(${HOT_SCORE}+) → 상세 읽기`,

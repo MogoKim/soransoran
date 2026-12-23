@@ -316,7 +316,7 @@ console.log('\n⑪ 이 필터가 하지 않는 것 — 🔴 발행·fetch·DB·S
     maskedBody: '본문 머리입니다. 사람들이 반응한 이야기예요.', bodyHeadChars: 300, axis: 'seedOriginality', safetyVerdict: 'pass',
     safetyReasons: codesIn, reason: 'ok', runId: '20261010-000000', fetchedAt: '2026-10-10T00:00:00.000Z',
   }
-  const cookThin = toThinRow({ ...base, id: 'rt-1', url: '', title: '제목입니다', commentCount: 3 })
+  const cookThin = toThinRow({ ...base, id: 'rt-1', url: '', title: '제목입니다', commentCount: 3, score: 0 })
   const cafeThin = thinRowFromCollected({
     ...base, collected: { sourceArticleId: 'rt-2', sourceSite: 'navercafe:wgang', sourceUrl: '', originalTitle: '제목입니다', sourceCommentCount: 3 },
   })

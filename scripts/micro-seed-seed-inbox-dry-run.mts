@@ -172,6 +172,7 @@ export function verdictOf(s: Pick<ScoredRow, 'row' | 'laneHint' | 'watch' | 'sco
 
   // ③ 화제 — 이미 댓글이 붙고 있다
   if (s.watch) why.push('watch — 다음 관측에서 더 붙을 글')
+  if (flags.includes('highEngagement')) why.push('화제성 높음')
   if (s.score.total >= HOT_SCORE) why.push(`상위권 점수 ${s.score.total.toFixed(0)}`)
 
   if (why.length > 0) return { verdict: 'needsDetail', reason: why.join(' · ') }
