@@ -337,7 +337,7 @@ console.log('\n⑤-b 🔴 (Lane B) 82cook **실제 artifact 형식** replay — 
   // 🔴 얇은 러너 조립 — 목록 줄의 세 시각을 `sourceTimesOf` 로 옮긴다(러너와 같은 호출)
   const thinOf = (row: Record<string, unknown>) => toThinRow({
     id: String(row.sourceArticleId), url: String(row.sourceUrl), title: String(row.originalTitle),
-    commentCount: Number(row.sourceCommentCount),
+    commentCount: Number(row.sourceCommentCount), score: 0,
     maskedBody: '합성 본문입니다. 우리 나이 이야기를 시험용으로 지어냈습니다. 다들 어떠세요? 충분히 길게 적어 둡니다.',
     bodyHeadChars: 300, axis: 'seedOriginality', safetyVerdict: 'pass', safetyReasons: [], reason: 'ok',
     runId: 'R82', fetchedAt: '2026-09-30T13:45:00.000Z', times: sourceTimesOf(row),

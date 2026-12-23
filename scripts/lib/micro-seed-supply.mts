@@ -64,7 +64,7 @@ export function cafeIdOf(sourceSite: string): string | null {
  *
  * 실측: `불안으로 정신과약 드셔본 분 계신가요`(4234890) ·
  *       `뇌MRI 사진에서 치매 및 어지럼증 같이 보일까요?`(4234897)
- *       → 목록 단계 플래그는 반응 많음 표시 하나뿐(그 플래그는 2026-12-23 지웠다). 자동 수집에 그대로 들어왔다.
+ *       → 목록 단계 플래그는 `highEngagement` 하나뿐. 자동 수집에 그대로 들어왔다.
  *
  * 🔴 **"목록에 있는 이름"과 "그 단계에서 실제로 붙는 플래그"는 다르다.**
  *    이름만 적어 두면 가드가 있는 것처럼 보이지만 아무것도 막지 않는다 —
@@ -88,17 +88,17 @@ export const AUTO_SKIP_LIST_FLAGS = ['hanjaLanguageFit'] as const
  *
  *    점수 하한으로 본문을 열기 **전에** 후보를 버리던 값이다(20).
  *    실측: remonterrace 후보 15 → 상세 4, wgang 후보 15 → 상세 2 —
- *    상한이 10 인데 점수 때문에 빈손으로 끝났다. 자동 상세 열기 순서는 실제 원문 게시 시각을 쓴다.
- *    품질은 본문을 읽은 뒤 safety·judge·draft 가 본다. 🔴 점수 칸의 계산 · 전달도 2026-12-23 지웠다 —
- *    순서 · 관문 어디에도 쓰이지 않는 값을 매 줄 계산해 넘기고 있었다.
+ *    상한이 10 인데 점수 때문에 빈손으로 끝났다. 점수는 관측값으로만 남기고,
+ *    자동 상세 열기 순서는 실제 원문 게시 시각을 쓴다. 품질은 본문을 읽은 뒤 safety·judge·draft 가 본다.
  */
 
 export type AutoFetchInput = {
   sourceArticleId: string
+  score: number
   flags: readonly string[]
   /**
    * 🔴 **게시 시각의 순서 점**(ISO · `pickCandidateOf`) — 정확한 시각이면 그 시각, 날짜만 알면 구간 가운데, 모르면 null/생략.
-   *    자동 상세 열기의 1순위다(최신이 먼저).
+   *    자동 상세 열기의 1순위다(최신이 먼저). 점수는 이 시각을 이기지 않는다.
    */
   postedOrderAt?: string | null
   /** 이미 Raw Vault 에 있는가 — 부르는 쪽이 실측해 넘긴다 */
