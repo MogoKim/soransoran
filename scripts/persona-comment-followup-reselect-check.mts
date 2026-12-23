@@ -32,6 +32,7 @@ const { createAttemptStore } = await import('./lib/persona-comment-attempt-store
 const { runFollowupGeneration } = (await import(process.env.FOLLOWUP_RUN_MODULE ?? './lib/persona-comment-followup-run.mjs')) as Run
 const F = await import('../src/lib/persona-comment-followup')
 const P = await import('../src/lib/persona-comment-attempt-policy')
+const { presenceParamsOf } = await import('../src/lib/persona-presence')
 type AttemptStore = import('./lib/persona-comment-attempt-store.mjs').AttemptStore
 type Run = typeof import('./lib/persona-comment-followup-run.mjs')
 type PipelineTarget = import('./lib/persona-comment-pipeline').PipelineTarget
@@ -61,7 +62,7 @@ const PERSONAS: Persona[] = [
 const factsOf = (ps: readonly Persona[]): import('../src/lib/persona-comment-followup').FollowupPersonaFacts[] =>
   ps.map((p) => ({
     code: p.code, personaId: p.id, active: true, realMember: p.realMember === true, profileComplete: true, voiceCapable: true,
-    followupsToday: 0, capBlocked: null, activeHours: null,
+    followupsToday: 0, capBlocked: null, presence: presenceParamsOf(null, p.code),
   }))
 type Slot = { postId: string; postPublishedAtMs: number }
 const slotsOf = (...ids: string[]): Slot[] => ids.map((postId) => ({ postId, postPublishedAtMs: PUB }))

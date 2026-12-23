@@ -127,14 +127,12 @@ const MUTATIONS: Mutation[] = [
   { name: '🔴 막힌 자리를 글쓴이가 대신 섬(글쓴이 답글 두세 번)', from: "(['post', 'reply'] as const)", to: "(['author', 'post', 'reply'] as const)" },
   { name: '🔴 H1 후보 이번 회차 사용 Persona 재선택', from: 'if (i.usedPersonaIds.has(p.personaId)) return []', to: '' },
   { name: '🔴 H1 예비 호출 무제한', from: 'return allowed * (1 + FOLLOWUP_SPARE_PER_SLOT)', to: 'return allowed * 100' },
-  // ── 활동 시간(2026-12-11 리듬 P4) — 새 사람 자리는 카드 activeHours 안인 사람만 · null 통과 · 글쓴이 자리 무시 ──
-  { name: '🔴 활동 시간 밖 사람도 새 사람 자리에 선다(필터 제거)', from: '    && c.activeNow !== false\n', to: '' },
-  { name: '🔴 판독이 끝 시를 포함([s,e])', from: 'return activeHours.some(([start, end]) => hour >= start && hour < end)', to: 'return activeHours.some(([start, end]) => hour >= start && hour <= end)' },
-  { name: '🔴 빈 pool 사유에서 「활동 시간」을 뺀다(A4)', from: '하루 상한·자격·활동 시간)', to: '하루 상한·자격)' },
-  { name: '🔴 activeHours null 을 배제(사실 부재를 fail-closed 로)', from: 'activeNow: p.activeHours === null || inActiveHoursKst', to: 'activeNow: p.activeHours !== null && inActiveHoursKst' },
-  { name: '🔴 활동 시간을 KST 대신 UTC 시로 잼', from: 'Math.floor((nowMs - kstDayStart(new Date(nowMs)).getTime()) / 3_600_000)', to: 'new Date(nowMs).getUTCHours()' },
-  { name: '🔴 활동 시간 끝 시각 포함([시작, 끝])', from: 'hour >= start && hour < end', to: 'hour >= start && hour <= end' },
-  { name: '🔴 글쓴이 답글 자리도 활동 시간을 묻는다', from: 'return a !== undefined && a.eligible && isCount(a.followupsToday)', to: 'return a !== undefined && a.eligible && a.activeNow !== false && isCount(a.followupsToday)' },
+  // ── 존재 곡선(2026-12-22) — 새 사람 자리는 회차 KST 시의 존재 p 로 줄을 세운다 · 거르지 않는다 · 글쓴이 자리 무시 ──
+  { name: '🔴 후보가 존재를 싣지 않는다(모두 p=1)', from: '      presence: presenceAtMs(p.presence, i.nowMs),', to: '      presence: 1,' },
+  { name: '🔴 존재를 KST 에 한 번 더 9시간 밀어 잰다(UTC 혼동)', from: '      presence: presenceAtMs(p.presence, i.nowMs),', to: '      presence: presenceAtMs(p.presence, i.nowMs + 9 * 3_600_000),' },
+  { name: '🔴 정렬 키가 존재를 무시(씨앗 순서만)', from: 'c.presence ?? 1)', to: '1)' },
+  { name: '🔴 존재가 낮은 사람을 거른다(새벽 「고를 사람 없음」)', from: '    && isCount(c.followupsToday) && c.followupsToday < perPersonaDailyMax)', to: '    && isCount(c.followupsToday) && c.followupsToday < perPersonaDailyMax && (c.presence ?? 1) >= 0.1)' },
+  { name: '🔴 글쓴이 답글 자리도 존재를 묻는다', from: 'return a !== undefined && a.eligible && isCount(a.followupsToday)', to: 'return a !== undefined && a.eligible && (a.presence ?? 1) >= 0.1 && isCount(a.followupsToday)' },
   // ── 한 후보의 실패가 글을 멈추지 않는다 ──
   { name: '🔴 ⑧ 미실행 꼬리표로 Persona 하루 격리 재도입', from: "new Set(['PERSONA_NOT_ACTIVE', 'PERSONA_REAL_MEMBER'])", to: "new Set(['BOOTSTRAP_CLAIM_INVALID', 'PERSONA_NOT_ACTIVE', 'PERSONA_REAL_MEMBER'])" },
   { name: '🔴 첫 자리가 막히면 글이 멈춤(다음 자리로 안 감)', from: '  for (const seat of i.go.seats) {', to: '  for (const seat of i.go.seats.slice(0, 1)) {' },

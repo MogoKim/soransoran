@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2026-12-22",
+  "slug": "leaving-child-alone-while-working",
+  "branch": "magazine/2026-12-22-leaving-child-alone-while-working",
+  "hubs": [
+    "parenting"
+  ],
+  "postIds": [
+    "cmxomrov10001xmgxvf865gvv"
+  ],
+  "questions": [
+    "학대다 아니다 의견 갈리네요"
+  ],
+  "commentIds": [
+    "cmxomwmom0002xmia8r396mom",
+    "cmxonq0el000ixm66v1e6hmoq",
+    "cmxoofvoy000jxmkqq9n2lgu8"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 692,
+    "outputTokens": 1228,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}

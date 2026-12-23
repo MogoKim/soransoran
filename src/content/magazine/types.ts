@@ -39,7 +39,7 @@ export type MagazineImage = {
   height: number
 }
 
-/** 본문 블록 6종. 본문은 HTML 문자열이 아니라 이 배열이다. */
+/** 본문 블록 8종. 본문은 HTML 문자열이 아니라 이 배열이다. */
 export type MagazineBlock =
   | { type: 'p'; text: string }
   | { type: 'h2'; text: string }
@@ -49,6 +49,11 @@ export type MagazineBlock =
   | { type: 'image'; image: MagazineImage }
   /** 본문 마지막에서 커뮤니티로 넘긴다. 내부 경로만 쓴다 */
   | { type: 'cta'; href: string; label: string; text?: string }
+  /**
+   * 「소란소란 대화에서」 — Persona 댓글 id 만 적는다. 본문은 렌더 때 DB 에서 읽는다.
+   * 글이 숨겨지거나 댓글이 지워지면 그 줄이 저절로 빠지게 하려고 본문을 원고에 복사하지 않는다.
+   */
+  | { type: 'quotes'; commentIds: string[] }
 
 /**
  * 공개 상태. 없으면 'PUBLISHED' 로 본다 — 기존 글을 고치지 않기 위해서다.
