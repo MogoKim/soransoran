@@ -14,6 +14,7 @@ import SignupFunnelCommentsEnd from '@/components/features/signup-funnel/SignupF
 import SignupFunnelMarker from '@/components/features/signup-funnel/SignupFunnelMarker'
 import SignupReturnHandler from '@/components/features/signup-funnel/SignupReturnHandler'
 import WriteCta from '@/components/features/WriteCta'
+import TrustStrip from '@/components/features/TrustStrip'
 import { getRequestSession } from '@/lib/request-session'
 import { isSignupFunnelTracking } from '@/lib/signup-funnel-tracking'
 import { SIGNUP_RETURN_ANCHORS } from '@/lib/signup-return'
@@ -76,6 +77,8 @@ function menuHrefFor(board: BoardMeta): string | undefined {
  * 🔴 라우트는 어떤 글을 그릴지(주소 규칙 · resolvePostRoute)만 정하고 화면은 여기 하나다.
  *    두 라우트에 화면을 따로 두면 한쪽만 고친 날부터 같은 글이 주소에 따라 다르게 보인다.
  * 🔴 board 는 글이 지금 사는 게시판이다(들어온 주소의 게시판이 아니다).
+ * 🔴 참여 동선(검색 성장 설계 §5) — 첫 줄 신뢰 띠(TrustStrip · 공개 글 수만) → 본문 → 댓글 → 바로 아래 작성 칸
+ *    (비회원은 남긴 뒤 「답이 오면 알려드릴까요?」) → 같은 고민 이야기(NextToRead · 허브 + 형제 3).
  */
 export default async function PostDetailScreen({ detail, board }: { detail: PostDetail; board: BoardMeta }) {
   const { post, threads } = detail
@@ -121,14 +124,18 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
                 첫 화면부터 뜬다(comment-compose-bar 의 SCROLL_START_GAP_PX 주석). */}
           <div {...{ [SCROLL_START_MARK]: '' }} aria-hidden />
 
-          <nav className="py-2">
-            <Link
-              href={board.href}
-              className={`inline-flex ${TOUCH_MIN} items-center text-sm text-link`}
-            >
-              ← {board.label}
-            </Link>
-          </nav>
+          {/* 돌아가는 길과 신뢰 띠가 한 줄을 나눈다 — 좁은 화면 · 큰 글자에서는 띠가 아랫줄로 내려간다 */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 py-2">
+            <nav>
+              <Link
+                href={board.href}
+                className={`inline-flex ${TOUCH_MIN} items-center text-sm text-link`}
+              >
+                ← {board.label}
+              </Link>
+            </nav>
+            <TrustStrip />
+          </div>
 
           {/* 🔴 본문도 흰 면 위에 올린다.
               바탕이 중립 회색이 된 뒤, 상세만 바탕 위에 글자를 직접 두면

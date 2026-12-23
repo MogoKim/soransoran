@@ -1,11 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useFormState } from 'react-dom'
 import ActionButton from '@/components/ui/ActionButton'
 import GuestTurnstile, { TURNSTILE_SITE_KEY } from '@/components/features/GuestTurnstile'
+import KakaoSignInButton from '@/components/features/KakaoSignInButton'
 import { useAutoResize } from '@/lib/use-auto-resize'
 import { useSubmitGuard } from '@/lib/use-submit-guard'
 import { createGuestComment, type GuestCommentState } from '@/lib/actions/guest-comments'
@@ -36,7 +36,9 @@ import {
   GUEST_PASSWORD_LABEL,
   GUEST_PASSWORD_LENGTH,
   GUEST_PASSWORD_PLACEHOLDER,
-  GUEST_SIGNUP_HINT,
+  GUEST_REPLY_NOTIFY_BODY,
+  GUEST_REPLY_NOTIFY_CTA,
+  GUEST_REPLY_NOTIFY_TITLE,
   GUEST_COMMENT_PLACEHOLDER,
   GUEST_COMPOSE_TITLE,
   GUEST_REPLY_SUBMIT_LABEL,
@@ -73,8 +75,9 @@ const TOKEN_POLL_MS = 100
  * 🔴 회원 폼(CommentForm)과 같은 계약을 쓴다.
  *    길이·금칙어·성공 문구·중복 제출 차단은 comment-policy 와 ActionButton 이 정한다.
  *
- * 🔴 가입을 막지 않는다. 등록 뒤 한 줄로 권하기만 한다 —
- *    비회원 댓글은 문턱을 낮추려는 것이지 가입을 대신하려는 것이 아니다.
+ * 🔴 가입을 막지 않는다. 등록 뒤 「답이 오면 알려드릴까요?」 → 카카오 로그인으로 권하기만 한다 —
+ *    비회원 댓글은 문턱을 낮추려는 것이지 가입을 대신하려는 것이 아니다. 답을 기다리는 순간이
+ *    로그인할 이유가 가장 분명한 때라 그 자리에서 묻는다(회원의 종 알림으로 이어진다 · 비회원 푸시 0).
  *    권유가 **폼을 대신하지 않는다**. 폼이 사라지면 두 줄째를 쓸 수 없다.
  */
 export default function GuestCommentForm({
@@ -153,6 +156,17 @@ export default function GuestCommentForm({
 
   /** 이미 처리한 성공 응답. 회원 폼(CommentForm)과 같은 계약이다 */
   const handledRef = useRef<GuestCommentState | null>(null)
+
+  /**
+   * 🔴 로그인 시작은 한 번만 센다. signIn 이 화면을 떠나기까지 수백 ms 버튼이 살아 있다 —
+   *    state 로 막으면 다음 렌더에야 반영돼 연타가 먼저 들어온다(WriteLoginPrompt 와 같은 이유).
+   */
+  const authStartedRef = useRef(false)
+  const handleSignInStart = () => {
+    if (authStartedRef.current) return
+    authStartedRef.current = true
+    trackEvent('guest_comment_auth_start', { method: 'kakao' })
+  }
 
   useEffect(() => {
     if (!state.ok && !state.error) return
@@ -359,21 +373,14 @@ export default function GuestCommentForm({
         </p>
       ) : showSuccess ? (
         /* 🔴 성공 문구는 토스트로 갔다. 누를 것이 있는 안내만 여기 남는다 —
-              사라지는 자리에 링크를 두면 누르기 전에 없어진다.
-              🔴 폼 위의 한 줄이다. 폼을 대신하지 않는다 — 두 줄째를 막지 않기 위해서다. */
-        <div role="status" className="text-sm">
-          <p className="m-0 text-content-muted">
-            {GUEST_SIGNUP_HINT}{' '}
-            {/* 🔴 밑줄을 붙인다. 색만으로 링크를 구분하지 않는다 —
-                   `PostActionBar` · `CommentLikeButton` 의 같은 자리는 이미 갖고 있었다
-                   (§12-18 · §12-26). 크기·display 는 건드리지 않는다 — 정본 §13-4. */}
-            <Link
-              href={`/login?callbackUrl=${encodeURIComponent(pathname)}`}
-              className="text-link underline underline-offset-2"
-            >
-              카카오로 시작하기
-            </Link>
-          </p>
+              사라지는 자리에 버튼을 두면 누르기 전에 없어진다.
+              🔴 폼 위의 안내다. 폼을 대신하지 않는다 — 두 줄째를 막지 않기 위해서다.
+              🔴 로그인은 KakaoSignInButton 하나를 지난다 — 가입 뒤 목적지(onboardingHref) 감싸기가 그 버튼 안에 있다.
+                 돌아올 곳은 지금 글이다. */
+        <div role="status" className="flex flex-col items-start gap-2 rounded-lg bg-surface-soft p-3">
+          <p className="m-0 font-bold text-content-primary">{GUEST_REPLY_NOTIFY_TITLE}</p>
+          <p className="m-0 text-sm text-content-muted">{GUEST_REPLY_NOTIFY_BODY}</p>
+          <KakaoSignInButton callbackUrl={pathname} label={GUEST_REPLY_NOTIFY_CTA} onSignInStart={handleSignInStart} />
         </div>
       ) : null}
 

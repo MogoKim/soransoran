@@ -82,7 +82,7 @@ soft delete 즉시 sitemap에서 빠지고 상세는 404가 된다.
 | `/tag/[slug]` (태그) | 색인 대상 글 **8편 이상**이면 1쪽만 index · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽(8편 이상) | — | 8편 = 색인 대상 글(`INDEXABLE_TAG_POST_WHERE`)로 센다(`TAG_PAGE_INDEX_MIN_POSTS` · 2026-12-20 10 → 8 · 허브 28) · 얇은 쪽을 내지 않는다. 꺼 둔 태그 · 스위치 꺼짐은 404 |
 | `/post/[postId]` (새 글) | index | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 피벗 뒤 새 글의 유일한 주소 — 게시판이 주소에 없다 |
 | `/community/*/[postId]` (옛 글) | index | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 옛 갱년기톡 · 자유게시판 글 — 주소 · canonical 그대로 · 이동 0 |
-| `/terms` · `/privacy` | index | 자기 경로 | ❌ | — | 신뢰 신호. sitemap 필수는 아님 |
+| `/terms` · `/privacy` · `/about` | index | 자기 경로 | ❌ | — | 신뢰 신호. sitemap 필수는 아님 · `/about`(소개 · Organization JSON-LD · 2026-12-23)은 네이버 실험 창(~1-5) 동안 sitemap 변경 0 이라 그 뒤 판단 |
 | `/magazine` | index | **자기 경로** (쪽·분류 포함) | ✅ 목록 + 공개 글 전부 | — | 발행 완료 · 공개 34건 (2026-09-21 코드 대조) |
 | `/best` | **noindex, follow** | `/best` 유지 | ❌ | — | 모아보기 로직 없음 (원칙 3) |
 | `/write` | **noindex, nofollow** | 상속(무시됨) | ❌ | — | 로그인 필수 기능 화면 |

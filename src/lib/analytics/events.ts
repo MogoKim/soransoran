@@ -19,10 +19,12 @@ import type { MagazineRecommendationSlot } from '@/content/magazine/graph/types'
 import type { MagazineRelationSurface, MagazineRelationType } from '@/lib/magazine-graph'
 
 /**
- * 1차 이벤트 6종 + 매거진 연관 글 노출 · 이동 2종 + 글 상세 이어읽기 이동 1종.
+ * 1차 이벤트 6종 + 비회원 댓글 뒤 로그인 1종 + 매거진 연관 글 노출 · 이동 2종 + 글 상세 이어읽기 이동 1종.
  *
  * 깔때기: 진입(page_view) → 글쓰기 관문(write_login_prompt) → 인증 시작(write_auth_start)
  *        → 가입 완료(sign_up) → 글 복원(write_draft_restored) → 기여(post_publish · comment_publish)
+ * 참여 동선: 검색 랜딩(page_view · 출처는 GA4 기본 차원) → 비회원 댓글(comment_publish · guest)
+ *        → 카카오 로그인(guest_comment_auth_start) → 가입 완료(sign_up)
  *
  * 매거진 연관 글(magazine_related_click)은 그 깔때기의 **앞단**이다 —
  * 검색으로 들어온 독자가 두 번째 글로 넘어갔는지를 본다. 넘어가지 않으면 글쓰기 관문까지 오지 않는다.
@@ -69,8 +71,16 @@ export type SoranEventMap = {
   write_draft_restored: { board_slug: WritableBoardSlug; logged_in: boolean }
   /** 글이 DB 에 저장됐다 */
   post_publish: { board_slug: WritableBoardSlug }
-  /** 댓글이 DB 에 저장됐다 */
+  /** 댓글이 DB 에 저장됐다 — 비회원 댓글은 member_type 'guest' 로 센다(이름을 따로 두지 않는다) */
   comment_publish: { member_type: 'member' | 'guest'; is_reply: boolean }
+  /**
+   * 댓글을 남긴 비회원이 「답이 오면 알려드릴까요?」에서 카카오 로그인을 실제로 눌렀다.
+   *
+   * 🔴 안내가 보인 것은 따로 세지 않는다 — 비회원 댓글 저장 직후에만 늘 보이므로
+   *    comment_publish(guest) 수가 곧 분모다. 같은 사실을 두 이름으로 세지 않는다.
+   * 🔴 글 · 댓글 id 는 싣지 않는다. 깔때기(검색 랜딩 → 비회원 댓글 → 카카오 로그인 → sign_up)의 한 칸일 뿐이다.
+   */
+  guest_comment_auth_start: { method: 'kakao' }
   /**
    * 매거진 하단 「함께 읽어보세요」가 **화면에 실제로 보였다.**
    *

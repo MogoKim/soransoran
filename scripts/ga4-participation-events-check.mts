@@ -17,7 +17,7 @@
  *   · 표식에 담기는 키는 boardSlug·expiresAt 둘뿐이다
  *   · trackEvent 는 gtag 가 없으면 아무 일도 하지 않고, 전송이 던져도 새지 않는다
  *   · send_to 를 붙이지 않는다 (태그가 하나라 config 대상으로 그대로 간다)
- *   · 참여 6종 + 이어읽기 1종이 **허용된 파라미터만** 보낸다 — 금지 키가 하나도 섞이지 않는다
+ *   · 참여 6종 + 비회원 댓글 뒤 로그인 1종 + 이어읽기 1종이 **허용된 파라미터만** 보낸다 — 금지 키가 하나도 섞이지 않는다
  *   · magazine·best 는 계측 board_slug 로 통과하지 못한다 (아래 @ts-expect-error)
  *
  * ── 🔴 보장하지 못하는 것 (과장하지 않는다) ──
@@ -61,7 +61,7 @@ const typeGuardSamples: string[] = []
   typeGuardSamples.push(okEvent.board_slug, badEvent.board_slug, extraKey.member_type)
 }
 
-/** 이벤트 이름이 9종 그대로인지 — 늘거나 줄면 컴파일이 깨진다 */
+/** 이벤트 이름이 10종 그대로인지 — 늘거나 줄면 컴파일이 깨진다 */
 type ExpectedEventName =
   | 'write_login_prompt'
   | 'write_auth_start'
@@ -69,6 +69,8 @@ type ExpectedEventName =
   | 'write_draft_restored'
   | 'post_publish'
   | 'comment_publish'
+  /** 🔴 비회원 댓글 뒤 「답이 오면 알려드릴까요?」의 카카오 로그인 — method 하나만 싣는다 */
+  | 'guest_comment_auth_start'
   /** 🔴 매거진 하단 연관 글 이동 (M-GRAPH G9). board_slug 를 쓰지 않는다 */
   | 'magazine_related_click'
   /** 🔴 그 추천이 화면에 보였다 (G9.1) — 클릭률의 분모 */
@@ -206,7 +208,7 @@ try {
 }
 check('전송이 던져도 화면으로 새지 않는다', trackThrew === false)
 
-// 9. trackEvent — 참여 6종 + 이어읽기 1종이 허용된 파라미터만 보낸다
+// 9. trackEvent — 참여 6종 + 비회원 댓글 뒤 로그인 1종 + 이어읽기 1종이 허용된 파라미터만 보낸다
 /** 보내면 절대 안 되는 키. 하나라도 payload 에 있으면 실패한다 */
 const BANNED_KEYS = [
   'title',
@@ -266,13 +268,18 @@ const CASES: Array<{ name: SoranEventName; params: Record<string, unknown>; keys
     keys: ['member_type', 'is_reply'],
   },
   {
+    name: 'guest_comment_auth_start',
+    params: { method: 'kakao' } satisfies SoranEventMap['guest_comment_auth_start'],
+    keys: ['method'],
+  },
+  {
     name: 'next_read_click',
     params: { hub: 'parenting', kind: 'sibling' } satisfies SoranEventMap['next_read_click'],
     keys: ['hub', 'kind'],
   },
 ]
 
-check('검사하는 이벤트가 7종 전부다(참여 6 + 이어읽기 1)', CASES.length === 7)
+check('검사하는 이벤트가 8종 전부다(참여 6 + 비회원 댓글 뒤 로그인 1 + 이어읽기 1)', CASES.length === 8)
 
 for (const c of CASES) {
   reset()
@@ -305,7 +312,7 @@ check(
     !WRITABLE_BOARD_SLUGS.includes('best' as WritableBoardSlug) &&
     !WRITABLE_BOARD_SLUGS.includes('all' as WritableBoardSlug),
 )
-check('이벤트 이름 9종이 그대로다 (타입 대조)', eventNamesAreExact === true)
+check('이벤트 이름 10종이 그대로다 (타입 대조)', eventNamesAreExact === true)
 check('타입 차단 표본이 전부 살아 있다', typeGuardSamples.length === 9)
 
 // ── 보고 ─────────────────────────────────────────────────

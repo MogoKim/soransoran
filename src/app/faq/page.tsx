@@ -3,6 +3,7 @@ import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
 import { SITE } from '@/lib/brand'
 import { WRITABLE_BOARDS } from '@/lib/board-registry'
+import { GUEST_PASSWORD_LENGTH } from '@/lib/guest-comment-policy'
 
 export const metadata: Metadata = {
   title: '자주 묻는 질문',
@@ -54,8 +55,9 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
     a: (
       <>
         <p>
-          글 아래 칸에 쓰고 등록을 누르면 됩니다. 댓글은 로그인한 뒤에 쓸 수 있어요. 카카오로
-          로그인하면 읽던 글로 다시 돌아옵니다.
+          글 아래 칸에 쓰고 등록을 누르면 됩니다. 로그인하지 않아도 이름과 숫자 비밀번호{' '}
+          {GUEST_PASSWORD_LENGTH}자리로 남길 수 있어요. 카카오로 로그인하면 내 글과 댓글에 답이 달릴 때
+          알림으로 알려드립니다.
         </p>
         <p>글과 댓글 모두 지금은 글자만 올릴 수 있습니다. 사진이나 동영상은 아직 올릴 수 없어요.</p>
       </>
