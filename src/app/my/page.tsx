@@ -6,8 +6,6 @@ import { displayName } from '@/lib/display-name'
 import PageShell from '@/components/layouts/PageShell'
 import SignOutButton from '@/components/features/SignOutButton'
 import MarketingConsentRow from '@/components/features/my/MarketingConsentRow'
-import PushNotifyRow from '@/components/features/my/PushNotifyRow'
-import { pushPublicKey } from '@/lib/push'
 import { requireMyUserId, MenuGroup, MenuRow } from '@/components/features/my/shell'
 
 export const dynamic = 'force-dynamic'
@@ -49,8 +47,6 @@ export default async function MyPage() {
   const userId = await requireMyUserId(MY_PATH)
   const profile = await getMyProfile(userId)
   if (!profile) redirect(loginHref(MY_PATH))
-  // 웹 푸시 구성(VAPID env 둘)이 없으면 null — 「댓글 알림 받기」 줄을 그리지 않는다
-  const pushKey = pushPublicKey()
 
   return (
     <PageShell>
@@ -102,7 +98,6 @@ export default async function MyPage() {
             ))}
             {/* 개인정보처리방침이 「끄는 곳 = 마이 페이지」 라고 적는 자리다. 이 줄을 옮기면 방침 문장도 같이 고친다 */}
             <MarketingConsentRow initialOn={profile.marketingConsentAt !== null} />
-            {pushKey ? <PushNotifyRow publicKey={pushKey} /> : null}
           </MenuGroup>
         </section>
 
