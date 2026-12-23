@@ -120,9 +120,9 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
   const exact = (id: string, d: string, hm: string): ListRowTiming =>
     ({ sourceArticleId: id, sourcePinned: false, sourcePostedAt: kst(d, hm).toISOString(), sourcePostedDay: null })
   const between = planAutoFetch([
-    { sourceArticleId: '7003', score: 0, flags: [], postedOrderAt: iso(listRowSpanOf(exact('7003', '2026-12-04', '11:00'), at01.getTime())!.orderMs) },
-    { sourceArticleId: '7002', score: 0, flags: [], postedOrderAt: iso(d01) },
-    { sourceArticleId: '7001', score: 0, flags: [], postedOrderAt: iso(listRowSpanOf(exact('7001', '2026-12-04', '13:00'), at01.getTime())!.orderMs) },
+    { sourceArticleId: '7003', flags: [], postedOrderAt: iso(listRowSpanOf(exact('7003', '2026-12-04', '11:00'), at01.getTime())!.orderMs) },
+    { sourceArticleId: '7002', flags: [], postedOrderAt: iso(d01) },
+    { sourceArticleId: '7001', flags: [], postedOrderAt: iso(listRowSpanOf(exact('7001', '2026-12-04', '13:00'), at01.getTime())!.orderMs) },
   ], { max: 10 })
   check('🔴 날짜만 줄은 구간 가운데로 정확한 시각 줄 사이에 선다(13:00 → 날짜만 → 11:00)', between.picked.join() === '7001,7002,7003', between.picked.join())
 
@@ -138,20 +138,20 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
   ]
   const inputs: AutoFetchInput[] = listed.flatMap(({ r, c }) => {
     const at = pick(r, c)
-    return at === null ? [] : [{ sourceArticleId: r.sourceArticleId, score: 0, flags: [], postedOrderAt: iso(at) }]
+    return at === null ? [] : [{ sourceArticleId: r.sourceArticleId, flags: [], postedOrderAt: iso(at) }]
   })
   const plan = planAutoFetch(inputs, { max: 10 })
   check('🔴 후보 = 댓글 ≥1 · N 안 · 고정 아님 · 순서 = 게시 최신 → 글 번호(댓글 수는 순서에 없다)', plan.picked.join() === '1170,1180,1160', plan.picked.join())
   check('🔴 몫이 순위의 앞을 자른다', planAutoFetch(inputs, { max: 2 }).picked.join() === '1170,1180')
-  check('🔴 순서는 점수를 보지 않는다(점수 높은 옛 글이 뒤)',
+  check('🔴 더 늦게 게시된 글이 먼저다(글 번호가 작아도)',
     planAutoFetch([
-      { sourceArticleId: '2001', score: 99, flags: [], postedOrderAt: kst(day, '10:00').toISOString() },
-      { sourceArticleId: '2002', score: 0, flags: [], postedOrderAt: kst(day, '11:00').toISOString() },
+      { sourceArticleId: '2001', flags: [], postedOrderAt: kst(day, '10:00').toISOString() },
+      { sourceArticleId: '2002', flags: [], postedOrderAt: kst(day, '11:00').toISOString() },
     ], { max: 10 }).picked.join() === '2002,2001')
   check('게시 시각을 모르는 줄은 맨 뒤',
     planAutoFetch([
-      { sourceArticleId: '3001', score: 0, flags: [], postedOrderAt: null },
-      { sourceArticleId: '3002', score: 0, flags: [], postedOrderAt: kst(day, '08:00').toISOString() },
+      { sourceArticleId: '3001', flags: [], postedOrderAt: null },
+      { sourceArticleId: '3002', flags: [], postedOrderAt: kst(day, '08:00').toISOString() },
     ], { max: 10 }).picked.join() === '3002,3001')
   check('🔴 계획에 따로 여는 순서가 없다 — 본문은 picked 순서로 연다', Object.keys(plan).sort().join() === 'picked,skipped', Object.keys(plan).join())
   check('🔴 순위는 공개 쪽과 같은 정렬 하나(`sortBySourceRank` · 게시 순서 점 → 글 번호) — 따로 비교 함수가 없다',
@@ -456,13 +456,13 @@ console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 �
   }))
   // origin/main 120fec32 의 planAutoFetch(newest)가 같은 입력에 낸 결과 — 고르는 한 줄의 순위(게시 최신 → 글 번호)와 같다
   const rows: AutoFetchInput[] = [
-    { sourceArticleId: '5101', score: 40, flags: [], postedOrderAt: '2026-12-05T04:10:00.000Z' },
-    { sourceArticleId: '5100', score: 10, flags: [], postedOrderAt: '2026-12-05T03:40:00.000Z' },
-    { sourceArticleId: '5090', score: 55, flags: [], postedOrderAt: '2026-12-05T02:40:00.000Z' },
-    { sourceArticleId: '5080', score: 20, flags: ['hanjaLanguageFit'], postedOrderAt: '2026-12-05T02:00:00.000Z' },
-    { sourceArticleId: '5070', score: 20, flags: [], postedOrderAt: '2026-12-05T01:40:00.000Z', alreadyInVault: true },
-    { sourceArticleId: '5060', score: 63, flags: [], postedOrderAt: null },
-    { sourceArticleId: '5050', score: 8, flags: [], postedOrderAt: '2026-12-05T01:40:00.000Z' },
+    { sourceArticleId: '5101', flags: [], postedOrderAt: '2026-12-05T04:10:00.000Z' },
+    { sourceArticleId: '5100', flags: [], postedOrderAt: '2026-12-05T03:40:00.000Z' },
+    { sourceArticleId: '5090', flags: [], postedOrderAt: '2026-12-05T02:40:00.000Z' },
+    { sourceArticleId: '5080', flags: ['hanjaLanguageFit'], postedOrderAt: '2026-12-05T02:00:00.000Z' },
+    { sourceArticleId: '5070', flags: [], postedOrderAt: '2026-12-05T01:40:00.000Z', alreadyInVault: true },
+    { sourceArticleId: '5060', flags: [], postedOrderAt: null },
+    { sourceArticleId: '5050', flags: [], postedOrderAt: '2026-12-05T01:40:00.000Z' },
   ]
   const golden: Record<number, { picked: string; skipped: string }> = {
     1: { picked: '5101', skipped: '5100:OVER_MAX,5090:OVER_MAX,5080:SKIP_FLAG,5050:OVER_MAX,5070:ALREADY_IN_VAULT,5060:OVER_MAX' },

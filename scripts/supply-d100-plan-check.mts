@@ -165,31 +165,30 @@ console.log('\n⑥ 본문을 읽기 전에 후보를 버리지 않는다 — 신
 {
   /**
    * 🔴 실측: 후보 15건인데 상세가 2~4건에서 끝났다. 점수 하한이 상한보다 먼저 잘랐다.
-   *    점수는 더 이상 "여는 순서" 가 아니다 — 2026-10-19 창업자 결정으로 신선도 1순위로 바뀌었다.
-   *    점수는 하드 차단이 아니라는 사실만 그대로 유지된다.
+   *    2026-10-19 창업자 결정으로 여는 순서는 신선도 1순위가 됐고, 점수 칸은 2026-12-23 지웠다.
    */
   const base = Date.UTC(2026, 9, 12, 0)
   // 🔴 타입을 단다 — 칸 이름이 바뀌면(옛 `postedFrom`) 남는 칸이 조용히 무시되지 않고 typecheck 가 잡는다
   const rows: AutoFetchInput[] = Array.from({ length: 15 }, (_, i): AutoFetchInput => ({
-    sourceArticleId: `a${i}`, score: i < 3 ? 60 : 5, flags: [] as string[],
+    sourceArticleId: `a${i}`, flags: [] as string[],
     // 🔴 신선도 — a0 가 가장 최근(0h), a14 가 가장 오래(14h) · 게시 시각의 순서 점(`pickCandidateOf`)
     postedOrderAt: new Date(base - i * 3_600_000).toISOString(),
   }))
   const p = planAutoFetch(rows, { max: 10 })
-  check('🟢 후보가 충분하면 상한까지 연다 — 낮은 점수만으로 0 이 되지 않는다', p.picked.length === 10)
-  check('🟢 가장 신선한 글이 1순위 — 점수가 섞여 있어도 신선도 순서를 지킨다',
+  check('🟢 후보가 충분하면 상한까지 연다', p.picked.length === 10)
+  check('🟢 가장 신선한 글이 1순위 — 신선도 순서를 지킨다',
     p.picked.slice(0, 3).join(',') === 'a0,a1,a2')
-  check('🔴 나머지는 버려진 것이 아니라 다음 회차로 밀린다',
+  check('🔴 나머지는 몫 밖(OVER_MAX)으로 남는다 — 다음 바퀴가 다시 보지만 더 새 글이 앞서면 열리지 않는다',
     p.skipped.every((x) => x.reason === 'OVER_MAX'))
   /** 🔴 하드 차단은 그대로다 */
   const hard = planAutoFetch([
-    { sourceArticleId: 'p1', score: 99, flags: ['hanjaLanguageFit'] },
-    { sourceArticleId: 'v1', score: 99, flags: [], alreadyInVault: true },
-    { sourceArticleId: 'ok', score: 1, flags: [] },
+    { sourceArticleId: 'p1', flags: ['hanjaLanguageFit'] },
+    { sourceArticleId: 'v1', flags: [], alreadyInVault: true },
+    { sourceArticleId: 'ok', flags: [] },
   ], { max: 10 })
   check('🔴 언어 핏(한자 제목)은 여전히 열지 않는다', !hard.picked.includes('p1'))
   check('🔴 이미 연 글은 여전히 열지 않는다', !hard.picked.includes('v1'))
-  check('🟢 점수가 낮아도 막을 이유가 없으면 열린다', hard.picked.includes('ok'))
+  check('🟢 막을 이유가 없으면 열린다', hard.picked.includes('ok'))
 }
 
 // ─────────────────────────────────────────────────────────
