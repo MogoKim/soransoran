@@ -99,6 +99,31 @@ export async function hasUnreadReactions(db: Db, userId: string, now: Date = new
 }
 
 /**
+ * 새 반응 수 — 웹 푸시(알림 2단계 · src/lib/push-cron.ts)가 회원마다 부른다(🟣 N-1).
+ * 🔴 점 · 목록과 같은 범위(loadScope) · 같은 조건(reactionsWhere)이다. 푸시가 조건을 따로 적으면
+ *    「점은 꺼졌는데 푸시가 온다」 · 「차단한 사람 댓글로 푸시가 온다」가 생긴다.
+ * 🔴 `since` 는 부르는 쪽이 정한다(푸시: max(lastPushAt, notificationsSeenAt, 30일 전)). 여기서는 30일 창보다
+ *    앞으로 가지 않게만 자른다.
+ * 🔴 latestAt = 센 반응의 max(createdAt) — 푸시는 이 값을 lastPushAt 으로 저장한다(N-3 · 발송 시각이 아니다).
+ */
+export async function countNewReactions(
+  db: Db,
+  userId: string,
+  since: Date,
+  now: Date = new Date(),
+): Promise<{ count: number; latestAt: Date | null }> {
+  const scope = await loadScope(db, userId, now)
+  if (!scope || !hasTargets(scope)) return { count: 0, latestAt: null }
+  const from = since > scope.windowStart ? since : scope.windowStart
+  const agg = await db.comment.aggregate({
+    where: reactionsWhere({ ...scope, since: from }),
+    _count: { _all: true },
+    _max: { createdAt: true },
+  })
+  return { count: agg._count._all, latestAt: agg._max.createdAt }
+}
+
+/**
  * 알림 목록 — 최근 30일 반응을 새것부터 20개.
  * 🔴 하나씩 읽음 표시를 두지 않는다. 점은 숫자가 아니라 "새 것이 있다" 하나라서, 목록을 열면 다 본 것이다.
  */
