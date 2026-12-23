@@ -40,7 +40,7 @@ import { decisionStageEnv } from '../src/lib/scale-runtime'
 import { COMMENT_RUNNER_LABEL } from './lib/persona-comment-runner-template'
 import { attemptStoreInLease, followupAttemptStoreInLease } from './lib/persona-comment-attempt-store.mjs'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
-import { emptyRunnerReadStats, makeDbTargetSource, runnerReadLineOf, type RunnerReadStats } from './lib/persona-comment-source-db'
+import { makeDbTargetSource } from './lib/persona-comment-source-db'
 import { bundlesForPersonas } from './lib/persona-reference-store.mjs'
 import { buildPromptFromInput } from './lib/persona-comment-bridge'
 import { judgeCommentCall } from './lib/persona-comment-call.mjs'
@@ -81,10 +81,8 @@ async function main(): Promise<number> {
         // 🔴 진단 — 이 회차를 연 깨움(정기 · 발행 뒤 사건 · 겹친 깨움). 잠금 · 장부 · 상한은 이 값으로 갈리지 않는다
         console.log(`  깨움 ${ctx.trigger}${ctx.absorbed === null ? '' : ` (거둔 표식 ${ctx.absorbed}${ctx.absorbedAt === null ? '' : ` · ${ctx.absorbedAt}`})`}`)
         prisma ??= new PrismaClient()
-        // 🔴 회차 읽기 크기(글 · Persona 카드) — 대기 계산과 회차가 같은 장부에 센다 · 끝에 `COMMENT_READ` 한 줄
-        const reads = emptyRunnerReadStats()
-        await waitForReadingPosts(prisma, reads)
-        return runPass(prisma, new Date(), pass, proof, ctx, reads)
+        await waitForReadingPosts(prisma)
+        return runPass(prisma, new Date(), pass, proof, ctx)
       },
     })
   } catch (e) {
@@ -100,11 +98,11 @@ async function main(): Promise<number> {
  *    발행 직후 깨움은 그대로 받되, 댓글은 사람이 글을 읽고 쓸 만한 시간이 지난 뒤에 만든다.
  *    기다린 뒤 회차 시각을 새로 읽는다. 대기 계산이 실패해도 회차는 그대로 돈다 — 그 글은 다음 정기 회차가 받는다.
  */
-async function waitForReadingPosts(prisma: PrismaClient, reads: RunnerReadStats): Promise<void> {
+async function waitForReadingPosts(prisma: PrismaClient): Promise<void> {
   if (!LIVE) return
   try {
     const now = new Date()
-    const source = makeDbTargetSource({ prisma, windowStart: new Date(now.getTime() - 7 * 86_400_000), runnerRound: { stats: reads } })
+    const source = makeDbTargetSource({ prisma, windowStart: new Date(now.getTime() - 7 * 86_400_000) })
     const waitMs = await autoLaneWaitMs(source, now.getTime())
     if (waitMs <= 0) return
     console.log(`  첫 댓글 대기 — 방금 올라온 글을 읽는 시간 ${Math.ceil(waitMs / 1000)}초`)
@@ -116,7 +114,7 @@ async function waitForReadingPosts(prisma: PrismaClient, reads: RunnerReadStats)
 
 /** 🔴 한 회차 — lease 를 쥔 채로만 부른다. 0 정상 · 1 예외 · 2 발행 오류가 남았다 */
 /** 🔴 `proof` — 커널 잠금 fd 증명을 받은 쪽만 회차를 돈다(타입이 요구한다). 첫 댓글 시도 기억 저장소도 이 증명에서 만든다 */
-async function runPass(prisma: PrismaClient, now: Date, pass: number, proof: LeaseProof, ctx: PassContext, reads: RunnerReadStats): Promise<number> {
+async function runPass(prisma: PrismaClient, now: Date, pass: number, proof: LeaseProof, ctx: PassContext): Promise<number> {
   try {
     // 🔴 그날 단계 — 세션 상한과 장부 관문이 **같은 값**을 쓴다(한 번만 읽는다). 모르면 null → base 천장
     const day = followupStageOf(decisionStageEnv(process.env), now)
@@ -166,8 +164,7 @@ async function runPass(prisma: PrismaClient, now: Date, pass: number, proof: Lea
      * 🔴 **추가 댓글 단계 — 정기 회차 · `--live` · 스위치 on 일 때만 만든다** (2026-10-14 · PR #704 · 기본 OFF).
      *    사건 깨움 · 복구 · 수동 회차는 첫 댓글만 한다. 스위치가 꺼져 있으면 아래 준비 읽기도 0 이다.
      */
-    // 🔴 회차 source 하나를 첫 댓글 · 추가 댓글이 같이 쓴다 — 글은 읽기 창 안만 · Persona 카드는 회차에 한 번(`runnerRound`)
-    const source = makeDbTargetSource({ prisma, windowStart: new Date(now.getTime() - 7 * 86_400_000), runnerRound: { stats: reads } })
+    const source = makeDbTargetSource({ prisma, windowStart: new Date(now.getTime() - 7 * 86_400_000) })
     const followupOn = followupEligibleFor({ live: LIVE, trigger: ctx.trigger, env: process.env }).ok
     const followupPhase = !followupOn ? undefined : async () => {
       const fctx = await readFollowupContext({ prisma, now, env: process.env, readText: (path) => readFileSync(path, 'utf-8') })
@@ -222,9 +219,7 @@ async function runPass(prisma: PrismaClient, now: Date, pass: number, proof: Lea
       + `${t.usageUnknown > 0 ? ` · 🔴 사용량 미상 ${t.usageUnknown}` : ''}${t.settleHeld > 0 ? ` · 🔴 정산 보류 ${t.settleHeld}` : ''}`)
     // 🔴 한 줄 요약 — launchd 로그를 grep 하는 자리
     console.log(`COMMENT_LOOP pass=${pass} outcome=${report.outcome} targets=${report.targets} providerCalls=${report.providerCalls}`
-      + ` enqueued=${report.enqueued} attemptExcluded=${report.attemptExcluded} attemptWarnings=${report.attemptWarnings.length} | ${sweepLine('sweep①', report.sweepBefore)} | ${sweepLine('sweep②', report.sweepAfter)}`)
-    // 🔴 회차 DB 읽기 크기 — 전송량 2차(2026-12-22)가 「작동했는가」를 다음 날 이 줄로 잰다
-    console.log(`${runnerReadLineOf(reads)}\n`)
+      + ` enqueued=${report.enqueued} attemptExcluded=${report.attemptExcluded} attemptWarnings=${report.attemptWarnings.length} | ${sweepLine('sweep①', report.sweepBefore)} | ${sweepLine('sweep②', report.sweepAfter)}\n`)
     const errors = (report.sweepBefore?.errors ?? 0) + (report.sweepAfter?.errors ?? 0)
       + (fu?.sweepBefore?.errors ?? 0) + (fu?.sweepAfter?.errors ?? 0)
     return errors > 0 || t.settleHeld > 0 ? 2 : 0
