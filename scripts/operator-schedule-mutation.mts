@@ -76,6 +76,7 @@ const MUTATIONS: Mutation[] = [
   { id: 'V7', name: '글쓴이 답글이 답글에 답해도 통과', from: 'script[l.replyTo]!.replyTo !== null', to: 'false' },
   { id: 'V8', name: '지난 시간대 통과', from: '    if (startMs >= endMs) add(', to: '    if (startMs > endMs) add(' },
   { id: 'V9', name: '지금 직후도 글 시각(여유 0)', from: 'ceilToMinute(nowMs + SCHEDULE_MIN_LEAD_MS)', to: 'ceilToMinute(nowMs)' },
+  { id: 'V9n', name: '🔴 「지금 바로」 여유 0(지금 그 분이 글 시각 — 저장 전에 지난다)', from: 'export const NOW_LEAD_MS = 2 * MINUTE_MS', to: 'export const NOW_LEAD_MS = 0' },
   { id: 'V10', name: '사진 권리 확인 제거', from: '  if (hasImage && !input.photoRightsConfirmed) {', to: '  if (false) {' },
   { id: 'V11', name: '태그 상한 제거', from: '  if (tagSlugs.length > SCHEDULE_MAX_TAGS) add(', to: '  if (tagSlugs.length > 99) add(' },
   { id: 'V12', name: '없는 날짜 통과(달력 대조 제거)', from: '  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null\n', to: '' },

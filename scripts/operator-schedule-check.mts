@@ -141,6 +141,27 @@ console.log('\n① 입력 검사 — 즉시 운영 글과 같은 정본(S2)')
     expect('🔴 경계 — 13:55 면 고를 수 있는 첫 분 = 끝(14:00) → PAST(빈 창)', edge.ok ? [] : edge.issues.map((i) => i.code), ['PAST'])
   }
   {
+    // 「지금 바로」 — 창 = [지금 + 2분(분 올림), +1분) · 날은 읽지 않는다 · 언제나 미래라 PAST 가 없다
+    type NowWin = { start: number; end: number; date: string } | { codes: string[] }
+    const nowWin = (nowMs: number, over: Partial<Input> = {}): NowWin => {
+      const r = S.validateScheduleInput(baseInput({ timeBand: 'now', ...over }), nowMs)
+      return r.ok ? { start: r.value.window.startMs, end: r.value.window.endMs, date: r.value.date } : { codes: r.issues.map((i) => i.code) }
+    }
+    /** 창이 나와야 하는 경우 — 안 나오면 그 자체가 실패라 바로 던진다(배열 안에서는 타입이 좁혀지지 않는다) */
+    const winOf = (w: NowWin) => {
+      if (!('start' in w)) throw new Error(`지금 바로 창이 없다: ${w.codes.join(',')}`)
+      return w
+    }
+    const at = winOf(nowWin(NOW))
+    expect('🔴 지금 바로 = 시간대 맨 앞(폼 기본값) · 창 시작 = 지금 + 2분 · 미래', [S.TIME_BANDS[0]!.id, at.start - NOW, at.start > NOW], ['now', 2 * MIN, true])
+    const sec = winOf(nowWin(NOW + 30_000))
+    expect('🔴 지금 바로 창 폭 = 1분 · 시작은 분 올림(12:00:30 → 12:03)', [new Date(sec.start).toISOString(), sec.end - sec.start], ['2026-12-04T03:03:00.000Z', MIN])
+    const late = winOf(nowWin(Date.UTC(2026, 11, 4, 14, 59, 30), { date: '2026-12-04' }))
+    expect('🔴 지금 바로 23:59:30 KST → PAST 없음 · 창 = 다음 날 00:02 · 날 = 창 시작 날', [new Date(late.start).toISOString(), late.date], ['2026-12-04T15:02:00.000Z', '2026-12-05'])
+    expect('🔴 지금 바로면 날을 읽지 않는다(없는 날 · 어제여도 DATE · PAST 없음 · 날 = 오늘)',
+      [nowWin(NOW, { date: '2026-02-30' }), nowWin(NOW, { date: '2026-12-03' })].map((w) => ('date' in w ? w.date : w.codes)), ['2026-12-04', '2026-12-04'])
+  }
+  {
     const r = S.validateScheduleInput(baseInput(), NOW)
     expect('내일 저녁 창 = 12-05 18:00~21:00 KST', r.ok && [new Date(r.value.window.startMs).toISOString(), new Date(r.value.window.endMs).toISOString()],
       ['2026-12-05T09:00:00.000Z', '2026-12-05T12:00:00.000Z'])

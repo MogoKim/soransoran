@@ -49,10 +49,15 @@ export type AuthorCriteria = {
   work: TriState
 }
 
-/** 시간대(KST) — 끝 시각은 들어가지 않는다 */
-export type TimeBandId = 'dawn' | 'morning' | 'lunch' | 'afternoon' | 'evening' | 'night'
-export type TimeBand = { id: TimeBandId; label: string; startHour: number; endHour: number }
+/**
+ * 시간대 — 「지금 바로」(기본값 · 맨 앞) + KST 여섯 칸(끝 시각은 들어가지 않는다).
+ * 「지금 바로」는 시각이 없다 — 창을 지금에서 만든다(`validateScheduleInput`). 폼은 맨 앞 칸을 기본값으로 쓴다.
+ */
+type HourBandId = 'dawn' | 'morning' | 'lunch' | 'afternoon' | 'evening' | 'night'
+export type TimeBandId = 'now' | HourBandId
+export type TimeBand = { id: 'now'; label: string } | { id: HourBandId; label: string; startHour: number; endHour: number }
 export const TIME_BANDS: readonly TimeBand[] = [
+  { id: 'now', label: '지금 바로' },
   { id: 'dawn', label: '새벽', startHour: 0, endHour: 6 },
   { id: 'morning', label: '아침', startHour: 6, endHour: 9 },
   { id: 'lunch', label: '점심', startHour: 11, endHour: 14 },
@@ -76,7 +81,7 @@ export type ScheduleInput = {
   content: string
   tagSlugs: string[]
   criteria: AuthorCriteria
-  /** KST 날짜 `YYYY-MM-DD` */
+  /** KST 날짜 `YYYY-MM-DD` — 「지금 바로」면 읽지 않는다 */
   date: string
   timeBand: string
   script: ScriptLineInput[]
@@ -93,6 +98,7 @@ export type ValidScheduleInput = {
   tagSlugs: string[]
   /** 🔴 나이 게시판이면 게시판에서 나온 나이대로 바뀐 조건 */
   criteria: AuthorCriteria
+  /** 창이 시작하는 KST 날짜 — 칸이면 입력 날짜, 「지금 바로」면 창 시작 시각의 날짜(오늘) */
   date: string
   timeBand: TimeBandId
   /** 고를 수 있는 글 시각 [startMs, endMs) — 지금 이후만 */
@@ -238,8 +244,14 @@ const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 /** KST = UTC+9 (서머타임 없음) */
 const KST_OFFSET_MS = 9 * HOUR_MS
-/** 지금에서 이만큼 뒤부터 글 시각을 고른다 — 미리보기와 저장 사이 시간 */
+/** 칸 예약 — 지금에서 이만큼 뒤부터 글 시각을 고른다(미리보기와 저장 사이 사람 손 시간) */
 export const SCHEDULE_MIN_LEAD_MS = 5 * MINUTE_MS
+/**
+ * 「지금 바로」 — 창 시작 = 지금 + 이만큼(분 올림) · 폭 1분. 미리보기와 저장 사이 여유이고, 실행기(1분) 한 틱이면 나간다.
+ * 이 여유를 넘겨 저장하면 저장이 「다시 미리보기」로 돌려보낸다(`operator-schedule-tx` PUBLISH_AT_PASSED).
+ */
+export const NOW_LEAD_MS = 2 * MINUTE_MS
+const NOW_WINDOW_MS = MINUTE_MS
 /** 태그 최대 수 — 회원 글쓰기 · 즉시 운영 글과 같은 상한(설계 2판 · Fable 6) */
 export const SCHEDULE_MAX_TAGS = 3
 
@@ -269,6 +281,9 @@ function kstDayStartMs(date: string): number | null {
 }
 
 const ceilToMinute = (ms: number): number => Math.ceil(ms / MINUTE_MS) * MINUTE_MS
+
+/** UTC ms → 그 시각의 KST 날짜 `YYYY-MM-DD` */
+const kstDateOf = (ms: number): string => new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 10)
 
 /** 나이 게시판 → 그 나이대. 나이 게시판이 아니면 null */
 const AGE_BOARD_BAND: Readonly<Record<string, ScheduleAgeBand>> = {
@@ -337,6 +352,7 @@ function bump(counts: Map<CandidateExclusion, number>, code: CandidateExclusion)
 /**
  * 예약 입력이 저장될 수 있는가. 🔴 걸린 것을 **전부** 돌려준다(미리보기가 위치를 한 번에 보여 준다).
  * 검사는 즉시 운영 글 · 회원 글쓰기와 같은 함수다 — 운영 글만 다른 규칙을 쓰지 않는다.
+ * 글 시각 창: 「지금 바로」 = [지금 + `NOW_LEAD_MS`(분 올림), +1분) · 칸 = 그 날 그 칸 중 지금 + `SCHEDULE_MIN_LEAD_MS` 이후.
  */
 export function validateScheduleInput(input: ScheduleInput, nowMs: number): ScheduleValidation {
   const issues: ScheduleIssue[] = []
@@ -386,17 +402,25 @@ export function validateScheduleInput(input: ScheduleInput, nowMs: number): Sche
   const unknownBands = criteria.ageBands.filter((b) => !(SCHEDULE_AGE_BANDS as readonly string[]).includes(b))
   if (unknownBands.length > 0) add({ field: 'criteria', code: 'AGE_BAND', message: `모르는 나이대입니다: ${unknownBands.join(' · ')}` })
 
-  // 날 · 시간대 — 지금 이후에 고를 시각이 남아 있어야 한다
+  // 날 · 시간대 — 「지금 바로」는 지금에서 창을 만든다(날은 읽지 않는다 · 언제나 미래라 PAST 가 없다).
+  // 칸은 그 날 그 칸에서 지금 이후에 고를 시각이 남아 있어야 한다
   const band = timeBandOf(input.timeBand)
-  const day0 = kstDayStartMs(input.date)
   if (band === null) add({ field: 'timeBand', code: 'TIME_BAND', message: '시간대를 골라 주세요.' })
-  if (day0 === null) add({ field: 'date', code: 'DATE', message: '날짜를 골라 주세요.' })
   let window = { startMs: 0, endMs: 0 }
-  if (band !== null && day0 !== null) {
-    const startMs = Math.max(day0 + band.startHour * HOUR_MS, ceilToMinute(nowMs + SCHEDULE_MIN_LEAD_MS))
-    const endMs = day0 + band.endHour * HOUR_MS
-    if (startMs >= endMs) add({ field: 'date', code: 'PAST', message: '그 날 그 시간대는 이미 지났습니다.' })
-    window = { startMs, endMs }
+  let date = input.date
+  if (band?.id === 'now') {
+    const startMs = ceilToMinute(nowMs + NOW_LEAD_MS)
+    window = { startMs, endMs: startMs + NOW_WINDOW_MS }
+    date = kstDateOf(startMs)
+  } else {
+    const day0 = kstDayStartMs(input.date)
+    if (day0 === null) add({ field: 'date', code: 'DATE', message: '날짜를 골라 주세요.' })
+    if (band !== null && day0 !== null) {
+      const startMs = Math.max(day0 + band.startHour * HOUR_MS, ceilToMinute(nowMs + SCHEDULE_MIN_LEAD_MS))
+      const endMs = day0 + band.endHour * HOUR_MS
+      if (startMs >= endMs) add({ field: 'date', code: 'PAST', message: '그 날 그 시간대는 이미 지났습니다.' })
+      window = { startMs, endMs }
+    }
   }
 
   // 대본 줄 — 본문 · 답글 대상(앞 줄만) · 글쓴이 답글(최상위 댓글에만)
@@ -430,7 +454,7 @@ export function validateScheduleInput(input: ScheduleInput, nowMs: number): Sche
     ok: true,
     value: {
       boardType: boardType as WritableBoardType, title, content, tagSlugs, criteria,
-      date: input.date, timeBand: band!.id, window, script, hasImage,
+      date, timeBand: band!.id, window, script, hasImage,
     },
   }
 }
