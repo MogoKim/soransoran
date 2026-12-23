@@ -13,7 +13,9 @@
 
 1. 이 migration 을 담은 PR 을 main 에 합친다(표를 **쓰는** 코드 — 구독 끝점 · 5분 cron — 와 같은 PR).
 2. 운영 DB 에서 미완료·rollback 0, 0035 미적용, `PushSubscription` 표 · `User.lastPushAt` 칸 부재를 읽기 전용으로 확인한다.
-3. 승인된 창(12-21 밤)에 main 에서 `npx prisma migrate deploy` 를 정확히 한 번 실행한다.
+3. 창업자가 허용한 뒤 `npx prisma migrate deploy` 를 정확히 한 번 실행한다.
+   ✅ 적용 2026-12-23 13:25 KST(창업자 허용 · 호스트 runtime env · PR #1031 가지의 `prisma/` · 합침보다 먼저 — 표를 쓰는 빌드는 합침 뒤에 나가므로 순서는 안전).
+   적용 뒤 읽기 전용 확인 13:4x: 0035 finished · `lastPushAt` nullable · 색인 3(pkey · endpoint unique · userId) · FK Cascade · `PushSubscription` 0행 · `User` 311행 · `lastPushAt` 전부 NULL.
 4. 0035 완료 · 표 · 칸 · 색인 2(`endpoint` unique · `userId`) · FK 1(Cascade) · 행 0 · 기존 `User` 행 수 불변 · `lastPushAt` 전부 NULL 을 읽기 전용으로 확인한다.
 5. 표를 쓰는 웹 빌드는 그 뒤에만 나간다. VAPID env 둘(`NEXT_PUBLIC_PUSH_VAPID_PUBLIC` · `PUSH_VAPID_PRIVATE`)이 비어 있으면
    cron 은 「구성 없음」 한 줄만 남기고 구독 줄도 숨는다 — 표가 있어도 아무것도 쓰지 않는다.
