@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils'
 /** 화면이 늘어도 이 배열에 한 줄만 늘어난다.
  *  emphasis 는 개인정보처리방침을 다른 링크와 구분해 표시하기 위한 것이다. */
 const LINKS: { href: string; label: string; emphasis?: boolean }[] = [
+  // 처음 온 사람이 「여기가 어떤 곳인가」를 찾는 자리 — 소개(/about)는 메뉴가 아니라 여기 한 곳에서 잇는다
+  { href: '/about', label: `${SITE.name} 소개` },
   { href: '/terms', label: '이용약관' },
   { href: '/privacy', label: '개인정보처리방침', emphasis: true },
   { href: '/rules', label: '커뮤니티 규칙' },
@@ -16,7 +18,7 @@ const LINKS: { href: string; label: string; emphasis?: boolean }[] = [
 ]
 
 /**
- * 하단 영역 — 약관·규칙·문의·사업자 정보. 터치 타겟 52px 유지
+ * 하단 영역 — 소개·약관·규칙·문의·사업자 정보. 터치 타겟 52px 유지
  *
  * avoidFloatingAction 은 FAB 이 있는 화면에서만 모바일 하단 여백을 늘려
  * 마지막 문구가 가리는 것을 막는다. 넓은 화면은 원래 여백으로 돌아간다.
