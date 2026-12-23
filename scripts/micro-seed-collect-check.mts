@@ -182,7 +182,7 @@ const bad = (name: string, kind: string, detail: string) => {
   // 🔴 여전히 후보로 남는다 — 의료 신호는 플래그로만 남는다
   const kept = a.flags.length > 0
   if (!missing.length && medReason && kept) {
-    ok('본문 위험 — 4232047 유형', 'policy', a.flags.join(','))
+    ok('본문 위험 — 실측 유형', 'policy', a.flags.join(','))
   } else {
     bad('본문 위험 — 4232047 유형', 'policy',
       `missing=${missing.join(',')} med=${medReason} kept=${kept}`)
@@ -206,7 +206,7 @@ const bad = (name: string, kind: string, detail: string) => {
   const publishedClean = !published.flags.some((f) => RISKY.includes(f))
   const goodStrong = good.flags.includes('targetLikely') && good.flags.includes('personalExperienceLikely')
   if (goodClean && publishedClean && goodStrong) {
-    ok('좋은 후보에는 위험 플래그가 안 붙는다', 'policy', '4232060 · 발행분(치과)도 깨끗')
+    ok('좋은 후보에는 위험 플래그가 안 붙는다', 'policy', '발행분(치과)도 깨끗')
   } else {
     bad('좋은 후보에는 위험 플래그가 안 붙는다', 'policy',
       `good=${goodClean} published=${publishedClean} strong=${goodStrong}`)
