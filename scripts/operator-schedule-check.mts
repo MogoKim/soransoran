@@ -8,7 +8,7 @@
  *    때가 된 걸음 · 상태 전이를 순수 함수로 본다.
  * 🔴 실행기 끝점 갈래(비밀 없음 · preview 무동작 · production 정상)는 이 묶음(B1)의 범위 밖이다 — 끝점과 함께 B2 가 더한다.
  * 🔴 `OPERATOR_SCHEDULE_MODULE` 로 시험할 모듈 사본을 바꿔 끼운다(operator-schedule-mutation 이 쓴다).
- *    시각 기대값은 사본이 아니라 **D100 정본 함수**(firstCommentDelayMs · gapsOf)에서 직접 계산한다 — 사본이 함수를 바꿔 끼우면 잡힌다.
+ *    시각 기대값은 사본이 아니라 **D100 정본 함수**(firstCommentDelayMs · slotTimesOf · slotDueAtMs)에서 직접 계산한다 — 사본이 함수를 바꿔 끼우면 잡힌다.
  */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import type * as ScheduleModule from '../src/lib/operator-schedule'
 import { AUTHOR_ROSTER } from '../src/lib/persona-cohort'
 import { firstCommentDelayMs } from '../src/lib/persona-comment-auto-lane'
-import { gapsOf } from '../src/lib/persona-thread-plan'
+import { slotDueAtMs, slotTimesOf } from '../src/lib/persona-thread-plan'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(here, '..')
@@ -141,6 +141,27 @@ console.log('\n① 입력 검사 — 즉시 운영 글과 같은 정본(S2)')
     expect('🔴 경계 — 13:55 면 고를 수 있는 첫 분 = 끝(14:00) → PAST(빈 창)', edge.ok ? [] : edge.issues.map((i) => i.code), ['PAST'])
   }
   {
+    // 「지금 바로」 — 창 = [지금 + 2분(분 올림), +1분) · 날은 읽지 않는다 · 언제나 미래라 PAST 가 없다
+    type NowWin = { start: number; end: number; date: string } | { codes: string[] }
+    const nowWin = (nowMs: number, over: Partial<Input> = {}): NowWin => {
+      const r = S.validateScheduleInput(baseInput({ timeBand: 'now', ...over }), nowMs)
+      return r.ok ? { start: r.value.window.startMs, end: r.value.window.endMs, date: r.value.date } : { codes: r.issues.map((i) => i.code) }
+    }
+    /** 창이 나와야 하는 경우 — 안 나오면 그 자체가 실패라 바로 던진다(배열 안에서는 타입이 좁혀지지 않는다) */
+    const winOf = (w: NowWin) => {
+      if (!('start' in w)) throw new Error(`지금 바로 창이 없다: ${w.codes.join(',')}`)
+      return w
+    }
+    const at = winOf(nowWin(NOW))
+    expect('🔴 지금 바로 = 시간대 맨 앞(폼 기본값) · 창 시작 = 지금 + 2분 · 미래', [S.TIME_BANDS[0]!.id, at.start - NOW, at.start > NOW], ['now', 2 * MIN, true])
+    const sec = winOf(nowWin(NOW + 30_000))
+    expect('🔴 지금 바로 창 폭 = 1분 · 시작은 분 올림(12:00:30 → 12:03)', [new Date(sec.start).toISOString(), sec.end - sec.start], ['2026-12-04T03:03:00.000Z', MIN])
+    const late = winOf(nowWin(Date.UTC(2026, 11, 4, 14, 59, 30), { date: '2026-12-04' }))
+    expect('🔴 지금 바로 23:59:30 KST → PAST 없음 · 창 = 다음 날 00:02 · 날 = 창 시작 날', [new Date(late.start).toISOString(), late.date], ['2026-12-04T15:02:00.000Z', '2026-12-05'])
+    expect('🔴 지금 바로면 날을 읽지 않는다(없는 날 · 어제여도 DATE · PAST 없음 · 날 = 오늘)',
+      [nowWin(NOW, { date: '2026-02-30' }), nowWin(NOW, { date: '2026-12-03' })].map((w) => ('date' in w ? w.date : w.codes)), ['2026-12-04', '2026-12-04'])
+  }
+  {
     const r = S.validateScheduleInput(baseInput(), NOW)
     expect('내일 저녁 창 = 12-05 18:00~21:00 KST', r.ok && [new Date(r.value.window.startMs).toISOString(), new Date(r.value.window.endMs).toISOString()],
       ['2026-12-05T09:00:00.000Z', '2026-12-05T12:00:00.000Z'])
@@ -247,24 +268,42 @@ console.log('\n③ 댓글러 고르기 — O4 · O5 · 글쓴이 아님 · 서�
   const author = { personaId: 'id-A', code: 'P01', pvCode: 'PV01', userId: 'u-A', nickname: '글쓴이' }
   const script = baseInput().script
   const pool = ['P09', 'P13', 'P14', 'P15', 'P16'].map((c) => cand(c))
-  const r = S.pickCommenters(pool, script, author, 'seed')
+  // 줄마다 예정 시각(KST 14:10 · 14:40 · 15:20) — 줄의 시각으로 존재를 잰다
+  const T = ['14:10', '14:40', '15:20'].map((hm) => new Date(`2026-12-05T${hm}:00+09:00`))
+  const r = S.pickCommenters(pool, script, author, 'seed', T)
   expect('글쓴이 답글 줄 = 글쓴이', r.ok && r.lines[1]!.personaId, 'id-A')
   expect('🔴 나머지 줄은 서로 다른 사람', r.ok && new Set([r.lines[0]!.personaId, r.lines[2]!.personaId]).size, 2)
   expect('댓글러는 글 명단과 무관(명단 밖도 고른다)', r.ok && r.lines.filter((l) => !l.byAuthor).every((l) => !AUTHOR_ROSTER.includes(l.code)), true)
   expect('줄 번호 · 글쓴이 표시가 대본과 같다', r.ok && r.lines.map((l) => [l.line, l.byAuthor]), [[0, false], [1, true], [2, false]])
-  const withAuthor = S.pickCommenters([cand('P01', { personaId: 'id-A', userId: 'u-A' }), cand('P13')], [script[0]!, script[2]!], author, 'seed')
+  const withAuthor = S.pickCommenters([cand('P01', { personaId: 'id-A', userId: 'u-A' }), cand('P13')], [script[0]!, script[2]!], author, 'seed', T)
   expect('🔴 글쓴이는 댓글러가 되지 않는다 → 모자람', withAuthor.ok ? null : [withAuthor.needed, withAuthor.available, withAuthor.reasons.map((x) => x.code)], [2, 1, ['IS_AUTHOR', 'TOO_FEW']])
-  const bad = S.pickCommenters([cand('P13', { status: 'retired' }), cand('P14', { pendingReports: 2 }), cand('P15', { accountCount: 1 }), cand('P16')], [script[0]!], author, 'seed')
+  const bad = S.pickCommenters([cand('P13', { status: 'retired' }), cand('P14', { pendingReports: 2 }), cand('P15', { accountCount: 1 }), cand('P16')], [script[0]!], author, 'seed', T)
   expect('🔴 O4 — 활동 중 아님 · 신고 대기 · 실회원은 빠진다', bad.ok && bad.lines[0]!.code, 'P16')
-  const blocked = S.pickCommenters([cand('P13'), cand('P14')], [script[0]!, script[2]!], author, 'seed', new Set(['u-P13']))
+  const blocked = S.pickCommenters([cand('P13'), cand('P14')], [script[0]!, script[2]!], author, 'seed', T, new Set(['u-P13']))
   expect('🔴 O5 — 글쓴이가 차단한 사람은 빠진다', blocked.ok ? null : blocked.reasons.map((x) => [x.code, x.count]), [['BLOCKED_BY_AUTHOR', 1], ['TOO_FEW', 1]])
-  const onlyAuthorLines = S.pickCommenters([], [script[0]!, { body: '글쓴이 답', replyTo: 0, byAuthor: true }], author, 'seed')
+  const onlyAuthorLines = S.pickCommenters([], [script[0]!, { body: '글쓴이 답', replyTo: 0, byAuthor: true }], author, 'seed', T)
   expect('필요한 사람 수 = 글쓴이 줄 뺀 줄 수', onlyAuthorLines.ok ? null : [onlyAuthorLines.needed, onlyAuthorLines.available], [1, 0])
   expect('🔴 O7 — 댓글러도 그 Persona 의 PV 행(코드 P13 → PV13)', r.ok && r.lines.map((l) => l.pvCode === `PV${l.code.slice(1)}`), [true, true, true])
-  const spreadC = new Set(Array.from({ length: 30 }, (_, i) => { const x = S.pickCommenters(pool, [script[0]!], author, `c-${i}`); return x.ok ? x.lines[0]!.code : '' }))
+  const spreadC = new Set(Array.from({ length: 30 }, (_, i) => { const x = S.pickCommenters(pool, [script[0]!], author, `c-${i}`, T); return x.ok ? x.lines[0]!.code : '' }))
   expect('씨앗을 바꾸면 다른 댓글러도 나온다', spreadC.size > 2, true)
-  const same = [S.pickCommenters(pool, script, author, 'k'), S.pickCommenters([...pool].reverse(), script, author, 'k')]
+  const same = [S.pickCommenters(pool, script, author, 'k', T), S.pickCommenters([...pool].reverse(), script, author, 'k', T)]
   expect('🔴 S1 — 같은 씨앗이면 후보 순서와 무관하게 같은 사람들', same.map((x) => x.ok && x.lines.map((l) => l.code).join()).every((x, _, a) => x === a[0]), true)
+  // 🔴 존재 곡선(🟣 P-10) — 자동 댓글과 같은 정렬 키 · 줄의 KST 시 · 거르지 않는다
+  const home = cand('P20', { identity: { workStatus: '전업' } })
+  const office = cand('P21', { identity: { workStatus: '직장인' } })
+  const at = (hm: string): Date => new Date(`2026-12-05T${hm}:00+09:00`)
+  const shareOf = (hm: string): number => Array.from({ length: 300 }, (_, i) => S.pickCommenters([office, home], [script[0]!], author, `p-${i}`, [at(hm)]))
+    .filter((x) => x.ok && x.lines[0]!.code === 'P20').length / 300
+  const ten = shareOf('10:10')
+  expect(`🔴 10시 줄 — 전업(p 0.85)이 직장인(p 0.15)보다 자주 선다(300 씨앗 중 75~95% · 실제 ${(ten * 100).toFixed(1)}%)`, ten >= 0.75 && ten <= 0.95, true)
+  const noon = shareOf('12:10')
+  expect(`🔴 줄 시각이 바뀌면 몫이 바뀐다 — 12시(직장인 점심 0.60 · 전업 0.70) 35~65% · 실제 ${(noon * 100).toFixed(1)}%`, noon >= 0.35 && noon <= 0.65, true)
+  const dawn = S.pickCommenters([office, home], [script[0]!, script[2]!], author, 'dawn', [at('03:10'), at('03:40')])
+  expect('🔴 새벽 줄이어도 아무도 거르지 않는다(두 줄 · 두 사람)', dawn.ok && dawn.lines.map((l) => l.code).sort().join(), 'P20,P21')
+  const utc = new Date('2026-12-05T10:10:00Z') // = 19:10 KST
+  const kstShare = Array.from({ length: 300 }, (_, i) => S.pickCommenters([office, home], [script[0]!], author, `p-${i}`, [utc]))
+    .filter((x) => x.ok && x.lines[0]!.code === 'P20').length / 300
+  expect(`🔴 시각은 KST 로 본다 — 10:10Z(= 19:10 KST · 직장인 0.45 · 전업 0.45) 는 10시 KST 몫과 다르다(실제 ${(kstShare * 100).toFixed(1)}%)`, kstShare < 0.7, true)
 }
 
 // ─────────────────────────────────────────────────────────
@@ -273,10 +312,18 @@ console.log('\n④ 시각 — S3(자동 댓글과 같은 함수) · S1(씨앗 �
   const publishAt = new Date(Date.UTC(2026, 11, 5, 10, 17))
   const script = baseInput().script
   const t = S.planTimes('seed-a', publishAt, script)
-  const g = gapsOf('seed-a', script.length)
+  // 🔴 기대값 = 정본 함수 — 첫 줄 = 글 + 첫 댓글 지연 · 다음 줄 = slotDueAtMs(자리 목표 시각(slotTimesOf), 앞 줄)
+  const expectTimes = (seed: string, at: Date, n: number): number[] => {
+    const slots = slotTimesOf(seed, n - 1, at.getTime())
+    const out = [at.getTime() + firstCommentDelayMs(seed)]
+    for (let i = 1; i < n; i++) out.push(slotDueAtMs(slots[i - 1]!, out[i - 1]!))
+    return out
+  }
   expect('🔴 S3 — 첫 줄 = 글 시각 + firstCommentDelayMs(씨앗)', t[0]!.getTime() - publishAt.getTime(), firstCommentDelayMs('seed-a'))
   expect('S3 — 첫 줄 지연은 3~9분', t[0]!.getTime() - publishAt.getTime() >= 3 * MIN && t[0]!.getTime() - publishAt.getTime() <= 9 * MIN, true)
-  expect('🔴 S3 — 다음 줄 = 앞 줄 + gapsOf(씨앗, 줄 수)', [t[1]!.getTime() - t[0]!.getTime(), t[2]!.getTime() - t[1]!.getTime()], g)
+  expect('🔴 S3 — 다음 줄 = slotDueAtMs(자동 추가 댓글 자리 시각(씨앗 · 글 시각), 앞 줄)', t.map((d) => d.getTime()), expectTimes('seed-a', publishAt, script.length))
+  expect('S3 — 다음 줄은 앞 줄에서 최소 간격(5분) 이상 · 글 시각 + 대화 마감(8시간) 안',
+    t.every((x, i) => i === 0 || x.getTime() - t[i - 1]!.getTime() >= 5 * MIN) && t.every((x) => x.getTime() - publishAt.getTime() <= 8 * 60 * MIN), true)
   expect('줄 순서 = 시각 순서(답글은 원댓글 뒤)', t.every((x, i) => i === 0 || x.getTime() > t[i - 1]!.getTime()), true)
   expect('🔴 S1 — 같은 씨앗 → 같은 시각', S.planTimes('seed-a', publishAt, script).map((d) => d.getTime()), t.map((d) => d.getTime()))
   expect('씨앗이 다르면 시각이 달라진다', S.planTimes('seed-b', publishAt, script).map((d) => d.getTime()).join() !== t.map((d) => d.getTime()).join(), true)
@@ -284,7 +331,12 @@ console.log('\n④ 시각 — S3(자동 댓글과 같은 함수) · S1(씨앗 �
   expect('대본 1줄 → 첫 줄만', S.planTimes('s', publishAt, [script[0]!]).map((d) => d.getTime() - publishAt.getTime()), [firstCommentDelayMs('s')])
   const long = Array.from({ length: 12 }, (_, i) => ({ body: `줄 ${i} 입니다`, replyTo: null, byAuthor: false }))
   const tl = S.planTimes('long', publishAt, long)
-  expect('긴 대본(12줄)도 자동 대화 간격 그대로', tl.slice(1).map((d, i) => d.getTime() - tl[i]!.getTime()), gapsOf('long', 12))
+  expect('긴 대본(12줄)도 자동 대화 시각 그대로', tl.map((d) => d.getTime()), expectTimes('long', publishAt, 12))
+  // 🔴 시계 — 자동 댓글과 같은 시각 함수라 새벽(KST 1~5시)에는 줄이 거의 놓이지 않는다(23시 글 · 씨앗 200 개)
+  const lateAt = new Date(Date.UTC(2026, 11, 5, 14, 0)) // KST 23:00
+  const lateLines = Array.from({ length: 200 }, (_, i) => S.planTimes(`late-${i}`, lateAt, long).slice(1)).flat()
+  const nightShare = lateLines.filter((d) => { const h = new Date(d.getTime() + 9 * 60 * MIN).getUTCHours(); return h >= 1 && h < 5 }).length / lateLines.length
+  expect('S3 — 23시 예약 글의 다음 줄 중 새벽(KST 1~5시) 비중 ≤ 12%', nightShare <= 0.12, true)
 
   const win = { startMs: Date.UTC(2026, 11, 5, 9, 0), endMs: Date.UTC(2026, 11, 5, 12, 0) }
   const ps = Array.from({ length: 50 }, (_, i) => S.pickPublishAt(`p-${i}`, win).getTime())
@@ -372,19 +424,23 @@ console.log('\n⑧ 소스 계약 — 실제 저장소 파일')
 {
   const raw = readFileSync(join(ROOT, 'src/lib/operator-schedule.ts'), 'utf8')
   const imports = [...raw.matchAll(/^import\s[^'"]*from\s+'([^']+)'/gm)].map((m) => m[1]).sort()
-  expect('🔴 import 목록이 정해진 것뿐(D100 은 글 명단 · 첫 댓글 지연 · 간격 셋 · DB 0)', imports, [
+  expect('🔴 import 목록이 정해진 것뿐(D100 은 글 명단 · 첫 댓글 지연 · 자리 시각 · DB 0)', imports, [
     './board-registry', './collect-sources', './comment-policy', './content-guard', './operator-persona-voice', './operator-writer',
-    './persona-cohort', './persona-comment-auto-lane', './persona-thread-plan', './post-guard-check', './post-html', './post-policy',
+    './persona-cohort', './persona-comment-auto-lane', './persona-presence', './persona-thread-plan', './post-guard-check', './post-html', './post-policy',
     './real-member-gate', 'node:crypto',
   ])
   const persona = [...raw.matchAll(/^import\s+\{([^}]*)\}\s+from\s+'\.\/(persona-[^']+)'/gm)].map((m) => `${m[2]}:${m[1]!.trim()}`).sort()
-  expect('🔴 D100 에서 가져오는 이름 = AUTHOR_ROSTER · firstCommentDelayMs · gapsOf', persona,
-    ['persona-cohort:AUTHOR_ROSTER', 'persona-comment-auto-lane:firstCommentDelayMs', 'persona-thread-plan:gapsOf'])
+  expect('🔴 D100 에서 가져오는 이름 = AUTHOR_ROSTER · firstCommentDelayMs · 존재 곡선(자동 댓글과 같은 키) · 자리 시각', persona,
+    ['persona-cohort:AUTHOR_ROSTER', 'persona-comment-auto-lane:firstCommentDelayMs', 'persona-presence:presenceOf, presenceParamsOf, presenceRankKey',
+      'persona-thread-plan:kstHourOf, slotDueAtMs, slotTimesOf'])
   expect('Math.random · Date.now · new Date() 없음(시계 · 난수 0 — S1)', /Math\.random|Date\.now|new Date\(\)/.test(raw.replace(/\/\*[\s\S]*?\*\//g, '')), false)
   const plan = readFileSync(join(ROOT, 'src/lib/persona-thread-plan.ts'), 'utf8')
-  expect('gapsOf 는 export 만 — 정본에 한 번 정의', (plan.match(/export function gapsOf\(postId: string, size: number\): number\[\] \{/g) ?? []).length, 1)
-  const hash = createHash('sha256').update(plan.slice(plan.indexOf('export function gapsOf('), plan.indexOf('\n}\n', plan.indexOf('export function gapsOf(')))).digest('hex').slice(0, 12)
-  expect('🔴 gapsOf 몸이 그대로(바꾸면 자동 댓글 간격도 바뀐다 — 이 해시를 같이 고친다)', hash, 'acb9f1fdd4a5')
+  expect('slotTimesOf · slotDueAtMs 는 export 만 — 정본에 한 번 정의',
+    [(plan.match(/export function slotTimesOf\(postId: string, count: number, startMs: number\): number\[\] \{/g) ?? []).length,
+      (plan.match(/export function slotDueAtMs\(slotAtMs: number, lastPersonaMs: number\): number \{/g) ?? []).length], [1, 1])
+  const bodyOf = (name: string): string => plan.slice(plan.indexOf(`export function ${name}(`), plan.indexOf('\n}\n', plan.indexOf(`export function ${name}(`)))
+  const hash = createHash('sha256').update(bodyOf('slotTimesOf') + bodyOf('slotDueAtMs')).digest('hex').slice(0, 12)
+  expect('🔴 slotTimesOf · slotDueAtMs 몸이 그대로(바꾸면 자동 댓글 시각도 바뀐다 — 이 해시를 같이 고친다)', hash, 'fd4b5548eeb9')
 }
 
 console.log(`\n결과: PASS ${pass} · FAIL ${fail}`)

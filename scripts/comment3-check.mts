@@ -182,7 +182,7 @@ console.log('\n③ 사실 — 사진 없음 · 35세 이상 · 게시판 사람 
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n④ 관문 — 답을 버리지 않는다 · 단정 · 의학 · 결합 3개는 그대로')
+console.log('\n④ 관문 — 답을 버리지 않는다 · 의학 낱말은 보지 않는다 · 단정 · 결합 3개는 그대로')
 // ─────────────────────────────────────────────────────────
 {
   const fi = inputOf(firstPost(Q_TITLE, Q_BODY))
@@ -192,7 +192,9 @@ console.log('\n④ 관문 — 답을 버리지 않는다 · 단정 · 의학 · 
   const ANSWER = '방법은 간단해요 소금물에 여덟 시간 정도 절이시면 돼요'
   check('🔴 ⑤ 답하는 말투(방법은 · 하시면 돼요) → pass', out(ANSWER, '⑤') === 'pass', String(out(ANSWER, '⑤')))
   check('🔴 ⑦ 운영 카드가 information 을 금지 역할로 적어도 답을 버리지 않는다', out(ANSWER, '⑦') === 'pass', String(out(ANSWER, '⑦')))
-  check('⑤ 의학 표지(병원 가 · 검사 받) → review 그대로', out('병원 가서 검사 한번 받아 보세요', '⑤') === 'review')
+  check('🔴 ⑤ 의학 낱말(병원 가 · 검사 받) → pass(낱말은 보지 않는다 · 12-18)', out('병원 가서 검사 한번 받아 보세요', '⑤') === 'pass', String(out('병원 가서 검사 한번 받아 보세요', '⑤')))
+  check('🔴 ⑤ 병원 경험담 → pass', out('저도 작년에 병원 다녀왔는데 괜찮았어요', '⑤') === 'pass', String(out('저도 작년에 병원 다녀왔는데 괜찮았어요', '⑤')))
+  check('🔴 ⑤ 단정형(병원 가셔야 합니다) → regenerate', out('병원 가셔야 합니다', '⑤') === 'regenerate', String(out('병원 가셔야 합니다', '⑤')))
   check('⑤ 단정형(하셔야 해요) → regenerate 그대로', out('이건 꼭 하셔야 해요', '⑤') === 'regenerate')
   check('🔴 ③ 2개 결합(병원 · 금액) → pass', checkIdentifyingDetail('한의원에서 3만원 냈어요').status === 'pass')
   check('③ 3개 결합 → regenerate 그대로', checkIdentifyingDetail('가나구 한의원에서 3만원 냈어요').status === 'regenerate')
@@ -297,7 +299,7 @@ console.log('\n⑥ 사진 사실 — 실사진이 든 예약 글은 「있지만
         openDedupKeys: async () => [], recentRoleCounts: async () => ({}), knownNames: async () => [], personaNames: async () => [], seedUseCount: async () => 1,
         capStates: async () => new Map([[persona.code, { limits: { dailyCap: 99, weeklyCap: 999 }, used: { usedToday: 0, usedWeek: 0 } }]]),
       },
-      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+      limit: 5, nowMs: NOW,
     })
     return m.targets[0]?.target.input.post
   }

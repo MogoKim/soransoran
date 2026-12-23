@@ -12,8 +12,8 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ARTICLE_URL, computeDedupKey, buildCollected } from './lib/micro-seed-82cook.mjs'
 import {
-  assessCandidate, selectionScore, stripTruncationTail,
-  DETAIL_ONLY_FLAGS, HIGH_ENGAGEMENT_MIN,
+  assessCandidate, stripTruncationTail,
+  DETAIL_ONLY_FLAGS,
 } from './lib/micro-seed-quality.mjs'
 
 // 실측에서 가져온 본문 조각. 원문 전체가 아니라 판정에 필요한 최소만 둔다.
@@ -67,34 +67,15 @@ const bad = (name: string, kind: string, detail: string) => {
   }
 }
 
-// ── ⑲ 임계값 경계 (1차값) ───────────────────────────────
-//    🔴 이 값들은 실측 표본이 목록 25건 · 상세 4건뿐인 **1차값**이다.
-//       후보 50건이 누적되면 재조정한다. 경계에서 흔들리지 않는지만 여기서 잠근다.
+// ── ⑲ 지운 플래그가 되살아나지 않는다 ───────────────────
+//    🔴 (12-06 · REDESIGN-1206 §3-D) 링크 과다 · 인용 플래그는 지웠다 — 계산만 하고 어디서도 쓰이지 않았다.
+//    (2026-12-23) 선별 점수 · 반응 많음 플래그 · 그 임계값도 지웠다 — 운영 판정 · 순서 어디에도 쓰이지 않았다.
 {
-  const at = (comment: number, body: string, title = '우리 딸 학원 이야기') =>
-    assessCandidate({ originalTitle: title, sourceCommentCount: comment, rawBody: body })
-  const filler = '가'.repeat(400)
-  const engageOff = !at(HIGH_ENGAGEMENT_MIN - 1, filler).flags.includes('highEngagement')
-  const engageOn = at(HIGH_ENGAGEMENT_MIN, filler).flags.includes('highEngagement')
-  // 🔴 (quality-v30) 짧은 글은 감점하지 않는다 — 두 줄짜리 글도 게시판 글이다. 길이만 다른 두 원천은 점수가 같다
-  const bodyOk = selectionScore(at(3, '가'.repeat(60))) === selectionScore(at(3, filler))
-  const titleOk = selectionScore(at(3, filler, '가가')) === selectionScore(at(3, filler, '가'.repeat(30)))
-  // 🔴 (12-06 · REDESIGN-1206 §3-D) 링크 과다 · 인용 플래그는 지웠다 — 계산만 하고 어디서도 쓰이지 않았다
   const url = `https://example.com/${'a'.repeat(20)}`
-  const noLinkFlag = !(at(3, `${url}${'가'.repeat(100 - url.length)}`).flags as string[]).includes('linkHeavyBody')
-
-  // 🔴 위 검사들은 상수를 **참조**한다 — 상수를 바꾸면 검사도 같이 움직여 아무것도 못 잡는다.
-  //    (역검증에서 실제로 뚫렸다: 임계값을 바꿔도 통과했다)
-  //    그래서 1차값 자체를 리터럴로 못박는다. 재조정할 때 이 줄도 같이 고치게 되고,
-  //    그 diff 가 "임계값을 언제 왜 바꿨는지" 의 기록이 된다.
-  const literals = HIGH_ENGAGEMENT_MIN === 5
-  if (engageOff && engageOn && bodyOk && titleOk && noLinkFlag && literals) {
-    ok('임계값 경계 — 1차값', 'policy',
-      `댓글 ${HIGH_ENGAGEMENT_MIN} · 링크 과다 플래그 없음 · 짧은 본문·제목 감점 없음 (후보 50건 뒤 재조정)`)
-  } else {
-    bad('임계값 경계 — 1차값', 'policy',
-      `engage=${engageOff && engageOn} shortBodyNoPenalty=${bodyOk} shortTitleNoPenalty=${titleOk} noLinkFlag=${noLinkFlag} 1차값=${literals}`)
-  }
+  const noLinkFlag = !(assessCandidate({ originalTitle: '우리 딸 학원 이야기', sourceCommentCount: 3, rawBody: `${url}${'가'.repeat(100 - url.length)}` })
+    .flags as string[]).includes('linkHeavyBody')
+  if (noLinkFlag) ok('지운 플래그가 되살아나지 않는다', 'policy', '링크 과다 플래그 없음')
+  else bad('지운 플래그가 되살아나지 않는다', 'policy', `noLinkFlag=${noLinkFlag}`)
 }
 
 // ── ⑳ 오탐 3종 회귀 (실측) ──────────────────────────────
@@ -127,42 +108,13 @@ const bad = (name: string, kind: string, detail: string) => {
   else ok('오탐 3종 회귀 — 실측', 'policy', '전세계 · 말줄임 · 교회 목사 · 겹친 꼬리')
 }
 
-// ── ㉑ 실측 재현 — 창업자가 고른 3건이 위로 온다 ─────────
-//    🔴 이것이 Q-1 의 존재 이유다. 룰이 사람의 판단을 재현하지 못하면 쓸모가 없다.
-//
-//    예전 정렬(댓글 많은 순)의 1순위는 `제주도관광 망하겠어요`(댓글 9) 였다.
-//    상세까지 열고 **발행하지 않은 글**이다 — 본문 62자에 URL 이 65% 였다.
-{
-  // 실측 목록에서 가져온 6건. 앞 3건이 실제로 발행됐다.
-  const sample = [
-    { t: '물로만 세안 3개월이 지났어요.', c: 6, published: true },
-    { t: '턱관절치과 다녀온후..저 망한 게 맞는것 같아요 82님들 도와주..', c: 5, published: true },
-    { t: '항공과 승무원 학원', c: 4, published: true },
-    { t: '제주도관광 망하겠어요', c: 9, published: false },
-  ]
-  const ranked = sample
-    .map((x) => ({ ...x, score: selectionScore(assessCandidate({ originalTitle: x.t, sourceCommentCount: x.c, rawBody: '' })) }))
-    .sort((a, b) => b.score - a.score)
-  const top3 = ranked.slice(0, 3)
-  const allPublished = top3.every((x) => x.published)
-  // 댓글수 1위(제주도관광 9건)가 1등이 아니어야 한다 — 그것이 예전 정렬의 실패다
-  const notCommentOnly = ranked[0].t !== '제주도관광 망하겠어요'
-  const allKept = ranked.length === sample.length
-  if (allPublished && notCommentOnly && allKept) {
-    ok('실측 재현 — 발행 3건이 상위 3', 'policy', top3.map((x) => `${x.score}:${x.t.slice(0, 10)}`).join(' · '))
-  } else {
-    bad('실측 재현 — 발행 3건이 상위 3', 'policy',
-      `top3발행=${allPublished} 댓글1위아님=${notCommentOnly} 전량유지=${allKept}`)
-  }
-}
-
 // ── ㉒ 자동 거부가 늘지 않았다 ──────────────────────────
-//    🔴 룰 엔진 자체가 거부를 표현하지 않는다 — 플래그는 순서 관측일 뿐이다
+//    🔴 룰 엔진 자체가 거부를 표현하지 않는다 — 플래그는 관측일 뿐이다
 {
   const quality = readFileSync(join(HERE, 'lib/micro-seed-quality.mts'), 'utf-8')
   if (/\breject\b|\bdecline\b|\bblock\b|\bdrop\b/i.test(quality.replace(/^\s*[*/].*$/gm, ''))) {
     bad('룰 엔진에 거부 어휘가 없다', 'guard', '🔴 룰 엔진에 거부 어휘')
-  } else ok('룰 엔진에 거부 어휘가 없다', 'guard', '플래그는 순서만 바꾼다')
+  } else ok('룰 엔진에 거부 어휘가 없다', 'guard', '플래그는 관측이다')
 }
 
 // ── ㉓ 플래그가 붙어도 산출물은 온전하다 ─────────────────
@@ -180,12 +132,11 @@ const bad = (name: string, kind: string, detail: string) => {
   const keyOk = worst.dedupKey === computeDedupKey('82cook', '999')
   // 한자 · 낚시 · 댓글 0 — (12-06) 링크 과다 플래그는 지웠다
   const manyFlags = worst.qualityFlags.length >= 3
-  const negative = selectionScore({ stage: 'detail', flags: worst.qualityFlags, signals: worst.qualitySignals }) < 0
-  if (core && bodyKept && titleKept && keyOk && manyFlags && negative) {
-    ok('플래그가 붙어도 산출물은 온전하다', 'guard', `${worst.qualityFlags.length}개 플래그 · 9필드 유지 · 점수만 음수`)
+  if (core && bodyKept && titleKept && keyOk && manyFlags) {
+    ok('플래그가 붙어도 산출물은 온전하다', 'guard', `${worst.qualityFlags.length}개 플래그 · 9필드 유지`)
   } else {
     bad('플래그가 붙어도 산출물은 온전하다', 'guard',
-      `core=${core} body=${bodyKept} title=${titleKept} key=${keyOk} flags=${manyFlags} score=${negative}`)
+      `core=${core} body=${bodyKept} title=${titleKept} key=${keyOk} flags=${manyFlags}`)
   }
 }
 
@@ -228,10 +179,10 @@ const bad = (name: string, kind: string, detail: string) => {
     if (!a.flags.includes(f as never)) missing.push(f)
   }
   const medReason = (a.signals.matched.medicalOrAdLikely ?? []).some((x) => x === '피부과' || x === '얼마')
-  // 🔴 여전히 후보로 남는다 — 의료 신호로 순서만 내려간다
+  // 🔴 여전히 후보로 남는다 — 의료 신호는 플래그로만 남는다
   const kept = a.flags.length > 0
   if (!missing.length && medReason && kept) {
-    ok('본문 위험 — 4232047 유형', 'policy', `${selectionScore(a)}점`)
+    ok('본문 위험 — 실측 유형', 'policy', a.flags.join(','))
   } else {
     bad('본문 위험 — 4232047 유형', 'policy',
       `missing=${missing.join(',')} med=${medReason} kept=${kept}`)
@@ -254,15 +205,11 @@ const bad = (name: string, kind: string, detail: string) => {
   const goodClean = !good.flags.some((f) => RISKY.includes(f))
   const publishedClean = !published.flags.some((f) => RISKY.includes(f))
   const goodStrong = good.flags.includes('targetLikely') && good.flags.includes('personalExperienceLikely')
-  const goodRanksHigher = selectionScore(good) > selectionScore(
-    assessCandidate({ originalTitle: '눈썹거상은 얼마정도 할까요?', sourceCommentCount: 7, rawBody: BODY_4232047 }),
-  )
-  if (goodClean && publishedClean && goodStrong && goodRanksHigher) {
-    ok('좋은 후보에는 위험 플래그가 안 붙는다', 'policy',
-      `4232060=${selectionScore(good)}점 · 발행분(치과)도 깨끗`)
+  if (goodClean && publishedClean && goodStrong) {
+    ok('좋은 후보에는 위험 플래그가 안 붙는다', 'policy', '발행분(치과)도 깨끗')
   } else {
     bad('좋은 후보에는 위험 플래그가 안 붙는다', 'policy',
-      `good=${goodClean} published=${publishedClean} strong=${goodStrong} rank=${goodRanksHigher}`)
+      `good=${goodClean} published=${publishedClean} strong=${goodStrong}`)
   }
 }
 
@@ -305,7 +252,7 @@ const bad = (name: string, kind: string, detail: string) => {
     .flags.includes('personalExperienceLikely')
   if (hasTarget && reason && quoted && notPersonal && vocab && noSubstring && stillWorks) {
     ok('targetLikely 어휘 보강 — 4232041 유형', 'policy',
-      `${selectionScore(a)}점 · 약국·약값·영양제·비타민·건강검진·관절 · 영양제가≠제가`)
+      '약국·약값·영양제·비타민·건강검진·관절 · 영양제가≠제가')
   } else {
     bad('targetLikely 어휘 보강 — 4232041 유형', 'policy',
       `target=${hasTarget} reason=${reason} quoted=${quoted} notPersonal=${notPersonal} vocab=${vocab} sub=${noSubstring} works=${stillWorks}`)

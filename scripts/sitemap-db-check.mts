@@ -4,7 +4,7 @@
  *
  *   · 조회수만 오른 글의 lastmod 는 그대로(updatedAt 이 움직여도) · 공개 댓글이 달리면 그 때로 · 지운 댓글은 아니다
  *   · 글 주소는 postHref(옛 글 = 게시판 주소 · 새 글 = /post) · 색인 대상이 아닌 글은 없다
- *   · 목록 줄: 전체글 · 글 쓰는 게시판 · 색인 대상 글 10편 이상 태그 — 옛 게시판 목록 · 9편 태그는 없다
+ *   · 목록 줄: 전체글 · 글 쓰는 게시판 · 색인 대상 글 8편 이상 태그(lastmod = 그 태그의 가장 새 색인 대상 글) — 옛 게시판 목록 · 7편 태그는 없다
  *   · 5,000 편 = 파일 하나 → `/sitemap.xml`(renderSitemapRoot) 이 urlset 직접 · 5,001 편 = 파일 둘 → 목차(파일 둘)
  *     (라우트의 `/sitemap/0.xml` 301 은 정적 검사 check:seo-s4 가 잰다)
  *
@@ -98,17 +98,21 @@ async function main(): Promise<void> {
   expect('숨김 글은 없다', urls.some((x) => x.endsWith(hidden)), false)
 
   console.log('\n③ 목록 줄 — 1쪽만 · 화면 robots 와 같은 판정')
-  const tag10 = await prisma.tag.create({ data: { slug: 'ten', label: '열' }, select: { id: true } })
-  const tag9 = await prisma.tag.create({ data: { slug: 'nine', label: '아홉' }, select: { id: true } })
-  for (let i = 0; i < 10; i += 1) {
+  const tag8 = await prisma.tag.create({ data: { slug: 'eight', label: '여덟' }, select: { id: true } })
+  const tag7 = await prisma.tag.create({ data: { slug: 'seven', label: '일곱' }, select: { id: true } })
+  for (let i = 0; i < 8; i += 1) {
     const p = await mk({})
-    await prisma.postTag.create({ data: { postId: p, tagId: tag10.id, source: 'AUTO' } })
-    if (i < 9) await prisma.postTag.create({ data: { postId: p, tagId: tag9.id, source: 'AUTO' } })
+    await prisma.postTag.create({ data: { postId: p, tagId: tag8.id, source: 'AUTO' } })
+    if (i < 7) await prisma.postTag.create({ data: { postId: p, tagId: tag7.id, source: 'AUTO' } })
   }
-  // 색인 대상이 아닌 글로 9 → 10 을 채워도 9 편 태그다
-  await prisma.postTag.create({ data: { postId: hidden, tagId: tag9.id, source: 'AUTO' } })
+  // 색인 대상이 아닌 글로 7 → 8 을 채워도 7 편 태그다
+  await prisma.postTag.create({ data: { postId: hidden, tagId: tag7.id, source: 'AUTO' } })
+  // 색인 대상이 아닌 더 새 글은 태그 줄 lastmod 를 움직이지 않는다
+  const hiddenNewer = await mk({ status: 'HIDDEN', createdAt: new Date(now.getTime() - D) })
+  await prisma.postTag.create({ data: { postId: hiddenNewer, tagId: tag8.id, source: 'AUTO' } })
   const lists = (await entriesOf()).map((e) => e.url.replace(SITE.url, '')).filter((x) => /^\/community\/[^/]+$|^\/tag\//.test(x))
-  expect('전체글 · 새 게시판 다섯 · 10편 태그 · 옛 게시판 목록 없음 · 9편 태그 없음', lists.sort(), ['/community/30s', '/community/40s', '/community/50plus', '/community/all', '/community/beauty', '/community/ent', '/tag/ten'].sort())
+  expect('전체글 · 새 게시판 다섯 · 8편 태그 · 옛 게시판 목록 없음 · 7편 태그 없음', lists.sort(), ['/community/30s', '/community/40s', '/community/50plus', '/community/all', '/community/beauty', '/community/ent', '/tag/eight'].sort())
+  expect('태그 줄 lastmod = 그 태그의 가장 새 색인 대상 글 때(숨김 글은 세지 않는다)', await lastmodOf('/tag/eight'), at.toISOString())
   expect('게시판 목록 lastmod = 그 게시판의 가장 새 글 때', await lastmodOf('/community/30s'), at.toISOString())
   const board = (slug: string) => getBoardBySlug(slug)!
   expect('목록 robots — 새 게시판 1쪽만 index · 2쪽 · 조회순 · ?tag= · 옛 게시판은 noindex · follow 는 늘',
@@ -116,7 +120,7 @@ async function main(): Promise<void> {
       LI.listRobots(LI.isIndexableListBoard(board('30s')), { page: 1, sort: 'latest' }),
       LI.listRobots(LI.isIndexableListBoard(board('30s')), { page: 2, sort: 'latest' }),
       LI.listRobots(LI.isIndexableListBoard(board('30s')), { page: 1, sort: 'views' }),
-      LI.listRobots(LI.isIndexableListBoard(board('30s')), { page: 1, sort: 'latest', tag: 'ten' }),
+      LI.listRobots(LI.isIndexableListBoard(board('30s')), { page: 1, sort: 'latest', tag: 'eight' }),
       LI.listRobots(LI.isIndexableListBoard(board('free')), { page: 1, sort: 'latest' }),
       LI.listRobots(LI.isIndexableListBoard(board('menopause')), { page: 1, sort: 'latest' }),
     ].map((r) => `${r.index ? 'index' : 'noindex'},${r.follow ? 'follow' : 'nofollow'}`),

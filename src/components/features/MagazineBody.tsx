@@ -4,7 +4,10 @@ import { BRAND_NAME } from '@/lib/brand-name'
 import { TOUCH_MIN } from '@/lib/spacing'
 import Link from 'next/link'
 import type { MagazineArticle, MagazineBlock } from '@/content/magazine/types'
-import { COMMUNITY_BOARDS } from '@/lib/board-registry'
+import { postHref } from '@/lib/post-href'
+import { DISCOVERY_ELIGIBLE_WHERE } from '@/lib/post-visibility'
+import { prisma } from '@/lib/prisma'
+import { getBlockedUserIds } from '@/lib/queries/posts'
 
 /** 커뮤니티 상세 본문과 같은 가독성 기준 */
 const TEXT_CLASS = 'break-keep leading-[1.85] text-content-primary [overflow-wrap:anywhere]'
@@ -13,23 +16,72 @@ const MEDICAL_NOTICE =
   '이 글은 정보 제공을 위한 것이며 의학적 진단이나 치료를 대신하지 않습니다. 증상이 있다면 의료진과 상담하세요.'
 
 /**
- * CTA 목적지를 클릭 진단선(/api/go/...)으로 바꾼다.
- *
- * 원고 데이터(articles.ts)의 href 는 '/community/menopause' 그대로 둔다.
- * 여기서 렌더할 때만 감싸므로, 되돌릴 일이 생기면 이 함수 하나만 지우면 된다.
- *
- * 🔴 href 를 문자열로 쪼개지 않는다.
- *    보드 레지스트리(SSoT)의 href 와 정확히 일치하는 항목만 찾는다.
- *    일치하지 않으면 원래 href 를 그대로 쓰지 않고 매거진으로 되돌린다 —
- *    알 수 없는 목적지를 CTA 로 내보내는 쪽이 더 위험하다.
+ * CTA 목적지 — 원고의 href 로 바로 간다(게시판 · 허브 `/tag/<slug>`).
+ * 🔴 사이트 안 경로만 연다. `//` 로 시작하면 다른 사이트 주소라 매거진으로 되돌린다.
  */
-function ctaHref(articleSlug: string, rawHref: string): string {
-  const board = COMMUNITY_BOARDS.find((b) => b.href === rawHref)
-  if (!board) return '/magazine'
-  return `/api/go/${articleSlug}/${board.slug}`
+function ctaHref(rawHref: string): string {
+  return /^\/(?![/\\])/.test(rawHref) ? rawHref : '/magazine'
 }
 
-function Block({ block, articleSlug }: { block: MagazineBlock; articleSlug: string }) {
+/** 인용 한 줄에 보이는 본문 길이 */
+const QUOTE_CHARS = 200
+
+/**
+ * 「소란소란 대화에서」 — 원고의 댓글 id(≤3)로 지금 보이는 Persona 댓글만 읽는다.
+ * 🔴 글이 숨겨지거나(추천 표면 조건) 댓글이 지워지면 그 줄이 빠진다. 보는 사람의 차단 목록도 건다 —
+ *    Persona 댓글은 작성 회원이 없지만, 실회원 인용을 여는 날 빠뜨리지 않게 필터를 같이 둔다.
+ *    댓글은 `authorId notIn` 만 쓰면 작성 회원이 없는(null) 줄이 통째로 사라지므로 null 을 따로 허용한다.
+ * 🔴 DB 가 실패하면 인용 절만 비우고 글은 그대로 낸다 — 매거진 글 전체를 DB 장애에 묶지 않는다.
+ */
+async function loadQuotes(commentIds: readonly string[]) {
+  const ids = [...new Set(commentIds)].slice(0, 3)
+  if (ids.length === 0) return []
+  try {
+    const blockedIds = await getBlockedUserIds()
+    const blocked = blockedIds.length > 0
+    const rows = await prisma.comment.findMany({
+      where: {
+        id: { in: ids },
+        isDeleted: false,
+        personaId: { not: null },
+        ...(blocked ? { OR: [{ authorId: null }, { authorId: { notIn: blockedIds } }] } : {}),
+        post: { ...DISCOVERY_ELIGIBLE_WHERE, ...(blocked ? { authorId: { notIn: blockedIds } } : {}) },
+      },
+      select: { id: true, content: true, post: { select: { id: true, boardType: true, title: true } } },
+    })
+    return ids.flatMap((id) => rows.filter((row) => row.id === id))
+  } catch {
+    return []
+  }
+}
+
+async function QuotesBlock({ commentIds }: { commentIds: string[] }) {
+  const quotes = await loadQuotes(commentIds)
+  if (quotes.length === 0) return null
+  return (
+    <ul className="mt-6 flex flex-col gap-4">
+      {quotes.map((quote) => {
+        const text = [...quote.content.trim()]
+        return (
+          <li key={quote.id} className="border-l-4 border-subtle pl-4">
+            <p className="text-meta font-bold text-content-muted">{BRAND_NAME} 대화에서</p>
+            <blockquote className={`mt-1 ${TEXT_CLASS}`}>
+              {text.length > QUOTE_CHARS ? `${text.slice(0, QUOTE_CHARS).join('')}…` : text.join('')}
+            </blockquote>
+            <Link
+              href={postHref(quote.post)}
+              className={`mt-1 inline-flex ${TOUCH_MIN} items-center break-keep text-link underline underline-offset-2`}
+            >
+              {quote.post.title}
+            </Link>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function Block({ block }: { block: MagazineBlock }) {
   switch (block.type) {
     case 'h2':
       return <h2 className="mt-8 text-xl font-bold text-content-primary">{block.text}</h2>
@@ -59,13 +111,15 @@ function Block({ block, articleSlug }: { block: MagazineBlock; articleSlug: stri
                  문구를 줄이지 않고 높이가 자라게 둔다(min-h 52px 는 하한일 뿐이다).
                  items-center 만으로는 두 줄이 왼쪽으로 몰려 보여 가운데 정렬을 함께 건다. */}
           <Link
-            href={ctaHref(articleSlug, block.href)}
+            href={ctaHref(block.href)}
             className={`mt-3 inline-flex ${TOUCH_MIN} items-center justify-center rounded-lg bg-cta px-6 py-2 text-center text-lg font-bold leading-snug text-cta-content no-underline transition duration-150 hover:brightness-95 active:scale-95`}
           >
             {block.label}
           </Link>
         </div>
       )
+    case 'quotes':
+      return <QuotesBlock commentIds={block.commentIds} />
     case 'image':
       return (
         <Image
@@ -122,7 +176,7 @@ export default function MagazineBody({ article }: { article: MagazineArticle }) 
       {article.body.map((block, index) => (
         <Fragment key={`${block.type}-${index}`}>
           {index === bannerAt && article.heroImage ? <MagazineBrandBanner src={article.heroImage.src} /> : null}
-          <Block block={block} articleSlug={article.slug} />
+          <Block block={block} />
         </Fragment>
       ))}
 

@@ -37,7 +37,7 @@ import type { ModelCanon } from '../../src/lib/persona-comment-provenance'
 import { buildCommentInput, postPersonaMarksOf, selfFactsOf, voiceEvidenceFromAssets, type CommentInput, type CommentInputPost } from '../../src/lib/persona-comment-input'
 import { hasMenopauseExperience, hasSpouseStrain } from '../../src/lib/persona-life-facts'
 import { priorCommentDigestsOf } from '../../src/lib/persona-comment-context'
-import { firstPostOrdinalOf, threadPlanOf } from '../../src/lib/persona-thread-plan'
+import { firstPostOrdinalOf, threadPlanOf, threadSizeOf } from '../../src/lib/persona-thread-plan'
 import { isAdviceForbidden } from '../../src/lib/persona-reaction-roles'
 import { judgeSourceContext } from '../../src/lib/persona-comment-source-context'
 import { judgeRealMember } from '../../src/lib/real-member-gate'
@@ -52,6 +52,7 @@ import {
   gateInputOf, memberPostCrisisOf, plannerPostOf, postAuthorFactsOf, sourceTextsOf,
   type GateContext, type SourcePost, type TargetSource,
 } from './persona-comment-targets'
+import { readOwnPostTitles } from './persona-comment-source-db'
 import { judgePlannerPost } from '../../src/lib/persona-comment-planner'
 import {
   runEnqueuePipeline, type PipelineBeforeProvider, type PipelineGate, type PipelineProvider, type PipelineOutcome, type PipelineResult, type PipelineTarget,
@@ -70,7 +71,7 @@ import { THREAD_SOURCE_QUEUE_SELECT, sourceCommentCountOf, threadSourceByPost, t
 import { threadSourceForPost } from '../../src/lib/persona-thread-target'
 import { createPendingCandidateLocked } from '../../src/lib/persona-candidate-write'
 import { readMemberBlockedPersonas } from '../../src/lib/persona-member-block'
-import { activeHoursOf } from '../persona-voice-profile.mjs'
+import { presenceParamsOf } from '../../src/lib/persona-presence'
 import { hasPostPhoto } from '../../src/lib/post-content-format'
 import { postContentToText } from '../../src/lib/post-text'
 
@@ -469,6 +470,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   //    🔴 글쓴이로 거르지 않는다 — 이을 수 있는 글인지는 작성자 유형 정본(`judgePostAuthor`)이 정한다(실회원 글 포함 · C-2)
   const since = new Date(nowMs - FOLLOWUP_POST_AGE_MAX_MS)
   const dayStart = kstDayStart(now)
+  // 🔴 러너 회차 source 는 읽기 창 안 글만 준다(`runnerPostsWhere` — 마감 + 여유 · 최근 실회원 댓글) — 아래 조회의 상위 집합이다
   const sourcePosts = await deps.source.posts()
   const srcById = new Map<string, SourcePost>(sourcePosts.map((p) => [p.id, p]))
   const posts = await prisma.post.findMany({
@@ -657,7 +659,7 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
       ready.push({ postId: p.id, publishedAtMs: f.publishedAtMs ?? 0, go: h.go, facts: f })
     } else {
       const live = f.comments.filter((c) => !c.isDeleted && c.commentOrigin === 'PERSONA').length
-      const size = threadPlanOf(f.postId, f.sourceComments).size
+      const size = threadSizeOf(f.postId, f.sourceComments)
       if (live > size) overPlan.push(`${p.id.slice(0, 8)} ${live}/${size}`)
     }
   }
@@ -676,10 +678,10 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
   const personaNames = await deps.source.personaNames()
   const fuToday = new Map<string, number>()
   for (const r of fuRows) fuToday.set(r.personaId, (fuToday.get(r.personaId) ?? 0) + 1)
-  const personaRows = await prisma.persona.findMany({ select: { id: true, code: true, activityRhythm: true } })
+  const personaRows = await prisma.persona.findMany({ select: { id: true, code: true } })
+  // 🔴 「내가 쓴 글」 제목 — 러너 글 원천은 읽기 창 안만이라 따로 읽는다(제목만 · 고를 글이 있을 때만 · 2026-12-22 전송량 2차)
+  const ownTitlesOf: (personaCode: string, exceptPostId: string) => string[] = eligibleReady.length === 0 ? () => [] : await readOwnPostTitles(prisma)
   const personaIdByCode = new Map(personaRows.map((p) => [p.code, p.id]))
-  // 🔴 카드 활동 시간 — 새 사람 자리는 지금(KST)이 이 구간 안인 사람만 선다. 깨졌거나 없으면 null(통과 · 사실 부재 ≠ 배제)
-  const activeHoursByCode = new Map(personaRows.map((p) => [p.code, activeHoursOf(p.activityRhythm)]))
 
   type Planned = { target: PipelineTarget; gate: GateContext; recentTexts: readonly string[]
     go: Extract<FollowupPostVerdict, { verdict: 'GO' }>; existing: { text: string; persona: boolean }[] }
@@ -711,7 +713,8 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
       voiceCapable: judgeStaticVoiceCapability({ seedShare: seedShareByCode.get(pe.code) ?? null }).capable,
       followupsToday: id === null ? 0 : fuToday.get(id) ?? 0,
       capBlocked: capBlockedOf(pe.code),
-      activeHours: activeHoursByCode.get(pe.code) ?? null,
+      // 🔴 존재 곡선 — 새 사람 자리 순서를 회차 시각의 존재로 세운다(카드 identity · 코드 · 거르지 않는다)
+      presence: presenceParamsOf(pe.identity, pe.code),
     }
   })
   const capFull = personaFacts.filter((p) => p.active && p.capBlocked !== null).map((p) => p.code)
@@ -784,8 +787,8 @@ export async function runFollowupPhase(deps: FollowupPhaseDeps): Promise<Followu
           liveComments, contentOf, seat: seatGo,
           persona: { ageBand: pe.ageBand, region: pe.region, identity: pe.identity }, authorPersonaId: facts.authorPersonaId ?? null,
           postAuthorId: facts.postAuthorId,
-          ownPostTitles: sourcePosts.filter((x) => x.authorPersonaCode === pe.code && x.id !== postId).map((x) => x.title),
-          firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(postId, facts.sourceComments)),
+          ownPostTitles: ownTitlesOf(pe.code, postId),
+          firstPostOrdinal: firstPostOrdinalOf(threadPlanOf(postId, facts.sourceComments, slot.publishedAtMs)),
         })
         let built: ReturnType<typeof buildCommentInput> | null = null
         for (const role of roles) {

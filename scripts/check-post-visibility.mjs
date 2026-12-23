@@ -85,7 +85,7 @@ const REQUIRED = [
   {
     file: 'src/app/tag/[slug]/page.tsx',
     needs: ['robots: listRobots(indexable, view)', 'getPostsByBoard', 'countIndexableTagPosts'],
-    why: '태그 페이지 글 목록은 게시판 목록과 같은 쿼리다 · 색인은 색인 대상 글 수(10편)와 1쪽 판정으로 한다',
+    why: '태그 페이지 글 목록은 게시판 목록과 같은 쿼리다 · 색인은 색인 대상 글 수(TAG_PAGE_INDEX_MIN_POSTS)와 1쪽 판정으로 한다',
   },
   {
     file: 'src/lib/queries/tags.ts',

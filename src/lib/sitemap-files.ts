@@ -84,7 +84,7 @@ async function postEntries(db: Db, id: number): Promise<SitemapEntry[]> {
   }))
 }
 
-/** 목록 1쪽 줄 — 전체글 · 글 쓰는 게시판(그 목록의 가장 새 글 때) · 글 10편 이상 태그 */
+/** 목록 1쪽 줄 — 전체글 · 글 쓰는 게시판 · 색인 대상 글이 TAG_PAGE_INDEX_MIN_POSTS 이상인 태그(각각 그 목록의 가장 새 글 때) */
 async function listEntries(db: Db): Promise<SitemapEntry[]> {
   const out: SitemapEntry[] = []
   const newest = await db.post.groupBy({ by: ['boardType'], where: SITEMAP_POST_WHERE, _max: { createdAt: true } })
@@ -106,8 +106,24 @@ async function listEntries(db: Db): Promise<SitemapEntry[]> {
     })
     const tagIds = counted.filter((c) => c._count.tagId >= TAG_PAGE_INDEX_MIN_POSTS).map((c) => c.tagId)
     if (tagIds.length > 0) {
-      const tags = await db.tag.findMany({ where: { id: { in: tagIds }, active: true }, select: { slug: true }, orderBy: { slug: 'asc' } })
-      for (const tag of tags) out.push({ url: `${SITE.url}${tagHref(tag.slug)}`, changeFrequency: 'daily', priority: 0.6 })
+      // lastmod = 그 태그의 색인 대상 글 중 가장 새 글 때 — 같은 조건(INDEXABLE_TAG_POST_WHERE)의 한 편만 읽는다
+      const tags = await db.tag.findMany({
+        where: { id: { in: tagIds }, active: true },
+        select: {
+          slug: true,
+          posts: {
+            where: { post: INDEXABLE_TAG_POST_WHERE },
+            select: { post: { select: { createdAt: true } } },
+            orderBy: { post: { createdAt: 'desc' } },
+            take: 1,
+          },
+        },
+        orderBy: { slug: 'asc' },
+      })
+      for (const tag of tags) {
+        const latest = tag.posts[0]?.post.createdAt
+        out.push({ url: `${SITE.url}${tagHref(tag.slug)}`, ...(latest ? { lastModified: latest } : {}), changeFrequency: 'daily', priority: 0.6 })
+      }
     }
   }
   return out

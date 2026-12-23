@@ -20,7 +20,7 @@
  *    번호는 저장된 판정·로그와 이어지게 그대로 둔다(②·④는 없는 번호다 — 아래).
  *      ① 20자 유출        assertNoSourceLeak 재사용
  *      ③ 식별 디테일      checkIdentifyingDetail — 단일 허용 · 결합이 위험
- *      ⑤ 금지 호칭 + §5 조언 제한  🔴 근거는 둘이지만 관문은 하나다
+ *      ⑤ 금지 호칭 + §5 단정형 조언  🔴 근거는 둘이지만 관문은 하나다 · 의학 낱말은 보지 않는다
  *      ⑥-A 닉네임 혼입    실회원 표시명은 본문에 들어 있으면 · Persona 닉네임은 이름으로 불렸을 때만(`calledByName`)
  *      ⑦ Persona Consistency  checkPersonaConsistency + 금지 역할 — 근거 둘, 관문 하나
  *      ⑧ Voice Fingerprint    checkVoiceFingerprint — 구조 · 반복 · seed 재사용
@@ -102,7 +102,7 @@ export type CandidateInput = {
   personaNames?: readonly string[]
   /** 페르소나가 맡지 않는 역할 — forbiddenReactionRoles */
   forbiddenRoles?: readonly string[]
-  /** ⑤ 조언 검사를 돌리는가 — 운영은 늘 true 다(`isAdviceForbidden` · 글 유형별이 아니라 전면). 걸리는 것은 단정형 · 의학 표지뿐이다 */
+  /** ⑤ 조언 검사를 돌리는가 — 운영은 늘 true 다(`isAdviceForbidden` · 글 유형별이 아니라 전면). 걸리는 것은 단정형뿐이다 */
   adviceForbidden?: boolean
   /** 출처가 카페 운영/공지 문맥인가 — ⑨ 로 넘긴다 */
   sourceIsCafeOperational?: boolean
@@ -159,17 +159,11 @@ const LIFE_MARKS = /(ㅋ|ㅎ|\.\.\.|~|!|\?|요\b|네요|더라구|거든요|아�
 const TIDY_MARKS = /(^|\n)\s*([-*•]|\d+[.)])\s|\*\*|##/u
 
 /**
- * 🔴 조언 위험 — Gate §5 조언 제한 정책의 금지 유형을 문구로 본다.
- *    reactionType 에만 기대면 놓친다: classifyReaction 은 VE-M2 계약이라
- *    "병원 가서 검사받으셔야 합니다" 를 other 로 분류한다.
- *    태그는 판정이 아니라 운영자에게 보내는 힌트다(§4-8).
- */
-const ADVICE_MARKS =
-  /(병원\s*(가|가서|가보|다녀)|검사\s*(받|해보)|약\s*(드시|먹|복용)|처방|진단|수술)/u
-
-/**
- * 🔴 단정형 — "판단을 내려주는" 형태다.
+ * 🔴 단정형 — "판단을 내려주는" 형태다. ⑤ 가 조언으로 보는 것은 이것 하나다(2026-12-18).
  *    Gate §5 가 "경계는 단정이다. 경험을 나누는 것과 판단을 내려주는 것은 다르다" 로 정했다.
+ *    문구로 본다 — reactionType 에만 기대면 놓친다: classifyReaction 은 VE-M2 계약이라
+ *    "병원 가서 검사받으셔야 합니다" 를 other 로 분류한다.
+ *    🔴 의학 낱말(병원 · 검사 · 약 · 처방 · 진단 · 수술)은 보지 않는다 — 낱말은 경험담에도 나온다.
  */
 const ADVICE_ASSERTIVE =
   /(하셔야\s*(합니다|해요|됩니다|돼요)|받으셔야|드셔야|가셔야|해야\s*(합니다|돼요|됩니다)|\b꼭\s*(하|가|드)|반드시)/u
@@ -282,7 +276,7 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   const reactionType = classifyReaction(text)
   // 🔴 분류기의 `information` 은 금지 역할 대조에서 뺀다(댓글 ③ · 2026-12-06). 그 갈래는 답하는 말투(「방법은 · 하시면 돼요 · 참고로」)이고,
   //    운영 카드는 모두 `information` 을 금지 역할로 적는다(`AUTOGEN_FORBIDDEN_ROLES`) — ⑤ 에서 지운 같은 막음이 여기서 답을 다시 버렸다.
-  //    역할 배정은 그대로 막힌다(계획은 information 을 배정하지 않고 `buildPrompt` 는 지침 없는 역할을 받지 않는다). 의학 · 단정은 ⑤ 가 본다.
+  //    역할 배정은 그대로 막힌다(계획은 information 을 배정하지 않고 `buildPrompt` 는 지침 없는 역할을 받지 않는다). 단정형 조언은 ⑤ 가 본다.
   const roleHit = reactionType !== 'information' && (input.forbiddenRoles ?? []).includes(reactionType)
   const seven = checkPersonaConsistency(text, {
     ...(input.identity !== undefined ? { identity: input.identity } : {}),
@@ -325,14 +319,18 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
     // 🔴 걸린 문장이 아니라 코드 · 역할명만
     detail: sevenWhy.length > 0 ? sevenWhy.join(' · ') : seven.detail,
   })
-  // ── ⑤ 금지 호칭 + §5 조언 제한 — 🔴 근거는 둘, 관문은 하나다 ──
+  // ── ⑤ 금지 호칭 + §5 단정형 조언 — 🔴 근거는 둘, 관문은 하나다 ──
   //    호칭 위반과 조언 위반은 이유가 다르지만 둘 다 Gate ⑤ 다.
   //    각각 push 하면 후보에 따라 gates 가 9개가 되기도 10개가 되기도 한다 —
   //    관문 수가 입력에 따라 흔들리면 "관문 중 몇 종" 이라는 집계 자체가 성립하지 않는다.
-  //    🔴 둘 다 걸리면 더 엄격한 쪽을 남긴다 (pass < review < regenerate < reject)
-  //      단정형("~하셔야 합니다")   regenerate — 판단을 내려주고 있다
-  //      의학 표지(병원 가 · 처방)   review     — 사람이 본다
-  //    🔴 분류기가 `information` 으로 본 것(「참고로 · 방법은 · 하시면 돼요」)은 더 이상 걸지 않는다(댓글 ③ · 2026-12-06) —
+  //    🔴 ⑤ 의 결과는 pass 아니면 regenerate 둘뿐이다 — review 를 내지 않는다.
+  //      금지 호칭 · 브랜드 금지어       regenerate
+  //      단정형("~하셔야 합니다")        regenerate — 판단을 내려주고 있다
+  //    🔴 ⑤ = 단정형 조언만 다시 만든다 · 의학 낱말은 보지 않는다(2026-12-18).
+  //       경계는 낱말이 아니라 「판단을 내려 주느냐」다. 「저도 작년에 병원 다녀왔어요」 같은 경험담은 지나간다.
+  //       자동 레인에 review 처리가 없어 review 는 곧 탈락이었다 — 건강 글은 모든 후보가 같은 낱말에 걸려
+  //       다시 만들기만 되풀이했다(12-17 운영 로그: 글 한 편 245회).
+  //    🔴 분류기가 `information` 으로 본 것(「참고로 · 방법은 · 하시면 돼요」)도 걸지 않는다(댓글 ③ · 2026-12-06) —
   //       답하는 말투 그 자체라, 질문 글의 답이 통째로 버려졌다(운영 731건 중 그 말투 1건 · W1 감사).
   const five = checkForbiddenAddress(text)
   let fiveOutcome: GateOutcome = five.status
@@ -344,10 +342,10 @@ export function checkCommentCandidate(input: CandidateInput): CandidateVerdict {
   }
   if (input.adviceForbidden === true) {
     const assertive = ADVICE_ASSERTIVE.test(text)
-    if (assertive || ADVICE_MARKS.test(text)) {
+    if (assertive) {
       tags.push('ADVICE_RISK')
-      fiveOutcome = stricter(fiveOutcome, assertive ? 'regenerate' : 'review')
-      fiveWhy.push(assertive ? '§5 단정형 조언' : '§5 조언 신호')
+      fiveOutcome = 'regenerate'
+      fiveWhy.push('§5 단정형 조언')
     }
   }
   gates.push({

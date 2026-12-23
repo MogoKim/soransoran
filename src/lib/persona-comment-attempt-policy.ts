@@ -31,6 +31,8 @@
  *      Persona · 글 · 글 × Persona 중 하나. 글 전체를 실패 하나로 막지 않는다(정상 Persona 재선정을 막았다).
  *    두 lane 은 **다른 파일**에 적는다(저장소가 lane 이름으로 파일을 고른다) — 한 lane 의 기억이 다른 lane 을 막지 않는다.
  *
+ * 🔴 **막힌 글 미룸도 이 기억에서 센다** (2026-12-17) — `blockedPostDeferrals`. 새 상태 파일은 없다.
+ *
  * 🔴 이 모듈은 Gate · threshold · 상수 · 비용 · Queue · 발행을 건드리지 않는다.
  */
 import { THREAD_DEADLINE_MS } from './persona-thread-target'
@@ -161,6 +163,75 @@ export function failedAttemptCounts(
   for (const e of activeAttempts(entries, nowMs, lane)) {
     if (e.step === 'ENQUEUED' || e.step === 'WRITE_SKIPPED') continue
     out.set(e.personaCode, (out.get(e.personaCode) ?? 0) + 1)
+  }
+  return out
+}
+
+// ─────────────────────────────────────────────────────────
+// 막힌 글 미룸 — 새 상태 없이 이 기억에서 센다 (2026-12-17 · 리듬 3판 S5)
+// ─────────────────────────────────────────────────────────
+
+/**
+ * 🔴 **막힌 글 미룸** (2026-12-17 · 리듬 3판 S5 · P11). 한 글의 후보가 한 회차에 **전부 관문에 막히면** 그 글의 다음 시도를 미룬다.
+ *    막힌 회차가 1번이면 다음 회차(미루지 않음) · 2번이면 마지막으로 막힌 회차 + 30분 · 3번부터 + 2시간.
+ *    관문에 계속 막히는 건강 질문 글 한 편이 회차마다 한 벌 + 재시도 한 벌을 다시 만들어 하루 245회를 쓴 일(12-16)을 막는다.
+ *    🔴 돈을 아끼는 규칙이다 — 글 · 댓글 내용을 막지 않고, 첫 댓글을 영영 닫지도 않는다(대화 마감 8시간 안에서 다시 고른다).
+ *
+ *    · 상태 파일 · DB 칸을 새로 두지 않는다 — 이 기억(첫 댓글 시도 장부) 줄에서 순수하게 센다. 기억이 끝나면(공개 + 8시간) 같이 끝난다.
+ *    · 한 회차 = 같은 글의 같은 `attemptedAtMs` — 라운드 1 과 같은 회차 재시도는 회차 시각 하나를 쓴다.
+ *    · 「전부 관문에 막힘」= 그 회차의 줄이 모두 `ENQUEUE_BLOCKED` 이고 사유 코드가 `GATE_NOT_FULL_PASS` 뿐이다.
+ *      provider 실패 · 시작 기록만 남은 줄 · 다른 적재 사유가 하나라도 섞인 회차는 막힌 회차로 세지 않는다.
+ *    · 실회원 글도 같다 — 글 id 로만 센다.
+ *    · 한 번이라도 막힌 글은 그 뒤 회차에서 같은 회차 재시도도 하지 않는다(`previouslyBlockedPostIds`) — 한 편 8시간 10 + 5 × 5 = 35회.
+ */
+export const BLOCKED_POST_DEFER_MS: readonly number[] = Object.freeze([0, 30 * 60_000, 2 * 3_600_000])
+const GATE_BLOCK_CODE = 'GATE_NOT_FULL_PASS'
+
+const isGateBlockedEntry = (e: AttemptEntry): boolean =>
+  e.step === 'ENQUEUE_BLOCKED' && e.blockCodes.length > 0 && e.blockCodes.every((c) => c === GATE_BLOCK_CODE)
+
+export type BlockedPostDeferral = {
+  postId: string
+  /** 이 기억 안에서 후보가 전부 관문에 막힌 회차 수 */
+  blockedRuns: number
+  lastBlockedAtMs: number
+  /** 이 시각(포함)부터 다시 고른다 */
+  notBeforeMs: number
+}
+
+/** 🔴 이 기억 안에서 글마다 「후보가 전부 관문에 막힌 회차」의 시각들 — 막힌 회차가 없는 글은 넣지 않는다. 첫 댓글 lane 전용 */
+function blockedRunTimesByPost(entries: readonly AttemptEntry[], nowMs: number): Map<string, number[]> {
+  const runsByPost = new Map<string, Map<number, AttemptEntry[]>>()
+  for (const e of activeAttempts(entries, nowMs, FIRST_COMMENT_ATTEMPT_LANE)) {
+    const runs = runsByPost.get(e.postId) ?? new Map<number, AttemptEntry[]>()
+    runs.set(e.attemptedAtMs, [...(runs.get(e.attemptedAtMs) ?? []), e])
+    runsByPost.set(e.postId, runs)
+  }
+  const out = new Map<string, number[]>()
+  for (const [postId, runs] of runsByPost) {
+    const blockedAts = [...runs].filter(([, es]) => es.every(isGateBlockedEntry)).map(([at]) => at)
+    if (blockedAts.length > 0) out.set(postId, blockedAts)
+  }
+  return out
+}
+
+/**
+ * 🔴 **앞 회차에서 한 번이라도 후보가 전부 관문에 막힌 글** (2026-12-17 · 메인 판정 — 막힌 글 한 편 8시간 ≤ 40회).
+ *    이 글들은 그 뒤 회차에서 같은 회차 재시도(라운드 2)를 하지 않는다 — 한 벌(라운드 1)만 보낸다.
+ *    막힌 적 없는 글의 재시도는 그대로다. 미룸(`blockedPostDeferrals`)과 같은 기억 · 같은 판정에서 센다.
+ */
+export function previouslyBlockedPostIds(entries: readonly AttemptEntry[], nowMs: number): Set<string> {
+  return new Set(blockedRunTimesByPost(entries, nowMs).keys())
+}
+
+/** 🔴 지금(`nowMs`) 미뤄 둔 글 — 글 id → 사유. 미룰 것이 없는 글은 넣지 않는다. 첫 댓글 lane 전용 */
+export function blockedPostDeferrals(entries: readonly AttemptEntry[], nowMs: number): Map<string, BlockedPostDeferral> {
+  const out = new Map<string, BlockedPostDeferral>()
+  for (const [postId, blockedAts] of blockedRunTimesByPost(entries, nowMs)) {
+    const lastBlockedAtMs = Math.max(...blockedAts)
+    const delay = BLOCKED_POST_DEFER_MS[Math.min(blockedAts.length, BLOCKED_POST_DEFER_MS.length) - 1]!
+    const notBeforeMs = lastBlockedAtMs + delay
+    if (notBeforeMs > nowMs) out.set(postId, { postId, blockedRuns: blockedAts.length, lastBlockedAtMs, notBeforeMs })
   }
   return out
 }

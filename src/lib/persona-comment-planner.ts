@@ -28,6 +28,8 @@ import { COMMENT_REACTION_ROLES, isReactionType, REAL_REACTION_SHARE } from './p
 import type { CapBlockCode } from './persona-cap'
 import { roleRoundVerdict, type RoleHistory } from './persona-reserve'
 import { judgeRealMember, type RealMemberProbe } from './real-member-gate'
+import { presenceOf, presenceRankKey, type PresenceParams } from './persona-presence'
+import { kstHourOf, unitOf } from './persona-thread-plan'
 import {
   judgeTargetPost, type TargetPostFacts,
 } from './persona-target-rules'
@@ -128,14 +130,22 @@ export type PlannerPersona = {
   seedComplete: boolean
   /** 이 Persona 가 맡지 않는 반응 역할 */
   forbiddenReactionRoles: readonly string[]
-  /** 최근 창에서 이 Persona 가 단 댓글 수 */
-  recentComments: number
+  /**
+   * 🔴 **방금 탈락한 시도 수**(`failedAttemptCounts` · 첫 댓글 기억) — 이번 회차 배정과 같이 「차례를 쓴 것」으로 센다.
+   *    탈락한 사람이 다음 글의 1번으로 다시 서지 않게 한다(격리가 아니라 순서 · 뒤로 갈 뿐 빠지지 않는다).
+   */
+  recentFailures: number
   /**
    * 🔴 **이 사람의 최근 역할 이력 — 필수다** (2026-10-01 · C9 보정). 판정은 `roleRoundVerdict` 하나.
    *    `null` = 읽지 못했다 → 이번 회차에서 이 사람을 뺀다(fail-closed). 이력 0 은 `{ roleCounts: {}, unresolvedRoleEvents: 0 }`.
    *    선택으로 두면 호출부가 안 넘겨도 조용히 통과한다 — 그래서 타입으로 막는다.
    */
   recentRoles: RoleHistory | null
+  /**
+   * 🔴 **존재 곡선 변수**(`presenceParamsOf` · 카드 identity · 코드) — 첫 댓글 후보 순서를 회차 시각의 존재로 세운다.
+   *    거르지 않는다 — 새벽의 대부분 사람도 드물게 앞에 선다(`persona-presence`).
+   */
+  presence: PresenceParams
   /**
    * 🔴 생활사 판정 입력. `judgeLifeHistory` 가 이것으로 판단한다.
    *
@@ -466,10 +476,14 @@ export function planCommentDistribution(input: PlanInput): PlanResult {
     const orderedRoles = [...roles].sort(
       (a, b) => debt(a) - debt(b) || shareOf(b) - shareOf(a) || a.localeCompare(b),
     )
-    // 🔴 이번 회차에 적게 말한 사람 → 최근 창에서 적게 말한 사람 순
+    // 🔴 이번 회차에 차례를 적게 쓴 사람(배정 + 방금 탈락) → 존재 곡선 정렬 키(`presenceRankKey` · 회차 시각의 p · 글 × 사람 씨앗) 순.
+    //    존재는 순서일 뿐이다 — 아무도 빼지 않는다(후보 수가 줄지 않는다)
+    const turns = (p: PlannerPersona): number => (assigned.get(p.code) ?? 0) + p.recentFailures
+    const keyOf = new Map(input.personas.map((p) => [p.code,
+      presenceRankKey(unitOf('first-persona', post.id, p.code), presenceOf(p.presence, kstHourOf(input.nowMs)))]))
     const candidates = [...input.personas].sort(
-      (a, b) => (assigned.get(a.code) ?? 0) - (assigned.get(b.code) ?? 0)
-        || a.recentComments - b.recentComments
+      (a, b) => turns(a) - turns(b)
+        || keyOf.get(a.code)! - keyOf.get(b.code)!
         || comparePersonaCodes(a.code, b.code),
     )
     const blocks: PlanBlock[] = []

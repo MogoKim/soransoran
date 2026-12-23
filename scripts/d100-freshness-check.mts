@@ -375,7 +375,7 @@ console.log('\n⑤ 목록 관측 → 증거 재료: 수집이 본 줄이 날짜�
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업자 결정) · 점수는 자격 gate 가 아니다')
+console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업자 결정) · 점수 칸은 없다(2026-12-23)')
 // ─────────────────────────────────────────────────────────
 {
   const today = (hh: number): string => new Date(Date.UTC(2026, 9, 12, hh - 9 + 24)).toISOString()
@@ -383,50 +383,45 @@ console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업
   const dayOrder = (day: string): string =>
     new Date(postedSpanOf({ exactMs: null, window: postedWindowOfKstDay(day), seenAtMs: Date.parse(today(10)) })!.orderMs).toISOString()
   const p = planAutoFetch([
-    { sourceArticleId: '35080001', score: 40, flags: [], postedOrderAt: today(6) },        // 10-13 06 KST
-    { sourceArticleId: '35080500', score: 40, flags: [], postedOrderAt: today(9) },        // 10-13 09 KST (가장 최신)
-    { sourceArticleId: '35070000', score: 40, flags: [], postedOrderAt: dayOrder('2026-10-12') }, // 날짜만 10-12 → 10-12 12 KST
-    { sourceArticleId: '35060000', score: 55, flags: [], postedOrderAt: dayOrder('2026-10-11') }, // 날짜만 10-11 · 점수만 55
+    { sourceArticleId: '35080001', flags: [], postedOrderAt: today(6) },        // 10-13 06 KST
+    { sourceArticleId: '35080500', flags: [], postedOrderAt: today(9) },        // 10-13 09 KST (가장 최신)
+    { sourceArticleId: '35070000', flags: [], postedOrderAt: dayOrder('2026-10-12') }, // 날짜만 10-12 → 10-12 12 KST
+    { sourceArticleId: '35060000', flags: [], postedOrderAt: dayOrder('2026-10-11') }, // 날짜만 10-11
   ], { max: 3 })
-  check('🔴 가장 최신 글이 1순위 — 점수가 높아도 늙었으면 뒤', p.picked[0] === '35080500', p.picked.join())
+  check('🔴 가장 최신 글이 1순위', p.picked[0] === '35080500', p.picked.join())
   check('🔴 신선도 순서로 2위·3위 — 10-13 06시 → 날짜만 10-12', p.picked[1] === '35080001' && p.picked[2] === '35070000', p.picked.join())
-  check('🔴 점수만 큰 오래된 글(score 55, 10-11)은 신선 글에 밀려 OVER_MAX',
+  check('🔴 가장 오래된 글(날짜만 10-11)은 신선 글에 밀려 OVER_MAX',
     p.skipped.some((s) => s.sourceArticleId === '35060000' && s.reason === 'OVER_MAX'))
   const sameDay = planAutoFetch([
-    { sourceArticleId: '35070000', score: 40, flags: [], postedOrderAt: dayOrder('2026-10-12') },
-    { sourceArticleId: '35070900', score: 40, flags: [], postedOrderAt: dayOrder('2026-10-12') },
+    { sourceArticleId: '35070000', flags: [], postedOrderAt: dayOrder('2026-10-12') },
+    { sourceArticleId: '35070900', flags: [], postedOrderAt: dayOrder('2026-10-12') },
   ], { max: 1 })
   check('🔴 같은 게시 시각(effective tie) — 결정적 id lex 로 간다 (숫자 article id 를 time proxy 로 쓰지 않는다 · 2026-10-19)',
     sameDay.picked[0] === '35070000', sameDay.picked.join())
   const noTime = planAutoFetch([
-    { sourceArticleId: '100', score: 40, flags: [] },
-    { sourceArticleId: '99', score: 40, flags: [] },
+    { sourceArticleId: '100', flags: [] },
+    { sourceArticleId: '99', flags: [] },
   ], { max: 1 })
   check('🔴 모두 시각이 없으면 lex 순 — 숫자 id 를 time proxy 로 쓰지 않는다 ("100" < "99")',
     noTime.picked[0] === '100', noTime.picked.join())
   check('숫자가 아닌 열쇠도 결정적 순서', planAutoFetch([
-    { sourceArticleId: 'a2', score: 0, flags: [] }, { sourceArticleId: 'a1', score: 0, flags: [] },
+    { sourceArticleId: 'a2', flags: [] }, { sourceArticleId: 'a1', flags: [] },
   ], { max: 1 }).picked[0] === 'a1')
 
-  // 🔴 무작위 대조 — 고른 순서는 **신선도 내림차순**을 지킨다. 옛 판(점수 1순위 → 글 번호)과는 **적어도 한 벌 이상** 다르다
-  //    (점수가 신선도를 더 이상 이기지 않는 운영이 복원되지 않았는지 검증)
+  // 🔴 무작위 대조 — 고른 순서는 **신선도 내림차순**을 지킨다. 옛 판의 점수 칸은 입력에서 지웠다(2026-12-23)
   const r = rng(99)
   let sortedByFreshness = 0
-  let changedFromLegacy = 0
   const N = 500
   for (let k = 0; k < N; k += 1) {
     const rows: AutoFetchInput[] = Array.from({ length: 5 + Math.floor(r() * 30) }, (_, i) => ({
       sourceArticleId: String(3_500_000_000 + Math.floor(r() * 100_000) * 100 + i),
-      score: [0, 8, 20, 40, 48, 55, 63][Math.floor(r() * 7)]!,
       flags: r() < 0.08 ? ['politicalTopicLikely'] : [],
       alreadyInVault: r() < 0.1,
       postedOrderAt: r() < 0.2 ? null : new Date(Date.UTC(2026, 9, 10) + Math.floor(r() * 72) * H).toISOString(),
     }))
     const max = 1 + Math.floor(r() * 12)
     const now = planAutoFetch(rows, { max })
-    const admissible = planAutoFetch(rows, { max: Number.MAX_SAFE_INTEGER }).picked
     const byId = new Map(rows.map((x) => [x.sourceArticleId, x]))
-    const legacy = [...admissible].sort((a, b) => byId.get(b)!.score - byId.get(a)!.score || a.localeCompare(b)).slice(0, max)
     // 🔴 신선도 내림차순 성립 — 앞 글의 게시 순서 점(postedOrderAt)이 뒤 글보다 더 최근(또는 같음). null 은 뒤로 간다
     const ms = (id: string): number => {
       const v = byId.get(id)!.postedOrderAt
@@ -434,10 +429,8 @@ console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업
       return Number.isFinite(t) ? t : Number.NEGATIVE_INFINITY
     }
     if (now.picked.every((id, i) => i === 0 || ms(now.picked[i - 1]!) >= ms(id))) sortedByFreshness += 1
-    if (now.picked.join() !== legacy.join()) changedFromLegacy += 1
   }
   check(`🔴 고른 순서는 신선도 내림차순을 지킨다 (무작위 ${N}벌)`, sortedByFreshness === N, `${sortedByFreshness}/${N}`)
-  check(`🔴 옛 점수 1순위 판정과 **다른 결과를 내는 벌이 있다** — 점수가 신선도를 이기지 않는다`, changedFromLegacy > 0, `${changedFromLegacy}/${N}`)
 }
 
 // ─────────────────────────────────────────────────────────

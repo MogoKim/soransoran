@@ -31,23 +31,23 @@ console.log('\n⑤ 자동 선별 — 자동 경로에는 사람이 없다')
 // ─────────────────────────────────────────────────────────
 {
   const rows = [
-    { sourceArticleId: 'a1', score: 90, flags: ['targetLikely'] },
-    { sourceArticleId: 'a2', score: 80, flags: ['targetLikely', 'hanjaLanguageFit'] },
-    { sourceArticleId: 'a3', score: 70, flags: ['personalExperienceLikely'] },
-    { sourceArticleId: 'a4', score: 10, flags: [] },
-    { sourceArticleId: 'a5', score: 60, flags: ['clickbaitTitle'] },
-    { sourceArticleId: 'a6', score: 50, flags: [], alreadyInVault: true },
+    { sourceArticleId: 'a1', flags: ['targetLikely'] },
+    { sourceArticleId: 'a2', flags: ['targetLikely', 'hanjaLanguageFit'] },
+    { sourceArticleId: 'a3', flags: ['personalExperienceLikely'] },
+    { sourceArticleId: 'a4', flags: [] },
+    { sourceArticleId: 'a5', flags: ['clickbaitTitle'] },
+    { sourceArticleId: 'a6', flags: [], alreadyInVault: true },
   ]
   const p = planAutoFetch(rows, { max: 30 })
   check('🔴 언어 핏(한자 제목)은 자동으로 열지 않는다', !p.picked.includes('a2'))
   check('🔴 그 밖의 플래그는 여는 것을 막지 않는다 — 글의 주제로 빼지 않는다', p.picked.includes('a5'))
   check('🔴 옛 정치 플래그가 붙은 행도 연다 — 정치 낱말 사전은 지웠다',
-    planAutoFetch([{ sourceArticleId: 'p1', score: 1, flags: ['politicalFigure', 'politicalTopicLikely'] }], { max: 30 }).picked.includes('p1'))
+    planAutoFetch([{ sourceArticleId: 'p1', flags: ['politicalFigure', 'politicalTopicLikely'] }], { max: 30 }).picked.includes('p1'))
   /**
-   * 🔴 **점수 하한을 없앴다** (2026-09-11). 낮은 점수는 **나중에** 열릴 뿐 버려지지 않는다 —
-   *    후보가 남아 있는데 상세가 0 으로 끝나던 것이 병목이었다(실측 후보 15 → 상세 2~4).
+   * 🔴 **점수 하한을 없앴다** (2026-09-11) — 후보가 남아 있는데 상세가 0 으로 끝나던 것이 병목이었다(실측 후보 15 → 상세 2~4).
+   *    점수 칸 자체도 2026-12-23 지웠다 — 플래그가 없는 행도 자리가 남으면 열린다.
    */
-  check('🟢 점수가 낮아도 자리가 남으면 열린다', p.picked.includes('a4'))
+  check('🟢 플래그가 없는 행도 자리가 남으면 열린다', p.picked.includes('a4'))
   check('이미 Vault 에 있으면 열지 않는다', !p.picked.includes('a6'))
   check('게시 시각을 모르면 결정적 열쇠(글 번호) 순으로 열린다', p.picked.join(',') === 'a1,a3,a4,a5', p.picked.join(','))
   check(
@@ -66,7 +66,7 @@ console.log('\n⑤ 자동 선별 — 자동 경로에는 사람이 없다')
   )
   check(
     '🔴 상세 플래그(medicalOrAdLikely)로는 목록 단계에서 거르지 않는다',
-    planAutoFetch([{ sourceArticleId: 'm1', score: 90, flags: ['medicalOrAdLikely'] }], { max: 30 }).picked.includes('m1'),
+    planAutoFetch([{ sourceArticleId: 'm1', flags: ['medicalOrAdLikely'] }], { max: 30 }).picked.includes('m1'),
     '목록 단계에 없는 플래그를 여기서 막는 척하면 가드가 무력해진다 — 막는 판단은 판정이 한다',
   )
 }
@@ -116,14 +116,13 @@ console.log('\n⑤-D 실측 회귀 — 2026-09-03 live 수집 3건')
   for (const s of ['나라별 극우의 특징', '대선 후보 토론 보셨어요', '배우 박진영 나오는 드라마 보셨어요', '하수구가 막혀서 사람 불렀어요', '남친문제로 잠이 안 와요', '이것도 약관 위반일까요']) {
     const flags = assess(s, '').flags
     check(`🔴 "${s.slice(0, 14)}" — 자동 선별에서 빠지지 않는다`,
-      planAutoFetch([{ sourceArticleId: 'x', score: 0, flags: [...flags] }], { max: 30 }).picked.includes('x'), JSON.stringify(flags))
+      planAutoFetch([{ sourceArticleId: 'x', flags: [...flags] }], { max: 30 }).picked.includes('x'), JSON.stringify(flags))
   }
 }
 {
   const MAX = 20
   const many = Array.from({ length: MAX + 15 }, (_, i) => ({
     sourceArticleId: `b${String(i).padStart(3, '0')}`,
-    score: 100 - i,
     flags: ['targetLikely'],
   }))
   const p = planAutoFetch(many, { max: MAX })
@@ -133,8 +132,8 @@ console.log('\n⑤-D 실측 회귀 — 2026-09-03 live 수집 3건')
 }
 check('같은 입력이면 같은 결과다 (재현성)', (() => {
   const rows = [
-    { sourceArticleId: 'z2', score: 50, flags: [] },
-    { sourceArticleId: 'z1', score: 50, flags: [] },
+    { sourceArticleId: 'z2', flags: [] },
+    { sourceArticleId: 'z1', flags: [] },
   ]
   return planAutoFetch(rows, { max: 30 }).picked.join(',') === planAutoFetch(rows, { max: 30 }).picked.join(',')
 })())

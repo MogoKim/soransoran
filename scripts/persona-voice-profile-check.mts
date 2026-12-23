@@ -13,7 +13,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   PLANNED, TARGET_CODES, EXCLUDED_CODES, REACTION_ROLES, FORBIDDEN_WRITE_KEYS,
-  validateProfile, validateRhythm, planUpdate, assertSafeWrite, nogoHits,
+  validateProfile, planUpdate, assertSafeWrite, nogoHits,
   type PersonaRow, type VoiceProfile,
 } from './persona-voice-profile.mjs'
 
@@ -77,25 +77,14 @@ console.log('\n══ 카드 → DB 이관 규칙 fixture ══\n')
   else ok('🔴 문서 region 정정', 'P07 수도권 · P17 광역시 · 정정 이력 기록됨')
 }
 
-// ── ④ 활동 리듬 검증 ──
+// ── ④ 🔴 활동 리듬은 이관 대상이 아니다(2026-12-22 존재 곡선 — 열은 두고 아무 코드도 읽지 않는다) ──
 {
+  const src = readFileSync(SCRIPT, 'utf-8')
   const offenders: string[] = []
-  for (const p of PLANNED) if (validateRhythm(p.activityRhythm) !== null) offenders.push(`${p.code} 리듬 거부됨`)
-  const bads: [string, unknown][] = [
-    ['빈 구간', { activeHours: [], weekdayBias: 0.5, burstiness: 0.5 }],
-    ['시작>끝', { activeHours: [[13, 10]], weekdayBias: 0.5, burstiness: 0.5 }],
-    ['범위 초과', { activeHours: [[10, 25]], weekdayBias: 0.5, burstiness: 0.5 }],
-    ['🔴 구간 겹침', { activeHours: [[9, 13], [12, 15]], weekdayBias: 0.5, burstiness: 0.5 }],
-    ['bias 범위 밖', { activeHours: [[9, 12]], weekdayBias: 1.5, burstiness: 0.5 }],
-    ['burst 음수', { activeHours: [[9, 12]], weekdayBias: 0.5, burstiness: -0.1 }],
-  ]
-  for (const [label, r] of bads) {
-    if (validateRhythm(r as never) === null) offenders.push(`🔴 ${label} 통과`)
-  }
-  // 🔴 자정까지(24)는 정상이다
-  if (validateRhythm({ activeHours: [[22, 24]], weekdayBias: 0.4, burstiness: 0.5 }) !== null) offenders.push('22-24 가 막힘')
-  if (offenders.length) bad('활동 리듬 검증', offenders.join(' / '))
-  else ok('활동 리듬 검증', '빈 구간 · 역순 · 범위 초과 · 겹침 · bias/burst 범위 거부 · 22-24 허용')
+  if (PLANNED.some((p) => 'activityRhythm' in p)) offenders.push('🔴 계획값에 activityRhythm 이 있다')
+  if (/activityRhythm:\s*(true|a\.profile)/.test(src)) offenders.push('🔴 스크립트가 activityRhythm 을 읽거나 쓴다')
+  if (offenders.length) bad('활동 리듬 이관 0', offenders.join(' / '))
+  else ok('활동 리듬 이관 0', '계획값 · 조회 · 쓰기 · 다시 읽기 어디에도 activityRhythm 0 — 「언제 말하나」는 존재 곡선이 정한다')
 }
 
 // ── ⑤ 변주 개수 · 빈 문자열 ──
@@ -161,12 +150,12 @@ console.log('\n══ 카드 → DB 이관 규칙 fixture ══\n')
   let nogoThrew = false
   try { assertSafeWrite({ voiceVariations: [], noGoTopics: ['x'] }) } catch { nogoThrew = true }
   if (!nogoThrew) offenders.push('🔴 noGoTopics 가 있는데 던지지 않음')
-  // 🔴 쓰는 4필드는 통과해야 한다
+  // 🔴 쓰는 3필드는 통과해야 한다
   let okThrew = false
   try {
-    assertSafeWrite({ voiceVariations: [], activityRhythm: {}, noGoExpressions: [], forbiddenReactionRoles: [] })
+    assertSafeWrite({ voiceVariations: [], noGoExpressions: [], forbiddenReactionRoles: [] })
   } catch { okThrew = true }
-  if (okThrew) offenders.push('정상 4필드 data 에서 던짐')
+  if (okThrew) offenders.push('정상 3필드 data 에서 던짐')
   if (offenders.length) bad('🔴 금지 필드 차단', offenders.join(' / '))
   else ok('🔴 금지 필드 차단', `${FORBIDDEN_WRITE_KEYS.length}종 전부 차단 (status · identity · cap · userId · voiceCore · 🟡 noGoTopics)`)
 }
@@ -206,10 +195,12 @@ console.log('\n══ 카드 → DB 이관 규칙 fixture ══\n')
   }
   // 🔴 noGoTopics 는 보류 — 쓰기 자리에 있으면 실패다
   if (dataBlocks.some((b) => b.includes('noGoTopics'))) offenders.push('🔴 쓰기 자리에 noGoTopics 가 있다 (보류 대상)')
-  // 🔴 쓰는 4필드는 실제로 쓰기 자리에 있어야 한다 — 빠지면 이관이 안 된다
-  for (const k of ['voiceVariations', 'activityRhythm', 'noGoExpressions', 'forbiddenReactionRoles']) {
+  // 🔴 쓰는 3필드는 실제로 쓰기 자리에 있어야 한다 — 빠지면 이관이 안 된다
+  for (const k of ['voiceVariations', 'noGoExpressions', 'forbiddenReactionRoles']) {
     if (!dataBlocks.some((b) => b.includes(k))) offenders.push(`🔴 쓰기 자리에 ${k} 가 없다`)
   }
+  // 🔴 activityRhythm 은 쓰지 않는다(2026-12-22 존재 곡선 · 열은 두고 읽지도 쓰지도 않는다)
+  if (dataBlocks.some((b) => b.includes('activityRhythm'))) offenders.push('🔴 쓰기 자리에 activityRhythm 이 있다')
   // 🔴 다른 테이블은 읽기만 — Queue 는 noGo 실측 때 읽는다. 쓰지 않는지가 핵심(위 writes 로 확인)
   for (const t of ['post', 'comment', 'personaGlobalSwitch', 'personaAuditLog']) {
     if (new RegExp(`prisma\\.${t}\\b`, 'i').test(code)) offenders.push(`🔴 prisma.${t} 에 접근한다`)

@@ -9,6 +9,7 @@
  * 실행: npx tsx scripts/operator-compose-check.mts
  * 종료 코드: 실패가 있으면 1
  */
+import { presenceParamsOf } from '../src/lib/persona-presence'
 import {
   assertOperatorCommentData,
   assertOperatorPostData,
@@ -248,7 +249,7 @@ console.log('\n══════ ⑥ 🔴 회귀 — 수동 작성 전후 자�
   })
   const persona = (code: string): PlannerPersona => ({
     code, status: 'active', realMember: { accountCount: 0, providerId: null },
-    seedComplete: true, forbiddenReactionRoles: [], recentComments: 0, recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
+    seedComplete: true, forbiddenReactionRoles: [], recentFailures: 0, presence: presenceParamsOf(null, 'fixture'), recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
     life: { noGoTopics: [], noGoExpressions: [] },
   })
   const personas = [persona('P01'), persona('P02')]
@@ -368,10 +369,10 @@ console.log('\n══════ ⑦ 🔴 대화 맥락은 참고하되, 말투
   ]
 
   const before = await materializeTargets({
-    source: sourceFor(memberOnly), limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+    source: sourceFor(memberOnly), limit: 5, nowMs: NOW,
   })
   const after = await materializeTargets({
-    source: sourceFor(withOperator), limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+    source: sourceFor(withOperator), limit: 5, nowMs: NOW,
   })
 
   expect('🔴 대상이 실제로 만들어졌다 — 0건이라 같아진 것이 아니다', before.targets.length > 0, true)
@@ -388,11 +389,11 @@ console.log('\n══════ ⑦ 🔴 대화 맥락은 참고하되, 말투
   const LONG = '가'.repeat(500)
   const longOp = await materializeTargets({
     source: sourceFor([...memberOnly, { origin: 'OPERATOR', content: LONG, personaCode: null }]),
-    limit: 5, nowMs: NOW, windowMs: 7 * DAY, commentDigestChars: 60,
+    limit: 5, nowMs: NOW, commentDigestChars: 60,
   })
   const longMember = await materializeTargets({
     source: sourceFor([{ origin: 'MEMBER', content: LONG, personaCode: null }]),
-    limit: 5, nowMs: NOW, windowMs: 7 * DAY, commentDigestChars: 60,
+    limit: 5, nowMs: NOW, commentDigestChars: 60,
   })
   const maxLen = (m: typeof after): number =>
     Math.max(0, ...digestsOf(m).map((d) => d.length))
@@ -406,7 +407,7 @@ console.log('\n══════ ⑦ 🔴 대화 맥락은 참고하되, 말투
       { origin: 'PERSONA', content: LONG, personaCode: 'P02' },
       { origin: 'PERSONA', content: '나'.repeat(500), personaCode: 'P03' },
     ]),
-    limit: 5, nowMs: NOW, windowMs: 7 * DAY, commentDigestChars: 60,
+    limit: 5, nowMs: NOW, commentDigestChars: 60,
   })
   expect('🔴 대상이 실제로 만들어졌다(글쓴이 답글 절)', byAuthor.targets.length > 0, true)
   expect('🔴 글쓴이 답글은 발췌 길이와 무관하게 전문이다', digestsOf(byAuthor).some((d) => d === LONG), true)
@@ -416,7 +417,7 @@ console.log('\n══════ ⑦ 🔴 대화 맥락은 참고하되, 말투
     source: sourceFor(Array.from({ length: 9 }, (_, i) => ({
       origin: i < 2 ? 'MEMBER' : 'OPERATOR', content: `${i < 2 ? '회원' : '운영'} 댓글 ${i + 1}`, personaCode: null,
     }))),
-    limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+    limit: 5, nowMs: NOW,
   })
   expect('🔴 앞 댓글 9개가 9개 전부 실린다(개수로 자르지 않는다)',
     many.targets.length > 0 && many.targets.every((t) => t.target.input.post.existingCommentDigests.length === 9), true)

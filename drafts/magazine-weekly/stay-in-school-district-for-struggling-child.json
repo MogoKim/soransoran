@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2026-12-23",
+  "slug": "stay-in-school-district-for-struggling-child",
+  "branch": "magazine/2026-12-23-stay-in-school-district-for-struggling-child",
+  "hubs": [
+    "elementary-mom"
+  ],
+  "postIds": [
+    "cmxy8jo0c0001xmezboxjwewo"
+  ],
+  "questions": [
+    "공부못하는 아이 학군지 계속 있어야 할까요"
+  ],
+  "commentIds": [
+    "cmxy8v61n0002xmg9cggdev2n",
+    "cmxy957gh0002xmr3tqp86lg3",
+    "cmxy9i7lf0005xmzrjxpaybkx"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 690,
+    "outputTokens": 1018,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}

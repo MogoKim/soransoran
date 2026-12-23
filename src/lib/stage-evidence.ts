@@ -28,8 +28,8 @@ import {
 import {
   otherPersonaTurnsExceed, PERSONA_AUTHOR_FOLLOWUPS_PER_POST_MAX, PERSONA_COMMENTS_PER_POST_MAX, PERSONA_REPLY_CHAIN_MAX,
 } from './persona-target-rules'
-import { THREAD_DEADLINE_MS, threadSizeOf } from './persona-thread-target'
-import { otherVoicesMaxOf, threadPlanOf } from './persona-thread-plan'
+import { THREAD_DEADLINE_MS } from './persona-thread-target'
+import { otherVoicesMaxOf, threadPlanOf, threadSizeOf } from './persona-thread-plan'
 import { auditTarget } from './auto-ready-v2'
 import type { Health } from './ops-status'
 import { judgeSupplyCostEnvelope, usesSupplyCostEnvelope, type SupplyCostEvidence } from './supply-cost-envelope'
@@ -370,7 +370,7 @@ export type EvidencePost = {
   release: 'STAMPED_ELIGIBLE' | 'MISSING' | 'STALE'
   /**
    * 🔴 그 글 원천의 댓글 수(`sourceCommentCountOf` — 그 글의 PUBLISHED 큐 행 원천 증거) · 모르면 null.
-   *    이 글의 계획 크기(`threadSizeOf`)가 글당 댓글 통과선(계획 달성률)의 분모다 — 러너 · 발행 트랜잭션과 같은 판독이다.
+   *    이 글의 계획 크기(`threadSizeOf(글 id, 원천 수)`)가 글당 댓글 통과선(계획 달성률)의 분모다 — 러너 · 발행 트랜잭션과 같은 판독이다.
    *    기본값이 없다(모르는 글은 null → 계획 1 · 첫 댓글만)
    */
   sourceComments: number | null
@@ -517,12 +517,12 @@ export function judgeEvidenceForTarget<S extends string>(
     if (n > 0 && !enough(talkClosed.length)) codes.add('TEXTURE_UNKNOWN')
     else if (n > 0) {
       const total = talkClosed.reduce((sum, p) => sum + counted(p).length, 0)
-      // 🔴 계획 = 글마다 원천 댓글 수 그대로(`threadSizeOf`) — 러너가 세운 계획과 같은 판독 · 같은 식. 글마다 1 이상이라 0 이 아니다
-      const planned = talkClosed.reduce((sum, p) => sum + threadSizeOf(p.sourceComments), 0)
+      // 🔴 계획 = 글마다 `threadSizeOf(글 id, 원천 수)` — 러너가 세운 계획과 같은 함수 · 같은 판독. 글마다 1 이상이라 0 이 아니다
+      const planned = talkClosed.reduce((sum, p) => sum + threadSizeOf(p.postId, p.sourceComments), 0)
       // 🔴 ③ 의 분모 = 계획이 타인 3명을 세울 수 있는 글만(`otherVoicesMaxOf` ≥ 3 · 러너와 같은 계획 판독).
-      //    원천 댓글이 적은 글(계획 1~3)은 계획을 다 채워도 타인 3명이 산술로 불가다 — 분모에 두면 원천 분포만으로 매일 FAIL 이다
-      //    (12-11 실측 원천 0~2 = 40%). 새 규칙이 아니라 불가능한 글을 빼는 것이다. 그런 글이 0 편인 날은 분모 0 이라 ③ 이 서지 않는다
-      const voiceable = talkClosed.filter((p) => otherVoicesMaxOf(threadPlanOf(p.postId, p.sourceComments)) >= 3)
+      //    계획이 작은 글(계획 1~3)은 계획을 다 채워도 타인 3명이 산술로 불가다 — 분모에 두면 크기 분포만으로 매일 FAIL 이다
+      //    (분포 표의 1~3 몫 43%). 새 규칙이 아니라 불가능한 글을 빼는 것이다. 그런 글이 0 편인 날은 분모 0 이라 ③ 이 서지 않는다
+      const voiceable = talkClosed.filter((p) => otherVoicesMaxOf(threadPlanOf(p.postId, p.sourceComments, p.publishedAtMs)) >= 3)
       const voices = voiceable.filter((p) => new Set(counted(p)
         .map((c) => c.personaId).filter((id) => id !== null && id !== p.authorPersonaId)).size >= 3).length
       counts.personaComments = total

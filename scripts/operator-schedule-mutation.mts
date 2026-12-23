@@ -39,8 +39,11 @@ const MUTATIONS: Mutation[] = [
   // O5 · 글쓴이 아님 · 겹침 0
   { id: 'O5', name: '글쓴이가 차단한 댓글러 통과', from: "    if (blockedByAuthor.has(c.userId)) { bump(counts, 'BLOCKED_BY_AUTHOR'); continue }\n", to: '' },
   { id: 'C1', name: '글쓴이가 댓글러가 됨', from: "    if (c.personaId === author.personaId) { bump(counts, 'IS_AUTHOR'); continue }\n", to: '' },
-  { id: 'C2', name: '댓글러 겹침(한 사람이 줄마다)', from: '{ ...ordered[next++]!, line, byAuthor: false }', to: '{ ...ordered[0]!, line, byAuthor: false }' },
-  { id: 'C3', name: '글쓴이 답글 줄을 남이 씀', from: 'l.byAuthor ? { ...author, line, byAuthor: true }', to: 'false ? { ...author, line, byAuthor: true }' },
+  { id: 'C2', name: '댓글러 겹침(한 사람이 줄마다)', from: '    const [who] = remaining.splice(best, 1)\n', to: '    const who = remaining[best]\n' },
+  { id: 'P1', name: '🔴 줄 시각의 존재를 무시(씨앗 순서만)', from: 'presenceRankKey(e.u, presenceOf(e.params, hour))', to: 'presenceRankKey(e.u, 1)' },
+  { id: 'P2', name: '🔴 줄 시각을 UTC 시로 잼', from: 'const hour = kstHourOf(times[line]!.getTime())', to: 'const hour = times[line]!.getUTCHours()' },
+  { id: 'P3', name: '🔴 카드 identity 대신 빈 카드로 존재를 잼(모두 같은 원형)', from: 'params: presenceParamsOf(e.c.identity, e.c.code)', to: 'params: presenceParamsOf(null, e.c.code)' },
+  { id: 'C3', name: '글쓴이 답글 줄을 남이 씀', from: '    if (l.byAuthor) return { ...author, line, byAuthor: true }\n', to: '' },
   // O7 — Persona 이름 글 = PV 행
   { id: 'O7', name: '고른 사람의 행을 운영자 이름 칸(OP)으로', from: '  return { ok: true, pvCode: speaker.pvCode }', to: "  return { ok: true, pvCode: speaker.pvCode.replace('PV', 'OP') }" },
   // 고르는 순서(막지 않음)
@@ -55,12 +58,14 @@ const MUTATIONS: Mutation[] = [
   // S1 — 씨앗 고정
   { id: 'S1a', name: '글쓴이 흩기가 씨앗을 안 봄', from: "unitOf('sched-author', seed, e.c.personaId)", to: "unitOf('sched-author', e.c.personaId)" },
   { id: 'S1b', name: '글쓴이를 후보 순서대로', from: '.sort((a, b) => a.late - b.late || a.u - b.u)', to: '.sort((a, b) => a.late - b.late)' },
-  { id: 'S1c', name: '댓글러 흩기가 씨앗을 안 봄', from: "unitOf('sched-commenter', seed, p.personaId)", to: "unitOf('sched-commenter', p.personaId)" },
+  { id: 'S1c', name: '댓글러 흩기가 씨앗을 안 봄', from: "unitOf('sched-commenter', seed, e.picked.personaId)", to: "unitOf('sched-commenter', e.picked.personaId)" },
   { id: 'S1d', name: '글 시각이 씨앗을 안 봄', from: "unitOf('sched-publish', seed)", to: "unitOf('sched-publish')" },
-  { id: 'S1e', name: '간격 씨앗을 고정 문자열로', from: 'gapsOf(seed, script.length)', to: "gapsOf('fixed', script.length)" },
+  { id: 'S1e', name: '자리 시각 씨앗을 고정 문자열로', from: 'slotTimesOf(seed, script.length - 1, publishAt.getTime())', to: "slotTimesOf('fixed', script.length - 1, publishAt.getTime())" },
   // S3 — 자동 댓글과 같은 함수
   { id: 'S3a', name: '첫 줄 지연을 고정 5분으로', from: 'let t = publishAt.getTime() + firstCommentDelayMs(seed)', to: 'let t = publishAt.getTime() + 5 * 60_000' },
-  { id: 'S3b', name: '다음 줄 간격을 고정 10분으로', from: '    if (i > 0) t += gaps[i - 1]!', to: '    if (i > 0) t += 10 * 60_000' },
+  { id: 'S3b', name: '다음 줄 간격을 고정 10분으로', from: '    if (i > 0) t = slotDueAtMs(slots[i - 1]!, t)', to: '    if (i > 0) t += 10 * 60_000' },
+  { id: 'S3c', name: '🔴 다음 줄이 자동 댓글 자리 시각을 안 본다(앞 줄 + 최소 간격만)', from: '    if (i > 0) t = slotDueAtMs(slots[i - 1]!, t)', to: '    if (i > 0) t = slotDueAtMs(0, t)' },
+  { id: 'S3d', name: '🔴 다음 줄 시각을 글 시각이 아닌 첫 줄 시각에서 잰다', from: 'slotTimesOf(seed, script.length - 1, publishAt.getTime())', to: 'slotTimesOf(seed, script.length - 1, publishAt.getTime() + firstCommentDelayMs(seed))' },
   // 검사 지점(S2 의 같은 정본)
   { id: 'V1', name: '본문 정리(sanitize) 제거', from: '  const content = isHtmlContent(raw) ? sanitizePostHtml(raw) : raw', to: '  const content = raw' },
   { id: 'V2', name: '글 금지어 검사 제거', from: '  const guard = checkPostContent({ title, text })', to: '  const guard = null as ReturnType<typeof checkPostContent>' },
@@ -71,6 +76,7 @@ const MUTATIONS: Mutation[] = [
   { id: 'V7', name: '글쓴이 답글이 답글에 답해도 통과', from: 'script[l.replyTo]!.replyTo !== null', to: 'false' },
   { id: 'V8', name: '지난 시간대 통과', from: '    if (startMs >= endMs) add(', to: '    if (startMs > endMs) add(' },
   { id: 'V9', name: '지금 직후도 글 시각(여유 0)', from: 'ceilToMinute(nowMs + SCHEDULE_MIN_LEAD_MS)', to: 'ceilToMinute(nowMs)' },
+  { id: 'V9n', name: '🔴 「지금 바로」 여유 0(지금 그 분이 글 시각 — 저장 전에 지난다)', from: 'export const NOW_LEAD_MS = 2 * MINUTE_MS', to: 'export const NOW_LEAD_MS = 0' },
   { id: 'V10', name: '사진 권리 확인 제거', from: '  if (hasImage && !input.photoRightsConfirmed) {', to: '  if (false) {' },
   { id: 'V11', name: '태그 상한 제거', from: '  if (tagSlugs.length > SCHEDULE_MAX_TAGS) add(', to: '  if (tagSlugs.length > 99) add(' },
   { id: 'V12', name: '없는 날짜 통과(달력 대조 제거)', from: '  if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) return null\n', to: '' },

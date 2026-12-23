@@ -107,5 +107,13 @@ export const GUEST_ONLY = '회원이 쓴 댓글은 이 방법으로 고칠 수 �
 /** 비회원 댓글임을 화면에서 알리는 말 */
 export const GUEST_BADGE = '비회원'
 
-/** 등록 뒤 가볍게 권하는 한 줄. 막지 않고 권하기만 한다. */
-export const GUEST_SIGNUP_HINT = '카카오로 가입하시면 내가 쓴 댓글을 더 쉽게 관리할 수 있어요.'
+/**
+ * 등록 뒤 「답이 오면 알려드릴까요?」 — 막지 않고 권하기만 한다.
+ *
+ * 🔴 약속은 회원의 종 알림이 실제로 하는 일만큼이다(queries/notifications.ts — 내 글의 댓글 · 내 댓글의 답글).
+ *    방금 남긴 비회원 댓글은 계정에 묶이지 않아 그 답은 알림에 오지 않는다 — 그래서 「다음부터」라고 말한다.
+ * 🔴 비회원에게 푸시 · 이메일을 받지 않는다. 알림의 길은 카카오 로그인 하나다.
+ */
+export const GUEST_REPLY_NOTIFY_TITLE = '답이 오면 알려드릴까요?'
+export const GUEST_REPLY_NOTIFY_BODY = '카카오로 로그인하면 다음부터 내 글과 댓글에 답이 달릴 때 알림으로 알려드려요.'
+export const GUEST_REPLY_NOTIFY_CTA = '카카오로 로그인하기'

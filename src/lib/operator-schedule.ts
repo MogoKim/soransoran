@@ -6,7 +6,7 @@
  *
  * 🔴 운영 레인 소유다(파일 이름에 persona- 접두사를 쓰지 않는다 — 그 접두사는 D100 레인 규칙 · 가드의 대상이다).
  * 🔴 D100 쪽에서 가져오는 것은 순수 값 · 함수 셋뿐이다 — 글 명단(`AUTHOR_ROSTER` · O8) · 첫 댓글 지연(`firstCommentDelayMs` · S3) ·
- *    다음 줄 간격(`gapsOf` · S3). 셋 다 DB · 시계가 없다. 그 밖의 D100 모듈은 import 하지 않는다(operator-schedule-check 가 import 목록을 못박는다).
+ *    다음 줄 시각(`slotTimesOf` · `slotDueAtMs` · S3). 모두 DB · 시계가 없다. 그 밖의 D100 모듈은 import 하지 않는다(operator-schedule-check 가 import 목록을 못박는다).
  * 🔴 `post-html`(server-only)을 부르므로 서버 전용이다. 클라이언트 컴포넌트는 `import type` 만 쓴다 — 값은 서버가 props 로 넘긴다.
  * 🔴 시각은 부르는 쪽이 `nowMs` 로 넘긴다. 같은 입력 · 같은 씨앗 · 같은 nowMs 면 언제나 같은 결과다(S1).
  */
@@ -20,7 +20,8 @@ import { judgePersonaVoiceSpeaker } from './operator-persona-voice'
 import { judgeOperatorTitle } from './operator-writer'
 import { AUTHOR_ROSTER } from './persona-cohort'
 import { firstCommentDelayMs } from './persona-comment-auto-lane'
-import { gapsOf } from './persona-thread-plan'
+import { presenceOf, presenceParamsOf, presenceRankKey } from './persona-presence'
+import { kstHourOf, slotDueAtMs, slotTimesOf } from './persona-thread-plan'
 import { checkPostContent } from './post-guard-check'
 import { hasPostPhoto, isHtmlContent, postContentToText, sanitizePostHtml } from './post-html'
 import { MAX_POST_CONTENT_LENGTH, MIN_POST_CONTENT_LENGTH, POST_CONTENT_TOO_LONG, POST_CONTENT_TOO_SHORT } from './post-policy'
@@ -48,10 +49,15 @@ export type AuthorCriteria = {
   work: TriState
 }
 
-/** 시간대(KST) — 끝 시각은 들어가지 않는다 */
-export type TimeBandId = 'dawn' | 'morning' | 'lunch' | 'afternoon' | 'evening' | 'night'
-export type TimeBand = { id: TimeBandId; label: string; startHour: number; endHour: number }
+/**
+ * 시간대 — 「지금 바로」(기본값 · 맨 앞) + KST 여섯 칸(끝 시각은 들어가지 않는다).
+ * 「지금 바로」는 시각이 없다 — 창을 지금에서 만든다(`validateScheduleInput`). 폼은 맨 앞 칸을 기본값으로 쓴다.
+ */
+type HourBandId = 'dawn' | 'morning' | 'lunch' | 'afternoon' | 'evening' | 'night'
+export type TimeBandId = 'now' | HourBandId
+export type TimeBand = { id: 'now'; label: string } | { id: HourBandId; label: string; startHour: number; endHour: number }
 export const TIME_BANDS: readonly TimeBand[] = [
+  { id: 'now', label: '지금 바로' },
   { id: 'dawn', label: '새벽', startHour: 0, endHour: 6 },
   { id: 'morning', label: '아침', startHour: 6, endHour: 9 },
   { id: 'lunch', label: '점심', startHour: 11, endHour: 14 },
@@ -75,7 +81,7 @@ export type ScheduleInput = {
   content: string
   tagSlugs: string[]
   criteria: AuthorCriteria
-  /** KST 날짜 `YYYY-MM-DD` */
+  /** KST 날짜 `YYYY-MM-DD` — 「지금 바로」면 읽지 않는다 */
   date: string
   timeBand: string
   script: ScriptLineInput[]
@@ -92,6 +98,7 @@ export type ValidScheduleInput = {
   tagSlugs: string[]
   /** 🔴 나이 게시판이면 게시판에서 나온 나이대로 바뀐 조건 */
   criteria: AuthorCriteria
+  /** 창이 시작하는 KST 날짜 — 칸이면 입력 날짜, 「지금 바로」면 창 시작 시각의 날짜(오늘) */
   date: string
   timeBand: TimeBandId
   /** 고를 수 있는 글 시각 [startMs, endMs) — 지금 이후만 */
@@ -237,8 +244,14 @@ const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 /** KST = UTC+9 (서머타임 없음) */
 const KST_OFFSET_MS = 9 * HOUR_MS
-/** 지금에서 이만큼 뒤부터 글 시각을 고른다 — 미리보기와 저장 사이 시간 */
+/** 칸 예약 — 지금에서 이만큼 뒤부터 글 시각을 고른다(미리보기와 저장 사이 사람 손 시간) */
 export const SCHEDULE_MIN_LEAD_MS = 5 * MINUTE_MS
+/**
+ * 「지금 바로」 — 창 시작 = 지금 + 이만큼(분 올림) · 폭 1분. 미리보기와 저장 사이 여유이고, 실행기(1분) 한 틱이면 나간다.
+ * 이 여유를 넘겨 저장하면 저장이 「다시 미리보기」로 돌려보낸다(`operator-schedule-tx` PUBLISH_AT_PASSED).
+ */
+export const NOW_LEAD_MS = 2 * MINUTE_MS
+const NOW_WINDOW_MS = MINUTE_MS
 /** 태그 최대 수 — 회원 글쓰기 · 즉시 운영 글과 같은 상한(설계 2판 · Fable 6) */
 export const SCHEDULE_MAX_TAGS = 3
 
@@ -268,6 +281,9 @@ function kstDayStartMs(date: string): number | null {
 }
 
 const ceilToMinute = (ms: number): number => Math.ceil(ms / MINUTE_MS) * MINUTE_MS
+
+/** UTC ms → 그 시각의 KST 날짜 `YYYY-MM-DD` */
+const kstDateOf = (ms: number): string => new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 10)
 
 /** 나이 게시판 → 그 나이대. 나이 게시판이 아니면 null */
 const AGE_BOARD_BAND: Readonly<Record<string, ScheduleAgeBand>> = {
@@ -336,6 +352,7 @@ function bump(counts: Map<CandidateExclusion, number>, code: CandidateExclusion)
 /**
  * 예약 입력이 저장될 수 있는가. 🔴 걸린 것을 **전부** 돌려준다(미리보기가 위치를 한 번에 보여 준다).
  * 검사는 즉시 운영 글 · 회원 글쓰기와 같은 함수다 — 운영 글만 다른 규칙을 쓰지 않는다.
+ * 글 시각 창: 「지금 바로」 = [지금 + `NOW_LEAD_MS`(분 올림), +1분) · 칸 = 그 날 그 칸 중 지금 + `SCHEDULE_MIN_LEAD_MS` 이후.
  */
 export function validateScheduleInput(input: ScheduleInput, nowMs: number): ScheduleValidation {
   const issues: ScheduleIssue[] = []
@@ -385,17 +402,25 @@ export function validateScheduleInput(input: ScheduleInput, nowMs: number): Sche
   const unknownBands = criteria.ageBands.filter((b) => !(SCHEDULE_AGE_BANDS as readonly string[]).includes(b))
   if (unknownBands.length > 0) add({ field: 'criteria', code: 'AGE_BAND', message: `모르는 나이대입니다: ${unknownBands.join(' · ')}` })
 
-  // 날 · 시간대 — 지금 이후에 고를 시각이 남아 있어야 한다
+  // 날 · 시간대 — 「지금 바로」는 지금에서 창을 만든다(날은 읽지 않는다 · 언제나 미래라 PAST 가 없다).
+  // 칸은 그 날 그 칸에서 지금 이후에 고를 시각이 남아 있어야 한다
   const band = timeBandOf(input.timeBand)
-  const day0 = kstDayStartMs(input.date)
   if (band === null) add({ field: 'timeBand', code: 'TIME_BAND', message: '시간대를 골라 주세요.' })
-  if (day0 === null) add({ field: 'date', code: 'DATE', message: '날짜를 골라 주세요.' })
   let window = { startMs: 0, endMs: 0 }
-  if (band !== null && day0 !== null) {
-    const startMs = Math.max(day0 + band.startHour * HOUR_MS, ceilToMinute(nowMs + SCHEDULE_MIN_LEAD_MS))
-    const endMs = day0 + band.endHour * HOUR_MS
-    if (startMs >= endMs) add({ field: 'date', code: 'PAST', message: '그 날 그 시간대는 이미 지났습니다.' })
-    window = { startMs, endMs }
+  let date = input.date
+  if (band?.id === 'now') {
+    const startMs = ceilToMinute(nowMs + NOW_LEAD_MS)
+    window = { startMs, endMs: startMs + NOW_WINDOW_MS }
+    date = kstDateOf(startMs)
+  } else {
+    const day0 = kstDayStartMs(input.date)
+    if (day0 === null) add({ field: 'date', code: 'DATE', message: '날짜를 골라 주세요.' })
+    if (band !== null && day0 !== null) {
+      const startMs = Math.max(day0 + band.startHour * HOUR_MS, ceilToMinute(nowMs + SCHEDULE_MIN_LEAD_MS))
+      const endMs = day0 + band.endHour * HOUR_MS
+      if (startMs >= endMs) add({ field: 'date', code: 'PAST', message: '그 날 그 시간대는 이미 지났습니다.' })
+      window = { startMs, endMs }
+    }
   }
 
   // 대본 줄 — 본문 · 답글 대상(앞 줄만) · 글쓴이 답글(최상위 댓글에만)
@@ -429,7 +454,7 @@ export function validateScheduleInput(input: ScheduleInput, nowMs: number): Sche
     ok: true,
     value: {
       boardType: boardType as WritableBoardType, title, content, tagSlugs, criteria,
-      date: input.date, timeBand: band!.id, window, script, hasImage,
+      date, timeBand: band!.id, window, script, hasImage,
     },
   }
 }
@@ -511,9 +536,11 @@ export function pickAuthor(
  * 대본 줄마다 말할 사람을 고른다.
  * · 글쓴이 답글 줄 = 글쓴이(고르지 않는다)
  * · 나머지 줄 = O4 를 지난 · 글쓴이가 아닌 · 글쓴이가 차단하지 않은(O5) Persona 를 줄마다 **서로 다르게**.
- *   댓글러는 글 명단과 무관하다(명단은 글쓴이만).
+ *   줄마다 그 줄 예정 시각(KST 시)의 존재 곡선 정렬 키(`presenceRankKey` — 자동 댓글과 같은 키 · 🟣 P-10)가 가장 작은 사람.
+ *   아무도 거르지 않는다(새벽 줄이어도 사람은 선다). 댓글러는 글 명단과 무관하다(명단은 글쓴이만).
  * 모자라면 사유별 사람 수를 돌려준다 — 저장을 막는다.
  *
+ * @param times 줄마다 예정 시각(`planTimes`) — 줄 수와 같다
  * @param blockedByAuthor 글쓴이가 차단한 userId 들(O5) — 쓰기 직전에도 다시 본다(S2)
  */
 export function pickCommenters(
@@ -521,30 +548,36 @@ export function pickCommenters(
   script: readonly ScriptLineInput[],
   author: PickedPersona,
   seed: string,
+  times: readonly Date[],
   blockedByAuthor: ReadonlySet<string> = new Set(),
 ): CommenterPick {
   const needed = script.filter((l) => !l.byAuthor).length
   const counts = new Map<CandidateExclusion, number>()
-  const eligible: PickedPersona[] = []
+  const eligible: { picked: PickedPersona; c: ScheduleCandidate }[] = []
   for (const c of candidates) {
     if (c.personaId === author.personaId) { bump(counts, 'IS_AUTHOR'); continue }
     const s = judgeScheduleSpeaker(c)
     if (!s.ok) { bump(counts, s.code); continue }
     if (blockedByAuthor.has(c.userId)) { bump(counts, 'BLOCKED_BY_AUTHOR'); continue }
-    eligible.push(pickedOf(c, s.pvCode))
+    eligible.push({ picked: pickedOf(c, s.pvCode), c })
   }
   if (eligible.length < needed) {
     bump(counts, 'TOO_FEW')
     return { ok: false, reasons: reasonsOf(counts), needed, available: eligible.length }
   }
-  const ordered = eligible
-    .map((p) => ({ p, u: unitOf('sched-commenter', seed, p.personaId) }))
-    .sort((a, b) => a.u - b.u)
-    .map((x) => x.p)
-  let next = 0
-  const lines = script.map((l, line): LineSpeaker => (
-    l.byAuthor ? { ...author, line, byAuthor: true } : { ...ordered[next++]!, line, byAuthor: false }
-  ))
+  const remaining = eligible.map((e) => ({ ...e, u: unitOf('sched-commenter', seed, e.picked.personaId), params: presenceParamsOf(e.c.identity, e.c.code) }))
+  const lines = script.map((l, line): LineSpeaker => {
+    if (l.byAuthor) return { ...author, line, byAuthor: true }
+    const hour = kstHourOf(times[line]!.getTime())
+    let best = 0
+    let bestKey = Number.POSITIVE_INFINITY
+    remaining.forEach((e, i) => {
+      const key = presenceRankKey(e.u, presenceOf(e.params, hour))
+      if (key < bestKey || (key === bestKey && e.u < remaining[best]!.u)) { best = i; bestKey = key }
+    })
+    const [who] = remaining.splice(best, 1)
+    return { ...who!.picked, line, byAuthor: false }
+  })
   return { ok: true, lines }
 }
 
@@ -560,17 +593,19 @@ export function pickPublishAt(seed: string, window: { startMs: number; endMs: nu
 
 /**
  * 대본 줄마다 예정 시각.
- * 🔴 S3 — 첫 줄 = 글 시각 + `firstCommentDelayMs`(자동 첫 댓글 3~9분) · 다음 줄 = 앞 줄 + `gapsOf`(자동 추가 댓글 간격).
- *    새 간격 규칙을 만들지 않는다. 글 id 자리에 씨앗을 넣는다 — 같은 씨앗이면 같은 시각(S1).
- *    간격이 0 보다 크므로 줄 순서 = 시각 순서이고, 답글(앞 줄만 가리킴)은 언제나 원댓글 뒤다.
+ * 🔴 S3 — 첫 줄 = 글 시각 + `firstCommentDelayMs`(자동 첫 댓글 3~9분) · 다음 줄 = `slotDueAtMs(자리 목표 시각, 앞 줄)` —
+ *    자리 목표 시각은 자동 추가 댓글과 같은 함수(`slotTimesOf` · 실제 시차 곡선 × 시계)이고, 앞 줄에서 최소 간격을 띄우는 식도 같다.
+ *    새 시각 규칙을 만들지 않는다. 글 id 자리에 씨앗을 넣는다 — 같은 씨앗이면 같은 시각(S1).
+ *    앞 줄 + 최소 간격 이상이므로 줄 순서 = 시각 순서이고, 답글(앞 줄만 가리킴)은 언제나 원댓글 뒤다.
+ *    🔴 이미 저장된 예약 시각은 다시 계산하지 않는다(S1) — 새 예약부터 이 시각이다.
  */
 export function planTimes(seed: string, publishAt: Date, script: readonly ScriptLineInput[]): Date[] {
   if (script.length === 0) return []
-  const gaps = script.length >= 2 ? gapsOf(seed, script.length) : []
+  const slots = slotTimesOf(seed, script.length - 1, publishAt.getTime())
   const out: Date[] = []
   let t = publishAt.getTime() + firstCommentDelayMs(seed)
   for (let i = 0; i < script.length; i++) {
-    if (i > 0) t += gaps[i - 1]!
+    if (i > 0) t = slotDueAtMs(slots[i - 1]!, t)
     out.push(new Date(t))
   }
   return out
@@ -601,10 +636,11 @@ export function previewSchedule(
   const a = pickAuthor(opts.candidates, v.value.criteria, v.value.boardType, opts.autoPostedToday, opts.seed)
   if (!a.ok) return { ok: false, issues: [], authorReasons: a.reasons, commenterReasons: [] }
   const blocked = opts.blocksByUser?.get(a.author.userId) ?? new Set<string>()
-  const c = pickCommenters(opts.candidates, v.value.script, a.author, opts.seed, blocked)
-  if (!c.ok) return { ok: false, issues: [], authorReasons: [], commenterReasons: c.reasons }
+  // 🔴 시각이 먼저다 — 줄마다 말할 사람은 그 줄 시각의 존재로 고른다(시각은 씨앗 · 창 · 대본만으로 정해진다)
   const publishAt = pickPublishAt(opts.seed, v.value.window)
   const times = planTimes(opts.seed, publishAt, v.value.script)
+  const c = pickCommenters(opts.candidates, v.value.script, a.author, opts.seed, times, blocked)
+  if (!c.ok) return { ok: false, issues: [], authorReasons: [], commenterReasons: c.reasons }
   const lines = v.value.script.map((l, i): PlannedLine => {
     const who = c.lines[i]!
     return {

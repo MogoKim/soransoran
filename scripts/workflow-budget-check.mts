@@ -349,8 +349,6 @@ const EXPECTED_D100_DB_COMMANDS = [
   'sitemap:db-check',
   'persona:comment-loop-db-check',
   'persona:followup-db-check',
-  // 2026-12-11 activityRhythm 재생성 스크립트 — dry-run · --apply · --restore 왕복을 같은 격리 DB 한 번에서 잰다(새 job·step 없음)
-  'persona:active-hours-regen-db-check',
   'persona:autogen-db-check',
   'persona:creative-db-check',
   'persona:remediation-db-check',
@@ -545,24 +543,7 @@ if (ALLOW !== null && DENY !== null && AUTHORITY !== null) {
   check('🔴 DENY 가 평범한 화면 파일을 잡지 않는다',
     !DENY.test('src/app/page.tsx') && !DENY.test('src/components/post/PostCard.tsx'))
 
-  /**
-   * 🔴 **죽은 게이트를 만들지 않는다.**
-   *    M-GRAPH 가드를 heavy 뒤로 보냈다. 그 자체는 비용을 아끼는 결정이지만,
-   *    그래프 경로가 heavy 를 강제하지 않으면 **가드가 영영 돌지 않는 회차**가 생긴다.
-   *    그래서 두 사실을 짝으로 고정한다 — 하나만 만족하면 실패다.
-   */
-  const graphFiles = ['src/content/magazine/graph/current.ts']
-  check('🔴 그래프 변경은 heavy 를 강제한다 (가드가 돌 수 있다)', !isLight(graphFiles))
-  const guardLine = lines.findIndex((l) => l.includes('npm run check:magazine-graph'))
-  check('🔴 M-GRAPH 가드가 워크플로우에 배선되어 있다', guardLine >= 0)
-  if (guardLine >= 0) {
-    const start = lines.slice(0, guardLine).map((l, j) => ({ l, j }))
-      .filter((x) => /^      - (name|uses):/.test(x.l)).pop()?.j ?? 0
-    const end = lines.findIndex((l, j) => j > guardLine && /^      - (name|uses):/.test(l))
-    const block = lines.slice(start, end < 0 ? lines.length : end)
-    check('🔴 M-GRAPH 가드는 heavy 조건 뒤에 있다 (화면 전용 PR 에 tsc 를 더하지 않는다)',
-      block.some((l) => l.includes(GATE)))
-  }
+  // (삭제 2026-12-22) M-GRAPH 가드 배선 단언 — 가드 스텝을 워크플로에서 뗐다(L1 청산 12-23 에서 스크립트까지).
 }
 
 if (AUTHORITY !== null && SHARED !== null && MAGAZINE !== null && D100_DB !== null

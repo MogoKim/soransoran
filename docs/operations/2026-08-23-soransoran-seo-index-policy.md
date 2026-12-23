@@ -79,10 +79,10 @@ soft delete 즉시 sitemap에서 빠지고 상세는 404가 된다.
 | `/community/[boardSlug]` (글 쓰는 게시판 목록) | **1쪽만 index** · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽 | — | 1쪽 = 최신순 · 태그 거르기 없음 · 1쪽. 2쪽부터 · `?tag=` 는 noindex, follow(`src/lib/list-index.ts`). 스위치 꺼짐이면 글 쓰는 새 게시판이 없어 전부 noindex |
 | `/community/menopause` · `/community/free` (옛 게시판 목록) | **noindex, follow** (모든 쪽) | 지금 보는 쪽 | ❌ | — | 쓰기가 닫힌 게시판이다 |
 | `/community/all` (전체글) | **1쪽만 index** · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽 | — | 메뉴에 전체글 칸이 있을 때만 연다(꺼짐 404) |
-| `/tag/[slug]` (태그) | 색인 대상 글 **10편 이상**이면 1쪽만 index · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽(10편 이상) | — | 10편 = 색인 대상 글(`INDEXABLE_TAG_POST_WHERE`)로 센다 · 얇은 쪽을 내지 않는다. 꺼 둔 태그 · 스위치 꺼짐은 404 |
+| `/tag/[slug]` (태그) | 색인 대상 글 **8편 이상**이면 1쪽만 index · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽(8편 이상) | — | 8편 = 색인 대상 글(`INDEXABLE_TAG_POST_WHERE`)로 센다(`TAG_PAGE_INDEX_MIN_POSTS` · 2026-12-20 10 → 8 · 허브 28) · 얇은 쪽을 내지 않는다. 꺼 둔 태그 · 스위치 꺼짐은 404 |
 | `/post/[postId]` (새 글) | index | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 피벗 뒤 새 글의 유일한 주소 — 게시판이 주소에 없다 |
 | `/community/*/[postId]` (옛 글) | index | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 옛 갱년기톡 · 자유게시판 글 — 주소 · canonical 그대로 · 이동 0 |
-| `/terms` · `/privacy` | index | 자기 경로 | ❌ | — | 신뢰 신호. sitemap 필수는 아님 |
+| `/terms` · `/privacy` · `/about` | index | 자기 경로 | ❌ | — | 신뢰 신호. sitemap 필수는 아님 · `/about`(소개 · Organization JSON-LD · 2026-12-23)은 네이버 실험 창(~1-5) 동안 sitemap 변경 0 이라 그 뒤 판단 |
 | `/magazine` | index | **자기 경로** (쪽·분류 포함) | ✅ 목록 + 공개 글 전부 | — | 발행 완료 · 공개 34건 (2026-09-21 코드 대조) |
 | `/best` | **noindex, follow** | `/best` 유지 | ❌ | — | 모아보기 로직 없음 (원칙 3) |
 | `/write` | **noindex, nofollow** | 상속(무시됨) | ❌ | — | 로그인 필수 기능 화면 |
@@ -142,7 +142,7 @@ Micro Seed 원문 발췌는 목록 카드에서 Micro Seed 글의 미리보기�
 12-02~12-11 글 약 460편이 발견되지 않았다 — 구글이 따라오지 않는 층에 글 목록을 두지 않는다.
 
 글의 `lastmod` = max(글 쓴 때, 마지막 공개 댓글 때)(`src/lib/post-last-modified.ts`). `updatedAt` 을 쓰지 않는다 —
-조회 · 공감에도 움직여 읽기만 한 글이 "바뀐 글" 로 다시 제출된다. 게시판 · 전체글 줄의 `lastmod` 는 그 목록의 가장 새 글 때다(태그 줄은 `lastmod` 없음).
+조회 · 공감에도 움직여 읽기만 한 글이 "바뀐 글" 로 다시 제출된다. 게시판 · 전체글 · 태그 줄의 `lastmod` 는 그 목록의 가장 새 글 때다(태그 줄은 색인 대상 글로 잰다 · 2026-12-20).
 
 **글 상세 구조화 데이터 (2026-12-04 · #937)**
 색인 대상 글(`isSearchIndexable`)에만 `DiscussionForumPosting`(제목 · 요약 · 쓴 때 · 수정일 · 닉네임 · 실제 댓글 수 · 위 댓글 10개)과
@@ -295,7 +295,7 @@ sitemap 에서 뺐는데 상세가 200 이면 크롤러가 링크를 타고 들�
 2. /community/<글 쓰는 게시판> · /community/all
                         1쪽 robots meta 없음 · 2쪽 · ?tag= 는 noindex, follow · canonical 지금 보는 쪽
    /community/menopause · /community/free   noindex, follow
-   /tag/<slug>          색인 대상 글 10편 이상이면 1쪽만 index · 아니면 noindex, follow
+   /tag/<slug>          색인 대상 글 8편 이상이면 1쪽만 index · 아니면 noindex, follow
 3. /post/[id]           robots meta 없음 · canonical 자기 경로 (새 글)
    /community/*/[id]    robots meta 없음 · canonical 자기 경로 (옛 글 — 넘김 0)
 4. /magazine            robots meta 없음 · canonical 자기 경로(쪽·분류 포함) · HTTP 200

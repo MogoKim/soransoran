@@ -5,6 +5,7 @@
  * 🔴 소스 문자열을 세지 않는다. 순수 함수를 실제로 불러 **행동**을 본다.
  *    문자열 검사는 함수가 바뀌어도 통과하고, 통과한 검사는 아무것도 지키지 않는다.
  */
+import { presenceParamsOf, type PresenceParams } from '../src/lib/persona-presence'
 import {
   buildCommentInput, inputFingerprint, judgeInputDiversity, memoryLine, voiceEvidenceFromAssets,
   FORBIDDEN_REACTION_ROLES, MAX_VOICE_MARKS, NO_MEMORY_NOTE,
@@ -156,8 +157,8 @@ void NOTE_UNUSED
 
 let pass = 0
 let failN = 0
-const check = (n: string, ok: boolean): void => {
-  if (ok) { pass += 1 } else { failN += 1; console.log(`  🔴 FAIL  ${n}`) }
+const check = (n: string, ok: boolean, detail = ''): void => {
+  if (ok) { pass += 1 } else { failN += 1; console.log(`  🔴 FAIL  ${n}${detail === '' ? '' : ` — ${detail}`}`) }
 }
 
 console.log('\n══ Persona 댓글 엔진 검사 (read-only · 공개 write 0) ══\n')
@@ -265,7 +266,7 @@ console.log('③ 댓글 분산 planner')
   })
   const persona = (o: Partial<PlannerPersona> & { code: string }): PlannerPersona => ({
     status: 'active', realMember: { accountCount: 0, providerId: null }, seedComplete: true,
-    forbiddenReactionRoles: [], recentComments: 0, recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
+    forbiddenReactionRoles: [], recentFailures: 0, presence: presenceParamsOf(null, 'fixture'), recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
     life: { noGoTopics: [], noGoExpressions: [] }, ...o,
   })
   // 🔴 정본 어휘를 쓴다. `share` 는 REACTION_TYPES 에 없어 생성기가 거부한다
@@ -289,6 +290,35 @@ console.log('③ 댓글 분산 planner')
     check('🔴 우선순위는 댓글 수가 먼저, 그 안에서 오래된 것이 나중이다',
       priorityOf(post({ id: 'a', publishedAtMs: day(1) }), NOW)
       < priorityOf(post({ id: 'b', publishedAtMs: day(10) }), NOW))
+  }
+
+  // ── 첫 댓글 사람 순서 — 존재 곡선 정렬 키(회차 시각의 p) · 아무도 빼지 않는다 (2026-12-22 존재 곡선) ──
+  {
+    const one = [post({ id: 'solo' })]
+    const at = (hhmm: string): number => Date.parse(`2026-09-09T${hhmm}:00+09:00`)
+    const P = (archetype: PresenceParams['archetype'], insomnia = false): PresenceParams => ({ archetype, shift: 0, owl: false, amp: 1, insomnia })
+    const firstOf = (postId: string, ps: PlannerPersona[], nowMs: number): string | undefined =>
+      planCommentDistribution({ posts: [post({ id: postId })], personas: ps, reactionRoles: ROLES, limit: 1, nowMs, recentRoleCounts: {} }).items[0]?.personaCode
+    // 10시 — 전업 p 0.85 · 직장인 0.15 → 전업이 먼저 서는 몫 ≈ 0.85 / 1.00
+    const pair = [persona({ code: 'P01', presence: P('직장인') }), persona({ code: 'P02', presence: P('전업') })]
+    const ids = Array.from({ length: 400 }, (_, i) => `presence-${i}`)
+    const home = ids.filter((id) => firstOf(id, pair, at('10:10')) === 'P02').length / ids.length
+    check('🔴 존재가 큰 사람이 먼저 서는 몫이 p 에 비례한다 — 10시 전업(0.85) vs 직장인(0.15) · 글 400 편 중 전업 1번 75~95%',
+      home >= 0.75 && home <= 0.95, `${(home * 100).toFixed(1)}%`)
+    // 12시 — 직장인 점심(0.60) vs 전업(0.50) → 몫이 뒤집힌다(같은 사람 · 같은 글 · 시각만 다르다)
+    const noon = ids.filter((id) => firstOf(id, pair, at('12:10')) === 'P02').length / ids.length
+    check('🔴 같은 두 사람 · 같은 글이라도 시각이 바뀌면 순서가 바뀐다 — 12시 전업 1번 35~55%', noon >= 0.35 && noon <= 0.55, `${(noon * 100).toFixed(1)}%`)
+    // 03시 — 불면(바닥 × 2.5) vs 바닥 → 불면이 먼저 서는 몫 ≈ 2.5 / 3.5
+    const dawnPair = [persona({ code: 'P01', presence: P('직장인') }), persona({ code: 'P02', presence: P('직장인', true) })]
+    const dawn = ids.filter((id) => firstOf(id, dawnPair, at('03:10')) === 'P02').length / ids.length
+    check('🔴 03시 — 불면 변형(새벽 × 2.5)이 먼저 서는 몫 60~82% · 바닥 사람도 드물게 1번(거르지 않는다)', dawn >= 0.6 && dawn <= 0.82, `${(dawn * 100).toFixed(1)}%`)
+    const three = [persona({ code: 'P01', presence: P('직장인') }), persona({ code: 'P02', presence: P('전업') }), persona({ code: 'P03', presence: P('육아') })]
+    const r = plan(one, three, 5)
+    check('🔴 존재는 순서일 뿐이다 — 03시에도 셋 다 고른다(후보 수가 줄지 않는다)',
+      planCommentDistribution({ posts: one, personas: three, reactionRoles: ROLES, limit: 5, nowMs: at('03:10'), recentRoleCounts: {} }).items.length === 3
+      && r.items.length === 3)
+    check('🔴 결정적 — 같은 글 · 같은 시각 · 후보 순서를 뒤집어도 같은 1번',
+      ids.slice(0, 50).every((id) => firstOf(id, three, at('21:10')) === firstOf(id, [...three].reverse(), at('21:10'))))
   }
 
   // ── 글 쪽 차단 ──
@@ -358,12 +388,12 @@ console.log('③ 댓글 분산 planner')
       new Set(r.items.map((i) => i.personaCode)).size === r.items.length)
     check('🔴 역할이 한쪽으로 몰리지 않는다',
       new Set(r.items.map((i) => i.reactionRole)).size === r.items.length)
-    // 🔴 최근에 많이 말한 Persona 는 뒤로 밀린다
-    const r2 = plan([post({ id: 'a' })], [
-      persona({ code: 'P01', recentComments: 5 }),
-      persona({ code: 'P02', recentComments: 0 }),
-    ], 1)
-    check('🔴 최근에 적게 말한 Persona 가 먼저 뽑힌다', r2.items[0]?.personaCode === 'P02')
+    // 🔴 방금 탈락한 Persona 는 뒤로 밀린다 — 존재가 같아도 · 씨앗 순서가 앞이어도
+    const fresh = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => plan([post({ id })], [
+      persona({ code: 'P01', recentFailures: 1 }),
+      persona({ code: 'P02' }),
+    ], 1).items[0]?.personaCode)
+    check('🔴 방금 탈락한 Persona 는 다음 글의 1번이 아니다(뒤로 갈 뿐 빠지지 않는다)', fresh.every((c) => c === 'P02'), fresh.join(','))
     // 🔴 최근에 많이 쓰인 역할은 뒤로 밀린다
     const r3 = planCommentDistribution({
       posts: [post({ id: 'a' })], personas: [persona({ code: 'P01' })],
@@ -1981,7 +2011,7 @@ console.log('⑩ 실회원 정본 — judgeRealMember 하나만')
   })
   const pers = (probe: PlannerPersona['realMember']): PlannerPersona => ({
     code: 'P01', status: 'active', realMember: probe, seedComplete: true,
-    forbiddenReactionRoles: [], recentComments: 0, recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 }, life: { noGoTopics: [], noGoExpressions: [] },
+    forbiddenReactionRoles: [], recentFailures: 0, presence: presenceParamsOf(null, 'fixture'), recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 }, life: { noGoTopics: [], noGoExpressions: [] },
   })
   /** 🔴 조회가 어긋난 모든 모양을 fail-closed 로 막는다 */
   const bad: [string, PlannerPersona['realMember']][] = [
@@ -3978,7 +4008,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
 
   /** 🔴 **실제 대상 1건을 만든다.** 옛 판은 planner 상한이 0 이라 항상 0건이었다 */
   const m1 = await materializeTargets({
-    source: makeSource(), limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+    source: makeSource(), limit: 5, nowMs: NOW,
   })
   check('🟢 실제 대상 1건을 만든다', m1.counts.built === 1 && m1.targets.length === 1)
   check('🟢 그 대상이 (글·Persona) 로 이어져 있다',
@@ -3995,7 +4025,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
    */
   {
     const member = { ...post, source: 'USER', authorPersonaCode: null, author: { providerId: 'kakao', isAdmin: false, accountCount: 1 }, comments: [] }
-    const run = (p: SourcePost) => materializeTargets({ source: makeSource({ posts: async () => [p] }), limit: 5, nowMs: NOW, windowMs: 7 * DAY })
+    const run = (p: SourcePost) => materializeTargets({ source: makeSource({ posts: async () => [p] }), limit: 5, nowMs: NOW })
     const skipCodes = (m: Awaited<ReturnType<typeof run>>, id: string): string[] =>
       m.plan.skipped.filter((s) => s.postId === id).flatMap((s) => s.blocks.map((b) => b.code))
     const greet = await run({ ...member, id: 'mg', category: '가입인사', title: '안녕하세요', content: '반가워요' })
@@ -4023,7 +4053,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
       source: makeSource({
         posts: async () => [{ ...post, comments: [], personaCodesEverOnPost: ['P01'] }],
       }),
-      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+      limit: 5, nowMs: NOW,
     })
     check('🔴 삭제된 댓글의 Persona도 같은 글에서 다시 후보가 되지 않는다',
       deletedHistory.counts.built === 0
@@ -4057,7 +4087,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     const key = dedupKeyOf('p1', 'P01', role)
     const m2 = await materializeTargets({
       source: makeSource({ openDedupKeys: async () => [key] }),
-      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+      limit: 5, nowMs: NOW,
     })
     check('🔴 열린 Queue 의 dedupKey 에서 postId 를 읽어 낸다', m2.openPostIds.has('p1'))
     /**
@@ -4071,7 +4101,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     // 🔴 열쇠를 postId 로 물었다면 아래가 통과하지 못한다
     const m2b = await materializeTargets({
       source: makeSource({ openDedupKeys: async () => ['comment:p9:P09:advice'] }),
-      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+      limit: 5, nowMs: NOW,
     })
     check('🔴 다른 글의 열린 건은 이 조합을 막지 않는다',
       m2b.counts.built === 1 && m2b.targets[0]?.target.facts.hasOpenQueue === false)
@@ -4082,26 +4112,26 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
     check('🟢 다 갖추면 완비다', m1.gateInputsComplete && m1.gaps.length === 0)
     const noNames = await materializeTargets({
       source: makeSource({ knownNames: async () => undefined }),
-      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+      limit: 5, nowMs: NOW,
     })
     check('🔴 knownNames 를 못 읽으면 미완이다',
       !noNames.gateInputsComplete && noNames.gaps.some((g) => g.startsWith('knownNames')))
     const noPersonaNames = await materializeTargets({
       source: makeSource({ personaNames: async () => undefined }),
-      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+      limit: 5, nowMs: NOW,
     })
     check('🔴 personaNames 를 못 읽으면 미완이다',
       !noPersonaNames.gateInputsComplete && noPersonaNames.gaps.some((g) => g.startsWith('personaNames')))
     const noSeed = await materializeTargets({
       source: makeSource({ seedUseCount: async () => null }),
-      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+      limit: 5, nowMs: NOW,
     })
     check('🔴 seed 사용 횟수를 못 세면 미완이다 · 그 사람은 고르지 않는다',
       !noSeed.gateInputsComplete && !noSeed.providerAllowed && noSeed.gaps.some((g) => g.startsWith('seedUseCount'))
       && noSeed.targets.length === 0 && noSeed.voiceStaticLocked.some((x) => x.codes.includes('SEED_SHARE_UNKNOWN')))
     // 🔴 실측 증명 — 소스가 공유 3 을 말하면 고정 잠금으로 빠진다(값을 1 로 적어 넣었다면 빠지지 않는다)
     for (const shared of [2, 3]) {
-      const locked = await materializeTargets({ source: makeSource({ seedUseCount: async () => shared }), limit: 5, nowMs: NOW, windowMs: 7 * DAY })
+      const locked = await materializeTargets({ source: makeSource({ seedUseCount: async () => shared }), limit: 5, nowMs: NOW })
       check(`🔴 seed 공유 ${shared} — 후보와 무관하게 ⑧ 이 막으므로 유료 호출 전에 뺀다(VOICE_STATIC_LOCKED · 대상 0)`,
         locked.targets.length === 0 && locked.voiceStaticLocked.some((x) => x.codes.includes('SEED_REUSE_LOCKED'))
         && locked.plan.skipped.some((s) => s.blocks.some((b) => b.code === 'VOICE_STATIC_LOCKED')))
@@ -4112,7 +4142,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
       const room: PersonaCapState = { limits: { dailyCap: 2, weeklyCap: 8 }, used: { usedToday: 0, usedWeek: 0 } }
       const capRun = (caps: Record<string, PersonaCapState>, posts: SourcePost[] = [post]) => materializeTargets({
         source: makeSource({ posts: async () => posts, personas: async () => [persona, other], capStates: async () => new Map(Object.entries(caps)) }),
-        limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+        limit: 5, nowMs: NOW,
       })
       const capSkipped = (m: Awaited<ReturnType<typeof capRun>>, code: string): boolean =>
         m.capExcluded.some((x) => x.code === 'P01' && x.codes.includes(code))
@@ -4132,7 +4162,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
         [post, { ...post, id: 'p2' }])
       check('🔴 [cap] ② 같은 회차에 상한 1 인 P01 을 두 글에 고르지 않는다(이번 계획에서 고른 수를 센다)',
         twoPosts.targets.length === 1 && twoPosts.targets[0]?.target.facts.personaCode === 'P01' && capSkipped(twoPosts, 'DAILY_CAP_EXCEEDED'))
-      const unread = await materializeTargets({ source: makeSource({ capStates: async () => null }), limit: 5, nowMs: NOW, windowMs: 7 * DAY })
+      const unread = await materializeTargets({ source: makeSource({ capStates: async () => null }), limit: 5, nowMs: NOW })
       check('🔴 [cap] 상한 사용량을 못 읽으면 그 회차 유료 호출을 하지 않는다(gaps · seedUseCount 와 같은 경로)',
         !unread.providerAllowed && unread.gaps.some((g) => g.startsWith('capStates')))
       // 🔴 ② 셈법 — 발행 트랜잭션과 같은 활동 로그 오늘/7일 + 고르는 쪽만 열린 대기를 더한다
@@ -4160,7 +4190,7 @@ console.log('㊴ 대상 materializer — shadow 와 Queue 가 한 함수를 쓴�
       source: makeSource({
         personas: async () => [{ ...persona, comments: persona.comments.slice(0, 1) }],
       }),
-      limit: 5, nowMs: NOW, windowMs: 7 * DAY,
+      limit: 5, nowMs: NOW,
     })
     /**
      * 🔴 **표본 부족은 읽기 실패가 아니다.**
@@ -4644,7 +4674,7 @@ console.log('㊸ 사실성·분산 실패가 유료 호출을 막는가 (행동)
     ...over,
   })
   const mat = (over: Partial<TargetSource> = {}): Promise<Awaited<ReturnType<typeof materializeTargets>>> =>
-    materializeTargets({ source: makeSource(over), limit: 5, nowMs: NOW, windowMs: 7 * DAY })
+    materializeTargets({ source: makeSource(over), limit: 5, nowMs: NOW })
 
   const canon3 = buildCanonFromScoring({
     runId: '20260909-181515', summaryJson: '{"a":1}', samplesJson: '{"b":2}', keyJson: '{"c":3}',
@@ -5219,8 +5249,8 @@ console.log('㊺ bootstrap 단계 — 아무도 없을 때 먼저 말을 건다'
     const plan = planCommentLoopSchedule(COMMENT_RUNNER_DAILY_CAPACITY)
     check(`🟢 ${COMMENT_RUNNER_DAILY_CAPACITY}/day(가장 높은 단계 글 × 글당 상한) schedule 의 회차 간격이 60분 계약 안이다`,
       plan.maxGapMinutes !== null && plan.maxGapMinutes <= FIRST_COMMENT_MAX_MINUTES)
-    // 🔴 (2026-11-22) 옛 "야간 공백 > 0" 은 08~22 창의 사실이었다 — 24시간 격자에서는 하루 어느 20분 구간에도 회차가 있다
-    check('🔴 자정을 넘는 마지막→첫 회차 간격까지 20분 이하다 — 밤에도 공백이 없다',
+    // 🔴 (2026-11-22) 옛 "야간 공백 > 0" 은 08~22 창의 사실이었다 — 24시간 격자에서는 하루 어느 10분 구간에도 회차가 있다(12-17 · 옛 20분)
+    check(`🔴 자정을 넘는 마지막→첫 회차 간격까지 ${COMMENT_RUNNER_MAX_GAP_MINUTES}분 이하다 — 밤에도 공백이 없다`,
       plan.slots.length > 1
       && plan.slots[0]!.hour * 60 + plan.slots[0]!.minute + 24 * 60
         - (plan.slots[plan.slots.length - 1]!.hour * 60 + plan.slots[plan.slots.length - 1]!.minute) <= COMMENT_RUNNER_MAX_GAP_MINUTES)
@@ -5254,7 +5284,7 @@ console.log('㊻ 구조 최대 10 · 첫 댓글·일반 planner 5 · 댓글 0개
   })
   const mkPersona = (code: string, o: Partial<PlannerPersona> = {}): PlannerPersona => ({
     code, status: 'active', realMember: { accountCount: 0, providerId: null },
-    seedComplete: true, forbiddenReactionRoles: [], recentComments: 0, recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
+    seedComplete: true, forbiddenReactionRoles: [], recentFailures: 0, presence: presenceParamsOf(null, 'fixture'), recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
     life: { noGoTopics: [], noGoExpressions: [] }, ...o,
   })
   const personas = (n: number): PlannerPersona[] =>

@@ -37,6 +37,10 @@ export const EXISTING_ANALYTICS_EVENTS = [
   'magazine_related_click',
   /** 🔴 클릭률의 분모. 이것도 North Star 가 아니라 수단이다 */
   'magazine_related_impression',
+  /** 🔴 글 상세 이어읽기 이동. 매거진 연관 글처럼 수단이지 North Star 가 아니다 */
+  'next_read_click',
+  /** 🔴 비회원 댓글 뒤 카카오 로그인 시작. 가입(sign_up)으로 가는 길의 한 칸이지 North Star 가 아니다 */
+  'guest_comment_auth_start',
 ] as const satisfies readonly SoranEventName[]
 
 /** 🔴 전수 확인 — `events.ts` 에 새 이벤트가 생기면 여기서 컴파일이 멈춘다 */

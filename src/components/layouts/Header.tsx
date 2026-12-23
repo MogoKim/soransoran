@@ -26,7 +26,8 @@ export default function Header() {
       >
         <Logo />
       </Link>
-      <div className="flex items-center gap-1">
+      {/* 버튼 사이 틈 0 — 52px 터치 면이 맞닿아도 겹치지 않는다(2026-12-18 A안) */}
+      <div className="flex items-center">
         <FontSizeToggle variant="header" />
         <HeaderAuth />
       </div>

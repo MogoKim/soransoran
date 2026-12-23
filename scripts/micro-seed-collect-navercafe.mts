@@ -27,7 +27,8 @@
  *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 이 바퀴 공개 자리 × k 가운데 이 카페 몫 · 고를 수 있는 글 · 하루 상한).
  * 🔴 **고르는 한 줄(2026-12-12 A)**: 목록은 로그인 없는 창(`navercafe-list:<cafe>` 장부 · 50줄 쪽 · 후보 창이 덮일 때까지) →
  *    회원 확인 → 댓글 ≥1 · 쓴 지 N 안인 글을 게시 최신순으로 골라 그 순서로 본문을 연다(계정 창 · `pickCandidateOf`).
- *    목록 단계는 `lib/navercafe-list-lane.mts`.
+ *    목록 단계는 `lib/navercafe-list-lane.mts`. 고른 **뒤** 화제 레인 그림자(`SORAN_HOT_LANE` · 기본 shadow · `lib/hot-lane-pick.ts`)가
+ *    「화제 자리라면 골랐을 글」 을 `hot-lane-shadow-<KST 날짜>.jsonl` 에 한 줄 남긴다 — 고른 글 · 요청 수 · 회차 기록은 그대로다.
  *    바퀴 시각은 `cycle-schedule.ts` 가 정하고, 원천을 차례로 부르는 것은 `micro-seed-navercafe-run.mts` 다.
  *
  * ⚠️ **브라우저는 `--live` 일 때만 뜬다.**
@@ -51,7 +52,7 @@
  *          배포 전 호스트에서 목록 화면(size=50 · 시각 라벨 · 조회 칸 · 고정 글)을 확인하는 자리다
  */
 import {
-  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
+  appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
 } from 'node:fs'
 
 import { classifyDetail } from './lib/micro-seed-detail-classify.mjs'
@@ -83,7 +84,7 @@ import {
 } from '../src/lib/collect-run-record'
 import {
   appendDetailLedger, appendRunRecord, readDetailLedger, readRunRecords, readSeenArticleIds,
-  BODY_RETRY_MAX, RUN_RECORD_DIR,
+  BODY_RETRY_MAX,
 } from './lib/collect-run-store.mjs'
 import {
   ACCOUNT_DAILY_REQUESTS, cafeReadShare, COLLECT_SOURCES, cycleDetailQuota, cycleReadTarget, cyclesAfterMinute, findSource,
@@ -95,11 +96,11 @@ import { cycleIndexAt } from '../src/lib/cycle-schedule'
 import { LoginWallStop, openAnonymousPage, openLanePages, runListPhase } from './lib/navercafe-list-lane.mjs'
 import { previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
 import {
-  alertDueToday, isMemberGateText, judgeSessionExpiry, SESSION_EXPIRY_WARN_DAYS, SESSION_REISSUE_COMMAND,
+  isMemberGateText, judgeSessionExpiry, SESSION_EXPIRY_WARN_DAYS, SESSION_REISSUE_COMMAND,
   CAFE_HOME_URL, SESSION_ALERT, concludeFailedRun, judgeCafeMembership, judgeCollectTerminal, membershipFailureCode, needsMemberCheck,
   type CafeMembership, type SessionFailureCode,
 } from '../src/lib/naver-member-gate'
-import { buildMessage, send } from './lib/slack-notify.mjs'
+import { notifyOncePerDay, type CollectAlert } from './lib/collect-alert.mjs'
 import { acquireLock, releaseLock, type LockHandle } from './lib/collect-lock.mjs'
 import { writeJsonlAtomic } from './lib/atomic-jsonl.mjs'
 import { purgeWorkingSource, writeWorkingSource, type WorkingSourceRow } from './lib/working-source.mjs'
@@ -108,14 +109,14 @@ import {
   type CapturedComment, type VoiceEvidenceRow,
 } from './lib/voice-evidence-capture.mjs'
 import { planAutoFetch, AUTO_SKIP_LIST_FLAGS } from './lib/micro-seed-supply.mjs'
-import { selectionScore, type QualityAssessment } from './lib/micro-seed-quality.mjs'
+import { hotLaneModeOf, hotLaneShadowFileName, hotLaneShadowLine } from './lib/hot-lane-pick'
 import { articleIdHashOf } from '../src/lib/source-slot-release'
 import { loadEnvLocal, kstString } from './lib/micro-seed-time.mjs'
 import {
   accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, settleRequest,
 } from './lib/collect-guard-store.mjs'
 import {
-  launchSafari, purgeSessionBackup, sessionBackupPurgeAllowed, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
+  launchSafari, purgeSessionBackup, quitSafari, sessionBackupPurgeAllowed, writeBackSession, type SafariBrowser, type SafariPage, type WebDriverCookie,
 } from './lib/safari-browser.mjs'
 import {
   between, cafeDeadlineMs, CycleDeadlineStop, cycleDeadlineMs, cycleSlotOf, deadlineStopFailed, fitDwellMs, LIST_DWELL_MS, OPEN_GAP_MS, readDwellMs,
@@ -218,37 +219,9 @@ const terminateSafely = (signal: CollectorTerminationSignal): void => {
 process.once('SIGTERM', () => { terminateSafely('SIGTERM') })
 process.once('SIGINT', () => { terminateSafely('SIGINT') })
 
-/**
- * 🔴 **세션 알림 — 같은 알림은 하루 한 번** (2026-10-07).
- *    10/4~10/7 가입 안내 사고는 3일 넘게 아무도 몰랐다. 회차가 전부 ok 로 끝났고 알림이 없었다.
- *    · 하루 기록은 회차 기록 디렉터리 안에 둔다 — 상시 호스트 이관 묶음이 그대로 옮긴다.
- *    · 🔴 Slack 실패가 수집을 죽이지 않는다(`send` 는 throw 하지 않는다). 기록을 못 읽으면 보낸다.
- */
-const ALERT_STATE = join(RUN_RECORD_DIR, 'session-alerts.json')
-async function notifySessionAlert(
-  key: string,
-  msg: { severity: 'WARN' | 'BLOCKED'; title: string; reason: string },
-): Promise<void> {
-  // 🔴 어떤 경우에도 던지지 않는다 — 알림 하나 때문에 실패 기록·종료가 흔들리면 안 된다
-  try {
-    const today = kstString(new Date()).slice(0, 10)
-    let sent: Record<string, string> = {}
-    try { sent = JSON.parse(readFileSync(ALERT_STATE, 'utf-8')) as Record<string, string> } catch { /* 처음이거나 못 읽음 — 보낸다 */ }
-    if (!alertDueToday(sent, key, today)) {
-      console.log(`  🔕 오늘 이미 보낸 알림이다 — ${key}`)
-      return
-    }
-    const r = await send(buildMessage({ ...msg, next: SESSION_REISSUE_COMMAND, logPath: undefined }), { dryRun: false })
-    console.log(`  📣 Slack ${r.sent ? '보냄' : `못 보냄(${r.reason})`} — ${key}`)
-    if (!r.sent) return
-    try {
-      mkdirSync(RUN_RECORD_DIR, { recursive: true })
-      writeFileSync(ALERT_STATE, `${JSON.stringify({ ...sent, [key]: today }, null, 2)}\n`, 'utf-8')
-    } catch { /* 다음 회차가 한 번 더 보낼 뿐이다 */ }
-  } catch {
-    console.log(`  📣 Slack 알림 처리 중 오류 — ${key} (회차 결과는 바뀌지 않는다)`)
-  }
-}
+/** 🔴 **세션 알림** — 하루 한 번(`notifyOncePerDay`). 할 일은 늘 네이버 세션 재발급이다 */
+const notifySessionAlert = (key: string, msg: Omit<CollectAlert, 'next'>): Promise<void> =>
+  notifyOncePerDay(key, { ...msg, next: SESSION_REISSUE_COMMAND })
 /** 가입 안내를 만난 글 — 🔴 원장에 남기지 않는다. 회원 세션으로 바뀐 뒤 다음 회차가 다시 연다 */
 let memberGateId: string | null = null
 /** 🔴 회차 시작 전 카페 홈 판정이 실패하면 목록·상세를 열지 않고 이 코드로 끝낸다 */
@@ -616,7 +589,10 @@ async function main() {
 
   try {
     // 🔴 의존성 실패도 terminal record 를 남긴다 (배포·설치 문제로 읽혀야 한다 — safaridriver 꺼짐 · 원격 자동화 꺼짐 · 다른 세션)
-    browser = await launchSafari({ log: (line) => console.log(line) }).catch((e: unknown) =>
+    // 🔴 답하지 않는 Safari 를 끄는 것은 바퀴 실행기가 띄운 정기 회차만이다 — 손 실행은 사람이 쓰는 Safari 일 수 있다
+    browser = await launchSafari({
+      log: (line) => console.log(line), quitStaleSafari: slot.cycleStartedAtMs === null ? undefined : quitSafari,
+    }).catch((e: unknown) =>
       fail(`브라우저를 띄우지 못했다 — ${e instanceof Error ? e.message : String(e)}`, 'RUNTIME_DEPENDENCY'))
     /**
      * 🔴 **창 둘** — 목록은 로그인 없는 창, 회원 확인 · 본문은 계정 창.
@@ -734,7 +710,6 @@ async function main() {
     const plan = planAutoFetch(
       pool.map((r) => ({
         sourceArticleId: r.sourceArticleId,
-        score: selectionScore({ stage: r.qualitySignals.stage, flags: r.qualityFlags, signals: r.qualitySignals } as QualityAssessment),
         flags: r.qualityFlags,
         // 🔴 게시 최신이 먼저 — 날짜만 알면 구간 가운데(`postedSpanOf`)
         postedOrderAt: new Date(orderAt.get(r.sourceArticleId)!).toISOString(),
@@ -756,6 +731,26 @@ async function main() {
         const ageH = (listedAtMs - orderAt.get(id)!) / 3_600_000
         return `${id} 댓글 ${r.sourceCommentCount}/${ageH.toFixed(1)}h`
       }).join(' · ')}${plan.picked.length > 8 ? ' …' : ''}`)
+    }
+
+    /**
+     * 🔴 **화제 레인 그림자**(2026-12-23 · 설계 3판 PR-A) — 위 고르기가 끝난 **뒤** 「화제 자리라면 골랐을 글」 을 한 줄 남긴다.
+     *    `plan` 은 읽기만 한다 — 고른 글 · 요청 수 · 회차 기록이 그대로다(`hot-lane-pick-check` 동등성 500벌).
+     *    이미 연 글 · 자동 제외 플래그는 지금 고르기가 뺀 그대로 뺀다. 출처 열쇠는 내부 키(`CAFE_ID`) — 제목 · 본문 조각은 싣지 않는다.
+     *    🔴 쓰기 실패는 수집을 멈추지 않는다(stderr 한 줄).
+     */
+    if (hotLaneModeOf(process.env) === 'shadow') {
+      try {
+        const blocked = new Set(plan.skipped.filter((x) => x.reason !== 'OVER_MAX').map((x) => x.sourceArticleId))
+        const line = hotLaneShadowLine({
+          sourceKey: CAFE_ID, rows: pool.filter((r) => !blocked.has(r.sourceArticleId)),
+          listedAtMs, R: q.quota, picked: plan.picked, mode: 'shadow',
+        })
+        mkdirSync(DATA_DIR, { recursive: true })
+        appendFileSync(join(DATA_DIR, hotLaneShadowFileName(listedAtMs)), `${JSON.stringify(line)}\n`)
+      } catch (e) {
+        console.error(`  ⚠️ 화제 그림자 기록 실패(수집은 계속) — ${e instanceof Error ? e.message : String(e)}`)
+      }
     }
 
     // ── ③ 상세 ──

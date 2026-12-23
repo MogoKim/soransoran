@@ -12,6 +12,7 @@
  * ⑥ 꼴이 저장 레코드(`toCandidateRecord`)와 생성 경로 로그에 들어가지 않는다
  * 🔴 네트워크 0 · provider 0 · DB 0. 실제 함수를 돌려 값을 본다. 🔴 fixture 문장은 전부 지어낸 것이다.
  */
+import { presenceParamsOf } from '../src/lib/persona-presence'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -147,8 +148,8 @@ console.log('\n④ 역할 몫 — 대화 계획 10,000편 · planner 순서')
     // 🔴 부드러운 다른 의견 — 글에 답 · 답글 자리에만(댓글 ② · 글쓴이 자리 제외)
     post: ['other', 'empathy', 'question', 'experience', 'rebuttal'], author: ['other', 'experience', 'question'], reply: ['other', 'empathy', 'question', 'rebuttal'],
   }
-  // 원천 댓글 2~20(계획 2~20) — 크기마다 자리 종류 몫이 달라 고르게 섞는다
-  const slots = Array.from({ length: 10_000 }, (_, i) => threadPlanOf(`share-${i}`, 2 + (i % 19))).flatMap((p) => p.slots)
+  // 원천 댓글 2~12 · 계획은 글 id 로 뽑은 크기(1~12) — 크기마다 자리 종류 몫이 달라 분포대로 섞인다. 모양은 시각과 무관하다
+  const slots = Array.from({ length: 10_000 }, (_, i) => threadPlanOf(`share-${i}`, 2 + (i % 11), Date.parse('2026-12-17T03:00:00Z'))).flatMap((p) => p.slots)
   for (const [kind, roles] of Object.entries(ALLOWED)) {
     const xs = slots.filter((s) => s.kind === kind)
     const total = roles.reduce((a, r) => a + (REAL_REACTION_SHARE[r] ?? 0), 0)
@@ -177,7 +178,7 @@ console.log('\n④ 역할 몫 — 대화 계획 10,000편 · planner 순서')
   }
   const persona: PlannerPersona = {
     code: 'P01', status: 'active', realMember: { accountCount: 0, providerId: null }, seedComplete: true,
-    forbiddenReactionRoles: [], recentComments: 0, recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
+    forbiddenReactionRoles: [], recentFailures: 0, presence: presenceParamsOf(null, 'fixture'), recentRoles: { roleCounts: {}, unresolvedRoleEvents: 0 },
     life: { noGoTopics: [], noGoExpressions: [] },
   }
   const firstRole = (recentRoleCounts: Record<string, number>, roles: readonly string[] = COMMENT_REACTION_ROLES): string | undefined =>

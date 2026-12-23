@@ -119,8 +119,9 @@ console.log('\n③ 그날 결정은 직전 공급 회차를 기다렸다가 판�
     controller.filter((m) => m < lastEnd).every((m) => stageControllerLeaseDisposition('busy', at(DAY, m)) === 'defer'))
   /**
    * 🔴 결정 기준(02:50)은 결정 전에 나간 새벽 자리의 감사가 **한 번 다시 돈 뒤**다 — 재시도 회차 + 한 틱 ≤ 기준.
-   *    (2026-12-07 Fable 판정 3) 결정 전 자리 = 23:50 바퀴 몫(00:10~) + 01:00 바퀴 몫(01:20~ · 5분마다). 01:00 몫 10편까지 담는다 —
-   *    마지막 02:05 → 감사 02:10 · 재시도 02:40 + 한 틱 = 02:45 ≤ 02:50. 몫이 11편을 넘으면(02:10 자리 → 재시도 03:10) 여기서 FAIL 한다.
+   *    (2026-12-07 Fable 판정 3 · 2026-12-17 리듬 3판 §S1) 결정 전 자리 = 22:20 바퀴의 감긴 자리(00:00 · 00:05) + 23:50 바퀴 몫(00:10~)
+   *    + 01:00 바퀴 몫(창 01:20~ 에 고르게 · 자리를 펴는 끝을 02:10 으로 자른다 — `placeCycleSlots`). 01:00 몫 10편까지 담는다 —
+   *    마지막 02:05 → 감사 02:10 · 재시도 02:40 + 한 틱 = 02:45 ≤ 02:50. 끝 자름을 빼거나 늦추면(02:10 자리 → 재시도 03:10) 여기서 FAIL 한다.
    *    재시도 가능 감사 실패 한 건은 그날 품질 신호를 나쁨으로 만든다(`qualitySignalOf`). 첫 감사가 제공사 일시 오류로
    *    한 번 실패해도 재시도가 결정 전에 끝나야 그 한 번이 그날 단계를 굳히지 않는다. 자리는 정본(profileOf) · 감사는 정본 예약표.
    */
@@ -146,16 +147,18 @@ console.log('\n③ 그날 결정은 직전 공급 회차를 기다렸다가 판�
       controller[0] === STAGE_DECISION_BASE_MINUTE && seen.length > 0, seen.join(' · '))
     check('🔴 결정 기준은 결정 전 새벽 자리(d20·d30·d50·d100)의 감사 재시도 + 한 틱 뒤다 — 감사 한 번의 일시 실패가 그날 단계를 굳히지 않는다',
       late.length === 0, late.join(' · '))
-    // 🔴 (2026-12-07 Fable 판정 3) 02:50 의 근거 — 01:00 바퀴 몫이 10편까지 늘어도(23:50 · 01:00 weight 는 추정 칸) 결정 전에
-    //    감사 재시도가 끝난다: 01:20 부터 5분마다 10편 → 마지막 02:05 → 감사 02:10 · 재시도 02:40 + 한 틱 = 02:45 ≤ 02:50.
-    //    지금 표의 몫(d100 4편)만 재면 기준을 02:20 으로 되돌려도 통과한다 — 추정 칸 여유를 숫자로 박는다.
+    // 🔴 (2026-12-07 Fable 판정 3 · 2026-12-17 리듬 3판 §S1) 02:50 의 근거 — 01:00 바퀴 몫이 10편까지 늘어도 결정 전에
+    //    감사 재시도가 끝난다: 자른 창(01:20~02:10 · 10틱)에 10편이면 01:20 부터 5분마다 → 마지막 02:05 → 감사 02:10 ·
+    //    재시도 02:40 + 한 틱 = 02:45 ≤ 02:50. 그리고 11편은 자리를 만들지 않는다(자른 끝이 01:00 몫의 상한이다).
+    //    지금 표의 몫(d100 3편 · 마지막 02:00)만 재면 끝 자름을 빼도 · 기준을 02:20 으로 되돌려도 통과한다 — 여유 10편을 숫자로 박는다.
     const HEADROOM = 10
     const q10 = placeCycleSlots(CYCLES.map((_, i) => (i === 0 ? HEADROOM : 0)))
     const lastDawn = q10.ok ? Math.max(...q10.minutes) : Number.NaN
     const retry10 = audits.filter((a) => a > lastDawn)[1]
-    check(`🔴 결정 기준은 01:00 바퀴 몫 ${HEADROOM}편(추정 칸 여유)까지 감사 재시도 + 한 틱 뒤다`,
+    const q11 = placeCycleSlots(CYCLES.map((_, i) => (i === 0 ? HEADROOM + 1 : 0)))
+    check(`🔴 결정 기준은 01:00 바퀴 몫 ${HEADROOM}편(여유)까지 감사 재시도 + 한 틱 뒤다 · ${HEADROOM + 1}편은 자른 끝이 담지 않는다`,
       q10.ok && retry10 !== undefined && retry10 + HEARTBEAT_INTERVAL_MINUTES <= STAGE_DECISION_BASE_MINUTE
-      && cycleQuotas(100)[0]! <= HEADROOM,
+      && cycleQuotas(100)[0]! <= HEADROOM && !q11.ok,
       `마지막 자리 ${cycleLabel(lastDawn)} · 재시도 ${retry10 === undefined ? '없음' : cycleLabel(retry10)} · 기준 ${cycleLabel(STAGE_DECISION_BASE_MINUTE)} · d100 01:00 몫 ${cycleQuotas(100)[0]}`)
   }
 }

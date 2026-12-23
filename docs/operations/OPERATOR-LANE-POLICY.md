@@ -7,7 +7,7 @@
 
 ## 이 레인이 하는 일
 
-창업자가 운영용 이름 또는 Persona 이름으로 글 · 댓글 · 답글을 쓴다. 지금 바로 쓰거나(즉시), 날 · 시간대를 정해 두고 글과 댓글 대본이 차례로 나가게 한다(예약).
+창업자가 운영용 이름 또는 Persona 이름으로 글 · 댓글 · 답글을 쓴다. 즉시 쓰기로 바로 쓰거나, 예약으로 지금 바로(기본) 또는 날 · 시간대로 글과 댓글 대본이 차례로 나가게 한다.
 D100 자동 레인(공급 → 자동 READY → 발행 러너 → 자동 댓글)과 **섞이지 않는다** — 단계 증거 · 자동 상한 · 자동 예산을 움직이지 않는다.
 게시판은 커뮤니티 게시판만이다 — 매거진 제외 판정은 한 함수(`src/lib/board-registry.ts:272` `isCommunityBoardType`)를 운영 이름 · Persona 이름 · 댓글 세 자리가 같이 쓴다.
 
@@ -18,11 +18,11 @@ D100 자동 레인(공급 → 자동 READY → 발행 러너 → 자동 댓글)�
 | O1 | 운영 쓰기는 **운영 작성자 행(OP 또는 PV) + 출처 OPERATOR + personaId 없음**으로만 저장한다. PersonaActivityLog · 자동 큐를 쓰지 않는다 | 단계 증거가 깨진다(DUP_QUEUE · PUBLISH_LOG_ORPHAN · PUBLISH_OVER) · personaId 와 운영 작성자가 같이 채워지면 30% 비율 집계가 멈춘다 | `src/lib/operator-writer.ts:165` · `:223` · `:283` · `:294` · `:331`(저장 모양 · personaId 자리 없음) · `src/lib/operator-compose-tx.ts:126`(운영 글 저장 한 곳) · `src/lib/operator-schedule-tx.ts:325`(예약도 같은 tx) |
 | O2 | 같은 요청은 한 번만 쓴다 — `requestKey` unique | 이중 클릭 · 재전송 중복(실측 결함) | `prisma/schema.prisma:2039` · `:2211`(예약 저장) · `src/lib/operator-compose-tx.ts:48` · `src/lib/operator-schedule-tx.ts:225`(`sched:<행>:post` · `:c<줄>`) · `:342` · `:379`(이미 쓴 줄은 기록에서 이어 감) |
 | O3 | 운영 글에는 자동 댓글이 붙지 않는다 | 자동 상한 · 예산을 운영 글이 깎는다. 섞기는 별도 결정 전까지 하지 않는다(12-03 D3) | `src/lib/persona-comment-planner.ts:244` |
-| O4 | Persona 이름 쓰기는 **활성 · 실회원 아님 · 신고 대기 없음**인 Persona 만 | 실회원 이름 도용 · 검토 중인 계정의 노출을 키우지 않는다 | `src/lib/operator-persona-voice.ts:96` · `src/lib/operator-schedule.ts:445` · `src/lib/operator-persona-voice-tx.ts:66`(PV 작성자 판정 · Persona 연결은 실제 값) |
-| O5 | 댓글은 글쓴이가 그 Persona 를 차단했으면 쓰지 않는다 | 글쓴이에게 안 보이는 댓글은 대화가 아니다 | `src/lib/operator-persona-voice-tx.ts:151` · `src/lib/operator-schedule.ts:533` |
+| O4 | Persona 이름 쓰기는 **활성 · 실회원 아님 · 신고 대기 없음**인 Persona 만 | 실회원 이름 도용 · 검토 중인 계정의 노출을 키우지 않는다 | `src/lib/operator-persona-voice.ts:96` · `src/lib/operator-schedule.ts:470` · `src/lib/operator-persona-voice-tx.ts:66`(PV 작성자 판정 · Persona 연결은 실제 값) |
+| O5 | 댓글은 글쓴이가 그 Persona 를 차단했으면 쓰지 않는다 | 글쓴이에게 안 보이는 댓글은 대화가 아니다 | `src/lib/operator-persona-voice-tx.ts:151` · `src/lib/operator-schedule.ts:561` |
 | O6 | Persona 자동 글에 운영 댓글은 공개 25시간 뒤부터 | 자동 레인의 첫 댓글 · 추가 댓글 창과 증명일이 닫힌 뒤에만 | `src/lib/operator-persona-voice.ts:22` |
-| O7 | **Persona 이름 글을 쓸 수 있다** — 작성자 행은 그 Persona 의 PV 행 | 창업자 12-02 D안 · 12-03 D1. 증명 경계는 O1 이 지킨다 | `src/lib/operator-schedule.ts:451`(PV 행) · `src/lib/operator-persona-voice-tx.ts:224`(Persona 이름 글) |
-| O8 | 글쓴이 Persona 는 **글 명단(`AUTHOR_ROSTER`)** 안에서만 | 「명단 밖(45세 이상 다수)은 댓글만」 피벗 결정을 손으로 쓴 글에도 지킨다(12-03 D2) | `src/lib/persona-cohort.ts:411` · `src/lib/operator-schedule.ts:459` · `src/lib/operator-persona-voice-tx.ts:246`(쓰기 직전) |
+| O7 | **Persona 이름 글을 쓸 수 있다** — 작성자 행은 그 Persona 의 PV 행 | 창업자 12-02 D안 · 12-03 D1. 증명 경계는 O1 이 지킨다 | `src/lib/operator-schedule.ts:475`(PV 행) · `src/lib/operator-persona-voice-tx.ts:224`(Persona 이름 글) |
+| O8 | 글쓴이 Persona 는 **글 명단(`AUTHOR_ROSTER`)** 안에서만 | 「명단 밖(45세 이상 다수)은 댓글만」 피벗 결정을 손으로 쓴 글에도 지킨다(12-03 D2) | `src/lib/persona-cohort.ts:411` · `src/lib/operator-schedule.ts:483` · `src/lib/operator-persona-voice-tx.ts:246`(쓰기 직전) |
 
 **고르는 순서(규칙 아님 · 막지 않는다)**: 글쓴이 후보 중 **오늘 자동 글이 없는 사람을 먼저** 고른다. 다 있으면 그중에서 고른다.
 (하루 50편 · 명단 100명이라 누구를 골라도 절반쯤 겹치고, 저장 때는 다음 날 배정을 알 수 없다. 하루 글 둘은 실제 커뮤니티에서도 흔하다.)
@@ -31,9 +31,9 @@ D100 자동 레인(공급 → 자동 READY → 발행 러너 → 자동 댓글)�
 
 | 번호 | 규칙 | 막는 사고 | 코드 위치 |
 |---|---|---|---|
-| S1 | 미리보기에 보인 글쓴이 · 댓글러 · 시각이 **저장 때 고정**되어 그대로 나간다 | 창업자가 본 것과 나간 것이 달라진다 | `src/lib/operator-schedule.ts:589`(미리보기 = 저장값) · `src/lib/operator-schedule-tx.ts:88`(그대로 저장) |
+| S1 | 미리보기에 보인 글쓴이 · 댓글러 · 시각이 **저장 때 고정**되어 그대로 나간다 | 창업자가 본 것과 나간 것이 달라진다 | `src/lib/operator-schedule.ts:619`(미리보기 = 저장값) · `src/lib/operator-schedule-tx.ts:88`(그대로 저장) |
 | S2 | 쓰기 직전 다시 본다(O4 · O5 · 금지어 · 출처 카페 이름 · 본문 정리). 글쓴이가 자격을 잃으면 그 예약은 멈춘다(FAILED · 아침 보고) — 다른 사람으로 몰래 바꾸지 않는다. 댓글러가 잃으면 그 줄만 건너뛰고 보고 | 저장~발행 사이 상태 변화 | `src/lib/operator-schedule-tx.ts:182` · `:202`(본문 재검사) · `:325`(글쓴이 → FAILED) · 댓글러 → 그 줄 skipped(같은 파일 `runCommentStep`) |
-| S3 | 댓글 시각은 자동 댓글과 같은 함수(첫 줄 3~9분 · 다음 줄 `gapsOf` · 답글은 원댓글 뒤). 새 간격 규칙을 만들지 않는다 | 사람 손 글만 다른 리듬이 된다 | `src/lib/operator-schedule.ts:567` · `:637`(때가 된 걸음) |
+| S3 | 댓글 시각은 자동 댓글과 같은 함수(첫 줄 3~9분 · 다음 줄 `slotTimesOf` 자리 시각 · `slotDueAtMs` 최소 간격 · 답글은 원댓글 뒤). 새 간격 규칙을 만들지 않는다. 이미 저장된 예약 시각은 다시 계산하지 않는다 · 「지금 바로」 창 = now+2분 · 1분 폭 | 사람 손 글만 다른 리듬이 된다 | `src/lib/operator-schedule.ts:595` · `:667`(때가 된 걸음) · `:253`(지금 바로 창) |
 | S4 | 실행은 production 에서만 | Preview 가 운영 DB 를 같이 쓴다 | `src/lib/operator-schedule-tx.ts:484` · `src/app/api/internal/operator-schedule/route.ts` · `vercel.json`(1분) |
 
 ## 지운 규칙과 이유

@@ -156,7 +156,7 @@ export const FORBIDDEN_KEYS: readonly string[] = [
  *    생성·적재가 영영 보지 못한다 — 한 군데만 뚫어서는 길이 나지 않는다.
  */
 export const DETAIL_KEYS: readonly string[] = [
-  'runId', 'axis', 'access', 'sourceSite', 'sourceArticleId', 'url', 'score', 'lane',
+  'runId', 'axis', 'access', 'sourceSite', 'sourceArticleId', 'url', 'lane',
   'bodyLength', 'lengthBasis', 'imageCount', 'commentCount',
   'safetyVerdict', 'safetyReasons', 'assetAxes', 'reason', 'title', 'bodyHead',
   // 🔴 반응(조회 · 자리)은 싣지 않는다 — 정본은 목록 artifact 다(`sourceListedAt` 으로 잇는다 · 2026-09-30 Lane B)
@@ -165,7 +165,7 @@ export const DETAIL_KEYS: readonly string[] = [
 
 /** raw-review 화면(`.raw-detail.jsonl`)이 읽는 키 */
 export const RAW_DETAIL_KEYS: readonly string[] = [
-  'sourceArticleId', 'sourceSite', 'url', 'title', 'score', 'lane',
+  'sourceArticleId', 'sourceSite', 'url', 'title', 'lane',
   'accessStatus', 'bodyLength', 'bodyHead', 'axis',
   'safetyVerdict', 'safetyReasons', 'imageCount', 'commentCount', 'runId', 'fetchedAt',
   'sourcePostedAt', 'sourceListedAt', 'sourceCapturedAt',
@@ -195,7 +195,6 @@ export type ThinRow = {
   url?: string
   title?: string
   commentCount?: number
-  score?: number
   bodyLength?: number
   bodyHead?: string
   axis?: string
@@ -244,7 +243,6 @@ export function toDetailRecord(r: ThinRow): Record<string, unknown> {
     sourceSite: S(r.sourceSite),
     sourceArticleId: S(r.sourceArticleId),
     url: S(r.url),
-    score: N(r.score),
     lane: DEFAULT_LANE,
     bodyLength: N(r.bodyLength),
     lengthBasis: DEFAULT_LENGTH_BASIS,
@@ -269,7 +267,6 @@ export function toRawDetailRecord(r: ThinRow): Record<string, unknown> {
     sourceSite: S(r.sourceSite),
     url: S(r.url),
     title: S(r.title),
-    score: N(r.score),
     lane: DEFAULT_LANE,
     accessStatus: accessOf(r),
     bodyLength: N(r.bodyLength),

@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * 페르소나 카드 → DB 이관 — 말투 변주 · 활동 리듬 · noGo
+ * 페르소나 카드 → DB 이관 — 말투 변주 · noGo
  *
  * 정본: docs/operations/2026-08-30-persona-pool-design.md §5 (카드 20명)
  *
@@ -9,13 +9,13 @@
  *    여기서 값을 새로 지어내면 문서와 DB 에 두 개의 진실이 생긴다 —
  *    아래 PLANNED 는 전부 카드에서 옮긴 것이고, 옮긴 자리를 주석으로 남긴다.
  *
- * 🔴 **activityRhythm 만 예외다.** 카드에 없어 창업자가 따로 정했다(2026-09-02).
+ * 🔴 **activityRhythm 은 이관하지 않는다**(2026-12-22 존재 곡선). 「언제 말하나」는 카드 칸이 아니라 존재 곡선
+ *    (`src/lib/persona-presence` · 처지 원형 표)이 정한다. 열은 남아 있지만(migration 0) 아무 코드도 읽지 않는다.
  *
  * 🔴 **왜 이 값이 필요한가**
  *      voiceVariations null  → 매번 같은 톤. 헌법 §9-7 "같은 사람이 쓴 티" 의 직접 원인
  *      noGoExpressions 0종   → 금지 표현이 정의되지 않는다
- *      activityRhythm null   → 활동 시간대를 판정할 수 없다(추가 댓글의 새 사람 자리가 이 값을 읽는다 — `activeHoursOf`)
- *    셋이 빈 채로 active 로 켜면, 켜는 것 자체는 안전해도 글이 서로 닮는다.
+ *    둘이 빈 채로 active 로 켜면, 켜는 것 자체는 안전해도 글이 서로 닮는다.
  *
  * 🔴 **이 스크립트가 하지 않는 것**
  *      · status 전환 · active 화 — 활성화는 별도 승인 대상이다
@@ -23,8 +23,8 @@
  *      · dailyCap · weeklyCap · userId · Post · Queue — 어느 것도 건드리지 않는다
  *      · migration · 발행 · LLM · 크롤
  *
- * 🔴 **write 대상은 Persona 4행의 지정 4필드뿐이다.**
- *      voiceVariations · activityRhythm · noGoExpressions · forbiddenReactionRoles
+ * 🔴 **write 대상은 Persona 4행의 지정 3필드뿐이다.**
+ *      voiceVariations · noGoExpressions · forbiddenReactionRoles
  *
  * 🔴 **noGoTopics 는 보류다 — 쓰지 않는다.**
  *    카드 값은 PLANNED 에 그대로 보관하고(`--nogo-scan` 이 읽는다), DB 에는 넣지 않는다.
@@ -40,7 +40,6 @@
  */
 
 import { judgeRealMember } from '../src/lib/real-member-gate'
-import { hourInActiveHours } from '../src/lib/persona-comment-followup'
 import { PrismaClient, type Prisma } from '@prisma/client'
 import { pathToFileURL } from 'node:url'
 import { loadEnvLocal } from './lib/micro-seed-time.mjs'
@@ -49,19 +48,10 @@ import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 // 카드 값 — 🔴 docs/operations/2026-08-30-persona-pool-design.md §5
 // ─────────────────────────────────────────────────────────
 
-export type ActivityRhythm = {
-  /** [시작시, 끝시) 구간들 */
-  activeHours: [number, number][]
-  weekdayBias: number
-  burstiness: number
-}
-
 export type VoiceProfile = {
   code: string
   /** 카드의 `variation` 줄. 🔴 P05 와 같은 문자열 배열 형식 */
   voiceVariations: string[]
-  /** 🔴 카드에 없다. 창업자 결정 (2026-09-02) */
-  activityRhythm: ActivityRhythm
   /** 카드의 `noGo` 줄 */
   noGoTopics: string[]
   /** 카드가 따로 짚은 표현 */
@@ -75,7 +65,6 @@ export const PLANNED: readonly VoiceProfile[] = [
     // 카드 P07 — 대학생 하나, 요양원 오가며
     code: 'P07',
     voiceVariations: ['경험 나누기', '조심스러운 되묻기', '짧은 공감', '무호칭', '두 문장', '말끝 흐리기'],
-    activityRhythm: { activeHours: [[10, 13], [21, 23]], weekdayBias: 0.5, burstiness: 0.3 },
     noGoTopics: ['병원·약 언급', '치료 결과 단정', '검사 권유'],
     noGoExpressions: [],
     forbiddenReactionRoles: ['advice', 'information', 'caution'],
@@ -84,7 +73,6 @@ export const PLANNED: readonly VoiceProfile[] = [
     // 카드 P10 — 다시 일자리 찾는 중
     code: 'P10',
     voiceVariations: ['웃으며 넘기기', '솔직하게 털기', '짧은 공감', '되묻기', '무호칭', '한숨 섞기', '응원 한 줄'],
-    activityRhythm: { activeHours: [[13, 17], [22, 24]], weekdayBias: 0.4, burstiness: 0.5 },
     noGoTopics: ['금액 언급', '자녀 소원 관계를 화제로', '비교'],
     noGoExpressions: [],
     forbiddenReactionRoles: ['advice', 'caution', 'information'],
@@ -93,7 +81,6 @@ export const PLANNED: readonly VoiceProfile[] = [
     // 카드 P15 — 혼자 살며 부모를 돌보는
     code: 'P15',
     voiceVariations: ['조용한 공감', '짧은 질문', '담담한 경험', '무호칭', '한 줄', '말없이 동의 표시'],
-    activityRhythm: { activeHours: [[7, 9], [21, 23]], weekdayBias: 0.7, burstiness: 0.2 },
     noGoTopics: ['배우자·자녀 있는 척', '비혼을 화제로 만들기', '결혼 평가'],
     noGoExpressions: [],
     forbiddenReactionRoles: ['advice', 'caution', 'levity'],
@@ -102,7 +89,6 @@ export const PLANNED: readonly VoiceProfile[] = [
     // 카드 P17 — 손주 보는 재미로  ⚠️ 카드가 Gate ⑧ 주의를 달았다(이모티콘·감탄사 반복)
     code: 'P17',
     voiceVariations: ['길게 반가워하기', '짧은 응원', '손주 얘기', '되묻기', '무호칭', '감탄사 시작', '두 줄로 끊기'],
-    activityRhythm: { activeHours: [[8, 11], [14, 17]], weekdayBias: 0.5, burstiness: 0.6 },
     noGoTopics: ['훈계', '손주 자랑 반복', '결혼/출산 권유'],
     noGoExpressions: ['우리 때는'],
     forbiddenReactionRoles: ['advice', 'caution', 'information', 'rebuttal'],
@@ -127,72 +113,6 @@ export const REACTION_ROLES: readonly string[] = [
 export type PersonaRow = { code: string; status: string; providerId: string | null; accountCount: number | null }
 export type PlanIssue = { code: string; reason: string }
 
-/** 🔴 활동 시간대가 말이 되는가 */
-export function validateRhythm(r: ActivityRhythm): string | null {
-  if (r.activeHours.length === 0) return 'activeHours 가 비어 있다'
-  for (const [a, b] of r.activeHours) {
-    if (!Number.isInteger(a) || !Number.isInteger(b)) return `시각이 정수가 아니다: [${a},${b}]`
-    if (a < 0 || b > 24) return `0~24 범위를 벗어난다: [${a},${b}]`
-    if (a >= b) return `시작이 끝보다 크거나 같다: [${a},${b}]`
-  }
-  // 🔴 구간이 겹치면 "언제 활동하나" 에 두 답이 생긴다
-  const sorted = [...r.activeHours].sort((x, y) => x[0] - y[0])
-  for (let i = 1; i < sorted.length; i += 1) {
-    if (sorted[i]![0] < sorted[i - 1]![1]) return `구간이 겹친다: ${JSON.stringify(sorted)}`
-  }
-  for (const [k, v] of [['weekdayBias', r.weekdayBias], ['burstiness', r.burstiness]] as const) {
-    if (typeof v !== 'number' || Number.isNaN(v) || v < 0 || v > 1) return `${k} 는 0~1 이어야 한다: ${v}`
-  }
-  return null
-}
-
-/**
- * 🔴 **DB `Persona.activityRhythm`(Json) → activeHours.** 모양이 맞고 `validateRhythm` 을 통과한 값만 돌려준다.
- *    깨졌거나 비었으면 null — 소비처(추가 댓글 후보 · `persona-comment-followup-run`)는 null 을 「사실 없음 = 통과」로 쓴다.
- */
-export function activeHoursOf(json: unknown): [number, number][] | null {
-  if (json === null || typeof json !== 'object' || Array.isArray(json)) return null
-  const r = json as Record<string, unknown>
-  if (!Array.isArray(r.activeHours)) return null
-  const hours: [number, number][] = []
-  for (const x of r.activeHours) {
-    if (!Array.isArray(x) || x.length !== 2 || typeof x[0] !== 'number' || typeof x[1] !== 'number') return null
-    hours.push([x[0], x[1]])
-  }
-  if (typeof r.weekdayBias !== 'number' || typeof r.burstiness !== 'number') return null
-  return validateRhythm({ activeHours: hours, weekdayBias: r.weekdayBias, burstiness: r.burstiness }) === null ? hours : null
-}
-
-/** 🔴 「새벽 시작」 — 구간 시작 시각이 01~04 시인 구간(2판 §4 정의 · 23·00 시작은 넣지 않는다) */
-export const DAWN_START_HOURS: readonly number[] = [1, 2, 3, 4]
-
-/**
- * 🔴 **측정만 한다 — 막지 않는다.** activeHours 묶음의 두 수:
- *    ① 구간 시작이 01~04 시인 Persona 비율 ② 24칸(KST 시)마다 그 시에 활동하는 Persona 수(최솟값 · 그 시).
- *    넘거나 모자라도 다시 뽑지 않는다(기각 표본추출 = 규칙) — 원천이 그 모양이면 그 수가 답이다.
- */
-export function measureActiveHours(list: readonly (readonly (readonly [number, number])[])[]): {
-  total: number
-  dawnStartCount: number
-  dawnStartShare: number
-  perHour: number[]
-  minCount: number
-  minHour: number
-} {
-  const perHour = Array.from({ length: 24 }, () => 0)
-  let dawnStartCount = 0
-  for (const hours of list) {
-    if (hours.some(([a]) => DAWN_START_HOURS.includes(a))) dawnStartCount += 1
-    // 🔴 필터와 같은 판독 함수 하나(🟣 12-12 A7) — 측정이 다른 식으로 읽으면 자정 넘김 칸이 조용히 어긋난다
-    for (let h = 0; h < 24; h += 1) if (hourInActiveHours(hours, h)) perHour[h]! += 1
-  }
-  const minCount = Math.min(...perHour)
-  return {
-    total: list.length, dawnStartCount, dawnStartShare: list.length === 0 ? 0 : dawnStartCount / list.length,
-    perHour, minCount, minHour: perHour.indexOf(minCount),
-  }
-}
-
 export function validateProfile(p: VoiceProfile): string | null {
   // 아키텍처 §5 — 페르소나당 5~8개
   if (p.voiceVariations.length < 5 || p.voiceVariations.length > 8) {
@@ -207,7 +127,7 @@ export function validateProfile(p: VoiceProfile): string | null {
   if (p.noGoTopics.length === 0) return 'noGoTopics 가 비어 있다 — 카드에 있는 값을 옮기지 않았다'
   const badRole = p.forbiddenReactionRoles.filter((r) => !REACTION_ROLES.includes(r))
   if (badRole.length > 0) return `알 수 없는 반응 역할: ${badRole.join(' · ')}`
-  return validateRhythm(p.activityRhythm)
+  return null
 }
 
 export type UpdatePlan = {
@@ -265,7 +185,7 @@ export function assertSafeWrite(data: Record<string, unknown>): void {
   for (const key of FORBIDDEN_WRITE_KEYS) {
     if (key in data) {
       throw new Error(
-        `쓰기 대상에 ${key} 가 있다. 이 스크립트는 말투 변주 · 활동 리듬 · noGo 만 다룬다 —\n` +
+        `쓰기 대상에 ${key} 가 있다. 이 스크립트는 말투 변주 · noGo 만 다룬다 —\n` +
           '  활성화 · identity · cap 은 각각 별도 승인 대상이다.',
       )
     }
@@ -325,7 +245,7 @@ async function main(): Promise<void> {
 
   const rows = await prisma.persona.findMany({
     select: {
-      code: true, status: true, voiceVariations: true, activityRhythm: true,
+      code: true, status: true, voiceVariations: true,
       noGoTopics: true, noGoExpressions: true, forbiddenReactionRoles: true,
       user: { select: { providerId: true, _count: { select: { accounts: true } } } },
     },
@@ -343,7 +263,6 @@ async function main(): Promise<void> {
     const curVar = Array.isArray(cur.voiceVariations) ? (cur.voiceVariations as unknown[]).length : null
     console.log(`  ✅ ${a.code}  status=${cur.status}(불변)`)
     console.log(`       voiceVariations  ${curVar === null ? '🔴 null' : `${curVar}개`}  →  ${a.profile.voiceVariations.length}개  [${brief(a.profile.voiceVariations)}]`)
-    console.log(`       activityRhythm   ${cur.activityRhythm === null ? '🔴 null' : '있음'}  →  ${JSON.stringify(a.profile.activityRhythm.activeHours)} w${a.profile.activityRhythm.weekdayBias} b${a.profile.activityRhythm.burstiness}`)
     console.log(`       noGoTopics       ${cur.noGoTopics.length}종  →  🟡 보류 (쓰지 않음) · 카드 ${a.profile.noGoTopics.length}종 보관`)
     console.log(`       noGoExpressions  ${cur.noGoExpressions.length}종  →  ${a.profile.noGoExpressions.length}종  [${brief(a.profile.noGoExpressions)}]`)
     console.log(`       forbiddenRoles   ${cur.forbiddenReactionRoles.length}종  →  ${a.profile.forbiddenReactionRoles.length}종  [${brief(a.profile.forbiddenReactionRoles)}]`)
@@ -356,7 +275,7 @@ async function main(): Promise<void> {
     fail(`문제 ${plan.issues.length}건 — 아무것도 쓰지 않았습니다.`)
   }
 
-  console.log(`\n  반영 예정 ${plan.apply.length}건 · 4필드 (voiceVariations · activityRhythm · noGoExpressions · forbiddenReactionRoles)`)
+  console.log(`\n  반영 예정 ${plan.apply.length}건 · 3필드 (voiceVariations · noGoExpressions · forbiddenReactionRoles)`)
 
   if (!APPLY) {
     await prisma.$disconnect()
@@ -379,7 +298,6 @@ async function main(): Promise<void> {
     // 🔴 저장 직전 한 번 더 본다. status · identity · noGoTopics 가 섞이면 여기서 던진다
     const data: Record<string, unknown> = {
       voiceVariations: a.profile.voiceVariations,
-      activityRhythm: a.profile.activityRhythm,
       noGoExpressions: a.profile.noGoExpressions,
       forbiddenReactionRoles: a.profile.forbiddenReactionRoles,
     }
@@ -388,7 +306,6 @@ async function main(): Promise<void> {
       where: { code: a.code },
       data: {
         voiceVariations: a.profile.voiceVariations as unknown as Prisma.InputJsonValue,
-        activityRhythm: a.profile.activityRhythm as unknown as Prisma.InputJsonValue,
         noGoExpressions: a.profile.noGoExpressions,
         forbiddenReactionRoles: a.profile.forbiddenReactionRoles,
       },
@@ -399,14 +316,13 @@ async function main(): Promise<void> {
       where: { code: a.code },
       select: {
         status: true, identity: true, dailyCap: true, weeklyCap: true,
-        voiceVariations: true, activityRhythm: true,
+        voiceVariations: true,
         noGoTopics: true, noGoExpressions: true, forbiddenReactionRoles: true,
       },
     })
     const problems: string[] = []
     const gotVar = after.voiceVariations
     if (!Array.isArray(gotVar) || gotVar.length !== a.profile.voiceVariations.length) problems.push('voiceVariations 불일치')
-    if (after.activityRhythm === null) problems.push('activityRhythm 이 비었다')
     if (after.noGoExpressions.length !== a.profile.noGoExpressions.length) problems.push('noGoExpressions 불일치')
     if (after.forbiddenReactionRoles.length !== a.profile.forbiddenReactionRoles.length) problems.push('forbiddenRoles 불일치')
     // 🔴 건드리면 안 되는 것이 그대로인가

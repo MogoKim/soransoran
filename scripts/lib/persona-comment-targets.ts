@@ -42,6 +42,7 @@ import { judgeStaticVoiceCapability } from '../../src/lib/persona-voice-repeat'
 import { capBlocksForOneMore, type PersonaCapState } from '../../src/lib/persona-cap-usage'
 import { judgePostAuthor, type PostAuthorFacts } from '../../src/lib/persona-comment-release'
 import { judgeCrisisSignal } from '../../src/lib/micro-seed-safety-signals'
+import { presenceParamsOf } from '../../src/lib/persona-presence'
 import { describeGateInput, toGateInput } from './persona-comment-bridge'
 import type { PipelineTarget } from './persona-comment-pipeline'
 import type { CandidateInput } from './persona-comment-candidate.mjs'
@@ -332,7 +333,6 @@ export async function materializeTargets(args: {
   source: TargetSource
   limit: number
   nowMs: number
-  windowMs: number
   /** 본문 요약 길이 — 🔴 원문 전문은 나가지 않는다 */
   digestChars?: number
   /** 앞 댓글 발췌 길이 — 생략하면 추가 댓글과 같은 상수(`PRIOR_COMMENT_DIGEST_CHARS` · 120자 · 댓글 ②) */
@@ -354,7 +354,6 @@ export async function materializeTargets(args: {
 }): Promise<MaterializeResult> {
   const digestChars = args.digestChars ?? 600
   const commentDigestChars = args.commentDigestChars ?? PRIOR_COMMENT_DIGEST_CHARS
-  const windowStartMs = args.nowMs - args.windowMs
 
   const [posts, personas, openKeys, recentRoleCounts, knownNames, personaNames, capStates] = await Promise.all([
     args.source.posts(),
@@ -427,10 +426,11 @@ export async function materializeTargets(args: {
     seedComplete: pe.identity !== null && pe.voiceCore !== null
       && pe.lifeStage !== null && pe.lifeStage.trim() !== '',
     forbiddenReactionRoles: pe.forbiddenReactionRoles,
-    recentComments: pe.comments.filter((c) => c.createdAtMs >= windowStartMs).length
-      + (args.recentFailedAttempts?.get(pe.code) ?? 0),
+    recentFailures: args.recentFailedAttempts?.get(pe.code) ?? 0,
     // 🔴 역할 쏠림은 회차 조건 — planner 가 `roleRoundVerdict` 로 이 역할만 이번 회차에 빼고, 모르면 사람을 뺀다
     recentRoles: pe.recentRoles,
+    // 🔴 존재 곡선 — 회차 시각의 존재로 후보 순서를 세운다(카드 identity · 코드 · 거르지 않는다)
+    presence: presenceParamsOf(pe.identity, pe.code),
     // 🔴 **생활사 축을 전부 넘긴다.** 한 축만 넘기면 planner 의 다양성 판정이 죽는다
     life: { ...lifeOf(pe.identity), noGoTopics: pe.noGoTopics },
   }))
