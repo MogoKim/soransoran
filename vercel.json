@@ -13,10 +13,6 @@
     {
       "path": "/api/internal/operator-schedule",
       "schedule": "* * * * *"
-    },
-    {
-      "path": "/api/internal/notify-push",
-      "schedule": "*/5 * * * *"
     }
   ]
 }
