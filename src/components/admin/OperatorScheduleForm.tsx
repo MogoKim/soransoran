@@ -13,7 +13,8 @@ import type { SchedulePreviewView } from '@/lib/operator-schedule-compose'
 import type { TagChip } from '@/lib/queries/tags'
 
 /**
- * 예약 글 입력 — 게시판 · 제목 · 본문 · 태그 · 글쓴이 조건 · 날 · 시간대 · 댓글 대본 → 미리보기 → 저장.
+ * 예약 글 입력 — 게시판 · 제목 · 본문 · 태그 · 글쓴이 조건 · 시간대(기본 「지금 바로」) · 날 · 댓글 대본 → 미리보기 → 저장.
+ * 「지금 바로」면 날 칸을 숨기고 오늘을 보낸다 — 서버는 그 날을 읽지 않고 지금에서 창을 만든다.
  * 정책 정본: docs/operations/OPERATOR-LANE-POLICY.md (S1 · O7 · O8 · 고르는 순서).
  *
  * 🔴 사람을 고르지 않는다. 글쓴이 · 댓글러 · 시각은 서버가 미리보기에서 고르고(previewSchedule),
@@ -29,7 +30,10 @@ import type { TagChip } from '@/lib/queries/tags'
 const ADMIN_UPLOAD_ENDPOINT = '/api/admin/uploads'
 
 export type ScheduleBoardOption = { type: string; label: string; ageBand: string | null }
-export type ScheduleTimeBandOption = { id: string; label: string; startHour: number; endHour: number }
+/** 시간대 칸 — 시각이 없는 칸(「지금 바로」)은 startHour · endHour 가 없다 */
+export type ScheduleTimeBandOption = { id: string; label: string; startHour?: number; endHour?: number }
+/** 「지금 바로」 칸 id — 서버 `TIME_BANDS` 의 맨 앞 칸과 같은 값(핵심 모듈은 서버 전용이라 값을 import 하지 않는다) */
+const NOW_BAND_ID = 'now'
 
 type Tri = 'any' | 'yes' | 'no'
 /** 대본 한 줄 — target: new(새 댓글) · reply:<i>(i번 줄에 답글) · author:<i>(글쓴이가 i번 줄에 답글) */
@@ -79,7 +83,7 @@ export default function OperatorScheduleForm({
   timeBands: readonly ScheduleTimeBandOption[]
   tags: readonly TagChip[]
   maxTags: number
-  /** 오늘(KST) `YYYY-MM-DD` — 서버가 정한다(화면 시계와 어긋나지 않게) */
+  /** 오늘(KST) `YYYY-MM-DD` — 서버가 정한다(화면 시계와 어긋나지 않게). 「지금 바로」면 이 값을 보낸다 */
   todayKst: string
 }) {
   const [boardType, setBoardType] = useState(boards[0]?.type ?? '')
@@ -94,7 +98,9 @@ export default function OperatorScheduleForm({
   const [children, setChildren] = useState<Tri>('any')
   const [work, setWork] = useState<Tri>('any')
   const [date, setDate] = useState(todayKst)
+  /** 기본값 = 맨 앞 칸(「지금 바로」) */
   const [timeBand, setTimeBand] = useState(timeBands[0]?.id ?? '')
+  const isNow = timeBand === NOW_BAND_ID
   const [lines, setLines] = useState<DraftLine[]>([{ key: 0, body: '', target: 'new' }])
   const [nextLineKey, setNextLineKey] = useState(1)
   const [photoRights, setPhotoRights] = useState(false)
@@ -296,20 +302,26 @@ export default function OperatorScheduleForm({
           <TriPicker label="직장" value={work} onChange={setWork} />
         </fieldset>
 
-        {/* ── 언제 ── */}
+        {/* ── 언제 — 「지금 바로」면 날 칸 없이 오늘을 보낸다 ── */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1">
-            <span className="text-sm font-bold text-content-primary">날</span>
-            <input type="date" name="date" value={date} min={todayKst} onChange={(e) => setDate(e.target.value)} className={FIELD} />
-          </label>
           <label className="flex flex-col gap-1">
             <span className="text-sm font-bold text-content-primary">시간대</span>
             <select name="timeBand" value={timeBand} onChange={(e) => setTimeBand(e.target.value)} className={FIELD}>
               {timeBands.map((t) => (
-                <option key={t.id} value={t.id}>{t.label} ({t.startHour}~{t.endHour}시)</option>
+                <option key={t.id} value={t.id}>
+                  {t.label}{t.startHour !== undefined && t.endHour !== undefined ? ` (${t.startHour}~${t.endHour}시)` : ''}
+                </option>
               ))}
             </select>
           </label>
+          {isNow ? (
+            <input type="hidden" name="date" value={todayKst} />
+          ) : (
+            <label className="flex flex-col gap-1">
+              <span className="text-sm font-bold text-content-primary">날</span>
+              <input type="date" name="date" value={date} min={todayKst} onChange={(e) => setDate(e.target.value)} className={FIELD} />
+            </label>
+          )}
         </div>
 
         {/* ── 댓글 대본 ── */}

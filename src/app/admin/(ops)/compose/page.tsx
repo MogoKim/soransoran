@@ -142,7 +142,7 @@ export default async function AdminComposePage({
       <section id="schedule">
         <AdminSection
           title="예약 글"
-          description="날과 시간대를 정하면 Persona 이름으로 글과 댓글 대본이 차례로 올라갑니다. 사람과 시각은 미리보기에서 정해집니다."
+          description="지금 바로 올리거나 날과 시간대를 정하면 Persona 이름으로 글과 댓글 대본이 차례로 올라갑니다. 사람과 시각은 미리보기에서 정해집니다."
           className="mt-10"
         >
           <OperatorScheduleForm
