@@ -66,7 +66,7 @@ export default function RootLayout({
       <head>
         <meta
           name="naver-site-verification"
-          content="5fb6a5b550994c0658f1dd81543e86f5a211ce29"
+          content="6ccbc09e1f0579ca3d08f48b12a547a1872ce743"
         />
         {/* RSS 자동 발견 — metadata.alternates 에 두면 자기 alternates 를 적는 글 상세 · 목록에서 사라진다(얕은 병합). 그래서 head 에 직접 둔다 */}
         <link rel="alternate" type="application/rss+xml" title={SITE.name} href={RSS_PATH} />
