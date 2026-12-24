@@ -20,6 +20,13 @@ import type { Prisma } from '@prisma/client'
  *
  * 런타임 술어(isXxx)와 Prisma where 조각(XXX_WHERE)을 같은 파일에 둔다.
  * 둘이 다른 파일에 있으면 반드시 어긋난다.
+ *
+ * 🔴 축 2(검색)는 두 겹이다(2026-12-23 검색 절벽 B-중 · 설계 §11-7 · 🟣 A3·B3).
+ *    기본 자격(3축 · SEARCH_BASE_WHERE · isSearchBaseIndexable) = 허브 8편 셈 · 본문 노출(description · OG · canonical) · 발행 정합.
+ *    검색 자격(기본 + 자동 글은 글+공개 댓글 글자 ≥500 · SEARCH_INDEXABLE_WHERE · isSearchIndexable)
+ *      = 상세 robots · JSON-LD · sitemap 글 줄 · RSS · IndexNow.
+ *    자동(Persona) 글은 Post.searchEligibleAt 이 찬 뒤에만 검색 자격을 얻고, 그 전에도 접근 · 공유 카드 · description 은 그대로다
+ *    (noindex,follow 만). 실회원 · 운영자 글(personaId null)은 기본 자격 그대로다. 칸을 채우는 곳은 search-eligible.ts 하나다.
  */
 
 /** 판정에 필요한 최소 입력. 이 이상을 요구하지 않는다. */
@@ -147,26 +154,69 @@ export function withListPreview<T extends { content: string; isMicroSeed: boolea
 // ─────────────────────────────────────────────────────────
 
 /**
- * sitemap · meta robots · canonical · JSON-LD · OG 에 들어가도 되는가.
+ * 기본 자격(3축) — 공개 · Micro Seed 아님 · 영구 noindex 아님.
  *
- * 🔴 Micro Seed 는 항상 false (정책 8·10). index 전환은 영구 금지다.
+ * 쓰는 곳: 허브(태그) 8편 셈 · 상세 본문 노출(description · OG 제목 · canonical) · 발행 정합 검증.
+ * 🔴 Micro Seed 는 항상 false (정책 8·10). index 전환은 영구 금지다 — 원문을 메타 · 공유 카드로 흘리지 않는 근거도 이 축이다.
+ * 🔴 글자 자격(searchEligibleAt)을 여기 넣지 않는다. 넣으면 비자격 자동 글의 공유 카드 · description 이 같이 꺼지고(🟣 A3),
+ *    허브가 8편을 못 채워 noindex 가 된다(설계 §11-7 · 허브는 묶음이 내용이다).
  *
  * ⚠️ publishAt(예약 발행 시각)은 "커뮤니티 노출 시각" 일 뿐
  *    SEO 허용 신호가 아니다. 이 판정에 넣지 마라.
  */
-export function isSearchIndexable(p: PostVisibilityInput): boolean {
+export function isSearchBaseIndexable(p: PostVisibilityInput): boolean {
   return p.status === 'PUBLISHED' && !p.isMicroSeed && !p.permanentNoindex
 }
 
-/** sitemap 등 색인 대상 조회용 where 조각. */
-export const SEARCH_INDEXABLE_WHERE = {
+/** 기본 자격(3축) where 조각 — isSearchBaseIndexable 과 짝이다. */
+export const SEARCH_BASE_WHERE = {
   status: 'PUBLISHED',
   isMicroSeed: false,
   permanentNoindex: false,
 } as const satisfies Prisma.PostWhereInput
 
+/**
+ * 검색 자격 판정의 입력 — 기본 입력에 「누가 썼나」 · 「글자 자격을 얻은 때」 두 칸을 더한다.
+ * 🔴 PostVisibilityInput 에 필수 칸을 더하지 않는다 — 축 1 · 3 술어를 부르는 수십 곳(러너 · fixture)이 같이 깨진다(🟣 D1).
+ */
+export type PostSearchInput = PostVisibilityInput & { personaId: string | null; searchEligibleAt: Date | null }
+
+/** 검색 자격 판정용 select — 판정 함수의 입력과 1:1 이다. */
+export const POST_SEARCH_SELECT = {
+  ...POST_VISIBILITY_SELECT,
+  personaId: true,
+  searchEligibleAt: true,
+} as const satisfies Prisma.PostSelect
+
+/**
+ * 검색 자격 — sitemap 글 줄 · meta robots · JSON-LD · RSS · IndexNow 에 들어가도 되는가.
+ *
+ * = 기본 자격(3축) ∧ (실회원 · 운영자 글 ∨ 자동 글이 글자 자격을 얻었다).
+ * 🔴 자동(Persona) 글은 글 + 공개 댓글 글자 ≥500 이 된 뒤에만(searchEligibleAt · search-eligible.ts). 한 번 얻으면 잃지 않는다.
+ */
+export function isSearchIndexable(p: PostSearchInput): boolean {
+  return isSearchBaseIndexable(p) && (p.personaId === null || p.searchEligibleAt !== null)
+}
+
+/**
+ * 검색 자격 where 조각 — isSearchIndexable 과 짝이다.
+ * 🔴 이 조각은 OR 를 품는다. spread 하는 쪽은 자기 OR 를 같은 층에 쓰지 않는다(덮어쓴다) — 필요하면 AND: [...] 로 감싼다.
+ */
+export const SEARCH_INDEXABLE_WHERE = {
+  ...SEARCH_BASE_WHERE,
+  OR: [{ personaId: null }, { searchEligibleAt: { not: null } }],
+} satisfies Prisma.PostWhereInput
+
+/**
+ * 검색 자격을 얻은 때가 이 창 안인 글 — IndexNow 가 「자격이 생긴 때」를 처음 알리는 때로 쓴다.
+ * 🔴 searchEligibleAt 칸 이름은 이 파일(과 채우는 search-eligible.ts)만 안다.
+ */
+export function searchEligibleWithinWhere(range: { gte: Date; lte: Date }) {
+  return { searchEligibleAt: range } satisfies Prisma.PostWhereInput
+}
+
 /** meta robots 값. isSearchIndexable === false 면 noindex 를 붙인다. */
-export function robotsMetaFor(p: PostVisibilityInput): { index: boolean; follow: boolean } {
+export function robotsMetaFor(p: PostSearchInput): { index: boolean; follow: boolean } {
   // follow 는 유지한다 — 내부 링크(게시판 목록 등)를 따라가는 것 자체는 막을 이유가 없다.
   // nofollow 여부는 정본 TODO-18 에서 확정한다.
   return isSearchIndexable(p) ? { index: true, follow: true } : { index: false, follow: true }
@@ -219,7 +269,7 @@ export const DISCOVERY_ELIGIBLE_WHERE = {
 // ─────────────────────────────────────────────────────────
 
 /** 개발/검증용 — 불변식이 깨지면 true 를 반환한다. */
-export function violatesVisibilityInvariant(p: PostVisibilityInput): boolean {
+export function violatesVisibilityInvariant(p: PostSearchInput): boolean {
   const community = isCommunityVisible(p)
   if (isSearchIndexable(p) && !community) return true
   if (isDiscoveryEligible(p) && !community) return true

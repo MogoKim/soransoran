@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import type { BoardMeta } from '@/lib/board-registry'
 import { getPostDetail } from '@/lib/queries/posts'
-import { isSearchIndexable, robotsMetaFor } from '@/lib/post-visibility'
+import { isSearchBaseIndexable, robotsMetaFor } from '@/lib/post-visibility'
 import { postMetaDescription } from '@/lib/post-html'
 import { postHref, resolvePostRoute, type PostRouteRequest } from '@/lib/post-href'
 import { postLastModified } from '@/lib/post-last-modified'
@@ -56,17 +56,24 @@ export function detailLastModified(detail: PostDetail): Date {
 export async function postDetailMetadata(request: PostRouteRequest, postId: string): Promise<Metadata> {
   const detail = await getPostDetail(postId)
   if (!detail || resolvePostRoute(request, detail.post).kind !== 'render') return {}
+  return postDetailMetadataOf(detail)
+}
 
+/** 정식 주소로 판정된 글의 metadata — DB · 세션을 읽지 않는다(격리 DB 검사가 같은 함수를 부른다) */
+export function postDetailMetadataOf(detail: PostDetail): Metadata {
   const { post } = detail
-  // 🔴 판정은 post-visibility 3축 함수가 유일한 지점이다 (C-2).
+  // 🔴 판정은 post-visibility 함수가 유일한 지점이다 (C-2).
   //    여기서 status/isMicroSeed 를 직접 비교하지 마라.
-  const indexable = isSearchIndexable(post)
+  // 🔴 두 축을 가른다(2026-12-23 · 🟣 A3) — 본문 노출 가부(description · canonical · OG)는 기본 자격(3축),
+  //    검색 가부(robots)는 검색 자격(글자 자격까지)이다. 비자격 자동 글 = 접근 · 공유 가능 · noindex,follow.
+  //    원문 유출 방지 결합(메타 · 공유 카드를 끈다)은 Micro Seed · 영구 noindex 에만 걸린다.
+  const exposable = isSearchBaseIndexable(post)
 
   // 🔴 Micro Seed 는 본문을 description·OG 로 흘리지 않는다.
   //    원문 본문이 메타데이터로 구조화 노출되면 noindex 로도 막지 못한다.
   // 🔴 태그를 뺀 글자만 넣는다. 본문이 HTML 이 된 뒤로 그대로 자르면
   //    description 첫머리가 "<p><img src=..." 로 나간다 — 검색 결과에 그대로 보인다.
-  const description = indexable ? postMetaDescription(post.content) : undefined
+  const description = exposable ? postMetaDescription(post.content) : undefined
 
   // 공유 카드에 쓰는 절대 경로. canonical 과 같은 주소여야 한다 —
   // 카톡이 보여준 주소와 검색이 대표로 삼는 주소가 갈리면 같은 글이 둘로 읽힌다.
@@ -75,12 +82,14 @@ export async function postDetailMetadata(request: PostRouteRequest, postId: stri
   return {
     title: post.title,
     ...(description ? { description } : {}),
-    // noindex 페이지의 canonical 값은 크롤러가 무시한다. 만들지 않는다.
-    ...(indexable ? { alternates: { canonical: path } } : {}),
+    // 🔴 비자격 자동 글(noindex)에도 canonical 을 둔다 — 크롤러는 noindex 쪽 canonical 을 무시하지만,
+    //    두 주소 가족(/community/옛 · /post/)의 대표 주소 신호이고 글자 자격을 얻는 순간 그대로 쓰인다.
+    //    Micro Seed · 영구 noindex 는 만들지 않는다.
+    ...(exposable ? { alternates: { canonical: path } } : {}),
     /* 🔴 openGraph 를 여기서 만들면 layout 것을 통째로 덮는다.
           images 를 적지 않으면 그 글만 그림 없는 카드가 된다 — 실측으로 잡은 문제다.
-          (검색 비노출 글은 이 블록을 만들지 않아 layout 의 브랜드 카드를 그대로 받는다) */
-    ...(indexable
+          (Micro Seed · 영구 noindex 글은 이 블록을 만들지 않아 layout 의 브랜드 카드를 그대로 받는다) */
+    ...(exposable
       ? {
           openGraph: {
             title: post.title,
@@ -97,6 +106,7 @@ export async function postDetailMetadata(request: PostRouteRequest, postId: stri
         }
       : {}),
     // 🔴 접근은 허용하되 색인은 막는다. "접근 가능" 과 "색인 가능" 은 다른 축이다.
+    //    robots 만 검색 자격(isSearchIndexable · 자동 글 글자 자격)을 읽는다.
     robots: robotsMetaFor(post),
   }
 }

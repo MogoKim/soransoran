@@ -22,7 +22,7 @@ export type PostFacts = {
   source: string
   boardType: string
   personaId: string | null
-  /** `isSearchIndexable(post)` 의 결과 */
+  /** `isSearchBaseIndexable(post)` 의 결과 — 기본 자격(3축). 자동 글의 글자 자격은 발행 뒤 cron 이 채우므로 여기서 보지 않는다 */
   searchIndexable: boolean
   /** `isDiscoveryEligible(post)` 의 결과 — 승격·추천 write-path 차단을 포함한다 */
   discoveryEligible: boolean
@@ -78,7 +78,7 @@ export function verifyPublishedRow(r: PublishedRowFacts): string[] {
 
   // ③ 🔴 색인 대상인가 — 이 레인의 존재 이유다.
   //    판정은 post-visibility 정본이 한다. 여기서는 그 결과만 본다
-  if (!p.searchIndexable) problems.push('🔴 색인 대상이 아니다 (isSearchIndexable=false)')
+  if (!p.searchIndexable) problems.push('🔴 색인 대상이 아니다 (isSearchBaseIndexable=false)')
   if (!p.discoveryEligible) problems.push('🔴 추천 표면에 오르지 못한다 (isDiscoveryEligible=false)')
 
   // ④ 🔴 출처가 붙지 않았는가 — 붙으면 남의 글 흔적이 우리 글에 남는다

@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import { COMMUNITY_VISIBLE_WHERE, DISCOVERY_ELIGIBLE_WHERE, SEARCH_INDEXABLE_WHERE } from '@/lib/post-visibility'
+import { COMMUNITY_VISIBLE_WHERE, DISCOVERY_ELIGIBLE_WHERE, SEARCH_BASE_WHERE } from '@/lib/post-visibility'
 import { COMMUNITY_BOARD_TYPES } from '@/lib/board-registry'
 import { EXCLUDE_GREETING } from '@/lib/greeting-policy'
 import { POST_LIST_ITEM_SELECT } from '@/lib/queries/post-list-item-select'
@@ -76,14 +76,16 @@ export async function getTopTags(
 export const TAG_PAGE_INDEX_MIN_POSTS = 8
 
 /**
- * 태그 페이지 색인 판정에 세는 글 — **색인 대상 글**(3축 SEARCH_INDEXABLE_WHERE)만.
- * 🔴 목록에 보이는 글 수로 세지 않는다. 색인되지 않는 글(Micro Seed · 영구 noindex)로 8편을 채운 쪽은
+ * 태그 페이지 색인 판정에 세는 글 — **기본 자격 글**(3축 SEARCH_BASE_WHERE)만.
+ * 🔴 목록에 보이는 글 수로 세지 않는다. Micro Seed · 영구 noindex 로 8편을 채운 쪽은
  *    검색이 보기에 여전히 얇은 쪽이다. 보는 사람과 무관한 값이라 차단 필터를 걸지 않는다.
+ * 🔴 허브는 묶음이 내용이다 — 글의 글자 자격(searchEligibleAt · SEARCH_INDEXABLE_WHERE)을 세지 않는다
+ *    (2026-12-23 설계 §11-7 · 허브 33 유지). 세면 활성 허브 33 중 12쪽이 8편을 못 채워 noindex 가 된다.
  * 🔴 태그 페이지의 robots 와 sitemap 의 태그 줄이 이 조건 하나를 센다 — 둘이 갈리면 sitemap 에 noindex 쪽이 실린다.
  */
 export const INDEXABLE_TAG_POST_WHERE = {
   boardType: { in: [...COMMUNITY_BOARD_TYPES] },
-  ...SEARCH_INDEXABLE_WHERE,
+  ...SEARCH_BASE_WHERE,
   AND: [EXCLUDE_GREETING],
 } satisfies Prisma.PostWhereInput
 

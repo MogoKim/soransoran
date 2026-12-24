@@ -2,7 +2,7 @@ import { ImageResponse } from 'next/og'
 import { BRAND, SITE } from '@/lib/brand'
 import { loadBrandLogoDataUri, OG_LOGO_HEIGHT, OG_LOGO_WIDTH } from '@/lib/brand-logo-image'
 import { getPostDetail } from '@/lib/queries/posts'
-import { isSearchIndexable } from '@/lib/post-visibility'
+import { isSearchBaseIndexable } from '@/lib/post-visibility'
 import { resolvePostRoute, type PostRouteRequest } from '@/lib/post-href'
 
 /**
@@ -15,10 +15,12 @@ import { resolvePostRoute, type PostRouteRequest } from '@/lib/post-href'
  *
  * 🕘 **로고 자리는 2026-09-21 에 이미지로 바뀌었다** — 기본 OG 와 같은 경위다.
  *
- * 🔴 검색 비노출 글에는 제목을 그리지 않는다.
+ * 🔴 기본 자격(3축) 밖의 글 — Micro Seed · 영구 noindex · 비공개 — 에는 제목을 그리지 않는다.
  *    상세 두 라우트의 opengraph-image 가 이 함수 하나를 부르므로 Micro Seed 글에도 자동으로 적용된다.
  *    제목도 원문이라, 그리는 순간 noindex 로도 막지 못하는 그림 유출이 된다.
  *    그 경우 루트와 같은 브랜드 카드로 되돌린다 — 지금 그 글들이 받는 것과 같다.
+ * 🔴 검색 자격(글자 자격)은 여기서 보지 않는다(2026-12-23 · 🟣 A3) — 아직 글자 자격이 없는 자동 글도
+ *    카톡 공유 카드에 제목이 나간다. 그 글은 noindex,follow 일 뿐 원문 유출과 무관하다.
  */
 export const POST_OG_SIZE = { width: 1200, height: 630 }
 
@@ -44,7 +46,7 @@ export async function renderPostOgImage(request: PostRouteRequest, postId: strin
   const decision = resolvePostRoute(request, post)
   const board = decision.kind === 'render' ? decision.board : null
 
-  const showTitle = post !== null && board !== null && isSearchIndexable(post)
+  const showTitle = post !== null && board !== null && isSearchBaseIndexable(post)
 
   const logo = loadBrandLogoDataUri()
 
