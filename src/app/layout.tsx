@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import GoogleAnalytics from '@/components/analytics/GoogleAnalytics'
+import NaverAnalytics from '@/components/analytics/NaverAnalytics'
 import { SITE } from '@/lib/brand'
 import { RSS_PATH } from '@/lib/search-targets'
 import './globals.css'
@@ -95,6 +96,7 @@ export default function RootLayout({
       </head>
       <body>
         <GoogleAnalytics />
+        <NaverAnalytics />
         {children}
       </body>
     </html>
