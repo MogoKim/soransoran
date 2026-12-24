@@ -19,7 +19,7 @@ export const metadata: Metadata = {
  * 🔴 광고 고지(5 · 7 · 9항)는 S-MON 정본(docs/operations/MONETIZATION-CANON.md) §7 을 따른다.
  *    이 방침을 배포했다고 광고가 켜지지 않는다. 광고 요청은 광고 gate(src/lib/ads/gate.ts)가 정한다.
  */
-const EFFECTIVE_DATE = '2026년 12월 17일'
+const EFFECTIVE_DATE = '2026년 12월 24일'
 
 function Article({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -186,6 +186,7 @@ export default function PrivacyPage() {
           <p>· Supabase Inc. — 데이터베이스 및 회원 인증 데이터 저장</p>
           <p>· 주식회사 카카오 — 카카오 계정 로그인 인증</p>
           <p>· Google LLC (Google Analytics) — 서비스 이용 통계 분석 및 품질 개선</p>
+          <p>· 네이버 주식회사 (네이버 애널리틱스) — 서비스 이용 통계 분석 및 품질 개선</p>
           <p>
             · Google LLC (Google AdSense) — 비맞춤형·문맥 기반 광고 제공, 광고 빈도 관리, 광고 성과
             집계, 부정 이용 및 무효 트래픽 방지
@@ -385,7 +386,7 @@ export default function PrivacyPage() {
             일부 기능의 이용이 제한될 수 있습니다.
           </p>
           <p>
-            3. 서비스는 이용 현황 분석과 품질 개선을 위해 Google Analytics 를 사용할 수 있으며,
+            3. 서비스는 이용 현황 분석과 품질 개선을 위해 Google Analytics 와 네이버 애널리틱스를 사용할 수 있으며,
             이 과정에서 쿠키 등 자동 수집 장치가 사용될 수 있습니다.
           </p>
           <p>

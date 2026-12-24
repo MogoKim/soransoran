@@ -31,7 +31,7 @@ export type AgreementType = (typeof AGREEMENT_TYPE)[keyof typeof AGREEMENT_TYPE]
  */
 export const AGREEMENT_VERSION = {
   [AGREEMENT_TYPE.terms]: '2026-12-03',
-  [AGREEMENT_TYPE.privacy]: '2026-12-17',
+  [AGREEMENT_TYPE.privacy]: '2026-12-24',
   [AGREEMENT_TYPE.marketing]: '2026-08-28',
 } as const
 
