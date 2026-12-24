@@ -358,6 +358,11 @@ model Post {
   //    후보의 scheduledPublishAt(창업자 입력)과 이름을 분리한 이유는 §5-2-3.
   publishAt DateTime?
 
+  /// 자동(Persona) 글이 검색 자격을 얻은 때 — 글 + 공개 댓글의 글자(태그 · URL 뺀)가 500 이상이 된 첫 시각.
+  /// 🔴 한 번 차면 지우지 않는다(댓글이 지워져 내려가도 유지 — 색인됐다 빠지는 깜빡임을 만들지 않는다).
+  /// 🔴 personaId 가 null 인 글(실회원 · 운영자)은 읽지 않는 칸이다. 채우는 곳은 src/lib/search-eligible.ts 하나다.
+  searchEligibleAt DateTime? @db.Timestamptz(3)
+
   /// 본문 첫 사진의 주소. 목록 카드·공유 카드가 쓴다.
   ///
   /// 🔴 사진 목록이 아니다. 본문 안에 몇 장이 있든 대표 한 장만 담는다 —
@@ -408,7 +413,8 @@ model Post {
   @@index([personaId])
   // 운영 직접 작성 내역 화면 — 이 작성자가 쓴 글을 최신순으로
   @@index([operatorWriterId, createdAt])
-  // sitemap 등 색인 대상 조회 — SEARCH_INDEXABLE_WHERE 와 짝이다.
+  // sitemap 등 색인 대상 조회 — SEARCH_BASE_WHERE(기본 3축)와 짝이다. searchEligibleAt 은 색인을 따로 두지 않는다
+  // (이 색인과 접두가 겹치고 검색 자격 OR 두 분기에는 쓰이지 않는다 · 채움 후보 조회는 [personaId] 를 탄다).
   @@index([status, isMicroSeed, permanentNoindex])
   // takedown 역조회 — sheetCandidateId(@unique) 와 함께 §6-6 의 성립 조건이다.
   @@index([sourceUrl])
