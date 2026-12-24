@@ -459,8 +459,9 @@ check('🔴 3축 플래그를 이 lib 이 직접 다루지 않는다 — 노출 
 check('🔴 호출부가 post-visibility 정본 함수를 경유한다', (() => {
   const live = readFileSync('scripts/original-post-publish-live.mts', 'utf-8')
   const health = readFileSync('scripts/supply-health.mts', 'utf-8')
-  return /isSearchIndexable\(post\)/.test(live) && /isDiscoveryEligible\(post\)/.test(live)
-    && /isSearchIndexable\(post\)/.test(health) && /isDiscoveryEligible\(post\)/.test(health)
+  // 🔴 기본 자격(3축) — 새 자동 글은 발행 직후 글자 자격이 없다. 검색 자격(isSearchIndexable)을 넘기면 전부 🔴 로 센다(2026-12-23 🟣 A1)
+  return /isSearchBaseIndexable\(post\)/.test(live) && /isDiscoveryEligible\(post\)/.test(live)
+    && /isSearchBaseIndexable\(post\)/.test(health) && /isDiscoveryEligible\(post\)/.test(health)
 })())
 check('🔴 sourceUrl 이 Post 에 남음',
   verifyPublishedRow({ ...OK_ROW, post: { ...OK_POST, sourceUrl: 'x' } }).some((x) => x.includes('sourceUrl')))

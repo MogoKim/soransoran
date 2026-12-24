@@ -20,8 +20,11 @@ import { join, relative } from 'node:path'
 const ROOT = process.cwd()
 const GATE = 'src/lib/post-visibility.ts'
 
-/** 게이트 자신은 당연히 필드를 직접 다룬다 — 유일한 예외다. */
-const GATE_EXEMPT = new Set([GATE])
+/**
+ * 게이트 자신은 당연히 필드를 직접 다룬다.
+ * search-eligible.ts 는 검색 자격 칸(searchEligibleAt)을 **채우는** 유일한 자리다 — 읽는 판정은 게이트가 한다(2026-12-23).
+ */
+const GATE_EXEMPT = new Set([GATE, 'src/lib/search-eligible.ts'])
 
 /** 각 표면이 반드시 참조해야 하는 심볼. 없으면 게이트를 우회한 것이다. */
 const REQUIRED = [
@@ -31,10 +34,10 @@ const REQUIRED = [
     why: 'sitemap 은 색인 대상만 담는다 (§7-B) · 수정일은 글 쓴 때와 마지막 공개 댓글 때 · 목록 줄은 화면 robots 와 같은 판정',
   },
   {
-    // sitemap · RSS · IndexNow 가 같이 읽는 글 범위 — 판정은 게이트의 SEARCH_INDEXABLE_WHERE 그대로다
+    // sitemap · RSS · IndexNow 가 같이 읽는 글 범위 — 판정은 게이트의 SEARCH_INDEXABLE_WHERE(검색 자격) 그대로다
     file: 'src/lib/search-targets.ts',
     needs: ['SEARCH_INDEXABLE_WHERE'],
-    why: '검색에 내보내는 글은 색인 대상만이다 (§7-B) — 이 파일이 게이트를 우회하면 셋이 같이 샌다',
+    why: '검색에 내보내는 글은 검색 자격 글만이다 (§7-B · 자동 글은 글자 자격 뒤) — 이 파일이 게이트를 우회하면 셋이 같이 샌다',
   },
   {
     file: 'src/lib/rss.ts',
@@ -43,14 +46,19 @@ const REQUIRED = [
   },
   {
     file: 'src/lib/indexnow.ts',
-    needs: ['SEARCH_TARGET_POST_WHERE'],
-    why: 'IndexNow 는 sitemap 과 같은 글만 알린다 (§7-B)',
+    needs: ['SEARCH_TARGET_POST_WHERE', 'searchEligibleWithinWhere'],
+    why: 'IndexNow 는 sitemap 과 같은 글만 알린다 (§7-B) · 자동 글은 검색 자격이 생긴 때 한 번 알린다(창 OR 셋째 분기)',
   },
   {
     // 상세 두 라우트(옛 글 게시판 주소 · 새 글 /post)가 metadata 를 이 파일 하나에서 받는다
     file: 'src/lib/post-detail-route.ts',
-    needs: ['robotsMetaFor', 'isSearchIndexable'],
-    why: '상세는 접근 허용 + noindex 다. OG·canonical 도 색인 가부에 따른다 (§7-A)',
+    needs: ['robotsMetaFor', 'isSearchBaseIndexable'],
+    why: '상세는 접근 허용 + noindex 다. robots 는 검색 자격(robotsMetaFor), description·OG·canonical 은 기본 자격(3축 · Micro Seed 원문 유출 방지)에 따른다 (§7-A · 2026-12-23 🟣 A3)',
+  },
+  {
+    file: 'src/components/features/PostStructuredData.tsx',
+    needs: ['isSearchIndexable'],
+    why: 'JSON-LD 는 검색 자격 글에만 그린다 — noindex 쪽에 구조화 데이터를 싣지 않는다 (§7-B)',
   },
   {
     file: 'src/app/community/[boardSlug]/[postId]/page.tsx',
@@ -64,8 +72,8 @@ const REQUIRED = [
   },
   {
     file: 'src/lib/post-og-image.tsx',
-    needs: ['isSearchIndexable'],
-    why: '공유 카드는 검색 비노출 글의 제목을 그리지 않는다 — 그림으로 새는 원문은 noindex 로 못 막는다 (§7-A)',
+    needs: ['isSearchBaseIndexable'],
+    why: '공유 카드는 기본 자격(3축) 밖 글(Micro Seed 등)의 제목을 그리지 않는다 — 그림으로 새는 원문은 noindex 로 못 막는다 (§7-A) · 글자 자격 전 자동 글은 제목을 그린다',
   },
   {
     file: 'src/lib/queries/posts.ts',
@@ -89,8 +97,18 @@ const REQUIRED = [
   },
   {
     file: 'src/lib/queries/tags.ts',
-    needs: ['SEARCH_INDEXABLE_WHERE', 'COMMUNITY_VISIBLE_WHERE'],
-    why: '태그 페이지 색인 셈은 색인 대상 글만(§7-B) · 칩 집계는 목록에 보이는 글만 센다',
+    needs: ['SEARCH_BASE_WHERE', 'COMMUNITY_VISIBLE_WHERE'],
+    why: '태그 페이지 색인 셈은 기본 자격(3축) 글만(§7-B · 허브는 묶음이 내용이라 글자 자격은 세지 않는다) · 칩 집계는 목록에 보이는 글만 센다',
+  },
+  {
+    file: 'src/lib/search-eligible.ts',
+    needs: ['SEARCH_BASE_WHERE', 'postContentToText', 'SEARCH_ELIGIBLE_MIN_CHARS'],
+    why: '검색 자격 채우기는 기본 자격 글만 후보로 보고, 태그 뺀 글자(postContentToText)를 코드 상수 하한과 비교한다 — HTML 길이로 세면 사진 글이 글 없이 자격을 얻는다',
+  },
+  {
+    file: 'src/app/api/internal/search-eligible/route.ts',
+    needs: ['validCleanupAuthorization'],
+    why: '검색 자격 cron 은 CRON_SECRET Bearer(indexnow · post-exposure-cleanup 과 같은 인증)로만 돈다',
   },
   {
     file: 'src/app/neighbors/page.tsx',
@@ -238,6 +256,7 @@ const FORBIDDEN_DIRECT = [
   { token: 'isMicroSeed', hint: 'post-visibility 의 3축 함수 또는 WHERE 조각을 써라' },
   { token: 'permanentNoindex', hint: 'isSearchIndexable / SEARCH_INDEXABLE_WHERE 를 써라' },
   { token: 'indexPromotionBlocked', hint: 'write-path 차단은 게이트 함수를 경유한다 (C-4)' },
+  { token: 'searchEligibleAt', hint: '검색 자격은 isSearchIndexable / SEARCH_INDEXABLE_WHERE / searchEligibleWithinWhere 를 써라 · 채우기는 search-eligible.ts 하나' },
 ]
 
 /**
@@ -272,9 +291,11 @@ if (!existsSync(join(ROOT, GATE))) {
   for (const fn of [
     'isCommunityVisible',
     'isSearchIndexable',
+    'isSearchBaseIndexable',
     'isDiscoveryEligible',
     'COMMUNITY_VISIBLE_WHERE',
     'SEARCH_INDEXABLE_WHERE',
+    'SEARCH_BASE_WHERE',
     'DISCOVERY_ELIGIBLE_WHERE',
     'robotsMetaFor',
   ]) {

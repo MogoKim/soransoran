@@ -6,14 +6,14 @@ import {
   COMMUNITY_VISIBLE_WHERE,
   DISCOVERY_ELIGIBLE_WHERE,
   LIST_PREVIEW_SELECT,
-  POST_VISIBILITY_SELECT,
+  POST_SEARCH_SELECT,
   withListPreview,
 } from '@/lib/post-visibility'
 import { EXCLUDE_GREETING } from '@/lib/greeting-policy'
 import { BOARD_PAGE_SIZE, isPageOutOfRange, type BoardSort } from '@/lib/list-query'
 import { POST_LIST_ITEM_SELECT } from '@/lib/queries/post-list-item-select'
 import { composeHomePopularViews, loadHomePopularInputs } from '@/lib/home-popular-views'
-import type { BoardType } from '@prisma/client'
+import type { BoardType, PrismaClient } from '@prisma/client'
 
 const COMMUNITY_BOARD_TYPES = COMMUNITY_BOARDS.map((b) => b.type) as BoardType[]
 
@@ -232,9 +232,16 @@ export async function getGuestHomePopularViews(now: Date = new Date()) {
 }
 
 export async function getPostDetail(postId: string) {
-  const blockedIds = await getBlockedUserIds()
+  return loadPostDetail(prisma, postId, await getBlockedUserIds())
+}
 
-  const post = await prisma.post.findFirst({
+/**
+ * 글 상세 읽기 본체 — db · 보는 회원의 차단 목록을 인자로 받는다.
+ * 🔴 getPostDetail 이 세션에서 차단 목록을 읽어 이 함수를 부른다. 격리 DB 검사(search-eligible-db-check)는
+ *    세션 없이 이 함수를 그대로 불러 상세 metadata 가 실제 select 로 판정되는지 잰다.
+ */
+export async function loadPostDetail(db: PrismaClient, postId: string, blockedIds: string[]) {
+  const post = await db.post.findFirst({
     where: {
       id: postId,
       ...COMMUNITY_VISIBLE_WHERE,
@@ -249,13 +256,13 @@ export async function getPostDetail(postId: string) {
       viewCount: true,
       author: { select: { id: true, name: true, nickname: true, image: true } },
       ...POST_TAGS_SELECT,
-      // 상세 metadata 가 robotsMetaFor() 로 noindex 를 판정하는 데 쓴다.
-      ...POST_VISIBILITY_SELECT,
+      // 상세 metadata 가 본문 노출(isSearchBaseIndexable) · noindex(robotsMetaFor) · JSON-LD(isSearchIndexable) 를 판정하는 데 쓴다.
+      ...POST_SEARCH_SELECT,
     },
   })
   if (!post) return null
 
-  const { threads, anomalies } = await loadPostThreads(prisma, {
+  const { threads, anomalies } = await loadPostThreads(db, {
     postId,
     postAuthorId: post.author.id,
     blockedAuthorIds: blockedIds,

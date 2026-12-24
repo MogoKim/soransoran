@@ -46,7 +46,7 @@ import {
   parseIdArgs, filterByIds, missingIds, checkLimitAgainstIds, describeIdTargeting,
 } from '../src/lib/original-post-id-target'
 // 🔴 3축 판정은 정본 게이트 함수가 한다 (노출 게이트 C-2 · C-4)
-import { isSearchIndexable, isDiscoveryEligible } from '../src/lib/post-visibility'
+import { isSearchBaseIndexable, isDiscoveryEligible } from '../src/lib/post-visibility'
 
 const argv = process.argv.slice(2)
 const APPLY = argv.includes('--apply')
@@ -153,8 +153,8 @@ if (CHECK) {
       post: post === null ? null : {
         status: post.status, source: post.source, boardType: post.boardType,
         personaId: post.personaId,
-        // 🔴 3축 판정은 post-visibility 정본 함수가 한다
-        searchIndexable: isSearchIndexable(post), discoveryEligible: isDiscoveryEligible(post),
+        // 🔴 3축 판정은 post-visibility 정본 함수가 한다 — 이 레인이 기본 자격(3축)에 들어 있는가. 글자 자격은 cron 몫(search-eligible.ts)
+        searchIndexable: isSearchBaseIndexable(post), discoveryEligible: isDiscoveryEligible(post),
         sourceUrl: post.sourceUrl, sourceArticleId: post.sourceArticleId,
         sheetCandidateId: post.sheetCandidateId,
       },

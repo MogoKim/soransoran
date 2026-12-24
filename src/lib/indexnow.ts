@@ -5,6 +5,9 @@
  *    기준은 공개 시각(`publishAt ?? createdAt` — 공개 시각을 읽는 다른 자리와 같은 식) 하나다.
  *    `postLastModified`(마지막 댓글 때) · 글 수정 시각 칸(조회 · 공감에도 움직인다)을 쓰면 Persona 댓글이 달릴 때마다
  *    같은 주소를 하루 여러 번 다시 보낸다 — 검색엔진에는 스팸 신호다(SEO 정책 원칙 7 · §5 재제출 남발 금지).
+ * 🔴 자동(Persona) 글은 공개 순간 아직 검색 자격이 없다(글자 자격 · post-visibility). 그 글은 **자격이 생긴 때**
+ *    (searchEligibleAt · 1시간 cron 이 채운다)가 검색에 처음 알리는 때다 — 창 OR 의 세 번째 분기. 채움은 글당 한 번이라
+ *    글당 1회 알림이 그대로다(재제출 남발 아님 · 2026-12-23 🟣 A4).
  * 🔴 창은 최근 12분(cron 10분 + 여유 2분) · 상태를 저장하지 않는다 — 같은 주소는 많아야 두 번 나간다.
  * 🔴 글 범위는 search-targets.ts 의 SEARCH_TARGET_POST_WHERE 하나다 — sitemap · RSS 와 같다.
  * 🔴 키(env INDEXNOW_KEY)가 없거나 색인 스위치(SORAN_ALLOW_INDEXING)가 꺼져 있으면 요청 0 · 로그 한 줄.
@@ -15,6 +18,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { SITE } from '@/lib/brand'
 import { validCleanupAuthorization } from '@/lib/post-exposure-cleanup'
+import { searchEligibleWithinWhere } from '@/lib/post-visibility'
 import { SEARCH_TARGET_POST_WHERE, isIndexingAllowed, searchTargetPostUrl, type EnvLike } from '@/lib/search-targets'
 
 type Db = Pick<PrismaClient, 'post'>
@@ -47,11 +51,17 @@ export function indexNowWindowStart(now: Date): Date {
   return new Date(now.getTime() - INDEXNOW_WINDOW_MS)
 }
 
-/** 창 안에 새로 공개된 색인 대상 글. 미래 공개 시각(예약)은 now 를 넘으므로 빠진다 */
+/**
+ * 창 안에 새로 공개됐거나 새로 검색 자격을 얻은 색인 대상 글. 미래 공개 시각(예약)은 now 를 넘으므로 빠진다.
+ * 🔴 자동 글은 자격이 생긴 때가 검색에 처음 알리는 때다 · 글당 1회(채움은 한 번).
+ */
 export function newlyPublishedWhere(now: Date) {
   const range = { gte: indexNowWindowStart(now), lte: now }
   return {
-    AND: [SEARCH_TARGET_POST_WHERE, { OR: [{ publishAt: range }, { publishAt: null, createdAt: range }] }],
+    AND: [
+      SEARCH_TARGET_POST_WHERE,
+      { OR: [{ publishAt: range }, { publishAt: null, createdAt: range }, searchEligibleWithinWhere(range)] },
+    ],
   }
 }
 

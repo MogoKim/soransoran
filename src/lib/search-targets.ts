@@ -1,7 +1,7 @@
 /**
  * 검색에 내보내는 글 — sitemap · RSS(`/rss.xml`) · IndexNow 셋이 이 파일 하나를 읽는다.
  *
- * 🔴 판정을 여기서 새로 만들지 않는다. 색인 대상 판정은 post-visibility 의 SEARCH_INDEXABLE_WHERE 하나이고(C-2),
+ * 🔴 판정을 여기서 새로 만들지 않는다. 색인 대상 판정은 post-visibility 의 SEARCH_INDEXABLE_WHERE(검색 자격 · 자동 글은 글자 자격까지) 하나이고(C-2),
  *    여기서는 "커뮤니티 게시판의 글" 이라는 sitemap 의 범위를 더할 뿐이다. 셋이 따로 조건을 적으면
  *    한 곳만 Micro Seed · 영구 noindex 를 빼먹어 noindex 글이 검색에 알려진다.
  * 🔴 주소도 하나다 — 화면 · canonical 과 같은 postHref 를 SITE.url 에 붙인다.

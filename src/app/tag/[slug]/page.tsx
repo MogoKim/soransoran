@@ -25,7 +25,7 @@ function tagTitle(tag: { slug: string; label: string }): string {
  *
  * 🔴 글 목록은 게시판 목록과 같은 쿼리 · 화면이다(getPostsByBoard · BoardListScreen) —
  *    차단 필터 · 가입 인사 제외 · 쪽 나눔이 한 규칙이다.
- * 🔴 색인: 색인 대상 글이 TAG_PAGE_INDEX_MIN_POSTS 미만이면 모든 쪽 noindex(얇은 쪽을 검색에 내지 않는다).
+ * 🔴 색인: 기본 자격 글(3축 · 글자 자격은 세지 않는다)이 TAG_PAGE_INDEX_MIN_POSTS 미만이면 모든 쪽 noindex(얇은 쪽을 검색에 내지 않는다).
  *    그 이상이면 1쪽(최신순)만 index · 2쪽부터 noindex, follow(list-index.ts).
  *    표에 없거나 꺼 둔 태그는 404. 스위치 꺼짐이면 모든 태그 페이지가 404.
  * 🔴 제목 · 설명 · 대표 매거진은 허브 상수 hubs.ts 하나에서 온다 — 허브가 아닌 태그는 제목만 그린다.

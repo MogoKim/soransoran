@@ -80,8 +80,10 @@ npm run member-response:db-check
 npm run notifications:db-check
 # 알림 2단계(웹 푸시) — 5분 cron 거꾸로 돌기 · 두 번 안 보냄 · 차단/삭제 제외 · 410/3회 실패 삭제 · 소유자 교체 + 자기 변이 6(2026-12-19)
 npm run push:db-check
-# sitemap — 수정일(글 · 마지막 공개 댓글) · 목록 1쪽 줄 · 5,000 편마다 파일 나눔(2026-12-03)
+# sitemap — 수정일(글 · 마지막 공개 댓글) · 목록 1쪽 줄 · 5,000 편마다 파일 나눔(2026-12-03) · 자동 글 줄은 검색 자격 뒤에만(2026-12-23)
 npm run sitemap:db-check
+# 검색 자격(검색 절벽 B-중) — 글+공개 댓글 ≥500자 경계 · 실회원 항상 · 안 뺌 · 겹친 틱 · batch 끝까지 · 허브 셈 무관 · 상세 노출/색인 분리 + 자기 변이 8(2026-12-23)
+npm run search-eligible:db-check
 npm run persona:comment-loop-db-check
 npm run persona:followup-db-check
 npm run persona:autogen-db-check

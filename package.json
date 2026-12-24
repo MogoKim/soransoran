@@ -347,6 +347,7 @@
     "notifications:db-check": "tsx --tsconfig tsconfig.ops.json scripts/notifications-db-check.mts",
     "push:db-check": "tsx --tsconfig tsconfig.ops.json scripts/push-notify-db-check.mts && tsx --tsconfig tsconfig.ops.json scripts/push-notify-db-check.mts --mutation",
     "sitemap:db-check": "tsx --tsconfig tsconfig.ops.json scripts/sitemap-db-check.mts",
+    "search-eligible:db-check": "tsx --tsconfig tsconfig.ops.json scripts/search-eligible-db-check.mts && tsx --tsconfig tsconfig.ops.json scripts/search-eligible-db-check.mts --mutation",
     "check:hub-siblings": "tsx --tsconfig tsconfig.ops.json scripts/hub-siblings-check.mts",
     "check:hub-siblings-mutation": "tsx --tsconfig tsconfig.ops.json scripts/hub-siblings-mutation.mts",
     "check:post-structured-data": "tsx --tsconfig tsconfig.ops.json scripts/post-structured-data-check.mts",

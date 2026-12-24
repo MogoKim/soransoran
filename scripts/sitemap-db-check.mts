@@ -4,7 +4,8 @@
  *
  *   · 조회수만 오른 글의 lastmod 는 그대로(updatedAt 이 움직여도) · 공개 댓글이 달리면 그 때로 · 지운 댓글은 아니다
  *   · 글 주소는 postHref(옛 글 = 게시판 주소 · 새 글 = /post) · 색인 대상이 아닌 글은 없다
- *   · 목록 줄: 전체글 · 글 쓰는 게시판 · 색인 대상 글 8편 이상 태그(lastmod = 그 태그의 가장 새 색인 대상 글) — 옛 게시판 목록 · 7편 태그는 없다
+ *   · 목록 줄: 전체글 · 글 쓰는 게시판 · 기본 자격 글 8편 이상 태그(lastmod = 그 태그의 가장 새 기본 자격 글) — 옛 게시판 목록 · 7편 태그는 없다
+ *   · 자동(Persona) 글 줄은 검색 자격(searchEligibleAt) 뒤에만 · 허브 8편 셈은 자격과 무관(2026-12-23 검색 절벽 B-중 · 🟣 C4)
  *   · 5,000 편 = 파일 하나 → `/sitemap.xml`(renderSitemapRoot) 이 urlset 직접 · 5,001 편 = 파일 둘 → 목차(파일 둘)
  *     (라우트의 `/sitemap/0.xml` 301 은 정적 검사 check:seo-s4 가 잰다)
  *
@@ -132,6 +133,26 @@ async function main(): Promise<void> {
     }).trim().split('\n').at(-1) ?? '[]',
   ) as string[]
   expect('스위치 꺼짐 — 목록 줄 0(옛 게시판 목록도 없다)', offLists, [])
+
+  console.log('\n③-b 자동(Persona) 글 — 글 줄은 검색 자격 뒤에만 · 허브 8편 셈은 자격과 무관')
+  const pu = await prisma.user.create({ data: { nickname: '자동' }, select: { id: true } })
+  const pz = await prisma.persona.create({ data: { code: 'PS01', userId: pu.id, status: 'active' }, select: { id: true } })
+  const tagP = await prisma.tag.create({ data: { slug: 'persona-eight', label: '자동여덟' }, select: { id: true } })
+  const personaPosts: string[] = []
+  for (let i = 0; i < 8; i += 1) {
+    const p = await prisma.post
+      .create({ data: { title: '자동 글', content: '본문', authorId: pu.id, personaId: pz.id, source: 'SYSTEM', createdAt: at, boardType: 'FORTIES' }, select: { id: true } })
+      .then((r) => r.id)
+    await prisma.postTag.create({ data: { postId: p, tagId: tagP.id, source: 'AUTO' } })
+    personaPosts.push(p)
+  }
+  const thin = personaPosts[0]
+  const lineOf = async (id: string) => (await entriesOf()).filter((e) => e.url.endsWith(`/${id}`)).length
+  expect('🔴 검색 자격 전(searchEligibleAt null) 자동 글 줄 0', await lineOf(thin), 0)
+  await prisma.post.update({ where: { id: thin }, data: { searchEligibleAt: now } })
+  expect('검색 자격을 얻으면 글 줄 1', await lineOf(thin), 1)
+  const tagLines = (await entriesOf()).map((e) => e.url.replace(SITE.url, '')).filter((x) => x === '/tag/persona-eight')
+  expect('허브 8편 셈은 자격과 무관 — 자격 1 · 비자격 7 이어도 태그 줄 1', tagLines, ['/tag/persona-eight'])
 
   console.log('\n④ 파일 나눔 — 5,000 편 = 하나(/sitemap.xml 이 urlset) · 5,001 편 = 둘(목차)')
   await wipe()
