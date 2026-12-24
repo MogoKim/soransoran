@@ -39,7 +39,7 @@ import { detailRequestsSince, pickCandidateOf, READ_SEAT_STAGE } from '../src/li
 import { profileOf } from '../src/lib/scale-profile'
 import { buildSourceEvidence } from '../src/lib/source-slot-release'
 import {
-  EMPTY_HUMAN_DECISIONS, EMPTY_SOURCE_KEYS, preGenerationRelease, selectWorkset, sourceIdentityOf, type JitSelectStep, type WorksetRow,
+  EMPTY_HUMAN_DECISIONS, EMPTY_SOURCE_KEYS, preGenerationRelease, selectWorkset, sourceIdentityOf, type JitSelectStep, type PriorOutcome, type WorksetRow,
 } from '../src/lib/supply-workset'
 import { mergeJudgeRows, PROVEN_LANES, SEED_AXIS, type JudgeInput } from '../src/lib/micro-seed-auto-judge'
 import { currentQualityContract } from '../src/lib/quality-contract'
@@ -446,11 +446,11 @@ console.log('\n⑨ 🔴 공급 예약 바닥 — 덮기 자리에서만 ⌈min(c
       evidence: fakeSourceEvidence(BASE_AT, { site, id, postedAt: posted, capturedAt: new Date(Math.min(posted.getTime() + 0.2 * H, BASE_AT.getTime() - 0.9 * H)) }),
     }
   }
-  const run = (rows: readonly WorksetRow[], slots: readonly Date[], cap: number) => {
+  const run = (rows: readonly WorksetRow[], slots: readonly Date[], cap: number, attempted: ReadonlyMap<string, PriorOutcome> = new Map()) => {
     const steps = new Map<string, JitSelectStep>()
     const plan = selectWorkset({
       rows, humanDecided: EMPTY_HUMAN_DECISIONS, queuePending: new Set(), queuedSources: EMPTY_SOURCE_KEYS,
-      carriedOver: EMPTY_SOURCE_KEYS, concluded: new Set(), attempted: new Map(),
+      carriedOver: EMPTY_SOURCE_KEYS, concluded: new Set(), attempted,
       releaseOf: (r) => preGenerationRelease(r, slots.find((d) => preGenerationRelease(r, d, BASE_AT).verdict === 'eligible') ?? slots[0]!, BASE_AT),
       jit: { slots, now: BASE_AT, cap, qualityContract: QUALITY, retryMode: 'normal' },
       limit: Math.max(1, cap), runId: '20261224-120000', takenAt: BASE_AT,
@@ -487,6 +487,15 @@ console.log('\n⑨ 🔴 공급 예약 바닥 — 덮기 자리에서만 ⌈min(c
   // ④ 화제만 있고 자리 많음 — 바닥은 바닥일 뿐 · 나머지 화제도 정본 순서로 든다
   const d = run(hots, s4, 4)
   check('화제 후보만 있으면 바닥과 무관하게 정본 순서로 다 든다', d.picked.join() === 'h1,h2,h3', d.picked.join())
+  // ⑤ 재선정(유료 생성을 산 원천)은 화제 표식이 있어도 바닥에 안 든다 — 바닥은 신규 안의 화제만이다
+  //    신규 f1 f2 · 재선정 r1(가장 최신 · hot) · 자리 2 · CAP 3 → 재선정 몫 1 · 덮기 2 는 신규 둘 · r1 은 extra
+  const r1 = ws('r1', 1.0, true)
+  const r1Key = sourceIdentityOf(r1.sourceSite, r1.sourceArticleId)!
+  idByKey.set(r1Key, 'r1')
+  const prior: PriorOutcome = { sourceKey: r1Key, sourceArticleId: 'r1', atMs: BASE_AT.getTime() - 2 * H, stage: 'draft', state: 'retryable', retryClass: 'transient' }
+  const e = run([fresh[0]!, fresh[1]!, r1], s2, 3, new Map([[r1Key, prior]]))
+  check('🔴 재선정 글은 화제 표식이 있어도 덮기 바닥에 안 든다 — 덮기는 신규 f1 · f2 · r1 은 재선정 몫(extra)으로만',
+    e.cover === 'f1,f2' && e.picked.includes('r1'), JSON.stringify({ c: e.cover, p: e.picked }))
 }
 
 console.log(`\n${fail === 0 ? '✅' : '🔴'} ${pass} 통과 · ${fail} 실패`)
