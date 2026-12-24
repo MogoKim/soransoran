@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2026-12-24",
+  "slug": "retake-exam-or-move-on",
+  "branch": "magazine/2026-12-24-retake-exam-or-move-on",
+  "hubs": [
+    "teen-mom"
+  ],
+  "postIds": [
+    "cmxor8f7n0001xmr52wfs6pds"
+  ],
+  "questions": [
+    "재수 하는게 나을지 그냥 졸업 시킬지 저희집 상황이라면 어쩌시겠어요"
+  ],
+  "commentIds": [
+    "cmxorjgpw0002xmsrrouf0wfh",
+    "cmxos3sny000lxmqbfs47fkzm",
+    "cmxosq7q2000jxmznvjudbqfk"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 670,
+    "outputTokens": 1231,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}
