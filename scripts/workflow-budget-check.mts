@@ -347,6 +347,8 @@ const EXPECTED_D100_DB_COMMANDS = [
   'push:db-check',
   // 2026-12-03 검색 · GEO(#937) — sitemap 수정일 · 목록 1쪽 줄 · 파일 나눔을 같은 격리 DB 한 번에서 잰다(새 job·step 없음)
   'sitemap:db-check',
+  // 2026-12-23 검색 절벽 B-중 — 자동 글 검색 자격 채우기 · 판정 표면을 같은 격리 DB 한 번에서 잰다(자기 변이 포함 · 새 job·step 없음)
+  'search-eligible:db-check',
   'persona:comment-loop-db-check',
   'persona:followup-db-check',
   'persona:autogen-db-check',

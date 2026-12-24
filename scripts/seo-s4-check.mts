@@ -7,6 +7,7 @@
  *   3. llms.txt 금지 표현 0 · sitemap · RSS · 매거진 주소
  *   4. IndexNow — 키 없음 · 색인 꺼짐 · 0개 → 요청 0 / CRON_SECRET 없음 · 틀림 → 401
  *      새 글 1회 알림: 12분 창 경계 · 오래된 글에 새 댓글 0 · 수정 시각만 바뀐 글 0 · 예약(미래) 0
+ *      자동(Persona) 글: 검색 자격 전 RSS · IndexNow 0 · 자격이 생긴 때가 창 안이면 1회(2026-12-23 🟣 A2 · A4)
  *   5. 배선 — vercel.json cron · 레이아웃 alternate · 라우트가 lib 를 부른다
  *      sitemap: `/sitemap.xml` = renderSitemapRoot(파일 1개면 urlset) · 파일 1개일 때 `/sitemap/0.xml` 301 → `/sitemap.xml`(SITE.url) ·
  *      robots 가 파일 수를 읽는다(2개 이상이면 파일마다 Sitemap 줄) — 2026-12-18 · 반례: 301 분기를 지우면 FAIL
@@ -51,12 +52,16 @@ type Row = {
   permanentNoindex: boolean
   createdAt: Date
   publishAt: Date | null
+  /** 자동 글이면 Persona id · 실회원 글은 null */
+  personaId: string | null
+  /** 자동 글이 검색 자격(글+공개 댓글 ≥500자)을 얻은 때 */
+  searchEligibleAt: Date | null
   /** 가짜 DB 에만 있는 칸 — where 가 이 칸을 보면 evaluator 가 던진다 */
   updatedAt: Date
   lastCommentAt: Date | null
 }
 type Where = Record<string, unknown>
-const KNOWN = new Set(['status', 'isMicroSeed', 'permanentNoindex', 'boardType', 'createdAt', 'publishAt', 'id'])
+const KNOWN = new Set(['status', 'isMicroSeed', 'permanentNoindex', 'boardType', 'createdAt', 'publishAt', 'id', 'personaId', 'searchEligibleAt'])
 function matches(row: Row, where: Where): boolean {
   for (const [k, cond] of Object.entries(where)) {
     if (k === 'AND') {
@@ -74,7 +79,12 @@ function matches(row: Row, where: Where): boolean {
     } else if (cond instanceof Date || typeof cond !== 'object') {
       if (cond instanceof Date ? !(v instanceof Date && v.getTime() === cond.getTime()) : v !== cond) return false
     } else {
-      const c = cond as { in?: unknown[]; gte?: Date; lte?: Date }
+      const c = cond as { in?: unknown[]; gte?: Date; lte?: Date; not?: unknown }
+      // 이 가짜 DB 가 아는 연산자는 in · gte · lte · not(null) 뿐이다 — 모르는 연산자도 던진다
+      const unknownOp = Object.keys(c).find((op) => !['in', 'gte', 'lte', 'not'].includes(op))
+      if (unknownOp) throw new Error(`가짜 DB 가 모르는 연산자: ${k}.${unknownOp}`)
+      if ('not' in c && c.not !== null) throw new Error(`가짜 DB 는 not: null 만 안다: ${k}`)
+      if ('not' in c && v === null) return false
       if (c.in && !c.in.includes(v)) return false
       if (c.gte && !(v instanceof Date && v >= c.gte)) return false
       if (c.lte && !(v instanceof Date && v <= c.lte)) return false
@@ -113,6 +123,8 @@ const row = (over: Partial<Row>): Row => ({
   permanentNoindex: false,
   createdAt: ago(60 * MIN),
   publishAt: null,
+  personaId: null,
+  searchEligibleAt: null,
   updatedAt: ago(60 * MIN),
   lastCommentAt: null,
   ...over,
@@ -173,6 +185,14 @@ console.log('\n2. RSS — 요약만 · 색인 꺼짐 = 빈 채널')
   const items = await loadRssItems(on.db, { SORAN_ALLOW_INDEXING: 'true' })
   check(`최신 ${RSS_ITEM_LIMIT}편 · 색인 대상 밖 0`, items.length === RSS_ITEM_LIMIT && on.calls[0]?.take === RSS_ITEM_LIMIT, String(items.length))
   check('select 에 본문 외 개인 칸 0', JSON.stringify(Object.keys(on.calls[0]?.select ?? {}).sort()) === JSON.stringify(['boardType', 'content', 'createdAt', 'id', 'publishAt', 'title']))
+  // 자동(Persona) 글 — 검색 자격(searchEligibleAt) 전에는 RSS 0 · 뒤에는 1(2026-12-23 🟣 A2)
+  const thin = row({ personaId: 'persona-a', createdAt: NOW })
+  const thick = row({ personaId: 'persona-b', createdAt: NOW, searchEligibleAt: ago(5 * MIN) })
+  const member = row({ createdAt: NOW })
+  const pick = async (rs: Row[]) => new Set((await loadRssItems(fakeDb(rs).db, { SORAN_ALLOW_INDEXING: 'true' })).map((i) => i.link.split('/').at(-1)))
+  const persona = await pick([thin, thick, member])
+  check('🔴 반례: 자격 전 자동 글은 RSS 0편', !persona.has(thin.id))
+  check('자격을 얻은 자동 글은 RSS 1편 · 실회원 글은 칸 없이도 1편', persona.has(thick.id) && persona.has(member.id) && persona.size === 2, [...persona].join(','))
   const off = fakeDb(rows)
   const none = await loadRssItems(off.db, {})
   check('색인 스위치 꺼짐 → 0편 · DB 0', none.length === 0 && off.calls.length === 0)
@@ -257,6 +277,17 @@ console.log('\n4. IndexNow')
     check('대상 정확히 3개', urls.size === 3, String(urls.size))
     const w = JSON.stringify(newlyPublishedWhere(NOW))
     check('where 에 댓글 · 수정 시각 조건 0', !/comments|updatedAt|lastComment/.test(w))
+  }
+  {
+    // 자동(Persona) 글 — 자격이 생긴 때(searchEligibleAt)가 검색에 처음 알리는 때다(2026-12-23 🟣 A4)
+    const filledIn = row({ createdAt: ago(3 * 24 * 60 * MIN), personaId: 'persona-a', searchEligibleAt: ago(5 * MIN) })
+    const filledOut = row({ createdAt: ago(3 * 24 * 60 * MIN), personaId: 'persona-b', searchEligibleAt: ago(12 * MIN + 1) })
+    const thinNew = row({ createdAt: ago(1 * MIN), personaId: 'persona-c' })
+    const { fetches } = await run({ rows: [filledIn, filledOut, thinNew] })
+    const urls = new Set<string>(fetches[0] ? (JSON.parse(String(fetches[0].init.body)) as { urlList: string[] }).urlList : [])
+    const has = (r: Row) => [...urls].some((u) => u.endsWith(`/${r.id}`))
+    check('자동 글 — 자격이 생긴 때가 창 안이면 대상(공개는 사흘 전이어도) · URL 1', has(filledIn) && urls.size === 1, String(urls.size))
+    check('🔴 반례: 자격이 생긴 때가 창 밖이면 대상 아님 · 자격 전 새 자동 글도 대상 아님', !has(filledOut) && !has(thinNew))
   }
   {
     const { r, fetches, dbCalls } = await run({})
