@@ -170,7 +170,7 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
       && /const listedAtMs = Date\.parse\(listedAtIso\)/.test(COLLECTOR)
       && /const pool = eligible\.filter\(\(r\) => orderAt\.has\(r\.sourceArticleId\)\)/.test(COLLECTOR))
   check('🔴 수집기가 순서 점을 planAutoFetch 에 넘기고 몫만 준다',
-    /postedOrderAt: new Date\(orderAt\.get\(r\.sourceArticleId\)!\)\.toISOString\(\)/.test(COLLECTOR) && /\{ max: q\.quota \}/.test(COLLECTOR)
+    /postedOrderAt: new Date\(orderAt\.get\(r\.sourceArticleId\)!\)\.toISOString\(\)/.test(COLLECTOR) && /\{ max: q\.quota(, hot)? \}/.test(COLLECTOR)
       && !/postedFrom|earlyCandidateOf|candidateWindowOf|isNewSince|postedAfterOf/.test(COLLECTOR))
 }
 

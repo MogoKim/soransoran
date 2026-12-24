@@ -35,6 +35,8 @@
  */
 import { createHash } from 'node:crypto'
 
+import { pickLaneField, type PickLane } from './pick-lane'
+
 // ─────────────────────────────────────────────────────────
 // 🔴 상수 — 새 숫자를 만들지 않는다
 // ─────────────────────────────────────────────────────────
@@ -215,6 +217,11 @@ export type SourceEvidenceRecord = {
   participationDriver: string | null
   /** 🔴 초안 시각 — **신선도에 쓰지 않는다.** 감사용으로만 남긴다 */
   draftedAt: string | null
+  /**
+   * 🔴 **고른 자리 표식**(2026-12-24 · HOT-LANE PR-B · 홉 ⑧ · `pick-lane.ts`) — 'hot' | 'fresh'. 화제 레인 on 인 회차에서 온 글만 있다.
+   *    판 올림 없음 — 칸이 없는 기록(옛 · 그림자)은 모른다(null 과 같다). 발행 판정(`judgeSlotRelease`)은 이 칸을 읽지 않는다.
+   */
+  pickLane?: PickLane | null
 }
 
 /** 🔴 시각 문자열이 **시간대까지 적힌 ISO** 인가 — `new Date('2026')` 같은 관대한 해석을 받지 않는다 */
@@ -262,6 +269,8 @@ export function buildSourceEvidence(input: {
   sourceStats?: SourceStatsSnapshot | null
   participationDriver?: unknown
   draftedAt?: unknown
+  /** 🔴 고른 자리 표식 — 아는 값('hot' | 'fresh')이면 칸을 싣고, 모르면 칸을 만들지 않는다(`postedWindow` 와 같은 길) */
+  pickLane?: unknown
 }): SourceEvidenceRecord {
   const site = strOrNull(input.sourceSite)
   const id = strOrNull(input.sourceArticleId)
@@ -292,6 +301,7 @@ export function buildSourceEvidence(input: {
     },
     participationDriver: strOrNull(input.participationDriver),
     draftedAt: normalizeEvidenceTime(input.draftedAt),
+    ...pickLaneField(input.pickLane),
   }
 }
 
@@ -534,6 +544,8 @@ export function parseEvidence(rec: unknown): EvidenceRead {
   }
   if (!(r.sourceKey === null || (typeof r.sourceKey === 'string' && r.sourceKey.trim() !== ''))) return bad('sourceKey:type')
   if (!isStrOrNull(r.participationDriver)) return bad('participationDriver:type')
+  // 🔴 고른 자리 표식 — 칸이 없으면 모른다(옛 기록). 있으면 글자 또는 null(값 해석은 `pickLaneOf` · 모르는 글자는 모른다)
+  if (r.pickLane !== undefined && !isStrOrNull(r.pickLane)) return bad('pickLane:type')
 
   // ── 반응 ──
   if (r.response !== null) {
