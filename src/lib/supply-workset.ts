@@ -17,7 +17,6 @@ import {
 } from './content-core/pipeline'
 /** 🔴 원래 원천 복원(`originalSourceOf`)은 synthetic 사이트 접두의 주인인 적재 모듈에 있다 — 옮겼을 뿐 두 벌이 아니다 */
 import { originalSourceOf } from './micro-seed-supply-autofill'
-import { HOT_LANE_SHARE } from './pick-lane'
 export { originalSourceOf }
 import { SUPPLY_WORKSET_PER_RUN } from './supply-schedule-contract'
 /** 🔴 원천 identity 정본 — (sourceSite, sourceArticleId). 여기서 다시 내보낸다(옮겼을 뿐 두 벌이 아니다) */
@@ -223,10 +222,7 @@ export type WorksetRow = {
   /** 원문이 올라온 시각 · 목록에서 본 시각 (없으면 빈 문자열) */
   sourcePostedAt: string
   sourceListedAt: string
-  /**
-   * 🔴 정본 게이트에 그대로 넘길 판정 입력. 고른 자리 표식(`input.pickLane` · 홉 ⑤)도 여기 실려 온다 —
-   *    공급 덮기 예약(`selectJitWorkset`)만 읽는다. 따로 칸을 두지 않는다(두 벌이면 한쪽이 낡는다)
-   */
+  /** 🔴 정본 게이트에 그대로 넘길 판정 입력 */
   input: JudgeInput
   /**
    * 🔴 **원천 증거 기록**(source-evidence-v1) — 러너가 상세 파일 · 목록 관측으로 만든다. 없으면 null(모름 → 고르지 않는다).
@@ -1509,23 +1505,13 @@ function selectJitWorkset(input: SelectWorksetInput, jit: JitSelectionInput): Wo
     byRank.filter((c) => laneOf(c) === 'retry').map((c) => c.valid), n, retrySlots,
   )
   const coverTarget = Math.min(cap, maxFillable)
-  /**
-   * 🔴 **화제 자리 예약 — 바닥**(2026-12-24 · HOT-LANE PR-B · 🟣 P-2). 천장은 수집 H(바퀴 몫 ⌈R × h⌉)이고, 공급 예약은 그 글이
-   *    CAP 에서 안 잘리게 하는 바닥이다. **덮기 자리에서만** ⌈min(cap, n) × h⌉ 편까지 `pickLane === 'hot'` 신규 후보를 정본 순서 그대로
-   *    먼저 세운다 — 부족 슬롯 n 이 적은 회차에 화제가 덮기를 다 먹지 않게 n 으로 묶는다. 화제 후보가 모자라면 정본 순서가 채운다(빈 자리 0).
-   *    extra · 고른 목록 순서는 정본 순서 그대로다. 화제도 신규(fresh) 안의 글이라 재선정 몫(`retrySlotsFor`)은 그대로다.
-   */
-  const hotFloor = Math.ceil(Math.min(cap, n) * HOT_LANE_SHARE)
-  const hotFirst = byRank.filter((c) => laneOf(c) === 'fresh' && c.r.input.pickLane === 'hot').slice(0, hotFloor)
-  const hotSet = new Set(hotFirst)
-  const coverOrder = [...hotFirst, ...byRank.filter((c) => !hotSet.has(c))]
 
-  // ④ 신규가 먼저 슬롯을 덮고(화제 바닥이 그 맨 앞), 재선정은 몫 안에서만 덮는다. 짝에 못 든 후보도 상한까지 extra 로 쓴다(같은 몫 규칙)
+  // ④ 신규가 먼저 슬롯을 덮고, 재선정은 몫 안에서만 덮는다. 짝에 못 든 후보도 상한까지 extra 로 쓴다(같은 몫 규칙)
   const m = slotMatcher(valid, n)
   const cover: Cand[] = []
   const reserved = new Set<Cand>()
   const retryRoom = (): boolean => reserved.size < retrySlots
-  for (const c of coverOrder) {
+  for (const c of byRank) {
     if (cover.length >= coverTarget) break
     if (laneOf(c) === 'retry' && !retryRoom()) continue
     if (m.tryAdd(idx.get(c)!)) {

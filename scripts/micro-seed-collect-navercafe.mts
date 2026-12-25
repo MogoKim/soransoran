@@ -27,10 +27,8 @@
  *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 이 바퀴 공개 자리 × k 가운데 이 카페 몫 · 고를 수 있는 글 · 하루 상한).
  * 🔴 **고르는 한 줄(2026-12-12 A)**: 목록은 로그인 없는 창(`navercafe-list:<cafe>` 장부 · 50줄 쪽 · 후보 창이 덮일 때까지) →
  *    회원 확인 → 댓글 ≥1 · 쓴 지 N 안인 글을 게시 최신순으로 골라 그 순서로 본문을 연다(계정 창 · `pickCandidateOf`).
- *    목록 단계는 `lib/navercafe-list-lane.mts`. 화제 레인(`SORAN_HOT_LANE` · 기본 shadow · `lib/hot-lane-pick.ts`):
- *    · shadow — 고른 **뒤** 「화제 자리라면 골랐을 글」 을 `hot-lane-shadow-<KST 날짜>.jsonl` 에 한 줄 남긴다(고른 글 · 요청 수 · 회차 기록 그대로)
- *    · on — 바퀴가 넘긴 남은 화제 몫(`SORAN_COLLECT_HOT_LEFT`) 안에서 댓글 많은 글을 이 카페 몫 **안의** 앞자리로 먼저 연다(요청 수 그대로).
- *      연 글에는 `pickLane`('hot' | 'fresh')을 얇은 행에 싣고, 화제로 연 수를 회차 기록 `hotDetailRequests` 에 남긴다. 그림자 줄도 같이 남긴다.
+ *    목록 단계는 `lib/navercafe-list-lane.mts`. 고른 **뒤** 화제 레인 그림자(`SORAN_HOT_LANE` · 기본 shadow · `lib/hot-lane-pick.ts`)가
+ *    「화제 자리라면 골랐을 글」 을 `hot-lane-shadow-<KST 날짜>.jsonl` 에 한 줄 남긴다 — 고른 글 · 요청 수 · 회차 기록은 그대로다.
  *    바퀴 시각은 `cycle-schedule.ts` 가 정하고, 원천을 차례로 부르는 것은 `micro-seed-navercafe-run.mts` 다.
  *
  * ⚠️ **브라우저는 `--live` 일 때만 뜬다.**
@@ -111,8 +109,7 @@ import {
   type CapturedComment, type VoiceEvidenceRow,
 } from './lib/voice-evidence-capture.mjs'
 import { planAutoFetch, AUTO_SKIP_LIST_FLAGS } from './lib/micro-seed-supply.mjs'
-import { hotLaneModeOf, hotLanePlan, hotLaneQuota, hotLaneShadowFileName, hotLaneShadowLine, hotLeftOf } from './lib/hot-lane-pick'
-import type { PickLane } from '../src/lib/pick-lane'
+import { hotLaneModeOf, hotLaneShadowFileName, hotLaneShadowLine } from './lib/hot-lane-pick'
 import { articleIdHashOf } from '../src/lib/source-slot-release'
 import { loadEnvLocal, kstString } from './lib/micro-seed-time.mjs'
 import {
@@ -565,8 +562,6 @@ async function main() {
   console.log(`  🔴 실제 수집 · run ${RUN_ID}`)
   console.log(`     목록 ${OUT_LIST}\n`)
   const collected: CollectedCandidate[] = []
-  /** 🔴 연 글의 고른 자리 표식(화제 레인 on 일 때만 채운다 · `src/lib/pick-lane.ts`) — 얇은 행에 그대로 싣는다 */
-  const pickLaneById = new Map<string, PickLane>()
   /** 🔴 본문 칸의 사진 수 — 글 id 별(모르면 null). 분류 · 얇은 행이 같은 값을 받는다 */
   const imagesById = new Map<string, number | null>()
   const evidenceSalt = readEvidenceSalt(process.env)
@@ -712,16 +707,6 @@ async function main() {
       + ` · 오늘 사용 ${used}/${cafe!.dailyRequests} · 남은 바퀴 몫 ${q.reserve})`)
 
     const skippedSeen = eligible.filter((r) => doneIds.has(r.sourceArticleId)).length
-    /**
-     * 🔴 **화제 자리**(2026-12-24 · HOT-LANE PR-B · on 일 때만) — 몫은 바퀴가 정한다(🟣 P-1 · 실행기 env `SORAN_COLLECT_HOT_LEFT`).
-     *    손 실행(env 없음)은 지금 바퀴 R 로 ⌈R × h⌉. 카페 안 몫 = min(남은 화제 몫, 화제 후보 수, 이 카페 몫) — 카페 몫 `q.quota` 안이라
-     *    요청 수는 그대로다. 화제 순서는 `hot-lane-pick` 이 정하고 `planAutoFetch` 는 받은 순서대로 앞자리에 담을 뿐이다.
-     */
-    const hotMode = hotLaneModeOf(process.env)
-    const hot = hotMode !== 'on' ? undefined : hotLanePlan({
-      rows: pool.filter((r) => !doneIds.has(r.sourceArticleId)), nowMs: listedAtMs,
-      hotLeft: hotLeftOf(process.env) ?? hotLaneQuota(readLeft), quota: q.quota,
-    })
     const plan = planAutoFetch(
       pool.map((r) => ({
         sourceArticleId: r.sourceArticleId,
@@ -730,15 +715,9 @@ async function main() {
         postedOrderAt: new Date(orderAt.get(r.sourceArticleId)!).toISOString(),
         alreadyInVault: doneIds.has(r.sourceArticleId),
       })),
-      { max: q.quota, hot },
+      { max: q.quota },
     )
     markRun({ listRows: listRows.length, skippedSeen, candidateCount: newCount })
-    if (hot !== undefined) {
-      const hotSet = new Set(plan.hotPicked ?? [])
-      for (const id of plan.picked) pickLaneById.set(id, hotSet.has(id) ? 'hot' : 'fresh')
-      markRun({ hotDetailRequests: 0 })
-      console.log(`  ▸ 화제 자리 ${hotSet.size}편 (몫 ${hot.max} · 화제 후보 ${hot.ids.length})`)
-    }
     const skippedBy = (reason: string): number => plan.skipped.filter((x) => x.reason === reason).length
     console.log(`  ▸ 목록 ${listRows.length}건 → 고정 글 ${pinned} · 후보 창 밖 ${outOfWindow}`
       + ` · 창 안 댓글 0(못 읽음 포함) ${eligible.length - outOfWindow - pool.length}`
@@ -758,15 +737,14 @@ async function main() {
      * 🔴 **화제 레인 그림자**(2026-12-23 · 설계 3판 PR-A) — 위 고르기가 끝난 **뒤** 「화제 자리라면 골랐을 글」 을 한 줄 남긴다.
      *    `plan` 은 읽기만 한다 — 고른 글 · 요청 수 · 회차 기록이 그대로다(`hot-lane-pick-check` 동등성 500벌).
      *    이미 연 글 · 자동 제외 플래그는 지금 고르기가 뺀 그대로 뺀다. 출처 열쇠는 내부 키(`CAFE_ID`) — 제목 · 본문 조각은 싣지 않는다.
-     *    on 에서도 같은 모양으로 남긴다(`mode: 'on'` · H 는 카페 몫 기준 근사 — 실제로 연 화제 수는 회차 기록 `hotDetailRequests`).
      *    🔴 쓰기 실패는 수집을 멈추지 않는다(stderr 한 줄).
      */
-    if (hotMode !== 'off') {
+    if (hotLaneModeOf(process.env) === 'shadow') {
       try {
         const blocked = new Set(plan.skipped.filter((x) => x.reason !== 'OVER_MAX').map((x) => x.sourceArticleId))
         const line = hotLaneShadowLine({
           sourceKey: CAFE_ID, rows: pool.filter((r) => !blocked.has(r.sourceArticleId)),
-          listedAtMs, R: q.quota, picked: plan.picked, mode: hotMode,
+          listedAtMs, R: q.quota, picked: plan.picked, mode: 'shadow',
         })
         mkdirSync(DATA_DIR, { recursive: true })
         appendFileSync(join(DATA_DIR, hotLaneShadowFileName(listedAtMs)), `${JSON.stringify(line)}\n`)
@@ -777,7 +755,6 @@ async function main() {
 
     // ── ③ 상세 ──
     let detailRequests = 0
-    let hotDetailRequests = 0
     /** 🔴 **연 것과 읽은 것은 다르다** — 셀렉터가 터지면 열어도 0 이다 */
     let bodyRows = 0
     const known = new Map(items.map((i) => [i.sourceArticleId, i]))
@@ -802,13 +779,9 @@ async function main() {
         break
       }
       await sleep(between(OPEN_GAP_MS, Math.random))
-      // 🔴 상세를 **실제로 연 횟수**를 센다 — 화제 자리로 연 글은 따로도 센다(실행기가 남은 화제 몫을 줄인다)
+      // 🔴 상세를 **실제로 연 횟수**를 센다
       detailRequests += 1
       markRun({ detailRequests })
-      if (pickLaneById.get(id) === 'hot') {
-        hotDetailRequests += 1
-        markRun({ hotDetailRequests })
-      }
       try {
         await open(accountPage, ARTICLE_URL(CAFE_ID, id), GUARD_SOURCE)
       } catch (e) {
@@ -992,8 +965,6 @@ async function main() {
       const row = thinRowFromCollected({
         collected: r,
         maskedBody: masked, bodyHeadChars: BODY_HEAD_CHARS, imageCount,
-        // 🔴 고른 자리 표식 — 화제 레인 on 일 때만 있다(없으면 칸을 만들지 않는다)
-        pickLane: pickLaneById.get(String(r.sourceArticleId ?? '')),
         // 🔴 정본 code 만 — `String(사유 객체)` 는 "[object Object]" 였다(2026-10-10)
         axis, safetyVerdict, safetyReasons: safetyReasonCodes(v.safety.reasons),
         reason: String(v.reason), runId: RUN_ID, fetchedAt: new Date().toISOString(),
