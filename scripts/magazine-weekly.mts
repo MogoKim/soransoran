@@ -187,7 +187,8 @@ export function parseDraft(json: unknown, kind: MagazineKind): Draft {
   if (!isText(d.description)) throw new ComposeError('설명이 없다')
   if (typeof d.cluster !== 'string' || !(d.cluster in MAGAZINE_CLUSTER_LABELS)) throw new ComposeError(`분류가 틀렸다 — ${String(d.cluster)}`)
   if (!Array.isArray(d.blocks) || d.blocks.length === 0 || d.blocks.length > BODY_BLOCKS_MAX) {
-    throw new ComposeError(`본문 블록은 1~${BODY_BLOCKS_MAX}개`)
+    const got = Array.isArray(d.blocks) ? `${d.blocks.length}개` : typeof d.blocks
+    throw new ComposeError(`본문 블록은 1~${BODY_BLOCKS_MAX}개 — 받은 것 ${got}`)
   }
   const blocks = d.blocks.map(parseBlock)
   if (blocks[0].type !== 'p') throw new ComposeError('첫 블록은 답을 적은 문단(p)이어야 한다')
