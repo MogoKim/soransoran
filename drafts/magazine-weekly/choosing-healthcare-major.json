@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2026-12-25",
+  "slug": "choosing-healthcare-major",
+  "branch": "magazine/2026-12-25-choosing-healthcare-major",
+  "hubs": [
+    "college-entrance"
+  ],
+  "postIds": [
+    "cmxqitdk80001xmugupeds1yt"
+  ],
+  "questions": [
+    "대학교 학과 고민이네요"
+  ],
+  "commentIds": [
+    "cmxqj421r000hxms38fu5g94d",
+    "cmxqkb7rl0008xmohkqqe5mxo",
+    "cmxql0inp0009xm35gwf53ghb"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 902,
+    "outputTokens": 1103,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}
