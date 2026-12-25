@@ -225,11 +225,15 @@ const gitShow = (path: string): string | null => {
 {
   const supplySrc = gitShow('scripts/lib/micro-seed-supply.mts')
   const releaseSrc = gitShow('src/lib/source-slot-release.ts')
+  // 🔴 PR-B(#1058)부터 source-slot-release 가 ./pick-lane 을 import 한다 — 기준 ref 에 있으면 같이 옮긴다(없던 판이면 생략)
+  const pickLaneSrc = gitShow('src/lib/pick-lane.ts')
   check(`기준 ${BASE} 의 원본을 읽었다`, supplySrc !== null && releaseSrc !== null, '기준 ref 가 없다 — git fetch 뒤 다시')
   if (supplySrc !== null && releaseSrc !== null) {
     const dir = mkdtempSync(join(tmpdir(), 'hot-lane-base-'))
     try {
       writeFileSync(join(dir, 'source-slot-release.ts'), releaseSrc)
+      if (pickLaneSrc !== null) writeFileSync(join(dir, 'pick-lane.ts'), pickLaneSrc)
+      check('기준 원본의 이웃 import(./pick-lane)가 사본에도 있다', !releaseSrc.includes("'./pick-lane'") || pickLaneSrc !== null)
       const importLine = "from '../../src/lib/source-slot-release'"
       check('기준 원본의 원천 순위 import 를 찾았다', supplySrc.split(importLine).length === 2)
       writeFileSync(join(dir, 'micro-seed-supply.mts'), supplySrc.replace(importLine, "from './source-slot-release'"))
@@ -354,8 +358,9 @@ console.log('\n⑦ 정적 — 수집기 그림자 · 화제 자리 · 실행기 
       && /pickLane: pickLaneById\.get\(String\(r\.sourceArticleId \?\? ''\)\),/.test(collector))
   // 실행기 — on 일 때만 env 를 넘기고 연 화제만큼 줄인다(읽는 수와 같은 길)
   const runner = strip(readFileSync(join(ROOT, 'scripts/micro-seed-navercafe-run.mts'), 'utf-8'))
-  check('🔴 실행기 — on 일 때만 ⌈R × h⌉ 를 env 로 · 카페가 연 화제(hotDetailRequests)만큼 줄인다',
-    /const hotOn = hotLaneModeOf\(process\.env\) === 'on'\s*let hotLeft = hotOn \? hotLaneQuota\(readLeft\) : null/.test(runner)
+  check('🔴 실행기 — .env.local 을 먼저 읽고(스위치가 실행기에 닿게) on 일 때만 ⌈R × h⌉ 를 env 로 · 카페가 연 화제(hotDetailRequests)만큼 줄인다',
+    /await loadEnvLocal\(\)\s*const hotOn = hotLaneModeOf\(process\.env\) === 'on'\s*let hotLeft = hotOn \? hotLaneQuota\(readLeft\) : null/.test(runner)
+      && runner.split('loadEnvLocal(').length === 2 && /import \{ loadEnvLocal \} from '\.\/lib\/micro-seed-time\.mjs'/.test(runner)
       && /\.\.\.\(hotLeft === null \? \{\} : \{ \[HOT_LEFT_ENV\]: String\(hotLeft\) \}\)/.test(runner)
       && /detailRequestsSince\(collapseByRunId\(readRunRecords\(sourceIdOf\(s\.id\)\)\), cycleStartedAt, 'hotDetailRequests'\)/.test(runner)
       && /if \(hotLeft !== null\) hotLeft = Math\.max\(0, hotLeft - hotSpent\)/.test(runner))

@@ -60,6 +60,8 @@ const MUTATIONS: { name: string; edits: Edit[]; checks?: string[] }[] = [
   { name: '수집기 — 고른 글 전부를 hot 으로 표시', edits: [{ file: F.collector, find: "pickLaneById.set(id, hotSet.has(id) ? 'hot' : 'fresh')", replace: "pickLaneById.set(id, 'hot')" }] },
   { name: '수집기 — 화제로 연 본문을 세지 않는다', edits: [{ file: F.collector, find: '        hotDetailRequests += 1\n', replace: '' }] },
   { name: '실행기 — 연 화제만큼 바퀴 몫을 줄이지 않는다', edits: [{ file: F.runner, find: '  if (hotLeft !== null) hotLeft = Math.max(0, hotLeft - hotSpent)\n', replace: '' }] },
+  // 🔴 12-25: 스위치가 실행기에 닿지 않으면(.env.local 미로딩) on 이어도 HOT_LEFT 가 안 넘어가 카페마다 폴백 — 바퀴 몫(P-1)이 깨진다
+  { name: '실행기 — .env.local 을 읽지 않는다(스위치가 실행기에 안 닿음)', edits: [{ file: F.runner, find: 'await loadEnvLocal()\nconst hotOn = ', replace: 'const hotOn = ' }] },
   { name: '차감 — hotDetailRequests 대신 detailRequests 를 센다', edits: [{ file: F.sources, find: '    const d = r[field]', replace: '    const d = r.detailRequests' }] },
   { name: '예약 — 화제를 덮기 맨 뒤로', edits: [{ file: F.workset, find: '  const coverOrder = [...hotFirst, ...byRank.filter((c) => !hotSet.has(c))]', replace: '  const coverOrder = [...byRank.filter((c) => !hotSet.has(c)), ...hotFirst]' }] },
   { name: '예약 — 바닥을 n 으로 묶지 않는다(cap × h)', edits: [{ file: F.workset, find: 'const hotFloor = Math.ceil(Math.min(cap, n) * HOT_LANE_SHARE)', replace: 'const hotFloor = Math.ceil(cap * HOT_LANE_SHARE)' }] },

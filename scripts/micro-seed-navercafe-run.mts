@@ -33,6 +33,7 @@ import { collapseByRunId, cycleDependencyDown, DEPENDENCY_DOWN_ALERT } from '../
 import { CYCLES, cycleIndexAt, cycleLabel } from '../src/lib/cycle-schedule'
 import { notifyOncePerDay } from './lib/collect-alert.mjs'
 import { HOT_LEFT_ENV, hotLaneModeOf, hotLaneQuota } from './lib/hot-lane-pick'
+import { loadEnvLocal } from './lib/micro-seed-time.mjs'
 import { readRunRecords } from './lib/collect-run-store.mjs'
 import {
   CAFE_COUNT_ENV, CAFE_INDEX_ENV, CAFES_AFTER_ENV, CYCLE_STARTED_AT_ENV, cycleSeedOf, READ_LEFT_ENV, seededRandom, shuffledBy, startOffsetMs,
@@ -66,6 +67,9 @@ const offset = startOffsetMs(rand)
 const cycleIdx = cycleIndexAt(kstMinuteOf(new Date(cycleStartedAt)))
 let readLeft = cycleIdx === null ? 0 : cycleReadTarget(cycleIdx)
 // 🔴 화제 몫(on 일 때만) — 이 바퀴 R 의 ⌈R × h⌉. 그림자 · off 는 null(env 를 넘기지 않는다)
+// 🔴 .env.local 을 실행기도 읽는다(수집기와 같은 로더 · 있는 값은 덮지 않는다) — launchd 는 PATH 만 주므로
+//    화제 레인 스위치(SORAN_HOT_LANE)가 여기 닿아야 「몫은 바퀴가 정한다」(P-1)가 성립한다. 자식 수집기는 ...process.env 로 물려받는다.
+await loadEnvLocal()
 const hotOn = hotLaneModeOf(process.env) === 'on'
 let hotLeft = hotOn ? hotLaneQuota(readLeft) : null
 console.log(`\n  씨앗 ${seed} (KST) · 순서 ${order.map((s) => s.id).join(' → ')} · 시작 지연 ${Math.round(offset / 1000)}초`
