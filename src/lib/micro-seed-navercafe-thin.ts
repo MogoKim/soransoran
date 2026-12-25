@@ -90,8 +90,6 @@ export function thinRowFromCollected(input: {
   reason: string
   runId: string
   fetchedAt: string
-  /** 🔴 고른 자리 표식(홉 ① · `pick-lane.ts`) — 화제 레인 on 인 운영 수집기만 넘긴다. 모르면 칸이 생기지 않는다 */
-  pickLane?: unknown
 }): ThinRow {
   const c = input.collected
   return toThinRow({
@@ -103,7 +101,6 @@ export function thinRowFromCollected(input: {
     sourceSite: S(c.sourceSite),
     // 🔴 여기가 빠져 있던 자리다 — 세 시각을 정본 helper 로 넘긴다
     times: sourceTimesOf(c),
-    pickLane: input.pickLane,
     /*
      * 🔴 (2026-09-30 Lane B) 조회수 · 목록 자리는 옮기지 않는다 — 반응의 정본은 목록 artifact 한 곳이다
      *    (`source-list-observations` 가 `sourceListedAt` 으로 잇는다). 앞판의 복사본을 지웠다.

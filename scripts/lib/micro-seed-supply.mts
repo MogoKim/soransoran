@@ -107,18 +107,10 @@ export type AutoFetchInput = {
 
 export type AutoSkipReason = 'ALREADY_IN_VAULT' | 'SKIP_FLAG' | 'OVER_MAX'
 
-/**
- * 🔴 **앞자리 목록**(2026-12-24 · HOT-LANE PR-B · 화제 자리) — 부르는 쪽이 **이미 순서를 정한** id 와 그 몫.
- *    이 파일은 그 순서를 만들지도 바꾸지도 않는다(화제 순서 · 문턱은 `hot-lane-pick.ts` 하나).
- */
-export type AutoFetchFront = { ids: readonly string[]; max: number }
-
 export type AutoFetchPlan = {
   /** 고른 글 — 순위 순(1등이 앞). 🔴 본문도 이 순서로 연다(2026-12-12 A · 하류 순서도 게시 시각이라 뒤집을 이유가 없다) */
   picked: string[]
   skipped: { sourceArticleId: string; reason: AutoSkipReason; detail: string }[]
-  /** 🔴 앞자리(`opts.hot`)로 담은 글 — `picked` 의 앞쪽 그대로. 앞자리를 넘긴 호출에만 있다 */
-  hotPicked?: string[]
 }
 
 // 🔴 2026-10-19 창업자/Codex — DIGITS 를 지웠다. 숫자 article id 를 source-time proxy 로 쓰지 않는다.
@@ -126,8 +118,6 @@ const postedMsOf = (r: AutoFetchInput): number | null => {
   const ms = typeof r.postedOrderAt === 'string' ? Date.parse(r.postedOrderAt) : Number.NaN
   return Number.isFinite(ms) ? ms : null
 }
-/** 목록 단계 자동 제외 플래그인가 — 앞자리와 정본 루프가 같은 판정 하나를 쓴다 */
-const isAutoSkipFlag = (f: string): boolean => (AUTO_SKIP_LIST_FLAGS as readonly string[]).includes(f)
 
 /**
  * 목록에서 상세를 열 후보를 고른다.
@@ -137,7 +127,7 @@ const isAutoSkipFlag = (f: string): boolean => (AUTO_SKIP_LIST_FLAGS as readonly
  */
 export function planAutoFetch(
   rows: readonly AutoFetchInput[],
-  opts: { max: number; hot?: AutoFetchFront },
+  opts: { max: number },
 ): AutoFetchPlan {
   const max = opts.max
   const picked: string[] = []
@@ -147,36 +137,16 @@ export function planAutoFetch(
   //    점수·주제·출처·반응은 순위에 들어오지 않는다. 숫자 글 번호를 게시 시각 대용으로 쓰지 않는다.
   const ordered = sortBySourceRank(rows, (r) => ({ latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId }))
 
-  /**
-   * 🔴 **앞자리(화제 자리 · 2026-12-24 PR-B)** — 넘겨받은 id 를 **받은 순서 그대로** `min(hot.max, max)` 편까지 먼저 담는다.
-   *    이미 연 글 · 자동 제외 플래그는 아래 정본 루프와 같은 판정으로 건너뛰고 다음 id 로 몫을 채운다(사유 기록은 아래 루프가 한 번 남긴다).
-   *    🔴 앞자리는 몫 `max` **안**이다 — 고르는 수(요청 수)는 앞자리가 있든 없든 같다. 앞자리가 없거나 비면 아래 루프가 예전과 한 글자도 같다.
-   */
-  const front = new Set<string>()
-  if (opts.hot !== undefined) {
-    const byId = new Map(rows.map((r) => [r.sourceArticleId, r]))
-    const room = Math.min(max, opts.hot.max)
-    for (const id of opts.hot.ids) {
-      if (front.size >= room) break
-      const r = byId.get(id)
-      if (r === undefined || front.has(id) || r.alreadyInVault === true || r.flags.some(isAutoSkipFlag)) continue
-      front.add(id)
-      picked.push(id)
-    }
-  }
-
   for (const r of ordered) {
     if (r.alreadyInVault === true) {
       skipped.push({ sourceArticleId: r.sourceArticleId, reason: 'ALREADY_IN_VAULT', detail: '이미 Raw Vault 에 있다' })
       continue
     }
-    const hit = r.flags.filter(isAutoSkipFlag)
+    const hit = r.flags.filter((f) => (AUTO_SKIP_LIST_FLAGS as readonly string[]).includes(f))
     if (hit.length > 0) {
       skipped.push({ sourceArticleId: r.sourceArticleId, reason: 'SKIP_FLAG', detail: `자동 제외 플래그 ${hit.join('·')}` })
       continue
     }
-    // 🔴 앞자리로 이미 담은 글 — 두 번 담지 않는다
-    if (front.has(r.sourceArticleId)) continue
     /**
      * 🔴 **점수는 관측값이지 순서나 관문이 아니다** (2026-10-19).
      *
@@ -198,5 +168,5 @@ export function planAutoFetch(
     picked.push(r.sourceArticleId)
   }
 
-  return opts.hot === undefined ? { picked, skipped } : { picked, skipped, hotPicked: [...front] }
+  return { picked, skipped }
 }

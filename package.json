@@ -161,7 +161,6 @@
     "check:d100-freshness": "tsx scripts/d100-freshness-check.mts",
     "check:hot-lane": "tsx scripts/hot-lane-pick-check.mts",
     "check:hot-lane-mutation": "tsx scripts/hot-lane-pick-mutation.mts",
-    "check:hot-lane-wire": "tsx scripts/hot-lane-wire-check.mts",
     "check:crawl2": "tsx scripts/crawl2-check.mts",
     "check:crawl2-mutation": "tsx scripts/crawl2-mutation.mts",
     "check:collect-safari": "tsx scripts/collect-safari-check.mts",
