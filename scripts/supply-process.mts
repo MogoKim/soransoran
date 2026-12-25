@@ -223,8 +223,6 @@ export function worksetRows(
       observations: material?.observations ?? [],
       sourceStats: material?.sourceStats ?? null,
       participationDriver: null,
-      // 🔴 고른 자리 표식(홉 ⑤) — 판정 입력이 상세 행에서 옮겨 온 값 그대로
-      pickLane: input.pickLane,
     })
     return {
       sourceArticleId: id, sourceSite: site,

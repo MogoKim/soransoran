@@ -5,8 +5,7 @@
  *        ④ 금지어 든 원고 → 거절  ⑤ hero 실패 → 글은 통과 + 표기  ⑥ 허브 요약에 Persona 아닌 댓글 → 응답 거절
  *        ⑦ OIDC: audience · 저장소 · 브랜치가 틀린 토큰 → 401  ⑧ 오늘 브랜치(또는 오늘 글) 있음 → 0편 exit 0 · 어제 것은 안 막음
  *        ⑨ 허브 요약이 404 · 5xx → exit 1(초록 0편 아님)  ⑩ 허브 요약 401 → 토큰 다시 받아 1회 재시도 · 또 401 이면 exit 1
- *        ⑪ 원고 모양(블록 9개) → 같은 후보로 1회 재질문 · 두 번째도 틀리면 exit 1(받은 수 표기) · 402/5xx 는 재질문 0 · 스키마 상한 = BODY_BLOCKS_MAX
- * 변이 3: 검수 금지어 목록을 비우면 ④ 가, 토큰의 저장소 검사를 지우면 ⑦ 이, REASK_ON_SHAPE 를 0 으로 하면 ⑪ 이 빨개져야 한다.
+ * 변이 2: 검수 금지어 목록을 비우면 ④ 가, 토큰의 저장소 검사를 지우면 ⑦ 이 빨개져야 한다.
  *        변이는 원본 옆에 고친 사본을 잠깐 만들어 import 하고 바로 지운다 — 원본 파일은 건드리지 않는다.
  *
  * 🔴 가짜는 실제보다 강하지 않게: OpenAI 오류는 SDK 의 실제 오류 클래스로 만들고, hero 변환은 실제 sharp 변환을 쓴다.
@@ -290,63 +289,11 @@ async function case10(M: WeeklyModule): Promise<Case[]> {
 const made = new Set<string>()
 process.on('exit', () => { for (const f of made) if (existsSync(f)) unlinkSync(f) })
 
-async function case11(M: WeeklyModule): Promise<Case[]> {
-  const nine = { ...GOOD_DRAFT, blocks: Array.from({ length: 9 }, (_, n) => ({ type: 'p', text: `문단 ${n + 1}` })) }
-  const out: Case[] = []
-
-  // a) 첫 응답 9블록 → 두 번째 정상 → produced · 요청 2 · 토큰 합산 · memo.reasked
-  {
-    const drafts: unknown[] = []
-    const r = await M.runMagazineWeekly(await deps(M, {
-      drafts,
-      draft: async (prompt) => {
-        drafts.push(prompt.user)
-        return drafts.length === 1
-          ? { json: nine, inputTokens: 100, outputTokens: 200 }
-          : { json: GOOD_DRAFT, inputTokens: 30, outputTokens: 40 }
-      },
-    }))
-    const secondAsksShape = typeof drafts[1] === 'string' && (drafts[1] as string).includes('모양이 틀렸다') && (drafts[1] as string).includes('9개')
-    out.push(['⑪-a 블록 9개 → 1회 재질문(틀린 이유 포함) → produced · 요청 2 · 토큰 합산 · memo.reasked',
-      r.outcome === 'produced' && drafts.length === 2 && secondAsksShape
-      && r.memo.usage.inputTokens === 130 && r.memo.usage.outputTokens === 240 && r.memo.reasked === true])
-  }
-  // b) 두 번 다 9블록 → exit 1 · 이유에 받은 수 · 재질문
-  {
-    const drafts: unknown[] = []
-    const r = await M.runMagazineWeekly(await deps(M, { drafts, draft: async () => { drafts.push(1); return { json: nine, inputTokens: 1, outputTokens: 1 } } }))
-    out.push(['⑪-b 두 번 다 9개 → exit 1 · 요청 2(세 번째 없음) · 이유에 「9개」 · 「재질문」',
-      r.exitCode === 1 && r.outcome === 'failed' && drafts.length === 2 && r.why.includes('9개') && r.why.includes('재질문')])
-  }
-  // c) 내용 오류(OpenAI 500)는 재질문 0
-  {
-    const drafts: unknown[] = []
-    const r = await M.runMagazineWeekly(await deps(M, { drafts, draft: async () => { drafts.push(1); throw apiError(500) } }))
-    out.push(['⑪-c OpenAI 500 은 재질문 0(요청 1)', r.exitCode === 1 && drafts.length === 1])
-  }
-  // d) 스키마 = 상한·분류 정본과 한 숫자
-  {
-    const schema = M.draftSchema() as { properties: Record<string, { maxItems?: number; minItems?: number; enum?: string[] }>; additionalProperties: boolean; required: string[] }
-    const { MAGAZINE_CLUSTER_LABELS } = await import('../src/content/magazine/types')
-    const blocks = schema.properties.blocks
-    out.push(['⑪-d 스키마: blocks.maxItems = BODY_BLOCKS_MAX · minItems 1 · cluster enum = 라벨 키 · additionalProperties false · 9칸 required',
-      blocks.maxItems === M.BODY_BLOCKS_MAX && blocks.minItems === 1
-      && JSON.stringify(schema.properties.cluster.enum) === JSON.stringify(Object.keys(MAGAZINE_CLUSTER_LABELS))
-      && schema.additionalProperties === false && schema.required.length === 9
-      && M.draftPrompt('weekly', []).schema !== undefined])
-  }
-  return out
-}
-
-/** 변이 사본 번호 — 같은 파일을 두 번 변이하면 같은 경로가 되어 ESM import 캐시가 첫 변이 모듈을 돌려준다(12-25 변이 3 에서 발견). 번호로 경로를 다르게 한다 */
-let mutantSeq = 0
-
 async function withMutant<T>(file: string, find: string, replace: string, run: (mod: T) => Promise<Case[]>): Promise<Case[] | null> {
   const source = readFileSync(file, 'utf8')
   if (source.split(find).length !== 2) return null
   const ext = file.endsWith('.mts') ? '.mts' : '.ts'
-  mutantSeq += 1
-  const copy = join(dirname(file), `.mutant-magazine-weekly-${process.pid}-${mutantSeq}${ext}`)
+  const copy = join(dirname(file), `.mutant-magazine-weekly-${process.pid}${ext}`)
   made.add(copy)
   writeFileSync(copy, source.replace(find, replace))
   try {
@@ -371,16 +318,15 @@ async function main(): Promise<void> {
   const M = (await import('./magazine-weekly.mjs')) as WeeklyModule
   const D = (await import('../src/lib/hub-digest')) as DigestModule
 
-  console.log('반례 11')
+  console.log('반례 10')
   for (const run of [case1, case2, case3, case4, case5]) report(await run(M))
   report(await case6(D))
   report(await case7(D))
   report(await case8(M))
   report(await case9(M))
   report(await case10(M))
-  report(await case11(M))
 
-  console.log('\n변이 3')
+  console.log('\n변이 2')
   await mutation('1: 검수 금지어 목록 비움', WEEKLY_FILE,
     'const BANNED_WORDS: readonly string[] = BRAND_BANNED_WORDS',
     'const BANNED_WORDS: readonly string[] = []',
@@ -389,10 +335,6 @@ async function main(): Promise<void> {
     '    if (payload.repository !== HUB_DIGEST_REPOSITORY) return false\n',
     '',
     (mod: DigestModule) => case7(mod))
-  await mutation('3: 모양 재질문 0회', WEEKLY_FILE,
-    'export const REASK_ON_SHAPE = 1',
-    'export const REASK_ON_SHAPE = 0',
-    (mod: WeeklyModule) => case11(mod))
 
   console.log(failures === 0 ? '\n✅ magazine-weekly 검사 통과' : `\n🔴 실패 ${failures}`)
   process.exitCode = failures === 0 ? 0 : 1

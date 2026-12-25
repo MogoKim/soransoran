@@ -1,54 +1,37 @@
 /**
- * 🔴 **화제 레인 — 화제 후보 · 몫 · 그림자 한 줄 (순수 함수)** (2026-12-23 PR-A 그림자 · 2026-12-24 PR-B 켜는 길)
+ * 🔴 **화제 레인 — 「화제 자리라면 골랐을 글」 (그림자 · 순수 함수)** (2026-12-23 · HOT-LANE 설계 3판 PR-A)
  *
  * 왜 있나: 수집 순서는 「게시 최신 → 글 번호」 하나다(2026-12-12 A). 그 순서는 시간대 충실도를 지키지만, 회차마다 몫이
- *   2~4편이라 방금 올라온 글만 열린다 — 댓글이 붙은 지 몇 시간 된 화제 글은 구조적으로 몫 밖이다(`OVER_MAX` · 영구 손실).
- *   화제 레인은 그 몫 가운데 작은 자리를 떼어 「댓글이 많이 붙은 글」 을 먼저 연다. 화제 자리가 그 손실의 유일한 구제 길이다.
+ *   2~4편이라 방금 올라온 글만 열린다 — 댓글이 붙은 지 몇 시간 된 화제 글은 구조적으로 몫 밖이다(`OVER_MAX`).
+ *   화제 레인은 그 몫 가운데 작은 자리를 떼어 「댓글이 많이 붙은 글」 을 고르자는 안이다. 켜기 전에 그림자로 잰다.
  *
- * 🔴 **모드**(`SORAN_HOT_LANE` · 기본 shadow) — 끄는 길은 env 하나다.
- *    · shadow: 수집기가 지금 고르기(`planAutoFetch`)를 **끝낸 뒤** `hotLaneShadowLine` 으로 그림자 파일에 한 줄 남길 뿐이다 —
- *      요청 0 · 고른 글 0 · 기록 모양 0 변경(동등성: `hot-lane-pick-check` P-8 500벌).
- *    · on(PR-B): **화제 몫은 바퀴가 정한다**(🟣 P-1). 실행기가 H = ⌈R × h⌉(R = 이 바퀴 읽는 수)를 env `SORAN_COLLECT_HOT_LEFT` 로
- *      넘기고 카페가 연 화제 본문(회차 기록 `hotDetailRequests`)만큼 줄인다 — 카페 사이 정보 공유 없이 바퀴 합이 H 를 넘지 않는다.
- *      카페 안 몫 = min(남은 H, 그 카페 화제 후보 수, 카페 몫 q.quota). 수집기는 `hotLaneCandidates` 순서 그대로 id 목록을
- *      `planAutoFetch(rows, { max: q.quota, hot })` 에 넘기고, `planAutoFetch` 가 이미 연 글 · 자동 제외를 거른 뒤 그 몫까지 먼저 담는다.
- *      **요청 총량은 그대로다** — 화제 자리는 카페 몫 `max` 안에서 나뉜다. 연 글에는 `pickLane`('hot' | 'fresh' · `src/lib/pick-lane.ts`)
- *      표식이 붙어 큐 증거까지 간다(8홉 · `hot-lane-wire-check`). 공급은 덮기 자리에서 화제 몫 바닥을 예약한다(`supply-workset` · 🟣 P-2).
- *    · off: 그림자도 화제 자리도 없다.
- * 🔴 화제 정렬(댓글 내림차순)은 **여기에만** 있다 — 수집 순위 정본(`sortBySourceRank`) · `planAutoFetch` 의 정본 루프는 안 바뀐다.
- *    「댓글 순」 은 **카페 안**에서만이다. 카페 사이는 먼저 도는 카페가 먼저 쓴다(카페 순서는 바퀴마다 씨앗으로 섞인다).
+ * 🔴 **이 파일은 선정을 바꾸지 않는다.** 수집기가 지금 고르기(`planAutoFetch`)를 **끝낸 뒤** 이 함수를 불러
+ *    그림자 파일에 한 줄 남길 뿐이다 — 요청 0 · 고른 글 0 · 기록 모양 0 변경(동등성: `hot-lane-pick-check` P-8).
+ * 🔴 화제 정렬(댓글 내림차순)은 **여기에만** 있다 — 수집 순위 정본(`sortBySourceRank`)과 `planAutoFetch` 는 한 글자도 안 바뀐다.
  * 🔴 DB · 네트워크 · 파일 · 시계 없음. 시각은 부르는 쪽이 넘긴다.
  */
 import { pickCandidateOf, READ_SEAT_STAGE, type ListRowTiming } from '../../src/lib/collect-sources'
 import { CYCLES, cycleIndexAt, cyclePublishWindow, SUPPLY_CYCLE_MINUTES } from '../../src/lib/cycle-schedule'
 import { kstMidnight, profileOf, type RuntimeStage } from '../../src/lib/scale-profile'
-import { HOT_LANE_SHARE } from '../../src/lib/pick-lane'
 import { withinEligibilityWindow } from '../../src/lib/source-slot-release'
-
-export { HOT_LANE_SHARE }
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const DAY_MINUTES = 24 * 60
 const KST_OFFSET_MS = 9 * HOUR_MS
 
-/** 🔴 모드 env — `off | shadow | on`. 기본은 shadow(로그만) · 모르는 값도 shadow 다(켜는 것은 정확히 `on` 하나) */
+/** 🔴 모드 env — `off | shadow` 두 값만 읽는다. 기본은 shadow(로그만). 켜는 값은 PR-B 가 더한다 — 읽지 않는 값을 미리 만들지 않는다 */
 export const HOT_LANE_ENV = 'SORAN_HOT_LANE'
-export type HotLaneMode = 'off' | 'shadow' | 'on'
+export type HotLaneMode = 'off' | 'shadow'
 export function hotLaneModeOf(env: Readonly<Record<string, string | undefined>>): HotLaneMode {
-  const v = (env[HOT_LANE_ENV] ?? '').trim()
-  return v === 'off' ? 'off' : v === 'on' ? 'on' : 'shadow'
+  return (env[HOT_LANE_ENV] ?? '').trim() === 'off' ? 'off' : 'shadow'
 }
 
 /**
- * 🔴 실행기 → 수집기 env(🟣 P-1) — 이 바퀴 **남은 화제 몫**(⌈R × h⌉ 에서 앞 카페가 연 화제 본문을 뺀 값).
- *    `READ_LEFT_ENV` 와 같은 길이다. 숫자가 아니면 null — 수집기는 손 실행으로 보고 지금 바퀴 R 로 ⌈R × h⌉ 를 쓴다.
+ * 🔴 **화제 몫 h** — 이 카페 읽는 수 R 가운데 화제 자리 비율. H = ⌈R × h⌉ (R 3 → 1 · R 10 → 3).
+ *    근거: 하루 공개 50편 중 화제 6~10편(12~20%)이 목표다(설계 §1). 상수다 — env 로 벌리지 않는다(12-01 「장치를 붙이지 않는다」).
  */
-export const HOT_LEFT_ENV = 'SORAN_COLLECT_HOT_LEFT'
-export function hotLeftOf(env: Readonly<Record<string, string | undefined>>): number | null {
-  const v = env[HOT_LEFT_ENV]
-  return v !== undefined && /^\d+$/.test(v) ? Number(v) : null
-}
+export const HOT_LANE_SHARE = 0.25
 /**
  * 🔴 **화제 문턱 T** — 목록에서 본 댓글 수 ≥ 10. 옛 반응 많음 문턱(5)을 옮기지 않고 다시 쟀다:
  *    12-22 실측 6h 안 댓글 10+ 가 A 325 · B 37 · C 28 · D 3 편 — 하루 화제 읽기 약 30편을 넉넉히 덮는다.
@@ -73,17 +56,20 @@ export function hotLaneQuota(R: number, h: number = HOT_LANE_SHARE): number {
 }
 
 /**
- * 🔴 **화제 후보 — 화제 자리에서 열 순서 그대로** — 한 카페 목록(부르는 쪽이 이미 연 글 · 자동 제외 플래그를 뺀 줄)에서.
+ * 🔴 **화제 후보 · 골랐을 글** — 한 카페 목록(부르는 쪽이 이미 연 글 · 자동 제외 플래그를 뺀 줄)에서.
  *    후보 = 지금 후보(`pickCandidateOf` — 댓글 ≥1 · 6h 창 · 고정 글 아님) ∩ **정확한 게시 시각 줄**(날짜만 아는 줄은 나이를 모른다)
  *           ∩ 댓글 수를 읽은 줄 ∩ 댓글 ≥ T ∩ 목록 시각 기준 나이 ≤ 4h.
- *    순서 = 댓글 내림차순 → 게시 최신 → 글 번호(코드 포인트 — 정본 정렬의 결정적 열쇠와 같은 방향). 몫으로 자르지 않는다.
+ *    순서 = 댓글 내림차순 → 게시 최신 → 글 번호(코드 포인트 — 정본 정렬의 결정적 열쇠와 같은 방향). 앞에서 H 편.
  */
-export function hotLaneCandidates(input: {
+export function pickHotLane(input: {
   rows: readonly HotLaneRow[]
   nowMs: number
+  R: number
+  h?: number
   T?: number
   maxAgeMs?: number
-}): { id: string; comments: number; postedMs: number }[] {
+}): HotLaneResult {
+  const H = hotLaneQuota(input.R, input.h ?? HOT_LANE_SHARE)
   const T = input.T ?? HOT_LANE_MIN_COMMENTS
   const maxAgeMs = input.maxAgeMs ?? HOT_LANE_MAX_AGE_MS
   const cands: { id: string; comments: number; postedMs: number }[] = []
@@ -99,20 +85,6 @@ export function hotLaneCandidates(input: {
     cands.push({ id: r.sourceArticleId, comments, postedMs })
   }
   cands.sort((a, b) => b.comments - a.comments || b.postedMs - a.postedMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  return cands
-}
-
-/** 🔴 **골랐을 글**(그림자) — 화제 후보 앞에서 H = ⌈R × h⌉ 편 */
-export function pickHotLane(input: {
-  rows: readonly HotLaneRow[]
-  nowMs: number
-  R: number
-  h?: number
-  T?: number
-  maxAgeMs?: number
-}): HotLaneResult {
-  const H = hotLaneQuota(input.R, input.h ?? HOT_LANE_SHARE)
-  const cands = hotLaneCandidates(input)
   return {
     H,
     hotCandidates: cands.length,
@@ -120,17 +92,6 @@ export function pickHotLane(input: {
       id: c.id, comments: c.comments, ageH: Math.round(Math.max(0, input.nowMs - c.postedMs) / HOUR_MS * 100) / 100,
     })),
   }
-}
-
-/**
- * 🔴 **켜진 화제 자리(on) — 이 카페가 `planAutoFetch` 에 넘길 값**(🟣 P-1).
- *    몫 = min(남은 바퀴 화제 몫, 이 카페 화제 후보 수, 카페 몫). id 는 화제 순서 그대로 전부 넘긴다 —
- *    이미 연 글 · 자동 제외가 섞여 있어도 `planAutoFetch` 가 거르고 다음 후보로 몫을 채운다.
- */
-export function hotLanePlan(input: { rows: readonly HotLaneRow[]; nowMs: number; hotLeft: number; quota: number }): { ids: string[]; max: number } {
-  const ids = hotLaneCandidates(input).map((c) => c.id)
-  const n = (v: number): number => (Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0)
-  return { ids, max: Math.min(n(input.hotLeft), ids.length, n(input.quota)) }
 }
 
 /**

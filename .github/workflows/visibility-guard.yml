@@ -680,8 +680,6 @@ jobs:
         # 여섯 근본 gap 중 하나가 조용히 사라지거나 관측 형태가 바뀌면 후속 구현 전에 실패한다.
         run: |
           npm run check:d100-freshness
-          # 화제 레인 표식 pickLane 이 8홉(얇은 행 → detail → 판정 → 공급 → 생성 → 봉투 → 적재 → 큐 증거)을 실제 함수로 지나는가 (12-24 PR-B · 새 step 아님)
-          npm run check:hot-lane-wire
           # 원천 순위 정본 하나 · 11-06 판정/생성 순서 반례 재생 · queue sourceHash 결속 (DB·network 0). 새 step 이 아니다
           npm run check:source-rank
           npm run check:d100-reliability-replay

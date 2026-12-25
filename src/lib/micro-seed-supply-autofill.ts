@@ -327,8 +327,6 @@ export type Candidate = {
   sourceListedAt?: string
   sourceCapturedAt?: string
   participationDriver?: string
-  /** 🔴 고른 자리 표식(홉 ⑦ · `pick-lane.ts`) — 봉투가 실어 온 그대로 큐 증거로 옮긴다. 판정하지 않는다 */
-  pickLane?: unknown
 }
 
 /** 보류 목록 한 줄 — 사람이 "이건 지금 내지 말자" 고 정한 것 */
@@ -711,7 +709,6 @@ export function sourceEvidenceOf(c: Candidate, m: EvidenceMaterial | null): Reco
     sourceStats: m?.sourceStats ?? null,
     participationDriver: c.participationDriver,
     draftedAt: c.reviewedAt,
-    pickLane: c.pickLane,
   }) as unknown as Record<string, unknown>
 }
 

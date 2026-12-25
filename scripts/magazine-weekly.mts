@@ -38,8 +38,6 @@ const ARTICLES_END_MARKER = '\n} satisfies Record<string, MagazineArticleBody>'
 export const QUOTE_COUNT = 3
 /** 모델이 쓰는 본문 블록 상한(인용 · CTA 는 스크립트가 붙인다) */
 export const BODY_BLOCKS_MAX = 8
-/** 모양(ComposeError)이 틀렸을 때 같은 후보로 다시 묻는 횟수 — 내용 오류(402 · 5xx · 검수)는 다시 묻지 않는다 */
-export const REASK_ON_SHAPE = 1
 export const TITLE_MAX_CHARS = 40
 export const MONTHLY_TITLE_PREFIX = `이달의 ${SITE.name}`
 export const TEXT_MODEL = process.env.MAGAZINE_TEXT_MODEL || 'gpt-5.5'
@@ -69,8 +67,6 @@ export type WeeklyMemo = {
   models: { text: string; image: string }
   usage: { inputTokens: number; outputTokens: number; images: number }
   hero: { ok: true } | { ok: false; why: string }
-  /** 모양이 틀려 1회 다시 물은 날만 true */
-  reasked?: true
 }
 
 // ─────────────────────────────────────────────────────────
@@ -191,8 +187,7 @@ export function parseDraft(json: unknown, kind: MagazineKind): Draft {
   if (!isText(d.description)) throw new ComposeError('설명이 없다')
   if (typeof d.cluster !== 'string' || !(d.cluster in MAGAZINE_CLUSTER_LABELS)) throw new ComposeError(`분류가 틀렸다 — ${String(d.cluster)}`)
   if (!Array.isArray(d.blocks) || d.blocks.length === 0 || d.blocks.length > BODY_BLOCKS_MAX) {
-    const got = Array.isArray(d.blocks) ? `${d.blocks.length}개` : typeof d.blocks
-    throw new ComposeError(`본문 블록은 1~${BODY_BLOCKS_MAX}개 — 받은 것 ${got}`)
+    throw new ComposeError(`본문 블록은 1~${BODY_BLOCKS_MAX}개`)
   }
   const blocks = d.blocks.map(parseBlock)
   if (blocks[0].type !== 'p') throw new ComposeError('첫 블록은 답을 적은 문단(p)이어야 한다')
@@ -260,57 +255,7 @@ export function review3(article: MagazineArticle): string[] {
 
 type QuestionPick = { hub: { slug: string; label: string }; post: { id: string; title: string }; comments: { id: string; body: string }[] }
 
-/**
- * 원고 JSON 스키마 — 모양 제약의 단일 자리. OpenAI structured outputs(strict) 가 생성 시점에 강제하고,
- * parseDraft 가 2차로 같은 제약을 다시 본다. 상한·분류는 상수·정본에서 만든다(숫자 두 곳 금지).
- */
-export function draftSchema(): Record<string, unknown> {
-  const text = (type: readonly string[]) => ({
-    type: 'object',
-    properties: { type: { type: 'string', enum: [...type] }, text: { type: 'string' } },
-    required: ['type', 'text'],
-    additionalProperties: false,
-  })
-  return {
-    type: 'object',
-    properties: {
-      slug: { type: 'string' },
-      title: { type: 'string' },
-      description: { type: 'string' },
-      cluster: { type: 'string', enum: Object.keys(MAGAZINE_CLUSTER_LABELS) },
-      medical: { type: 'boolean' },
-      blocks: {
-        type: 'array',
-        minItems: 1,
-        maxItems: BODY_BLOCKS_MAX,
-        items: {
-          anyOf: [
-            text(['p', 'h2', 'h3', 'callout']),
-            {
-              type: 'object',
-              properties: {
-                type: { type: 'string', enum: ['list'] },
-                items: { type: 'array', minItems: 1, items: { type: 'string' } },
-                ordered: { type: 'boolean' },
-              },
-              required: ['type', 'items', 'ordered'],
-              additionalProperties: false,
-            },
-          ],
-        },
-      },
-      ctaText: { type: 'string' },
-      heroPrompt: { type: 'string' },
-      heroAlt: { type: 'string' },
-    },
-    required: ['slug', 'title', 'description', 'cluster', 'medical', 'blocks', 'ctaText', 'heroPrompt', 'heroAlt'],
-    additionalProperties: false,
-  }
-}
-
-export type DraftPrompt = { system: string; user: string; schema: Record<string, unknown> }
-
-export function draftPrompt(kind: MagazineKind, picks: readonly QuestionPick[]): DraftPrompt {
+export function draftPrompt(kind: MagazineKind, picks: readonly QuestionPick[]): { system: string; user: string } {
   const clusters = Object.entries(MAGAZINE_CLUSTER_LABELS).map(([k, v]) => `${k}(${v})`).join(', ')
   const system = [
     `당신은 ${SITE.name} 매거진 편집자다. ${SITE.name} 는 여성들이 육아 · 일 · 몸과 마음 · 일상을 편하게 나누는 커뮤니티다.`,
@@ -341,7 +286,7 @@ export function draftPrompt(kind: MagazineKind, picks: readonly QuestionPick[]):
       ...p.comments.map((c) => `- ${c.body}`),
     ].join('\n'))
     .join('\n\n')
-  return { system, user, schema: draftSchema() }
+  return { system, user }
 }
 
 const HERO_STYLE =
@@ -360,7 +305,7 @@ export type WeeklyDeps = {
   memos: readonly WeeklyMemo[]
   /** 허브 요약 — 꺼 둔 허브는 indexable:false 로 온다 · 2xx 가 아니면 던진다 */
   digest: (hub: string, post?: string) => Promise<HubDigest>
-  draft: (prompt: DraftPrompt) => Promise<{ json: unknown; inputTokens: number; outputTokens: number }>
+  draft: (prompt: { system: string; user: string }) => Promise<{ json: unknown; inputTokens: number; outputTokens: number }>
   image: (prompt: string) => Promise<Buffer>
   toWebp: (input: Buffer) => Promise<{ ok: true; buffer: Buffer } | { ok: false; why: string }>
 }
@@ -427,25 +372,8 @@ export async function runMagazineWeekly(deps: WeeklyDeps): Promise<WeeklyResult>
     const picks = deps.kind === 'monthly' ? await monthlyPicks(deps) : await weeklyPicks(deps, usedPostIds)
     if (picks.length === 0) return { exitCode: 0, outcome: 'no-candidate' }
 
-    const prompt = draftPrompt(deps.kind, picks)
-    let drafted = await deps.draft(prompt)
-    let draft: Draft
-    let reasked = false
-    try {
-      draft = parseDraft(drafted.json, deps.kind)
-    } catch (err) {
-      if (!(err instanceof ComposeError) || REASK_ON_SHAPE < 1) throw err
-      // 모양만 틀렸다 — 같은 후보 · 같은 프롬프트에 틀린 이유 한 줄을 붙여 1회 다시 묻는다(내용 오류는 여기 오지 않는다)
-      const again = await deps.draft({ ...prompt, user: `${prompt.user}\n\n앞선 응답은 모양이 틀렸다(${err.message}). 같은 내용으로 모양만 맞춰 다시 쓴다.` })
-      drafted = { json: again.json, inputTokens: drafted.inputTokens + again.inputTokens, outputTokens: drafted.outputTokens + again.outputTokens }
-      reasked = true
-      try {
-        draft = parseDraft(again.json, deps.kind)
-      } catch (err2) {
-        if (err2 instanceof ComposeError) throw new ComposeError(`재질문 ${REASK_ON_SHAPE}회 뒤에도 — ${err2.message.replace(/^원고 모양: /, '')}`)
-        throw err2
-      }
-    }
+    const drafted = await deps.draft(draftPrompt(deps.kind, picks))
+    const draft = parseDraft(drafted.json, deps.kind)
     const taken = new Set([...deps.articles.map((a) => a.slug), ...deps.branches.flatMap((b) => parseBranch(b)?.slug ?? [])])
     const slug = uniqueSlug(draft.slug, taken)
 
@@ -482,7 +410,6 @@ export async function runMagazineWeekly(deps: WeeklyDeps): Promise<WeeklyResult>
       models: { text: TEXT_MODEL, image: IMAGE_MODEL },
       usage: { inputTokens: drafted.inputTokens, outputTokens: drafted.outputTokens, images },
       hero: heroState,
-      ...(reasked ? { reasked: true as const } : {}),
     }
     return { exitCode: 0, outcome: 'produced', article, memo, hero }
   } catch (err) {
@@ -560,11 +487,10 @@ export function digestClient(getToken: () => Promise<string>, fetchImpl: DigestF
 function openaiDeps(): Pick<WeeklyDeps, 'draft' | 'image'> {
   const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
   return {
-    draft: async ({ system, user, schema }) => {
+    draft: async ({ system, user }) => {
       const res = await client.chat.completions.create({
         model: TEXT_MODEL,
-        // 모양은 생성 시점에 API 가 강제한다(strict) · parseDraft 는 2차 방어
-        response_format: { type: 'json_schema', json_schema: { name: 'magazine_draft', strict: true, schema } },
+        response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: user },
@@ -619,7 +545,7 @@ function summaryLines(result: WeeklyResult, dryRun: boolean): string[] {
     `| 허브 | ${memo.hubs.join(' · ')} |`,
     `| 질문 | ${memo.questions.join(' · ')} |`,
     `| 댓글 id | ${memo.commentIds.join(' · ')} |`,
-    `| 비용(사용량) | 글 입력 ${memo.usage.inputTokens} · 출력 ${memo.usage.outputTokens} 토큰 · 이미지 ${memo.usage.images}장 (${memo.models.text} · ${memo.models.image})${memo.reasked ? ' · 모양 재질문 1회' : ''} |`,
+    `| 비용(사용량) | 글 입력 ${memo.usage.inputTokens} · 출력 ${memo.usage.outputTokens} 토큰 · 이미지 ${memo.usage.images}장 (${memo.models.text} · ${memo.models.image}) |`,
     `| hero | ${memo.hero.ok ? '성공' : `🔴 실패 — ${memo.hero.why} (글은 hero 없이 냄)`} |`,
   ]
 }
