@@ -25,6 +25,7 @@
  *    한 파일로는 둘 다 만족시킬 수 없어 **두 벌**을 낸다.
  */
 import { isMemberGateText } from './naver-member-gate'
+import { pickLaneField } from './pick-lane'
 
 /**
  * 🔴 **정본 데이터 디렉터리** — 한 곳에서만 정의한다.
@@ -213,6 +214,8 @@ export type ThinRow = {
   sourceCapturedAt?: string
   /** 🔴 (12-03) 수집기가 본문 칸에서 센 사진 수 — 옛 얇은 파일 · 세지 않은 소스는 없거나 null */
   imageCount?: number | null
+  /** 🔴 (12-24 · HOT-LANE PR-B) 고른 자리 표식 — 파일에서 읽은 값이라 모양을 믿지 않는다(`pickLaneField` 가 아는 값만 옮긴다) */
+  pickLane?: unknown
 }
 
 const S = (v: unknown): string => (typeof v === 'string' ? v : String(v ?? ''))
@@ -257,6 +260,8 @@ export function toDetailRecord(r: ThinRow): Record<string, unknown> {
     bodyHead: S(r.bodyHead),
     // 🔴 얇은 행이 들고 온 세 시각을 그대로 옮긴다. 여기서 재지도 메우지도 않는다
     ...sourceTimesOf(r),
+    // 🔴 고른 자리 표식(홉 ③) — `lane`(원천 레인 'originalRaw')과 다른 칸이다. 아는 값만 옮긴다
+    ...pickLaneField(r.pickLane),
   }
 }
 
@@ -279,6 +284,7 @@ export function toRawDetailRecord(r: ThinRow): Record<string, unknown> {
     runId: S(r.runId),
     fetchedAt: S(r.fetchedAt),
     ...sourceTimesOf(r),
+    ...pickLaneField(r.pickLane),
   }
 }
 

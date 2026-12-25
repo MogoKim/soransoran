@@ -13,6 +13,7 @@ import { CONTENT_CORE_PIPELINE_VERSION, CONTENT_CORE_PROMPT_VERSION }
 import { semanticSummaryOf } from '../../src/lib/micro-seed-supply-autofill'
 import { qualityContractDigest } from '../../src/lib/quality-contract'
 import type { HumanReviewArtifact } from '../../src/lib/content-core/artifact'
+import { pickLaneField, type PickLane } from '../../src/lib/pick-lane'
 
 /** 🔴 적재 정본이 읽는 모양 — v2 의 `sampleCount` 를 `comments` 로 잇는다 */
 export type CandidateVoiceProvenance = {
@@ -29,6 +30,8 @@ export type CandidateSourceMeta = {
   sourceCapturedAt: string
   /** 🔴 판정기가 낸 참여 동력(`communityAngle`) — 없으면 빈 문자열(모른다) */
   participationDriver?: string
+  /** 🔴 고른 자리 표식(홉 ⑥ · `pick-lane.ts`) — 화제 레인 on 인 회차에서 온 원천만 있다 */
+  pickLane?: PickLane
 }
 
 export type CandidateDraft = {
@@ -116,6 +119,8 @@ export function candidateEnvelopeItem(a: CandidateInput): Record<string, unknown
      *    적재기가 `sourceListedAt` 으로 목록 관측(정본)에서 찾는다(2026-09-30 Lane B · 복사본 삭제).
      */
     participationDriver: a.meta.participationDriver ?? '',
+    // 🔴 고른 자리 표식 — 적재기(`sourceEvidenceOf`)가 큐 증거로 옮긴다. 모르면 칸을 만들지 않는다
+    ...pickLaneField(a.meta.pickLane),
     provenanceNote: `기계 생성 · ${a.ruleVersion} · ${a.provenance} · ${CONTENT_CORE_PIPELINE_VERSION}`,
     autoJudge: a.autoJudge,
   }

@@ -116,6 +116,12 @@ export type CollectRunRecord = {
    *    남은 글은 다음 바퀴가 다시 본다. 마감에 안 걸린 회차 · 옛 기록에는 없다.
    */
   deadlineLeft?: number | null
+  /**
+   * 🔴 **화제 자리로 연 본문 수**(2026-12-24 · HOT-LANE PR-B · 🟣 P-1) — `detailRequests` 가운데 화제 자리 몫. 실행기가 이 바퀴
+   *    남은 화제 몫을 이 값만큼 줄인다(`collect-sources.detailRequestsSince` · 읽는 수와 같은 길). 화제 레인이 켜진(on) 회차에만 있다 —
+   *    옛 기록 · 그림자 · off 에는 없다(없으면 0 으로 센다). 판독기는 키 집합을 세지 않는다 — 칸 추가다.
+   */
+  hotDetailRequests?: number | null
 }
 
 /**
