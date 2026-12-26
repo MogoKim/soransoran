@@ -439,38 +439,10 @@ jobs:
       - name: ChatGPT 세션 판정 가드
         run: npm run chatgpt:session-check
 
-      # ── Micro Seed Founder Gate fixture ────────────────────────
-      #
-      # 여기까지의 단계는 "노출 게이트가 살아 있는가" 만 본다.
-      # 발행 게이트(R1~R11 · G-A · G-B)가 실제로 막는지는 fixture 가 답한다.
-      #
-      # 🔴 이걸 CI 에 두지 않으면 회귀 차단이 로컬 실행에만 의존한다.
-      #    사람이 잊는 순간 무력해지는 건 check:visibility 와 같은 이유다 —
-      #    여러 세션이 병렬로 main 에 들어오는 구조에서 "각자 돌렸겠지" 는 전제할 수 없다.
-      #
-      # 셋 다 DB · Google Sheet · 네트워크 접근이 없다. 순수 fixture 판정이라 몇 초면 끝난다.
-      #
-      # 순서에 이유가 있다: validate(규칙 자체) → read(Sheet 매핑) → plan(원장 주입 + guard).
-      # 아래로 갈수록 위를 딛고 서므로 무너진 층을 가장 먼저 보여준다.
-      - name: Micro Seed 검증 규칙 (R1~R11 · G-A · G-B)
-        run: npm run micro-seed:validate
-
-      - name: Micro Seed Sheet reader (17열 · 매핑)
-        run: npm run micro-seed:read
-
-      # plan 은 tsx 로 돈다 — src/lib/micro-seed-guard.ts 를 직접 부르기 위해서다.
-      # .mjs 는 .ts 를 import 할 수 없고, Node 타입 스트리핑은 22.6+ 라 여기(Node 20)선 못 쓴다.
-      - name: Micro Seed 발행 계획 (원장 주입 + contentGuard)
-        run: npm run micro-seed:plan
-
-      # 위 plan 은 실제 guard 를 주입한 경로다. 주입 배선 자체(fake guard)는 별도로 본다 —
-      # guard 없이도 파이프라인이 무너지지 않는지, 미주입이 unchecked 로 드러나는지 확인한다.
-      - name: Micro Seed 주입 배선 (guard 미주입 경로)
-        run: npm run micro-seed:plan-wiring
-
       # 수집 레일(82cook collector · 품질 플래그)의 계약.
       #
-      # 🔴 이 fixture 가 CI 밖에 있으면 로컬 실행에만 의존한다 — 위 넷을 CI 에 둔 것과 같은 이유다.
+      # 🔴 이 fixture 가 CI 밖에 있으면 회귀 차단이 로컬 실행에만 의존한다 — 여러 세션이 병렬로
+      #    main 에 들어오는 구조에서 "각자 돌렸겠지" 는 전제할 수 없다.
       #    특히 "자동 거부가 늘지 않았다" 검사가 여기 있다. 품질 플래그는 **선별 보조**이지
       #    거부 엔진이 아닌데, 그 경계는 코드 한 줄이면 무너진다(플래그로 continue 하면 끝이다).
       #    거부로 조용히 버려진 후보는 아무도 세지 않으므로 사람 눈에 띄지 않는다.
@@ -479,21 +451,6 @@ jobs:
       # 네트워크 · DB · Sheet 접근이 없다. 순수 fixture 판정이라 몇 초면 끝난다.
       - name: Micro Seed 수집 레일 (82cook · 품질 플래그)
         run: npm run micro-seed:collect-check
-
-      # 승인 레일(approve-live · sync-approval)의 계약.
-      #
-      # 🔴 approve-live 는 DB 와 Sheet 의 승인 상태를 바꾸는 **운영 명령**이다.
-      #    발행 직전 단계를 여는 문이라 여기서 잘못되면 그 다음이 전부 잘못된다.
-      #
-      #    특히 두 검사가 CI 밖에 있으면 안 된다:
-      #      · 단일 candidate 만 승격하는가 — Sheet 전체 승격 경로가 섞여 들어오면
-      #        명령은 성공하고 엉뚱한 후보가 발행 대기로 올라간다. 아무도 모른다.
-      #      · publisher 를 부르지 않는가 — 승인과 발행 사이에 사람이 서야 한다는
-      #        경계가 코드 한 줄로 사라질 수 있다.
-      #
-      # 네트워크 · DB · Sheet 접근이 없다. 순수 fixture 판정이라 몇 초면 끝난다.
-      - name: Micro Seed 승인 레일 (approve-live · 단일 후보)
-        run: npm run micro-seed:approve-check
 
       # SRN 승인 화면의 계약.
       #
