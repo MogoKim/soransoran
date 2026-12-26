@@ -16,6 +16,7 @@
     "check:brand-colors": "node scripts/check-brand-colors.mjs",
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:contrast:rebrand": "node scripts/check-contrast.mjs --rebrand",
+    "check:design-system": "node scripts/check-design-system.mjs",
     "check:brand-assets": "node scripts/check-brand-assets.mjs",
     "check:visibility": "node scripts/check-post-visibility.mjs && npm run check:post-exposure",
     "check:post-exposure": "tsx --tsconfig tsconfig.ops.json scripts/post-exposure-check.mts && tsx --tsconfig tsconfig.ops.json scripts/post-exposure-mutation.mts",
