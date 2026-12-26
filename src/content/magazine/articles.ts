@@ -7846,6 +7846,71 @@ const MAGAZINE_ARTICLE_RECORD = {
       }
     ]
   },
+  "wanting-romance-in-marriage": {
+    "title": "부부가 남녀로 사랑하길 바라면 철없나요?",
+    "description": "결혼 생활에서 이성적인 설렘을 바라게 되는 마음은 철없는 게 아닙니다. 다만 설렘의 모양이 바뀐 뒤에도 애틋함과 다정함을 어떻게 지킬지 함께 살펴볼 필요가 있어요.",
+    "cluster": "family",
+    "publishedAt": "2026-12-26",
+    "heroImage": {
+      "src": "/magazine/wanting-romance-in-marriage/hero.webp",
+      "alt": "해질 무렵 식탁 위에 놓인 두 개의 머그잔과 따뜻한 조명이 있는 장면",
+      "width": 1200,
+      "height": 675
+    },
+    "body": [
+      {
+        "type": "p",
+        "text": "철없는 마음이 아닙니다. 부부가 오래 함께 살다 보면 설렘은 옅어질 수 있지만, 그래도 서로에게 다정하고 애틋한 존재이고 싶은 바람은 자연스러운 욕구예요."
+      },
+      {
+        "type": "h2",
+        "text": "정으로 사는 마음도 사랑일 수 있어요"
+      },
+      {
+        "type": "p",
+        "text": "커뮤니티 대화에서도 ‘이성으로 끌리는 감정’과 ‘정으로 함께 사는 마음’ 사이에서 서글픔을 느낀다는 이야기가 나왔어요. 오래된 부부 사이에서 정은 생활을 버티게 하는 힘이 되지만, 그것만으로는 가끔 마음 한켠이 허전할 수 있습니다."
+      },
+      {
+        "type": "h2",
+        "text": "문제는 설렘이 아니라 애틋함의 부재일 때"
+      },
+      {
+        "type": "p",
+        "text": "처음 같은 뜨거운 감정이 계속되기는 어렵습니다. 하지만 서로를 안쓰럽게 여기고, 고생을 알아주고, 무심한 말 대신 따뜻한 눈길을 주는 마음마저 사라지면 같이 사는 일이 버거워질 수 있어요."
+      },
+      {
+        "type": "callout",
+        "text": "“왜 아직도 남녀처럼 사랑받고 싶지?”라고 자신을 탓하기보다, “나는 지금 다정함이 그립구나”라고 번역해보면 마음이 조금 선명해집니다."
+      },
+      {
+        "type": "h2",
+        "text": "바로 꺼내기 좋은 말들"
+      },
+      {
+        "type": "list",
+        "items": [
+          "“요즘 우리가 너무 동거인처럼 지내는 것 같아 조금 서운했어.”",
+          "“거창한 이벤트보다 다정하게 말해주는 게 필요해.”",
+          "“예전처럼 설레자는 뜻은 아니고, 서로를 조금 더 챙기고 싶어.”",
+          "“당신에게 아직 소중한 사람으로 느껴지고 싶어.”"
+        ]
+      },
+      {
+        "type": "quotes",
+        "commentIds": [
+          "cmxpjrnvj0007xmsmjnfh2mh5",
+          "cmxpkko100003xmhn3y65i7kt",
+          "cmxpl6obs000cxmvd2ogo3f15"
+        ]
+      },
+      {
+        "type": "cta",
+        "href": "/tag/husband",
+        "label": "남편 이야기 더 보기",
+        "text": "부부 사이의 서운함과 다정함에 대한 이야기를 더 나눠보세요."
+      }
+    ]
+  },
 } satisfies Record<string, MagazineArticleBody>
 
 export const MAGAZINE_ARTICLES: MagazineArticle[] = Object.entries(
