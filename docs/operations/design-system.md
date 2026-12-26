@@ -31,6 +31,7 @@
 | `choice.tsx` | `ChoiceCheck` · `ChoiceSwitch` | — | 동의 체크 · 바로 바뀌는 설정 |
 
 - 모양은 부품이 정한다. `className` 은 **바깥 여백(`mt-*`)** 에만 쓴다 — 겹치는 클래스를 넘겨도 부품 쪽이 이긴다.
+- 이 층보다 먼저 있던 공용 부품 둘도 같은 대우다: `ActionButton.tsx`(폼 제출) · `list-header.tsx`(목록 화면 `<h1>`).
 - 꺾쇠는 `chevron.tsx` 하나를 쓴다. 제목 역할 상수는 `src/lib/typography.ts` 의 `TITLE_ROW` · `TITLE_SECTION` 이다.
 
 ## 조립법 8
@@ -57,13 +58,14 @@
 | 바깥 규칙이 정한 것 | 카카오 · 광고 · 로고 |
 | 고유 화면 조각 | 한 곳에만 있고 따라 쓸 화면이 없다 |
 
-예외는 파일 이름으로만 더한다. 폴더나 패턴으로 열지 않는다.
+예외는 파일 이름으로만 더한다. 폴더나 패턴으로 열지 않는다. 예외는 파일을 통째로 여므로, 부품으로 갈 것과 섞인 파일은 남길 조각을 다른 파일로 떼어 그 파일만 적는다. 자리가 0 인 파일을 적으면 검사가 실패한다.
 
 ## 검사
 
 - `npm run check:design-system` — 부품과 예외 밖에서 손으로 조립한 자리를 파일별로 센다(CI). 기준은 `scripts/design-system-baseline.json` 이다.
   - 늘면 실패한다 → 부품을 쓴다. 기준을 올리지 않는다.
-  - 줄어도 실패한다 → `node scripts/check-design-system.mjs --write-baseline` 으로 낮춰 같이 커밋한다.
+  - 줄어도 실패한다 → `node scripts/check-design-system.mjs --write-baseline` 으로 낮춰 같이 커밋한다. 이 명령은 낮추기만 한다 — 늘어난 파일이 있으면 거절한다.
+  - 세는 것: 맨 `<button>` · `<input>` · `<textarea>` · `<select>` · `<h2>` / 면 · 선 · 반경 · 그림자 · 링크색 클래스 / 52px 만 건 손 조립 링크 / 부품 `className` 으로 모양을 덮는 호출.
   - `--verbose` 는 줄 번호와, 파서가 못 푼 className 을 보여 준다.
 - `npm run check:contrast` — `Button` 의 `primary`(흰 글씨는 `text-lg` + `font-bold` 와 한 몸) · `danger` 계약을 본다.
 
