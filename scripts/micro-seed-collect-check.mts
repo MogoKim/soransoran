@@ -15,6 +15,7 @@ import {
   assessCandidate, stripTruncationTail,
   DETAIL_ONLY_FLAGS,
 } from './lib/micro-seed-quality.mjs'
+import { kstString } from './lib/micro-seed-time.mjs'
 
 // 실측에서 가져온 본문 조각. 원문 전체가 아니라 판정에 필요한 최소만 둔다.
 const BODY_4232047 = '장영란이 눈썹거상했다면서요\n\n저는 눈썹과 눈 사이는 먼 편인데 쌍꺼풀이 풀려서 시술 알아보는 중이에요. 피부과에서 얼마쯤 하는지 궁금해요'
@@ -260,6 +261,15 @@ const bad = (name: string, kind: string, detail: string) => {
 }
 
 // ── 출력 ────────────────────────────────────────────────
+// ── 시각 유틸 — 수집 · 알림 로그가 적는 KST 문자열 ─────────
+//    🔴 사람이 읽는 시각은 전부 KST 다. 9시간이 어긋나면 날짜가 하루 틀린다(자정 넘김).
+{
+  const got = [kstString(new Date('2026-01-01T15:30:00Z')), kstString(new Date('2026-03-09T14:59:59Z'))]
+  const want = ['2026-01-02 00:30', '2026-03-09 23:59']
+  if (got.join('|') === want.join('|')) ok('kstString — UTC 를 KST 벽시계로 (자정 넘김 포함)', 'time', got.join(' · '))
+  else bad('kstString — UTC 를 KST 벽시계로 (자정 넘김 포함)', 'time', `🔴 ${got.join(' · ')} ≠ ${want.join(' · ')}`)
+}
+
 console.log('\n수집 품질 플래그 — fixture 자기검증')
 console.log('  이 fixture 는 네트워크 · DB · Sheet 를 타지 않는다\n')
 const label: Record<string, string> = { policy: '[정책]  ', guard: '[가드]  ', parse: '[파싱]  ' }

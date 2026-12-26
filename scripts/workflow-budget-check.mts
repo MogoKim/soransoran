@@ -243,8 +243,9 @@ console.log('\n④ 무조건 실행 step 이 말없이 늘지 않는다')
  *    2026-09-16 에 142ms 였던 이 단계가 검사가 붙으며 17분(실측 run 44424521765 · 1,029초)이 되어
  *    core 벽시계의 절반을 썼다. 매거진 job 은 매거진·공용 경로 PR · 판정이 모호한 PR · 매일 main
  *    정기 실행에서 돈다 — merge 로 재고가 바뀌어 깨지는 경우는 정기 실행이 잡는다.
+ * 🔴 2026-12-26: Sheet 승인 발행 흐름을 지우며 그 fixture 5 단계가 같이 빠졌다 (67 → 62).
  */
-const MAX_UNCONDITIONAL_STEPS = 67
+const MAX_UNCONDITIONAL_STEPS = 62
 
 const coreStart = lines.findIndex((l) => /^  core:\s*$/.test(l))
 const coreEnd = lines.findIndex((l, i) => i > coreStart && /^  [a-zA-Z0-9_-]+:\s*$/.test(l))

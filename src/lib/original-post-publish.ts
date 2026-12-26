@@ -5,8 +5,7 @@
  *       docs/constitution/MICRO_SEED_LANE_CONSTITUTION.md §10-5
  *
  * 🔴 **이 레인은 검색에 노출된다.** 세 축이 전부 false 인 유일한 레인이고,
- *    여기서 나간 글은 sitemap 에 실린다. micro-seed-write-guard 와 같은 구조를 쓰되
- *    막는 것이 정반대다 — 저쪽은 "index 로 새지 않게", 이쪽은 "원문이 새지 않게".
+ *    여기서 나간 글은 sitemap 에 실린다. 그래서 이 관문이 막는 것은 "원문이 새지 않게" 다.
  *
  * 🔴 **작성자는 페르소나다.** authorId 는 matchedPersona.userId 이지 시스템 계정이 아니다.
  *    헌법 §12 M4 — *"시스템 User 1개를 쓰면 같은 작성자의 글이 반복 노출된다."*
