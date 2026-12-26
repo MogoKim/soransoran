@@ -162,13 +162,7 @@ export const DETAIL_KEYS: readonly string[] = [
   'safetyVerdict', 'safetyReasons', 'assetAxes', 'reason', 'title', 'bodyHead',
   // 🔴 반응(조회 · 자리)은 싣지 않는다 — 정본은 목록 artifact 다(`sourceListedAt` 으로 잇는다 · 2026-09-30 Lane B)
   'sourcePostedAt', 'sourceListedAt', 'sourceCapturedAt',
-  // 🔴 고른 자리 표식(12-24 PR-B · 12-26 사고): toDetailRecord 가 싣는 칸은 이 허용 목록에도 있어야 adapt 관문을 지난다.
-  //    12-25 밤 on 첫 바퀴부터 공급 4곳 전부 「계약에 없는 키 pickLane」 으로 멈췄다 — 그림자는 칸을 안 만들어 못 잡았다
-  'pickLane',
 ] as const
-
-/** 🔴 있어도 되고 없어도 되는 칸 — `pickLaneField` 는 모르는 값이면 칸을 만들지 않는다(그림자 · off · 옛 파일). 계약 검사는 「필수 칸 ⊆ 행 ⊆ 계약」 으로 잰다 */
-export const OPTIONAL_DETAIL_KEYS: readonly string[] = ['pickLane'] as const
 
 /** raw-review 화면(`.raw-detail.jsonl`)이 읽는 키 */
 export const RAW_DETAIL_KEYS: readonly string[] = [
@@ -176,7 +170,6 @@ export const RAW_DETAIL_KEYS: readonly string[] = [
   'accessStatus', 'bodyLength', 'bodyHead', 'axis',
   'safetyVerdict', 'safetyReasons', 'imageCount', 'commentCount', 'runId', 'fetchedAt',
   'sourcePostedAt', 'sourceListedAt', 'sourceCapturedAt',
-  'pickLane',
 ] as const
 
 /** 글감 축 — 분류는 길이로 가르지 않아 읽을 수 있고 안전한 글은 전부 이 축이다 */
