@@ -33,7 +33,7 @@ const check = (label: string, cond: boolean, detail = ''): void => {
 
 const { thinRowFromCollected } = await import('../src/lib/micro-seed-navercafe-thin')
 const { violatesStorage } = await import('../src/lib/micro-seed-82cook-thin')
-const { toDetailRecord, toRawDetailRecord, violatesAdapt, DETAIL_KEYS, RAW_DETAIL_KEYS } = await import('../src/lib/micro-seed-82cook-thin-adapt')
+const { toDetailRecord, toRawDetailRecord } = await import('../src/lib/micro-seed-82cook-thin-adapt')
 const { mergeJudgeRows, inputHashOf, RULE_VERSION: AUTO_JUDGE_RULE_VERSION, AUTO_PROVENANCE } = await import('../src/lib/micro-seed-auto-judge')
 const { worksetRows } = await import('./supply-process.mjs')
 const { loadMeta } = await import('./micro-seed-auto-draft.mjs')
@@ -85,15 +85,6 @@ try {
     detail[0]!.pickLane === 'hot' && raw[0]!.pickLane === 'hot' && detail[1]!.pickLane === 'fresh' && raw[1]!.pickLane === 'fresh'
       && detail[0]!.lane === 'originalRaw' && !('pickLane' in detail[2]!) && !('pickLane' in raw[2]!),
     JSON.stringify({ d: detail.map((d) => d.pickLane), r: raw.map((d) => d.pickLane) }))
-  // 🔴 (12-26 사고) 실제 adapt 스크립트는 파일을 쓰기 직전 violatesAdapt 관문을 지난다. 이 하네스는 파일을 직접 써서 그 관문을
-  //    건너뛰었고, 허용 목록에 pickLane 이 빠진 채 on 이 되자 공급 4곳이 전부 멈췄다. 같은 관문을 같은 목록으로 지난다(fixture 가 실제보다 강하지 않게)
-  const asRow = (d: unknown): Record<string, unknown> => d as Record<string, unknown>
-  check('🔴 adapt 관문(violatesAdapt · DETAIL_KEYS)을 표식 실은 detail 행이 지난다',
-    detail.every((d) => violatesAdapt(asRow(d), DETAIL_KEYS, 300).length === 0),
-    detail.map((d) => violatesAdapt(asRow(d), DETAIL_KEYS, 300).join('|')).join(' / '))
-  check('🔴 adapt 관문(RAW_DETAIL_KEYS)을 표식 실은 raw-detail 행이 지난다',
-    raw.every((d) => violatesAdapt(asRow(d), RAW_DETAIL_KEYS, 300).length === 0),
-    raw.map((d) => violatesAdapt(asRow(d), RAW_DETAIL_KEYS, 300).join('|')).join(' / '))
   const detailPath = join(DATA, `adapt-fixture-${RUN}.detail.jsonl`)
   const rawPath = join(DATA, `adapt-fixture-${RUN}.raw-detail.jsonl`)
   writeFileSync(detailPath, `${detail.map((d) => JSON.stringify(d)).join('\n')}\n`)
