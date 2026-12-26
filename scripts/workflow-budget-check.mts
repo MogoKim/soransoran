@@ -245,8 +245,9 @@ console.log('\n④ 무조건 실행 step 이 말없이 늘지 않는다')
  *    정기 실행에서 돈다 — merge 로 재고가 바뀌어 깨지는 경우는 정기 실행이 잡는다.
  * 🔴 2026-12-26: Sheet 승인 발행 흐름을 지우며 그 fixture 5 단계가 같이 빠졌다 (67 → 62).
  *    같은 날 일회성 0025 적용기와 그 계약 fixture 를 지웠다 (62 → 61).
+ *    같은 날 원문 손 검토 흐름과 그 fixture 10 단계를 지웠다 (61 → 51).
  */
-const MAX_UNCONDITIONAL_STEPS = 61
+const MAX_UNCONDITIONAL_STEPS = 51
 
 const coreStart = lines.findIndex((l) => /^  core:\s*$/.test(l))
 const coreEnd = lines.findIndex((l, i) => i > coreStart && /^  [a-zA-Z0-9_-]+:\s*$/.test(l))

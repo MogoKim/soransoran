@@ -214,7 +214,7 @@ function main(): void {
     console.log(`   ✅ ${rPath}  ${rawDetail.length}행`)
   }
   console.log('\n   🔴 thin 원본은 그대로다. 전문은 어느 파일에도 없다.')
-  console.log('   다음: micro-seed:seed-source-review · micro-seed:raw-review 로 화면을 다시 만든다\n')
+  console.log('')
 }
 
 /** 🔴 CLI 로 직접 실행할 때만 돈다 */
