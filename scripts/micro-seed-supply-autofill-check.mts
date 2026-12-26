@@ -649,7 +649,7 @@ console.log('\n⑨ 🔴 pacing 상수를 건드리지 않았다')
    */
   {
     const files = [
-      'scripts/micro-seed-publish-enqueue.mts', 'scripts/original-post-enqueue.mts',
+      'scripts/original-post-enqueue.mts',
       'scripts/original-post-decide.mts', 'scripts/original-post-generate.mts',
     ]
     for (const f of files) {

@@ -13,6 +13,7 @@ import {
 import { THIN_COLUMNS, FORBIDDEN_COLUMNS, toThinRow, violatesStorage } from '../src/lib/micro-seed-82cook-thin'
 import { RETAINED_SOURCE_CHARS } from '../src/lib/content-core/evidence'
 import { BODY_HEAD_CHARS } from './lib/micro-seed-raw-originality.mjs'
+import { classifyDetail } from './lib/micro-seed-detail-classify.mjs'
 
 let pass = 0
 let failN = 0
@@ -287,6 +288,23 @@ check('🔴 발행하지 않는다', !/\bpost\.(create|update)|publish|persona/i
 check('🔴 판정·분류를 새로 만들지 않는다 — 기존 함수를 쓴다',
   /classifyDetail/.test(code) && /thinRowFromCollected/.test(code)
   && !/function classify/.test(code) && !/(await\s+)?toThinRow\s*\(/.test(code))
+/**
+ * 🔴 러너가 부르는 분류는 **길이로 가르지 않는다** — 짧은 글도 긴 사연도 글감이다.
+ *    글자 수 기준이 되살아나면 짧은 글이 수집 단계에서 조용히 사라진다.
+ *    (러너와 같은 모양으로 부른다: 댓글 0 · 사진 0 · access ok)
+ */
+{
+  const D = (title: string, body: string) => classifyDetail({
+    title, body, comments: [], imageCount: 0, boardName: '자유게시판', qualityFlags: [], access: 'ok',
+  })
+  const short = D('전기세 얼마 나와요', '40만원 넘은거 실환가요 에어컨 거실만 트는데')
+  const long = D('남편 때문에 답답해요', '남편이 서운하다고 해서 며칠째 답답합니다 '.repeat(20))
+  check('🔴 100자 미만 글도 글감이다 — 길이로 버리지 않는다',
+    short.measuredLength < 100 && short.axis === 'seedOriginality'
+    && keepAfterClassify({ axis: String(short.axis), safetyVerdict: String(short.safety.verdict) }).keep)
+  check('🔴 400자 넘는 사연도 같은 축이다 — 길이로 가르지 않는다',
+    long.measuredLength >= 400 && long.axis === short.axis)
+}
 check('🔴 마스킹을 자르기 전에 한다', (() => {
   const i = code.indexOf('maskSensitive')
   const j = code.indexOf('bodyHeadChars: BODY_HEAD_CHARS')
