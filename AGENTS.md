@@ -51,17 +51,17 @@
 🚫 우나어 repo fork / branch 에서 소란소란 구현
 🚫 우나어 public asset · manifest · OG · favicon · .env 값 · token · DATABASE_URL · Kakao callback ·
    naver-site-verification · GSC · AdSense · sitemap/robots/canonical · agents · workflows · migrations · seed · 콘텐츠 복사
-🚫 "시니어 · 어르신 · 노인 · 실버" 표현 (주석 포함)
+🚫 "시니어 · 어르신 · 노인 · 실버" 표현 (주석 포함 · 정본 NORTH-STAR 「고객 — 부르는 말」)
 🚫 hex 색상 리터럴을 src/app/globals.css 밖에 작성 — 색·글자 정본은 docs/operations/soransoran-brand-design-spec.md
 🚫 db push · db seed · 승인 없는 migrate — DB 스키마 변경은 창업자 승인 뒤 정식 경로(prisma migrate deploy)로만 한다
 🚫 운영 코드의 Raw SQL (예외: 격리 DB 시험 준비 · 읽기 전용 트랜잭션 고정)
-🚫 git add . (항상 파일명 명시) · amend · force push · bare git stash
+🚫 git add . (항상 파일명 명시) · amend · force push · bare git stash (정본 CURRENT-MILESTONE §3.2 규칙 10)
 🚫 수동 stage·env·장부 조작으로 단계 증거 만들기 · 준비되지 않은 production 배포
 ```
 
 색인: preview 기간 `SORAN_ALLOW_INDEXING` 미설정 = 전체 disallow. production 은 go 판정 뒤에만 해제한다.
 
-## 2. 기본 검증
+## 2. 기본 검증 (정본 CURRENT-MILESTONE §3.2 규칙 10 — 여기는 명령만)
 
 ```bash
 npm run typecheck

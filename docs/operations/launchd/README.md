@@ -41,7 +41,7 @@ required  그 capacity 단계가 요구하는 상세 요청 수
   소유한다. 같은 일을 GitHub Actions schedule 이 따로 돌리면 owner 가 둘이다 — 결함이다.
 - 오늘 단계는 **`StageDecision` 행 하나**가 정한다. GitHub stage Variables · `.env` 의 단계 값 · canary 창은
   단계를 정하는 근거가 아니다. 사람이 단계를 올리는 routine 절차는 없다.
-- 이 구조는 main과 보조 Mac runtime에 배포됐다. 보조 Mac이 D100 job의 유일한 owner이고(상시 job 10개 — 아래 「상시 job 시각표」),
+- 이 구조는 main과 보조 Mac runtime에 배포됐다. 보조 Mac이 D100 job의 유일한 owner이고(상시 job 10개 = D100 8 + 읽기 전용 관측 1 + 심부름꾼 1 — 아래 「상시 job 시각표」),
   회사 Mac의 D100 job은 0개다. exact runtime·오늘 단계·loaded 상태는
   [`CURRENT-MILESTONE.md`](../CURRENT-MILESTONE.md)와 실제 관측이 정한다.
 - 🔴 `supply:health` 같은 하위 명령이 wrapper 없이 env 기본값을 읽어 d1을 보고하는 결함은 아직 남아 있다.
@@ -182,7 +182,7 @@ plist 는 계속 돌지만 수집이 일어나지 않는다.
   수집 계정 창으로 연다(순서 목록 → 회원 확인 → 본문). 목록 요청은 `navercafe-list:<cafe>` 로 따로 센다(하루 바퀴 수 × 쪽 상한).
   로그인 없는 목록이 막힌 회차(로그인 화면 · 빈 목록 · 403/429)는 그 카페만 같은 게시판을 계정 창으로 1쪽 읽고
   (`accountFallbackLaneOf` · 같은 고르는 한 줄을 지난다) 회차 기록에 `listFallback: LIST_ANON_BLOCKED` 가 남는다.
-- **얼마나**: 바퀴 총 읽는 수 R = 그 바퀴 공개 자리 × k(`cycleReadTarget` · k 2.5 · 자리는 코드 천장 단계의 바퀴 몫 · d50 하루 128).
+- **얼마나**: 바퀴 총 읽는 수 R = 그 바퀴 공개 자리 × k(`cycleReadTarget` · k 2.5 · 자리는 코드 천장 단계의 바퀴 몫 · d50 하루 129 — 14바퀴 `cycleReadTarget` 합 · 2026-12-26 계산).
   실행기가 남은 R 과 아직 안 돈 카페를 env 로 넘기고, 카페가 끝날 때마다 그 카페가 실제로 연 본문만큼 R 을 줄인다.
   수집기는 목록을 본 뒤 이 카페 몫(카페 사이 고르게 · 덜 읽은 몫은 뒤 카페로 — 남은 R ÷ 남은 카페 수)과
   후보 수 · 남은 본문 예산(남은 바퀴마다 매 회차 회원 확인 · 본문 1건을 먼저 뗀다) 가운데 작은 값을 연다(`cycleDetailQuota`).
@@ -215,7 +215,7 @@ npx tsx scripts/micro-seed-navercafe-run.mts
 
 ## 🔴 상시 job 시각표 (전부 KST)
 
-상시 호스트의 D100 job 은 열 개다. 시각의 출처는 템플릿과 설치기 코드이고, 2026-11-18 호스트 plist 와 대조했다.
+상시 호스트의 soransoran job 은 열 개다 — D100 여덟 · 읽기 전용 관측(`ops-shadow-observer` · 선택) 하나 · 배포 심부름꾼(`deploy-agent`) 하나. 시각의 출처는 템플릿과 설치기 코드이고, 2026-12-26 호스트 plist 와 대조했다.
 지금 올라와 있는지는 언제나 `launchctl list | grep soransoran` 으로 본다.
 
 | job (`com.soransoran.` 생략) | 하는 일 | 언제 |
@@ -229,6 +229,7 @@ npx tsx scripts/micro-seed-navercafe-run.mts
 | `runner-recover` | 놓친 회차 복구 | 30분마다 |
 | `ops-shadow-observer` | 읽기 전용 관측(권위 0) | 60초마다 |
 | `keep-awake` | 잠들지 않게 유지 | 상시 |
+| `deploy-agent` | 배포 심부름꾼 — 비공개 `soransoran-ops` 의 쪽지를 읽고 배포 키트를 돌린다(2026-12-24 설치 · 그림자 판정이 옛 길 결과와 2밤 일치(12-24 · 12-25) · 첫 실배포는 창업자 「예」 뒤 밤 배포 창 안) | 300초마다 |
 
 🔴 **1회용 job 은 끝나면 내린다.** 배포·투입을 위해 잠깐 올린 job 은 상시 목록이 아니다. 아래 셋은 퇴역했다 —
 호스트에 남아 있으면 내리고 plist 를 지운다. 다시 등록하지 않는다.
@@ -356,7 +357,7 @@ job 은 계속 돌지만 무엇이 밀려 있는지만 읽고 끝난다.
    Safari 자동화 세션은 하나뿐이다 — 수집 중에 다른 자동화(손 시험)를 붙이면 그 회차가 RUNTIME_DEPENDENCY 로 끝난다.
 
 ③ 첫 live 를 사람이 한 번 본다
-   npx tsx scripts/micro-seed-collect-navercafe.mts --source=remonterrace --live
+   npx tsx scripts/micro-seed-collect-navercafe.mts --source=<출처 A 의 id · collect-sources.ts> --live
    🔴 목록 셀렉터는 첫 live 실측으로 확정한다 — 네이버는 iframe 구조이고
       신형·구형 DOM 이 섞여 있어 실제 페이지를 보기 전에는 확정할 수 없다.
       0건이면 스크립트가 throw 한다(조용히 넘어가지 않는다).
@@ -364,7 +365,7 @@ job 은 계속 돌지만 무엇이 밀려 있는지만 읽고 끝난다.
 
 **수집 job 은 하나다.** 바퀴마다 원천 목록을 차례로 돈다(위 "수집" 절).
 
-> 📜 **역사** — Wave B 이전에는 1회판 job 두 개(`09:20 remonterrace` · `13:20 wgang`)가 돌았다.
+> 📜 **역사** — Wave B 이전에는 1회판 job 두 개(`09:20 출처 A` · `13:20 출처 D`)가 돌았다.
 > 그 job 도 템플릿도 지금은 없다. 아래 문서에 남은 09:20/13:20 표기는 **그때의 기록**이지
 > 운영 정본이 아니다: `2026-09-08-scale-foundation.md` · `2026-09-08-d10-activation-prep.md` ·
 > `2026-09-03-raw-supply-chain-design.md`.
