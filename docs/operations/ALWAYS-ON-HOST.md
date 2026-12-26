@@ -133,7 +133,7 @@ D100 무인 루프 9개가 **창업자 노트북의 launchd gui 도메인**에�
 - 변경 직후 운영 호스트에서 `npm run navercafe:session-setup -- --open` 으로 headed 재발급한다.
   저장 전에 활성 카페 둘 다 **회원**(카페 홈에 "카페 글쓰기")인지 setup 이 확인하고, 아니면 저장하지 않는다.
   사람은 같은 창에서 두 카페의 회원 전용 글 본문이 실제로 열리는지 한 번 본다.
-- 가능하면 예약 수집 회차 사이에 한다(레몬테라스 00:30·02:30·05:30·13:30·21:30 · 우아한 갱년기 01:30·03:30·04:30·11:30·20:30).
+- 가능하면 수집 바퀴 사이에 한다(바퀴 시각은 `src/lib/cycle-schedule.ts` 의 `CYCLES` 14개 — 옛 카페별 5회 시각표는 2026-12-07 판정 3 으로 사라졌다).
 - 00:30~06:15 target-date 준비 구간은 AC 전원·로그인·덮개 열림·keep-awake가 모두 필요하다. 배터리 방전 상태는 정상 운영이 아니다.
 - 수집 회차는 시작할 때 카페 홈으로 회원 상태를 확인하고, 회원이 아니거나 확인할 수 없으면 상세를 열지 않고
   `MEMBER_GATE` / `MEMBER_STATUS_UNKNOWN` 실패로 끝낸다. 상세를 열고 본문 0건이면 `BODY_EMPTY` 실패다. 셋 다 Slack 알림(같은 카페·같은 사유 하루 1회).
@@ -294,7 +294,7 @@ CLI 가 같은 목록을 찍는다(`CUTOVER_ORDER` · `ROLLBACK_ORDER`).
 
 - 대상에서 `gh auth login`, `gcloud auth application-default login`을 새로 한다.
 - Naver storage state는 secret으로 옮긴 뒤 대상에서 로그인 유지 여부를 확인한다.
-- 82cook job은 첫 cutover allowlist 밖이며 계속 OFF다. D100 기본 운영이 안정된 뒤 별도 canary와 등록을 한다.
+- 82cook(출처 R)은 수집원에서 뺐다(canon §13 · 2026-11-17 창업자 결정). job 은 없고 다시 등록하지 않는다.
 - 낮에는 분류 보정·검사·rehearsal·대상 install dry-run까지만 한다. 실제 quiesce는 창업자가 퇴근 직전
   "나 퇴근한다. 원본 Mac quiesce하고 최종 이관 bundle 만들자"라고 알린 뒤 시작한다.
 - 집에서는 "집 도착했다. 집 Mac에 설치하고 운영권 넘기자"라고 알린 뒤 verify·install·운영 확인을 이어간다.
