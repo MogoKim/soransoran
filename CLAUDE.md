@@ -36,6 +36,7 @@
 [`docs/operations/soransoran-brand-design-spec.md`](docs/operations/soransoran-brand-design-spec.md) 다
 (색 §0~§9 · 타이포 §12). 값이 어긋나면 **그 문서가 맞고 여기가 틀린 것**이다.
 아래는 매번 문서를 열지 않도록 둔 요약이며, 고칠 때는 정본을 먼저 고친다.
+버튼 · 목록 · 입력 같은 **모양**은 손으로 조립하지 않고 부품을 쓴다 — [`docs/operations/design-system.md`](docs/operations/design-system.md)
 
 정의 위치: `src/app/globals.css` (화면 토큰) · `src/lib/brand.ts` (metadata·manifest·OG)
 매핑 위치: `tailwind.config.ts`

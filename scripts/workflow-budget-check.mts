@@ -243,8 +243,11 @@ console.log('\n④ 무조건 실행 step 이 말없이 늘지 않는다')
  *    2026-09-16 에 142ms 였던 이 단계가 검사가 붙으며 17분(실측 run 44424521765 · 1,029초)이 되어
  *    core 벽시계의 절반을 썼다. 매거진 job 은 매거진·공용 경로 PR · 판정이 모호한 PR · 매일 main
  *    정기 실행에서 돈다 — merge 로 재고가 바뀌어 깨지는 경우는 정기 실행이 잡는다.
+ * 🔴 67 → 68 (2026-12-26). 디자인 시스템 검사 1개를 무조건 실행으로 더했다.
+ *    실측 0.18초(3회 · 전부 0.18). 파일 읽기뿐이고 DB·네트워크·write 0. 화면 전용 PR 이 바로
+ *    이 검사가 볼 대상이라 경로 조건(heavy) 뒤에 두면 필요한 PR 에서 돌지 않는다.
  */
-const MAX_UNCONDITIONAL_STEPS = 67
+const MAX_UNCONDITIONAL_STEPS = 68
 
 const coreStart = lines.findIndex((l) => /^  core:\s*$/.test(l))
 const coreEnd = lines.findIndex((l, i) => i > coreStart && /^  [a-zA-Z0-9_-]+:\s*$/.test(l))
