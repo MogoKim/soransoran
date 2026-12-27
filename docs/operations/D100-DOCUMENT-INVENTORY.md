@@ -126,6 +126,7 @@ Voice 역사 문서와 `voice-unao-*` 이름이 남아 있다는 사실은 소�
 | 매거진 검색 전략 | `M-GRAPH-PROJECT-CHARTER.md` | 검색 주제망 영역 한정 |
 | 매거진 자동화 | `magazine-automation-runbook.md` | 회사 Mac 매거진 job(현재 구성은 `magazine/MAGAZINE-CURRENT-MILESTONE.md`). 보조 Mac D100 owner와 분리 |
 | 브랜드·UI | `soransoran-brand-design-spec.md` | 화면·색·타이포 정본. D100 운영 상태를 정하지 않음 |
+| 디자인 시스템 | `design-system.md` | 고객 화면 부품·조립법 정본. D100 운영 상태를 정하지 않음 |
 | 공개 launch 인계 | `2026-08-22-soransoran-public-launch-handoff.md` | 공개 전환 당시 기록. D100 현재 상태가 아님 |
 | 매거진 SEO 생산 전략 | `2026-08-23-soransoran-magazine-seo-production-strategy.md` | 매거진 영역의 과거 생산 전략 |
 | 매거진 전략 | `2026-08-23-soransoran-magazine-strategy.md` | 매거진 영역의 과거 전략 |

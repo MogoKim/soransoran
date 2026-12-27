@@ -27,6 +27,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import ts from 'typescript'
 import { readCssTokens, resolve, contrast } from './lib/brand-color-tokens.mjs'
+import { collectConsts, parse, resolveClasses, toUnits } from './lib/class-resolve.mjs'
 
 const ROOT = process.cwd()
 const CSS = join(ROOT, 'src/app/globals.css')
@@ -269,7 +270,12 @@ const NEED = [
   { cls: 'font-bold', re: HAS('font-bold') },
 ]
 
-/** ActionButton 은 자체 규칙으로 검사한다 — 아래 checkActionButton 참조 */
+/**
+ * ActionButton 은 자체 규칙으로 검사한다 — 아래 checkActionButton 참조
+ *
+ * `ui/button.tsx` 는 여기 넣지 않는다. 고객 전용이라 이 계약과 다른 규칙이 없고,
+ * 맵 밖에서 누가 bg-cta 를 직접 쓰면 이 검사가 잡아야 한다(맵 안은 BUTTON_RULES 가 본다).
+ */
 const CTA_CONTRACT_EXCLUDED = [...INK_EXCLUDED, 'src/components/ui/ActionButton.tsx']
 
 /** size="compact" 를 쓸 수 있는 경로 — 좁은 운영 표 두 곳뿐이다 */
@@ -284,82 +290,6 @@ export const COMPACT_ALLOWED = [
 ]
 
 /**
- * className 표현 하나를 { common, branches } 로 푼다.
- *
- *   common    조건 없이 항상 붙는 클래스
- *   branches  조건부로 갈리는 클래스 (각각 common 과 합쳐 하나의 단위가 된다)
- *
- * 정적 const 를 참조하면(`className={CTA_CLASS}`) 그 initializer 를 따라간다.
- */
-function resolveClasses(node, consts, depth = 0) {
-  const empty = { common: '', branches: [] }
-  if (!node || depth > 6) return empty
-  const merge = (a, b) => ({
-    common: `${a.common} ${b.common}`,
-    branches: [...a.branches, ...b.branches],
-  })
-  switch (node.kind) {
-    case ts.SyntaxKind.StringLiteral:
-    case ts.SyntaxKind.NoSubstitutionTemplateLiteral:
-      return { common: node.text ?? '', branches: [] }
-    case ts.SyntaxKind.JsxExpression:
-      return resolveClasses(node.expression, consts, depth + 1)
-    case ts.SyntaxKind.ParenthesizedExpression:
-      return resolveClasses(node.expression, consts, depth + 1)
-    case ts.SyntaxKind.TemplateExpression: {
-      let out = { common: node.head.text ?? '', branches: [] }
-      for (const span of node.templateSpans) {
-        out = merge(out, resolveClasses(span.expression, consts, depth + 1))
-        out = merge(out, { common: span.literal.text ?? '', branches: [] })
-      }
-      return out
-    }
-    case ts.SyntaxKind.BinaryExpression:
-      if (node.operatorToken.kind !== ts.SyntaxKind.PlusToken) return empty
-      return merge(
-        resolveClasses(node.left, consts, depth + 1),
-        resolveClasses(node.right, consts, depth + 1),
-      )
-    case ts.SyntaxKind.ConditionalExpression: {
-      // 두 분기를 각각 하나의 갈래로 남긴다 — 공통과는 나중에 합쳐진다
-      const flat = (r) => (r.branches.length ? r.branches.map((b) => `${r.common} ${b}`) : [r.common])
-      return {
-        common: '',
-        branches: [
-          ...flat(resolveClasses(node.whenTrue, consts, depth + 1)),
-          ...flat(resolveClasses(node.whenFalse, consts, depth + 1)),
-        ],
-      }
-    }
-    case ts.SyntaxKind.CallExpression: {
-      const name = node.expression.getText?.() ?? ''
-      if (!/^(cn|clsx|classNames|twMerge)$/.test(name)) return empty
-      let out = empty
-      for (const arg of node.arguments) out = merge(out, resolveClasses(arg, consts, depth + 1))
-      return out
-    }
-    case ts.SyntaxKind.Identifier: {
-      const init = consts.get(node.text)
-      return init ? resolveClasses(init, consts, depth + 1) : empty
-    }
-    default:
-      return empty
-  }
-}
-
-/** { common, branches } 를 실제 검사 단위 문자열 배열로 편다 */
-function toUnits(r) {
-  return r.branches.length ? r.branches.map((b) => `${r.common} ${b}`) : [r.common]
-}
-
-function parse(rel, text) {
-  return ts.createSourceFile(
-    rel, text, ts.ScriptTarget.Latest, true,
-    rel.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
-}
-
-/**
  * 한 파일의 고객 CTA 계약 단위를 전부 검사한다.
  * 반환: null(대상 아님) 또는 { file, units, broken[] }
  */
@@ -368,14 +298,7 @@ export function checkCtaContract(rel, text) {
   const sf = parse(rel, text)
 
   // 정적 const 사전 — className 이 참조할 수 있다
-  const consts = new Map()
-  const collect = (n) => {
-    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
-      consts.set(n.name.text, n.initializer)
-    }
-    ts.forEachChild(n, collect)
-  }
-  collect(sf)
+  const consts = collectConsts(sf)
 
   /* 🔴 검사 단위는 **실제 JSX className 속성**이다. 화면에 버튼으로 나타나는 자리가 그것뿐이다.
         const 나 객체 속성 자체를 단위로 세면 같은 버튼이 두 번 잡히고,
@@ -441,20 +364,28 @@ const ACTION_BUTTON_RULES = {
   },
 }
 
+/** 고객 `Button` — 밀도 갈래가 없어 맵이 한 단이다. primary · danger 의 계약은 ActionButton default 와 같다. */
+const BUTTON_FILE = 'src/components/ui/button.tsx'
+const BUTTON_RULES = {
+  primary: ACTION_BUTTON_RULES['primary.default'],
+  danger: ACTION_BUTTON_RULES['danger.default'],
+}
+
+/** 변형 맵을 읽어 규칙과 대조한다. `tone: { size: '…' }`(ActionButton)과 `variant: '…'`(Button) 두 모양을 읽는다. */
 export function checkActionButton(text, rel = 'src/components/ui/ActionButton.tsx', rules = ACTION_BUTTON_RULES) {
   const sf = parse(rel, text)
   const consts = new Map()
   const found = {}
   const walk = (n) => {
-    if (
-      ts.isPropertyAssignment(n) &&
-      /^(primary|danger)$/.test(n.name.getText?.() ?? '') &&
-      ts.isObjectLiteralExpression(n.initializer)
-    ) {
+    if (ts.isPropertyAssignment(n) && /^(primary|danger)$/.test(n.name.getText?.() ?? '')) {
       const tone = n.name.getText()
-      for (const prop of n.initializer.properties) {
-        if (!ts.isPropertyAssignment(prop)) continue
-        found[`${tone}.${prop.name.getText?.()}`] = toUnits(resolveClasses(prop.initializer, consts)).join(' ')
+      if (ts.isObjectLiteralExpression(n.initializer)) {
+        for (const prop of n.initializer.properties) {
+          if (!ts.isPropertyAssignment(prop)) continue
+          found[`${tone}.${prop.name.getText?.()}`] = toUnits(resolveClasses(prop.initializer, consts)).join(' ')
+        }
+      } else {
+        found[tone] = toUnits(resolveClasses(n.initializer, consts)).join(' ')
       }
     }
     ts.forEachChild(n, walk)
@@ -919,6 +850,20 @@ function selfTest() {
       return ['🔴 danger 에서 text-state-danger 가 빠지면 잡는다', checkActionButton(src).some((f) => /danger.*text-state-danger 가 없다/.test(f))]
     })(),
 
+    // ── 고객 Button 계약 (한 단 맵) ──
+    ...(() => {
+      const OK_BUTTON =
+        "const V = { primary: 'bg-cta text-lg font-bold text-cta-content', quiet: 'bg-surface-page', " +
+        "danger: 'border border-interactive font-bold text-state-danger' }"
+      const judge = (src) => checkActionButton(src, BUTTON_FILE, BUTTON_RULES)
+      return [
+        ['Button primary · danger 가 규칙을 지키면 통과', judge(OK_BUTTON).length === 0],
+        ['🔴 Button primary 에서 text-lg 를 빼면 실패', judge(OK_BUTTON.replace(' text-lg', '')).some((f) => /primary 에 text-lg/.test(f))],
+        ['🔴 Button danger 에 bg-cta 가 들어오면 실패', judge(OK_BUTTON.replace("danger: '", "danger: 'bg-cta ")).some((f) => /danger 에 bg-cta 가 있으면/.test(f))],
+        ['🔴 Button 맵을 못 찾으면 실패', judge('const V = {}').length === 2],
+      ]
+    })(),
+
     // ── ActionButton size="compact" 사용처 ──
     [
       '🔴 다른 컴포넌트의 size="compact" 는 검사 대상이 아니다',
@@ -1033,12 +978,15 @@ const ink = checkInkUsage(actualInk, { rebrand: REBRAND })
 const ctaRows = []
 const compactFound = new Map()
 let actionButtonFail = []
+// 🔴 파일이 사라지거나 이름이 바뀌면 조용히 통과하지 않는다
+let buttonFail = [`${BUTTON_FILE} 를 찾지 못했다`]
 for (const file of walkSrc(join(ROOT, 'src'))) {
   const rel = relative(ROOT, file)
   const text = readFileSync(file, 'utf8')
   const r = checkCtaContract(rel, text)
   if (r) ctaRows.push(r)
   if (rel === 'src/components/ui/ActionButton.tsx') actionButtonFail = checkActionButton(text, rel)
+  if (rel === BUTTON_FILE) buttonFail = checkActionButton(text, rel, BUTTON_RULES)
   const hits = findCompactUsage(rel, text)
   if (hits.length) compactFound.set(rel, hits)
 }
@@ -1059,6 +1007,12 @@ if (ctaBroken.length) {
 if (actionButtonFail.length) {
   console.error('ActionButton 의 primary 변형이 계약과 어긋납니다:\n')
   for (const f of actionButtonFail) console.error(`  ${f}`)
+  console.error('')
+  failed = true
+}
+if (buttonFail.length) {
+  console.error(`${BUTTON_FILE} 의 변형이 계약과 어긋납니다:\n`)
+  for (const f of buttonFail) console.error(`  ${f}`)
   console.error('')
   failed = true
 }
@@ -1149,6 +1103,7 @@ console.log(
     '(전부 text-cta-content · text-lg · font-bold)',
 )
 console.log('  ActionButton 의 tone×size 변형 4종은 필수·금지 클래스를 함께 검사했다.')
+console.log('  Button 의 primary · danger 도 같은 규칙으로 검사했다.')
 console.log(
   `  ActionButton size="compact" 는 ${COMPACT_ALLOWED.length}곳(운영 표)에서 각 1건 · tone="primary" 로만 허용된다 ` +
     '— 다른 컴포넌트의 size="compact" 는 검사 대상이 아니다.',

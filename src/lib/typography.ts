@@ -38,3 +38,11 @@ export const TITLE_RANKED = 'font-medium leading-[1.5]'
  *    w600 은 양쪽에서 모두 성립해 "미리보기 유무로 굵기를 가른다" 는 규칙이 필요 없어졌다.
  */
 export const TITLE_CARD = 'font-semibold leading-[1.5]'
+
+/**
+ * 부품 층의 제목 역할 두 개 — 목록 한 줄(`ui/list.tsx`) · 구역 제목(`ui/section-header.tsx`)
+ *
+ * 개발 B 에서 TITLE_RANKED · TITLE_CARD 를 TITLE_ROW 로 합친다(docs/operations/design-system.md).
+ */
+export const TITLE_ROW = 'font-semibold leading-[1.5]'
+export const TITLE_SECTION = 'font-bold'

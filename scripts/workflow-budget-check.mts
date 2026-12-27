@@ -246,8 +246,11 @@ console.log('\n④ 무조건 실행 step 이 말없이 늘지 않는다')
  * 🔴 2026-12-26: Sheet 승인 발행 흐름을 지우며 그 fixture 5 단계가 같이 빠졌다 (67 → 62).
  *    같은 날 일회성 0025 적용기와 그 계약 fixture 를 지웠다 (62 → 61).
  *    같은 날 원문 손 검토 흐름과 그 fixture 10 단계를 지웠다 (61 → 51).
+ * 🔴 51 → 52 (2026-12-27 합침). 디자인 시스템 검사 1개를 무조건 실행으로 더했다.
+ *    실측 0.18초(3회 · 전부 0.18). 파일 읽기뿐이고 DB·네트워크·write 0. 화면 전용 PR 이 바로
+ *    이 검사가 볼 대상이라 경로 조건(heavy) 뒤에 두면 필요한 PR 에서 돌지 않는다.
  */
-const MAX_UNCONDITIONAL_STEPS = 51
+const MAX_UNCONDITIONAL_STEPS = 52
 
 const coreStart = lines.findIndex((l) => /^  core:\s*$/.test(l))
 const coreEnd = lines.findIndex((l, i) => i > coreStart && /^  [a-zA-Z0-9_-]+:\s*$/.test(l))
