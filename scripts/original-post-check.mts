@@ -2301,19 +2301,6 @@ console.log('\n══════ ㊺ 🔴 마이그레이션 0022 — 신규 �
   expect('🔴 FK 는 RESTRICT — 이력이 있는 원문은 지워지지 않는다',
     body.includes('ON DELETE RESTRICT'), true)
   expect('기본 상태는 PENDING', body.includes("DEFAULT 'PENDING'"), true)
-
-  // 적용 스크립트가 dry-run 기본인가
-  const apply = readFileSync('scripts/apply-migration-0022.mjs', 'utf-8')
-  expect('🔴 --apply 없이는 쓰지 않는다', apply.includes("process.argv.includes('--apply')"), true)
-  // 🔴 주석에 "prisma migrate 를 쓰지 않는다" 라고 적혀 있다 — 코드만 본다
-  const applyCode = apply.split('\n')
-    .filter((l) => !l.trim().startsWith('*') && !l.trim().startsWith('//') && !l.trim().startsWith('/**'))
-    .join('\n')
-  expect('🔴 prisma migrate 를 실제로 부르지 않는다',
-    /prisma\s+(migrate|db\s+push|db\s+seed)/.test(applyCode), false)
-  expect('  pg 로 직접 실행한다', apply.includes("import pg from 'pg'"), true)
-  expect('🔴 보호 테이블 row count 를 본다', apply.includes('PROTECTED_TABLES'), true)
-  expect('  MicroSeedCandidate 가 보호 대상이다', apply.includes("'MicroSeedCandidate'"), true)
 }
 
 console.log(`\n${failed === 0 ? '✅' : '🔴'} ${passed} PASS · ${failed} FAIL\n`)

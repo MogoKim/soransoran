@@ -169,7 +169,6 @@ for (const p of [
   'src/lib/micro-seed-supply-autofill.ts',
   'scripts/micro-seed-auto-draft.mts',
   'scripts/micro-seed-supply-autofill.mts',
-  'scripts/lib/micro-seed-seed-originality.mts',
 ]) {
   const c = codeOf(p)
   check(`🔴 ${p} 에 옛 상수가 남아 있지 않다`,

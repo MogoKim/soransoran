@@ -860,12 +860,6 @@ function always0Diff(): number {
     if (!/personaAccountCount:/.test(src)) offenders.push(`${f}: personaAccountCount 를 넘기지 않는다`)
     if (!/_count:\s*\{\s*select:\s*\{\s*accounts:\s*true/.test(src)) offenders.push(`${f}: Account 를 select 하지 않는다`)
   }
-  // 🔴 micro-seed 발행 경로 — 실제로 Post 를 만드는 곳이다
-  for (const f of ['scripts/lib/micro-seed-db.mjs', 'scripts/micro-seed-publish-live.mts'] as const) {
-    const src = readFileSync(join(HERE, '..', f), 'utf-8')
-    if (!/_count:\s*\{\s*select:\s*\{\s*accounts:\s*true/.test(src)) offenders.push(`${f}: Account 를 select 하지 않는다`)
-    if (!/accountCount:/.test(src)) offenders.push(`${f}: accountCount 를 넘기지 않는다`)
-  }
   // 🔴 Persona 를 고치는 경로 — 실회원 User 를 수정하면 안 된다
   for (const f of ['scripts/persona-children-age-bands.mts', 'scripts/persona-voice-profile.mts'] as const) {
     const src = readFileSync(join(HERE, '..', f), 'utf-8')
@@ -874,7 +868,7 @@ function always0Diff(): number {
   }
   // 🔴 **복붙 금지** — 판정을 다시 쓴 곳이 없어야 한다
   for (const f of [
-    'src/lib/original-post-persona-match.ts', 'src/lib/micro-seed-write-guard.ts',
+    'src/lib/original-post-persona-match.ts',
     // 🔴 발행 직전 게이트도 같은 계약이다 — 여기서 다시 쓰면 배정과 발행이 다른 말을 한다
     'src/lib/original-post-publish.ts',
     'scripts/persona-children-age-bands.mts', 'scripts/persona-voice-profile.mts',

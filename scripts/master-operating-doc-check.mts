@@ -233,7 +233,7 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
     '지속 준비도', 'Persona 4상태', '선택적 다중 턴', '자동 사다리', '계약 경계',
     // 🔴 2026-10-11 창업자 결정 — 새 정책마다 대체한 옛 경로를 같은 변경에서 적는다
     'Dn 최대 용량', '가까운 수요 지평', '댓글 event-assisted·공급 자연 예약', '원천 순위 하나', '날짜 정밀도 보존',
-    'Persona 결정 분리', '자동 댓글 provenance', '댓글 최대 10 · 실제 답글', '실제 열람·노출 조회수', '초기 조회수·공감 보정',
+    'Persona 결정 분리', '자동 댓글 provenance', '댓글 `1..20` · 실제 답글', '실제 열람·노출 조회수', '초기 조회수·공감 보정',
     '자동 품질 생명주기', 'bounded creativity',
     // 🔴 2026-11-06 창업자 결정 — 예측은 경고 · 같은 실행 경로 · 공급 부족 재시험 · sourceAge 단일 정렬
     '공급 예측 경고화', '평상일·증명일 같은 경로', '공급 부족 재시험', '`sourceAge` 단일 정렬', '수집 시각 최신순', '하루 하나의 단계',
@@ -411,7 +411,7 @@ function REQUIRED(): ReadonlyArray<readonly [string, boolean]> {
   out.push(['canon 이 결정 전 회차의 단계(공급 · 댓글 · 발행이 전날 결정으로 · 결정 01:50)를 §3 과 §6 에 적는다',
     d100Goal.includes('**결정 전 회차의 단계**')
     && d100Goal.split('그날 결정 전에는 공급 · 댓글 · 발행 모두 전날 결정이').length - 1 === 2
-    && d100Goal.includes('그날 결정은 01:50 에 돈다') && d100Goal.includes('그날 결정(01:50) 전 회차다')
+    && d100Goal.includes('그날 결정은 02:50 에 돈다') && d100Goal.includes('그날 결정(02:50) 전 회차다')
     && !d100Goal.includes('발행과 댓글은 언제나 그날 결정만 따른다') && !d100Goal.includes('시험 대상 단계가 아니라 그 기반 단계다')])
   out.push(['canon §13 이 82cook 을 수집원에서 뺐다고 적고 필수 수집원이라고 하지 않는다',
     d100Goal.includes('## 13. 82cook — 수집원에서 뺐다') && !d100Goal.includes('필수 수집원이다') && !d100Goal.includes('향후 82cook')])
