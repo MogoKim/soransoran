@@ -3,7 +3,7 @@
  *
  * 🔴 **이 모듈은 발행하지 않는다.** 읽은 결과를 네 갈래(글감 · 보류 · 버림 · 못 읽음)로 나눌 뿐이다.
  * 🔴 **길이로 가르지 않는다.** 짧은 글도 긴 사연도 글감이다 — 무엇을 막을지는 판정이 본다.
- *    수집(브라우저)은 `micro-seed-detail-fetch.mts` 가 하고, 여기는 판정만 한다 —
+ *    수집(브라우저)은 수집기가 하고, 여기는 판정만 한다 —
  *    그래야 fixture 가 **네트워크 없이** 판정을 검증할 수 있다.
  */
 import { safetyFilter, type SafetyResult } from './micro-seed-safety-filter.mjs'

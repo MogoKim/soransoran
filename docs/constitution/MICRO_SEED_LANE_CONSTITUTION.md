@@ -1904,6 +1904,7 @@ merge 즉시 Vercel 자동 배포이고 `migrate deploy` 는 자동 실행되지
 
 > ⚠️ `scripts/apply-migration.mjs` 는 **`0001_init` 전용**이다(경로 하드코딩 +
 > "public 스키마에 테이블이 있으면 중단"). `0004` 에 그대로 쓸 수 없다.
+> (2026-12-26: 이 스크립트와 번호별 적용기는 지웠다 — 이력 정합화(2026-09-17) 뒤 정상 경로는 `prisma migrate deploy` 하나다.)
 
 #### 🔴 PR-C1 이 PR-C2 보다 먼저인 이유
 
