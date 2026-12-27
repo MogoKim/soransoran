@@ -25,17 +25,16 @@
  *       🔴 (Lane B) 기록은 **모든 중첩 칸**을 먼저 확인한다(`parseEvidence`) — 손상은 예외가 아니라
  *       `EVIDENCE_INVALID` + 손상 위치(`issue`)다. 게시 · 수집 코드 다음에 중첩 시각의 순서 · 미래를 본다.
  *    ④ 반응 증거 — **자격이 아니다**(2026-12-12 A · 댓글 ≥1 은 수집 때 이미 봤다). 같은 원천 · 같은 관측 나이 구간
- *       백분위와 velocity 를 순위의 관측값으로만 옮긴다 — 모르면 보통 글이다.
+ *       백분위를 순서의 첫 열쇠(반응 자리)로 옮긴다 — 모르면 보통 글이다. velocity 는 관측값이다.
  *    ⑤ 참여 동력 — 판정기가 낸 `communityAngle` 이 없으면 unknown (새 가중치 없음 · 존재만 본다)
  *    ⑥ Persona 배정 — 기존 판정(`judgeAutoAssignment` · `planBatch`)의 결과를 입력으로 받는다. 불가 → ineligible
  *
- * 🔴 **순서는 게시 시각 최신순 하나다**(`compareReleaseRank` · 2026-12-12 A). 날짜만 알면 구간 가운데로 선다.
+ * 🔴 **순서는 반응 자리 → 게시 최신 하나다**(`compareReleaseRank` · 2026-12-28). 게시 시각을 모르면 언제나 뒤다.
+ *    날짜만 아는 글은 자리를 쓰지 않고(0.5) 구간 가운데로 선다.
  * 🔴 **순수 함수다.** DB · 파일 · env · 시각 조회 0 — 시각은 인자로 받는다.
  * 🔴 원문 URL · 닉네임 · 본문을 싣지 않는다 — 시각 · 수 · 해시 · 판정기 요약 한 줄뿐이다.
  */
 import { createHash } from 'node:crypto'
-
-import { pickLaneField, type PickLane } from './pick-lane'
 
 // ─────────────────────────────────────────────────────────
 // 🔴 상수 — 새 숫자를 만들지 않는다
@@ -217,11 +216,6 @@ export type SourceEvidenceRecord = {
   participationDriver: string | null
   /** 🔴 초안 시각 — **신선도에 쓰지 않는다.** 감사용으로만 남긴다 */
   draftedAt: string | null
-  /**
-   * 🔴 **고른 자리 표식**(2026-12-24 · HOT-LANE PR-B · 홉 ⑧ · `pick-lane.ts`) — 'hot' | 'fresh'. 화제 레인 on 인 회차에서 온 글만 있다.
-   *    판 올림 없음 — 칸이 없는 기록(옛 · 그림자)은 모른다(null 과 같다). 발행 판정(`judgeSlotRelease`)은 이 칸을 읽지 않는다.
-   */
-  pickLane?: PickLane | null
 }
 
 /** 🔴 시각 문자열이 **시간대까지 적힌 ISO** 인가 — `new Date('2026')` 같은 관대한 해석을 받지 않는다 */
@@ -269,8 +263,6 @@ export function buildSourceEvidence(input: {
   sourceStats?: SourceStatsSnapshot | null
   participationDriver?: unknown
   draftedAt?: unknown
-  /** 🔴 고른 자리 표식 — 아는 값('hot' | 'fresh')이면 칸을 싣고, 모르면 칸을 만들지 않는다(`postedWindow` 와 같은 길) */
-  pickLane?: unknown
 }): SourceEvidenceRecord {
   const site = strOrNull(input.sourceSite)
   const id = strOrNull(input.sourceArticleId)
@@ -301,7 +293,6 @@ export function buildSourceEvidence(input: {
     },
     participationDriver: strOrNull(input.participationDriver),
     draftedAt: normalizeEvidenceTime(input.draftedAt),
-    ...pickLaneField(input.pickLane),
   }
 }
 
@@ -544,8 +535,6 @@ export function parseEvidence(rec: unknown): EvidenceRead {
   }
   if (!(r.sourceKey === null || (typeof r.sourceKey === 'string' && r.sourceKey.trim() !== ''))) return bad('sourceKey:type')
   if (!isStrOrNull(r.participationDriver)) return bad('participationDriver:type')
-  // 🔴 고른 자리 표식 — 칸이 없으면 모른다(옛 기록). 있으면 글자 또는 null(값 해석은 `pickLaneOf` · 모르는 글자는 모른다)
-  if (r.pickLane !== undefined && !isStrOrNull(r.pickLane)) return bad('pickLane:type')
 
   // ── 반응 ──
   if (r.response !== null) {
@@ -681,17 +670,17 @@ export const EXPIRING_REASONS: readonly ReleaseReason[] = [
 export type ReleaseVerdictKind = 'eligible' | 'ineligible' | 'unknown'
 
 /**
- * 🔴 순위 성분은 **게시 시각 하나**다(`postedAtMs` → `tieBreak` · 2026-12-12 A). 비교는 `compareReleaseRank` 하나다.
- *    나머지 칸은 판정이 읽은 관측값이다 — 묶음 · 관측 기록이 그대로 옮겨 적고, 순서에는 쓰지 않는다.
+ * 🔴 순위 성분은 **반응 자리(두 백분위) · 게시 시각**이다(2026-12-28). 비교는 `compareReleaseRank` 하나다.
+ *    `ageAtSlotH` · `velocity` 는 판정이 읽은 관측값이다 — 묶음 · 관측 기록이 그대로 옮겨 적고, 순서에는 쓰지 않는다.
  */
 export type ReleaseRank = {
   /** 게시 시각(ms)의 순서 점(`postedSpanOf` 의 `orderMs`) — 늦게 쓰인 것이 먼저. 날짜만 알면 구간 가운데 · 모르면 언제나 뒤다 */
   postedAtMs: number | null
   /** 예정 슬롯에서의 원문 나이(시간) — 관측값. 날짜만 알면 늙은 끝(그날 00:00 기준) */
   ageAtSlotH: number | null
-  /** 같은 원천 · 같은 관측 나이 안 댓글 백분위 */
+  /** 같은 원천 · 같은 관측 나이 안 댓글 백분위. 날짜만 아는 글은 null(`rankPctsOf`) */
   commentsPct: number | null
-  /** 같은 모집단 안 조회 백분위 */
+  /** 같은 모집단 안 조회 백분위. 날짜만 아는 글은 null */
   viewsPct: number | null
   /** 실제 반복 관측 2개 이상일 때만 — 시간당 댓글 증가 */
   velocity: number | null
@@ -791,9 +780,8 @@ export function judgeSlotRelease(i: SlotReleaseInput): SlotReleaseVerdict {
   rank.ageAtSlotH = sourceAgeHoursAt(span.oldestMs, i.slotAt.getTime())
   if (!withinEligibilityWindow(span.youngestMs, i.slotAt.getTime())) return out('ineligible', 'SOURCE_TOO_OLD_AT_SLOT')
 
-  // ④ 반응 — 🔴 자격이 아니다(댓글 ≥1 은 수집 때 봤다). 순위의 관측값으로만 옮긴다
-  rank.commentsPct = ev.sourceStats?.commentsPct ?? null
-  rank.viewsPct = ev.sourceStats?.viewsPct ?? null
+  // ④ 반응 — 🔴 자격이 아니다(댓글 ≥1 은 수집 때 봤다). 순서의 첫 열쇠로만 쓴다
+  Object.assign(rank, rankPctsOf(ev))
   rank.velocity = velocityOf(ev.observations)
 
   // ⑤ 참여 동력
@@ -821,9 +809,6 @@ export function velocityOf(observations: readonly SourceObservation[]): number |
   if (!(hours > 0)) return null
   return Math.round(((b.comments - a.comments) / hours) * 1000) / 1000
 }
-
-const desc = (a: number | null, b: number | null): number =>
-  (a === null && b === null ? 0 : a === null ? 1 : b === null ? -1 : b - a)
 
 /**
  * 🔴 **`sourceAge`(시간)** — 기준 시각 − 원문 게시 시각의 이른 끝(`postedLowerBoundOf`). 관측값이다 —
@@ -853,17 +838,48 @@ export function postedSpanOf(p: { exactMs: number | null; window: PostedWindow |
 }
 
 /**
- * 🔴 **원천 순위의 유일한 정본 비교** (canon §2.3 · 2026-12-12 A) — 가장 최근에 쓰인 글이 먼저다.
- *    게시 시각의 순서 점 ↓ → 결정적 열쇠(코드 포인트). 모르는 게시 시각은 언제나 뒤다. 수집 시각 · 반응은 순서에 들어오지 않는다.
+ * 🔴 **순서에 쓰는 백분위** — 날짜만 아는 글은 없다(null). 그 스냅샷(`SOURCE_STATS_METHOD_DAY`)은 하루치를 한 무리로 견줘
+ *    먼저 올라온 글이 댓글이 많다 — 반응이 아니라 나이를 재므로 순서에 쓰지 않는다.
+ */
+type RankPcts = Pick<ReleaseRank, 'commentsPct' | 'viewsPct'>
+function rankPctsOf(ev: Pick<SourceEvidenceRecord, 'postedAt' | 'sourceStats'>): RankPcts {
+  const s = ev.sourceStats
+  if (s === null || ev.postedAt === null || s.method === SOURCE_STATS_METHOD_DAY) return { commentsPct: null, viewsPct: null }
+  return { commentsPct: s.commentsPct, viewsPct: s.viewsPct }
+}
+
+/** 🔴 자리를 모르는 글 — 보통 글이다(앞세우지도 뒤로 보내지도 않는다) */
+const UNKNOWN_REACTION_PLACE = 0.5
+const placeOfPcts = (p: RankPcts): number =>
+  (p.commentsPct === null && p.viewsPct === null ? UNKNOWN_REACTION_PLACE : Math.max(p.commentsPct ?? 0, p.viewsPct ?? 0))
+
+/**
+ * 🔴 **반응 자리(0~1) — 계산은 여기 하나다** (canon §2.3 · 2026-12-28). 같은 원천 · 같은 관측 나이 글 가운데
+ *    댓글이나 조회가 몇 번째인가 — 두 백분위 중 큰 쪽. 둘 다 모르거나 날짜만 아는 글이면 0.5.
+ *    부르는 쪽(수집 목록)은 이 값을 `SourceRankSignal.reaction` 에 싣기만 한다 — max · 0.5 를 다시 쓰지 않는다.
+ */
+export const reactionPlaceOf = (ev: Pick<SourceEvidenceRecord, 'postedAt' | 'sourceStats'>): number => placeOfPcts(rankPctsOf(ev))
+
+/**
+ * 🔴 **원천 순위의 유일한 정본 비교** (canon §2.3 · 2026-12-28) — 게시 시각을 아는가(모르면 언제나 뒤) →
+ *    반응 자리 ↓ → 게시 시각의 순서 점 ↓ → 결정적 열쇠(코드 포인트). 수집 시각 · 슬롯 나이 · velocity 는 순서에 들어오지 않는다.
  *    🔴 열쇠는 `localeCompare` 가 아니다 — 실행 locale 이 순서를 바꾸면 결정적이지 않다.
  */
 export function compareReleaseRank(a: ReleaseRank, b: ReleaseRank): number {
-  return desc(a.postedAtMs, b.postedAtMs)
+  return compareSignal(rankSignalOf(a), rankSignalOf(b))
+}
+
+function compareSignal(a: SourceRankSignal, b: SourceRankSignal): number {
+  return Number(a.latestAtMs === null) - Number(b.latestAtMs === null)
+    || (b.reaction ?? UNKNOWN_REACTION_PLACE) - (a.reaction ?? UNKNOWN_REACTION_PLACE)
+    || (b.latestAtMs ?? 0) - (a.latestAtMs ?? 0)
     || (a.tieBreak < b.tieBreak ? -1 : a.tieBreak > b.tieBreak ? 1 : 0)
 }
 
-/** 🔴 판정 슬롯이 없는 자리(수집 목록 · 발행 후보 줄 · 이월 파일)의 순위 입력 — 게시 시각의 순서 점 하나와 결정적 열쇠 */
+/** 🔴 순위 입력 — 반응 자리 · 게시 시각의 순서 점 · 결정적 열쇠. 판정 슬롯이 없는 자리(수집 목록 · 발행 후보 줄 · 이월 파일)도 이 모양이다 */
 export type SourceRankSignal = {
+  /** 반응 자리(`reactionPlaceOf`). 칸이 없으면 모른다 — 0.5 로 선다 */
+  reaction?: number
   /** 게시 시각의 순서 점(ms · `postedSpanOf` 의 `orderMs`). 모르면 null — 언제나 뒤다 */
   latestAtMs: number | null
   tieBreak: string
@@ -884,28 +900,25 @@ export function sourceRankSignalOf(gateResults: unknown, tieBreak: string): Sour
     window: exact === null ? postedWindowOf(read.record.postedWindow ?? null) : null,
     seenAtMs: captured instanceof Date ? captured.getTime() : Number.POSITIVE_INFINITY,
   })
-  return { latestAtMs: span === null ? null : span.orderMs, tieBreak }
+  return { reaction: reactionPlaceOf(read.record), latestAtMs: span === null ? null : span.orderMs, tieBreak }
 }
 
 /**
  * 🔴 **판정 순위 → 정렬 입력** (2026-12-12 M3) — 판정을 거친 자리(공급 묶음 · 발행 계획 · 관측)가
- *    `sortBySourceRank` 에 넘기는 값은 이것 하나로 만든다. 순서의 시각 성분을 고르는 자리가 여기 하나다.
+ *    `sortBySourceRank` 에 넘기는 값은 이것 하나로 만든다. 순서의 성분을 고르는 자리가 여기 하나다.
  *    `tieBreak` 를 주면 판정의 열쇠 대신 그 열쇠로 가른다(공급 묶음은 원천 열쇠).
  */
 export function rankSignalOf(rank: ReleaseRank, tieBreak: string = rank.tieBreak): SourceRankSignal {
-  return { latestAtMs: rank.postedAtMs, tieBreak }
+  return { reaction: placeOfPcts(rank), latestAtMs: rank.postedAtMs, tieBreak }
 }
 
 /**
  * 🔴 **정본 정렬 — 원천 순서로 줄을 세우는 자리는 전부 이것을 부른다**(2026-12-12 M3 · 수집 목록도 · A).
- *    `compareReleaseRank` 로 세운다(게시 최신 먼저 → 결정적 열쇠). 입력을 바꾸지 않는다.
+ *    `compareReleaseRank` 와 같은 비교로 세운다(반응 자리 → 게시 최신 → 결정적 열쇠). 입력을 바꾸지 않는다.
  */
 export function sortBySourceRank<T>(rows: readonly T[], signalOf: (row: T) => SourceRankSignal): T[] {
-  const ranked = rows.map((row) => {
-    const s = signalOf(row)
-    return { row, rank: { postedAtMs: s.latestAtMs, ageAtSlotH: null, commentsPct: null, viewsPct: null, velocity: null, tieBreak: s.tieBreak } satisfies ReleaseRank }
-  })
-  return ranked.sort((a, b) => compareReleaseRank(a.rank, b.rank)).map((x) => x.row)
+  return rows.map((row) => ({ row, signal: signalOf(row) }))
+    .sort((a, b) => compareSignal(a.signal, b.signal)).map((x) => x.row)
 }
 
 // ─────────────────────────────────────────────────────────

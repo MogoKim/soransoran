@@ -223,8 +223,6 @@ export function worksetRows(
       observations: material?.observations ?? [],
       sourceStats: material?.sourceStats ?? null,
       participationDriver: null,
-      // 🔴 고른 자리 표식(홉 ⑤) — 판정 입력이 상세 행에서 옮겨 온 값 그대로
-      pickLane: input.pickLane,
     })
     return {
       sourceArticleId: id, sourceSite: site,
@@ -1219,7 +1217,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
     const recorder = createSelectionRecorder()
     if (policy.llm) {
     /**
-     * 🔴 **JIT 선택 하나** (2026-10-19) — raw 제외 → 부족 슬롯 연결 → 신선도 우선 단일 순위 →
+     * 🔴 **JIT 선택 하나** (2026-10-19) — raw 제외 → 부족 슬롯 연결 → 정본 순위(반응 자리 → 게시 최신) →
      *    고른 집합에만 EDF 배정. 고른 원천은 **배정 슬롯**에서 다시 판정해 묶음에 나이를 적는다.
      */
     // 🔴 재선정 몫 · 축소 운영은 단일 권위가 정한다 — 수율을 모르는 회복 canary 는 신규만(`freshOnly`) (2026-11-10)

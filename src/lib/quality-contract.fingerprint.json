@@ -14,7 +14,7 @@
     "src/lib/supply-schedule-contract.ts": "38d1cb70a61cd2101c34861cdc3161d073f725bb3a02f72fffaa60d7802b617f",
     "src/lib/draft-originality.ts": "9242a0d004b58641595ed11648c7b85be4c14f19b5d3d6582d4982701a182fa6",
     "src/lib/persona-self-age.ts": "1949bdf3bfc6d4be5e2a82c7ec770ef8a9a3b699b371718918b0842a99652001",
-    "src/lib/original-post-persona-match.ts": "6ebc7038cc5b55c9940336e7fc40a2212a98e86d29164f1d05406cf3e8f4216d",
+    "src/lib/original-post-persona-match.ts": "6c65a800dc056ead144ac53c1aa56cfe1540f69f3393d7b962b069bc20c5fc45",
     "scripts/lib/content-core-run.mts": "1c7ac3482a95bf6d55ca220974fd22d1f6bb247cd675431a9073180ce34aaf15",
     "scripts/lib/content-core-prompts.mts": "af132d26792bedc460373448c48df21dbce9757990703ba598595a05b2ad9154",
     "src/lib/auto-ready-quality-cohort.ts": "80ca4176a4c40e54119235ec807c0b3cf5407f081f1e88bea8936951cfd8a75c",
@@ -37,9 +37,9 @@
   },
   "acknowledgement": {
     "kind": "behaviorUnchanged",
-    "reason": "도장 회차가 읽는 행 범위만 발행 재고와 같은 큐 읽기 범위(queueReadFromOf)로 줄였다 — 범위 밖 행은 도장을 받아도 발행 재고가 읽지 않는다 · 게이트·검수·열림 근거·표본 판정은 그대로 (2026-12-21 DB 전송량)",
+    "reason": "주석: 발행 순서 설명을 반응 자리 → 게시 최신으로 — 판정 · 게이트 코드는 그대로",
     "changedFiles": [
-      "src/lib/auto-ready-repo.ts"
+      "src/lib/original-post-persona-match.ts"
     ]
   }
 }

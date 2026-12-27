@@ -292,7 +292,7 @@ export const CARRY_REJECT_LABEL: Record<CarryRejectCode, string> = {
   UNREADABLE: '파일을 읽지 못했다',
   EMPTY: '후보가 0건이다',
   CONTRACT: '🔴 품질 계약이 지금 코드와 다르다 — 다른(수정 전) 코드가 만든 파일이다',
-  OVER_MAX: `한 회차 이월 상한(${CARRY_OVER_MAX_FILES}개)을 넘었다 — 수집이 더 최신인 파일이 먼저다`,
+  OVER_MAX: `한 회차 이월 상한(${CARRY_OVER_MAX_FILES}개)을 넘었다 — 게시가 더 최신인 파일이 먼저다`,
 }
 
 /**
@@ -348,7 +348,7 @@ export function carryLoadableAt(pick: Pick<CarryPick, 'cut' | 'sources'>, nowMs:
  * 🔴 **수요식에 넘길 이월 수** (`judgeJitDemand` 의 `carried`) — 이 회차가 채울 빈 자리(`fillable`) 중
  *    **마지막 자리 시각**에서 센다(자리가 없으면 지금).
  *
- *    왜 마지막 자리인가: 발행기는 게시가 최신인 글부터 낸다(`compareReleaseRank`). 새로 산 글이 앞자리를 먹고
+ *    왜 마지막 자리인가: 발행기는 반응 자리 → 게시 최신 순으로 낸다(`compareReleaseRank`). 새로 산 글이 앞자리를 먹으면
  *    이월은 뒷자리로 밀린다 — 이월이 그 자리까지 살아 있어야 덮은 것이다.
  *    2026-12-03 04:15 회차: 22:35 수집 이월 3건을 회차 시각(5.7h)으로 세어 「덮는다 · 새로 사지 않는다」 →
  *    04:30 틱에 넷 다 만료(그때는 수집 뒤 6h 시계) → 05:00~06:40 재고 0 틱 11.
@@ -378,7 +378,7 @@ function lastCutOf(name: string, runs: readonly CarryRunRecord[]): number | null
   return hit === null ? null : hit.cut
 }
 
-/** 그 파일 후보 중 가장 늦은 게시 시각 — 이월 파일 순위의 열쇠(`compareReleaseRank`). 모르면 null */
+/** 그 파일 후보 중 가장 늦은 게시 시각 — 이월 파일 순위의 열쇠(파일은 반응 자리를 싣지 않아 게시 최신순이다). 모르면 null */
 export function latestPostedMsOf(sources: readonly CarrySource[]): number | null {
   let best: number | null = null
   for (const x of sources) {
@@ -400,7 +400,7 @@ export function latestPostedMsOf(sources: readonly CarrySource[]): number | null
  *      · 🔴 **품질 계약이 지금 코드와 같다** — 적재기와 **같은 함수**(`qualityContractMismatch`)로 본다.
  *        적재기의 `CONTRACT` 관문도 그대로 남는다(두 겹이다. 여기서 빼도 적재기가 막는다).
  *    🔴 **원천 순위 정본 순서로 `maxFiles` 개까지** — 파일 후보 중 가장 늦은 게시 시각이 최신인 파일부터
- *    (`compareReleaseRank` · 모르면 뒤 · 같으면 파일 이름). 🔴 **적재 건수 상한은 여기서 늘리지 않는다** —
+ *    (`sortBySourceRank` · 반응 자리 없음 · 모르면 뒤 · 같으면 파일 이름). 🔴 **적재 건수 상한은 여기서 늘리지 않는다** —
  *    적재기의 `--up-to` 는 이월이 있어도 이번 회차 상한 그대로다.
  */
 export function selectCarryOver(input: {

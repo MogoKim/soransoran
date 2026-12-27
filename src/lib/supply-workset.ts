@@ -17,7 +17,6 @@ import {
 } from './content-core/pipeline'
 /** 🔴 원래 원천 복원(`originalSourceOf`)은 synthetic 사이트 접두의 주인인 적재 모듈에 있다 — 옮겼을 뿐 두 벌이 아니다 */
 import { originalSourceOf } from './micro-seed-supply-autofill'
-import { HOT_LANE_SHARE } from './pick-lane'
 export { originalSourceOf }
 import { SUPPLY_WORKSET_PER_RUN } from './supply-schedule-contract'
 /** 🔴 원천 identity 정본 — (sourceSite, sourceArticleId). 여기서 다시 내보낸다(옮겼을 뿐 두 벌이 아니다) */
@@ -47,7 +46,7 @@ import {
  *    지우지도, 판정하지도, 완료로 적지도 않는다. 다음 회차가 다시 집는다.
  *
  * 🔴 **새 점수 체계를 만들지 않는다.** 순서는 원천 기회 정본(`judgeSlotRelease`)의 rank 하나다 —
- *    원천 상대 반응 백분위 → 예정 슬롯 나이 → velocity(반복 관측이 있을 때만). AI 점수 호출도, 낱말 사전도 없다.
+ *    반응 자리(원천 상대 백분위) → 게시 최신(`compareReleaseRank`). AI 점수 호출도, 낱말 사전도 없다.
  * 🔴 **예정 슬롯에서 eligible 이 아닌 원천은 유료 생성에 들어가지 않는다** (2026-09-30 · source-slot-v1).
  *    앞판은 원시 댓글 수 순(`byWeight`)으로 골랐다 — 원천 규모 · 관측 나이 보정이 없고 나이 상한도 없었다(A1 ④).
  */
@@ -223,10 +222,7 @@ export type WorksetRow = {
   /** 원문이 올라온 시각 · 목록에서 본 시각 (없으면 빈 문자열) */
   sourcePostedAt: string
   sourceListedAt: string
-  /**
-   * 🔴 정본 게이트에 그대로 넘길 판정 입력. 고른 자리 표식(`input.pickLane` · 홉 ⑤)도 여기 실려 온다 —
-   *    공급 덮기 예약(`selectJitWorkset`)만 읽는다. 따로 칸을 두지 않는다(두 벌이면 한쪽이 낡는다)
-   */
+  /** 🔴 정본 게이트에 그대로 넘길 판정 입력 */
   input: JudgeInput
   /**
    * 🔴 **원천 증거 기록**(source-evidence-v1) — 러너가 상세 파일 · 목록 관측으로 만든다. 없으면 null(모름 → 고르지 않는다).
@@ -950,7 +946,7 @@ export function selectionLaneOf(prior: PriorOutcome | undefined): SelectionLane 
  * 🔴 **지금 계약으로 이미 한 번 돌려 본 원천과 그 시각.** 결론이 나지 않았어도
  *    **다시 볼 수는 있다** — 그래서 빼지 않는다. 시각과 단계는 관측·진단에 남긴다(정렬 열쇠가 아니다).
  *    🔴 선택 순서는 **lane 먼저**다(2026-11-10 retry-authority-v7): `selectionLaneOf` 로 신규(fresh)·재선정(retry)을
- *       가르고 신규 lane 을 앞에 세운 뒤, **각 lane 안에서만** 정본 정렬 `sortBySourceRank`(게시 시각 최신순)로 세운다.
+ *       가르고 신규 lane 을 앞에 세운 뒤, **각 lane 안에서만** 정본 정렬 `sortBySourceRank`(반응 자리 → 게시 최신)로 세운다.
  *       재선정 lane 은 `retrySlotsFor` 몫 안에서만 자리를 받는다. 대기 시간은 어느 lane 에서도 순서에 쓰지 않는다.
  */
 export function attemptedOutcomes(rows: readonly PriorOutcome[]): Map<string, PriorOutcome> {
@@ -1046,7 +1042,7 @@ export function humanDecisionFor(ix: HumanDecisionIndex, site: string, articleId
  *    2 판정 단계 `retryable`·`unknown` — 판정부터 다시 물어야 한다
  *
  * 🔴 단계 · 대기 시간은 순위를 바꾸지 않는다. 신규/재선정 자리는 `selectionLaneOf` 가 정하고(신규 먼저 · 재선정은 신규가 남긴 자리),
- *    각 자리 안에서는 게시 시각 최신순인 정본 정렬 `sortBySourceRank` 하나가 정한다.
+ *    각 자리 안에서는 정본 정렬 `sortBySourceRank`(반응 자리 → 게시 최신) 하나가 정한다.
  */
 export function retryTierOf(o: PriorOutcome | undefined): number {
   if (o === undefined) return 2
@@ -1302,7 +1298,7 @@ export function selectWorkset(input: SelectWorksetInput): WorksetPlan {
     used[worksetAxisOf(r)] += 1
     return true
   }
-  // 🔴 비운영 호환 경로: 축 상한 안에서 실제 원문이 최신인 것부터 고른다(결론·소진·채택은 이미 빠졌다).
+  // 🔴 비운영 호환 경로: 축 상한 안에서 정본 순위(반응 자리 → 게시 최신)로 고른다(결론·소진·채택은 이미 빠졌다).
   const picked: WorksetRow[] = []
   // 🔴 정본 정렬 하나 — 합산 점수 없음 · 마지막 열쇠는 판정의 열쇠(= 원천 열쇠 `sourceKeyOf`)다
   for (const r of sortBySourceRank(eligible, (x) => rankSignalOf(releaseByKey.get(K(x))!.rank))) {
@@ -1374,7 +1370,7 @@ export type JitSelectionFacts = {
   maxFillableSlots: number
   /** min(상한, 최대 슬롯) — 전체 후보의 이론상 슬롯 상한 */
   coverTarget: number
-  /** 신선도 우선 단일 순위가 실제로 덮은 서로 다른 슬롯 수 */
+  /** 정본 순위가 실제로 덮은 서로 다른 슬롯 수 */
   coveredSlots: number
   /** 기존 v2 필드명 호환: 선택된 재시도 수(정책 목표가 아닌 관측값) */
   retryReserve: number
@@ -1487,7 +1483,7 @@ function selectJitWorkset(input: SelectWorksetInput, jit: JitSelectionInput): Wo
   /**
    * 🔴 **신규 먼저 · 재선정은 몫 안에서만** (2026-11-10 retry-authority-v7 · canon §2.3 갱신).
    *    앞판(2026-10-19)은 fresh/retry 를 한 줄로 세워 더 신선한 retry 가 신규를 앞섰다 — 11-09·11-10 실측 5회차에서
-   *    신규 seed 가 `CAP_REACHED` 로 남은 채 retry 36자리가 팔렸다. 각 자리 안에서는 정본 순위(신선도 1순위) 그대로다.
+   *    신규 seed 가 `CAP_REACHED` 로 남은 채 retry 36자리가 팔렸다. 각 자리 안에서는 정본 순위 그대로다.
    *    재선정 몫은 단일 권위 `retrySlotsFor`(상한 − 연결 가능한 신규 수 · 신규가 상한을 채우면 0 · `freshOnly` 면 0)다.
    *    🔴 결론(`terminal`)·지문 소진 원천은 이미 `concluded` 로 빠졌다 — 여기 오는 retry 는 transient·unknown·판정 미완뿐이다.
    */
@@ -1509,23 +1505,12 @@ function selectJitWorkset(input: SelectWorksetInput, jit: JitSelectionInput): Wo
     byRank.filter((c) => laneOf(c) === 'retry').map((c) => c.valid), n, retrySlots,
   )
   const coverTarget = Math.min(cap, maxFillable)
-  /**
-   * 🔴 **화제 자리 예약 — 바닥**(2026-12-24 · HOT-LANE PR-B · 🟣 P-2). 천장은 수집 H(바퀴 몫 ⌈R × h⌉)이고, 공급 예약은 그 글이
-   *    CAP 에서 안 잘리게 하는 바닥이다. **덮기 자리에서만** ⌈min(cap, n) × h⌉ 편까지 `pickLane === 'hot'` 신규 후보를 정본 순서 그대로
-   *    먼저 세운다 — 부족 슬롯 n 이 적은 회차에 화제가 덮기를 다 먹지 않게 n 으로 묶는다. 화제 후보가 모자라면 정본 순서가 채운다(빈 자리 0).
-   *    extra · 고른 목록 순서는 정본 순서 그대로다. 화제도 신규(fresh) 안의 글이라 재선정 몫(`retrySlotsFor`)은 그대로다.
-   */
-  const hotFloor = Math.ceil(Math.min(cap, n) * HOT_LANE_SHARE)
-  const hotFirst = byRank.filter((c) => laneOf(c) === 'fresh' && c.r.input.pickLane === 'hot').slice(0, hotFloor)
-  const hotSet = new Set(hotFirst)
-  const coverOrder = [...hotFirst, ...byRank.filter((c) => !hotSet.has(c))]
-
-  // ④ 신규가 먼저 슬롯을 덮고(화제 바닥이 그 맨 앞), 재선정은 몫 안에서만 덮는다. 짝에 못 든 후보도 상한까지 extra 로 쓴다(같은 몫 규칙)
+  // ④ 신규가 먼저 슬롯을 덮고, 재선정은 몫 안에서만 덮는다. 짝에 못 든 후보도 상한까지 extra 로 쓴다(같은 몫 규칙)
   const m = slotMatcher(valid, n)
   const cover: Cand[] = []
   const reserved = new Set<Cand>()
   const retryRoom = (): boolean => reserved.size < retrySlots
-  for (const c of coverOrder) {
+  for (const c of byRank) {
     if (cover.length >= coverTarget) break
     if (laneOf(c) === 'retry' && !retryRoom()) continue
     if (m.tryAdd(idx.get(c)!)) {

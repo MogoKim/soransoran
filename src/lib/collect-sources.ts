@@ -309,7 +309,7 @@ export function inCandidateWindow(r: ListRowTiming, listedAtMs: number): boolean
 /**
  * 🔴 **고르는 한 줄 — 수집 쪽** (2026-12-12 A · 창업자 승인): 원천에서 이미 대화가 시작된(댓글 ≥1) 글 가운데 ·
  *    원문이 쓰인 지 N 안(`inCandidateWindow`)인 줄. 후보면 순서 점(게시 시각 · 날짜만 알면 구간 가운데 · ms)을,
- *    아니면 null 을 낸다. 순서는 `sortBySourceRank`(게시 최신 → 글 번호) 하나다 — 공개 쪽과 같은 정렬이다.
+ *    아니면 null 을 낸다. 순서는 `sortBySourceRank`(반응 자리 → 게시 최신 → 글 번호) 하나다 — 공개 쪽과 같은 정렬이다.
  *    🔴 댓글 0 인 글은 이번 바퀴에 열지 않을 뿐이다 — 다음 바퀴에도 N 안이면 다시 본다(이미 연 글은 부르는 쪽이 뺀다).
  *    댓글 수를 못 읽었으면(null) 대화가 시작됐는지 모른다 — 후보가 아니다.
  */
@@ -372,7 +372,7 @@ export function cycleReadTarget(i: number, stage: RuntimeStage = READ_SEAT_STAGE
 }
 
 /** 회차 기록 가운데 실행기 차감이 읽는 칸 — `collect-run-record` 의 `CollectRunRecord` 와 같은 모양 */
-export type CycleRunLite = { startedAt: string; detailRequests?: number; hotDetailRequests?: number | null }
+export type CycleRunLite = { startedAt: string; detailRequests?: number }
 
 /**
  * 🔴 **이 카페의 몫** = ⌈남은 R ÷ (이 카페 + 아직 안 돈 카페 수)⌉ — 카페 사이는 고르게 하나다(2026-12-15 메인 결정).
@@ -384,16 +384,11 @@ export function cafeReadShare(input: { readLeft: number; cafesLeft: number }): n
   return left === 0 ? 0 : Math.ceil(left / Math.max(1, Math.floor(input.cafesLeft)))
 }
 
-/**
- * 그 카페가 이 바퀴(시작 `sinceMs` 이후)에 실제로 연 본문 수 — 실행기가 남은 R 을 줄일 때 쓴다.
- *    `hotDetailRequests` 로 부르면 그 가운데 화제 자리로 연 수다(남은 화제 몫 · HOT-LANE PR-B). 칸이 없는 옛 기록은 0 이다.
- */
-export function detailRequestsSince(
-  runs: readonly CycleRunLite[], sinceMs: number, field: 'detailRequests' | 'hotDetailRequests' = 'detailRequests',
-): number {
+/** 그 카페가 이 바퀴(시작 `sinceMs` 이후)에 실제로 연 본문 수 — 실행기가 남은 R 을 줄일 때 쓴다 */
+export function detailRequestsSince(runs: readonly CycleRunLite[], sinceMs: number): number {
   return runs.reduce((n, r) => {
     const at = Date.parse(r.startedAt)
-    const d = r[field]
+    const d = r.detailRequests
     return Number.isFinite(at) && at >= sinceMs && typeof d === 'number' && Number.isFinite(d) && d > 0 ? n + d : n
   }, 0)
 }
