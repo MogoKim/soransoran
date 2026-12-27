@@ -129,7 +129,7 @@ Voice 역사 문서와 `voice-unao-*` 이름이 남아 있다는 사실은 소�
 | 공개 launch 인계 | `2026-08-22-soransoran-public-launch-handoff.md` | 공개 전환 당시 기록. D100 현재 상태가 아님 |
 | 매거진 SEO 생산 전략 | `2026-08-23-soransoran-magazine-seo-production-strategy.md` | 매거진 영역의 과거 생산 전략 |
 | 매거진 전략 | `2026-08-23-soransoran-magazine-strategy.md` | 매거진 영역의 과거 전략 |
-| SEO 색인 정책 | `2026-08-23-soransoran-seo-index-policy.md` | 검색·색인 영역의 좁은 정책 |
+| SEO 색인 정책 | `2026-08-23-soransoran-seo-index-policy.md` | 🟢 **현행** — 검색·색인 영역 정본(route 별 색인 범위 · 제출 게이트 · §5-4 승계). D100 단계를 정하지 않음(2026-12-26 현행으로) |
 | 매거진 연속 운영 | `2026-08-25-magazine-continuation-runbook.md` | 매거진 과거 인계 절차 |
 | 성능 기준선 | `2026-08-25-soransoran-performance-baseline.md` | 웹 성능 영역의 과거 기준선 |
 | 디자인 시스템 안정화 | `2026-08-26-soransoran-design-system-stabilization.md` | UI·브랜드 영역의 과거 작업 기록 |

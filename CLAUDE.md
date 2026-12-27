@@ -19,8 +19,7 @@
 
 ## 제품/브랜드 규칙
 
-- **"시니어·어르신·노인·실버" 절대 금지** → "우리 나이", "우리 또래", "30대 40대 50대 여성", "인생 2막"
-  - "우리 또래" 는 **화면 문구용**이다. 생성 글 · 댓글에는 쓰지 않는다 — 화면이 말을 거는 자리와 Persona 가 말하는 자리는 다르다
+- 부르는 말의 정본은 [`docs/operations/NORTH-STAR.md`](docs/operations/NORTH-STAR.md) 「고객 — 부르는 말」이다(금지어 4 · 대체어 · "우리 또래" 는 화면 문구용)
 - **네비게이션**: 하단 탭바 ✕ → 상단 메뉴 행 + 플로팅 FAB("✏️ 글쓰기")
 - **IA 정본** — 게시판 목록의 단일 진실은 `src/lib/board-registry.ts` 표 하나다
   - 30대 · 40대 · 50대+ · 뷰티/패션 · 연예/뉴스 = **게시판** (글을 쓰는 곳)
@@ -96,8 +95,8 @@
 
 ```
 선택지  작게 / 기본 / 크게      기본값  기본
-저장키  soran-font-size (단일 키) — unao-* 금지
-하한    "작게" 는 16px 아래로 내리지 않는다
+저장키  soran-font-size (단일 키 · 정본 §12-1) — unao-* 금지
+하한    "작게" 는 18px 아래로 내리지 않는다(정본 §12-1 · globals.css 실측 18)
 ```
 
 변경 시 **3단계 전부**에서 검증: 게시글 목록 말줄임 · 버튼 텍스트 넘침 ·
@@ -125,7 +124,7 @@
 
 - TypeScript `any` 금지 / 서버 컴포넌트 기본, `'use client'` 최소화
 - 이미지는 `next/image` 필수
-- 목록·상세 쿼리에 **`UserBlock` 필터를 반드시 적용**한다
+- 목록·상세 쿼리의 **`UserBlock` 필터**는 NORTH-STAR 「영구 안전장치」다 —
   (차단 UI 를 숨기더라도 필터는 넣는다. 저장만 하고 필터가 없으면 미구현보다 나쁘다)
 - 활동 숫자(접속자 수 · 실시간 배지 · 회원 수)는 **실제로 커진 뒤에** 넣는다
   - 공개 글 수는 예외다 — 글 상세 신뢰 띠 「이야기 N편」(`src/components/features/TrustStrip.tsx` · 검색 성장 5판 §5 · 12-19 창업자 승인). 목록에서 누구나 셀 수 있는 사실 하나만 말하고 0 이면 감춘다
@@ -138,4 +137,4 @@
 3. **검증 없이 "완료" 금지**: `PLANNED → DESIGNED → CODE_PASS → MERGED → DEPLOYED → OPERATING_PASS`는 서로 다른 상태다. `npm run check:delivery-evidence`는 주어진 증거 모양의 계약만 검증하며 Git·CI·host를 자동 수집하지 않는다. 따라서 같은 change SHA의 exact-head 검사·main 포함·runtime pin·자연 운영창 `StageDecision`을 live 명령으로 별도 대조하고, 확인한 상태까지만 보고한다. typecheck·build 통과는 `CODE_PASS`일 뿐 배포나 운영 성공이 아니다
 4. **수동 블로킹 작업 먼저 요청**: DB · Secrets · 외부 콘솔 · `.env.local`
 5. **완료 보고**: ① 뭘 했는지 ② 어디에 기록했는지 ③ 앞으로 뭐가 달라지는지
-6. **커밋은 파일명 명시.** `git add .` 금지
+6. **커밋은 파일명 명시.** `git add .` 금지 — 정본 CURRENT-MILESTONE §3.2 규칙 10

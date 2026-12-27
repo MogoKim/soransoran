@@ -35,6 +35,8 @@
 |---|---|---|---|
 | 회원가입 전환 | `MEMBER-CONVERSION-CANON.md` | 콘텐츠 끝 도달 → 가입 완료 → 첫 참여의 목적·정책·디자인·최소 측정·회원 어드민 구조·전환 단계(`MC-M0`~`MC-M7`) · 고객 구성 기준선(`CB-*`) | North Star 정의와 D100 공급·Persona·대화·발행 정책 |
 | 수익화 | `MONETIZATION-CANON.md` | AdSense·쿠팡 파트너스 광고의 목적·우선순위·화면별 상한·기술 경계·개인정보 원칙·수익화 단계(`MON-0`~`MON-6`) | North Star 정의 · D100 공급·Persona·stage·runtime · 회원가입 전환 측정 · M-GRAPH·M-AUTO 정책 |
+| Micro Seed 안전 | `../constitution/MICRO_SEED_LANE_CONSTITUTION.md` | 수집·공급 레인의 안전 헌법(외부 source 요청 간격 · 상한 · 멈춤) | D100 단계 · 콘텐츠 정책 |
+| 검색 색인 | `2026-08-23-soransoran-seo-index-policy.md` | route 별 색인 범위 · 제출 게이트 · §5-4 한 번 색인된 글은 빼지 않는다(2026-12-25 승계 234편) | D100 단계 · 매거진 주제망(M-GRAPH) |
 | 운영 수동 레인 | `OPERATOR-LANE-POLICY.md` | 창업자가 관리 화면에서 손으로 쓰는 글 · 댓글 · 답글과 「예약 글」의 규칙(`O1`~`O8` · `S1`~`S4`) · 고르는 순서 · 지운 규칙과 이유 | D100 자동 레인의 공급 · Persona · 대화 · 발행 · 단계 증거 정책 |
 
 - 영역 정본은 공통 세 문서를 덮지 못한다. 충돌하면 공통 문서가 이기고, 영역 정본을 고친다.
@@ -91,7 +93,6 @@
 |---|---|
 | `ALWAYS-ON-HOST.md` | 상시 실행 호스트의 사전 점검·rehearsal·quiesce·cutover·rollback. 단계·콘텐츠·Persona 정책은 정하지 않고 위 권위 문서를 실행한다 |
 | `launchd/README.md` | 보조 Mac의 템플릿·runtime 배포·스케줄 관측·진단 절차. 실제 loaded 상태는 `launchctl`이 정한다 |
-| `2026-11-05-stage-bounded-active-recovery.md` | 🔴 **전환기 runbook** — canon이 2026-11-06에 대체한 제한 복구 경로가 코드·runtime에서 지워지기 전까지만, 이미 배포된 경로를 진단·quiesce·rollback하는 절차. 새 정책 근거가 아니며 복구를 넓히는 데 쓰지 않는다(canon §11 · §11.1) |
 
 runbook의 명령은 현재 정본 정책과 현재 상태를 먼저 확인한 뒤 실행한다. 역사 문서에 남은 수동 stage env,
 GitHub 예약, 완성 글 재고 절차를 runbook처럼 사용하지 않는다.
@@ -108,9 +109,7 @@ GitHub 예약, 완성 글 재고 절차를 runbook처럼 사용하지 않는다.
 | 문서 | 역할 |
 |---|---|
 | `D100-DOCUMENT-INVENTORY.md` | D100 문서 전수 분류표. 정책·현재 상태 authority는 아님 |
-| `../constitution/MICRO_SEED_LANE_CONSTITUTION.md` | Micro Seed 안전 헌법 |
-| `M-GRAPH-PROJECT-CHARTER.md` | 매거진 검색 영토·주제망·시리즈·내부 연결·장기 발행 계획의 전략 정본 (매거진 영역 한정) |
-| `magazine-automation-runbook.md` | 매거진 M-AUTO 설치·가동·병합·공개 감시 |
+| `2026-11-05-stage-bounded-active-recovery.md` | 📜 제한 복구 경로의 전환기 runbook — 그 경로는 코드·runtime 에서 지워졌다(2026-12-26 grep 0). 역사 |
 | `2026-09-03-controlled-activity-automation-strategy.md` | 자동화 속도·안전 전략의 역사 |
 | `2026-09-02-original-post-lane-strategy.md` | Original Post Lane 구현 역사 |
 | `2026-08-29-persona-network-strategy.md` | Persona와 댓글 비율 전략 상세 (역사) |
