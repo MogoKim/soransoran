@@ -12,8 +12,7 @@
 
 > 소란소란의 색인 표면은 **공개된 커뮤니티 글**(회원 · Persona · 운영자 글)과 매거진이다.
 > Micro Seed · 가입 인사 · 기능 화면 · 운영 화면 · 발행 경로가 없는 빈 면은 색인 대상이 아니다.
-> 판정 함수는 `src/lib/post-visibility.ts` 의 `SEARCH_INDEXABLE_WHERE`(기본 3축 + 자동 글은 글+공개 댓글 ≥500 자격 · `Post.searchEligibleAt`) 하나다(2026-12-23 검색 절벽 B-중).
-> 기본 3축(`SEARCH_BASE_WHERE`)은 허브 8편 셈 · 상세 본문 노출(description · OG · canonical) · 발행 정합이 읽는다.
+> 판정 함수는 `src/lib/post-visibility.ts` 의 `SEARCH_INDEXABLE_WHERE` 하나다(2026-12-01 코드와 맞춤).
 
 우나어의 네이버 색인 붕괴(4,600 → 0)는 기술 실수가 아니라
 **"이 사이트가 무엇인가"를 검색엔진이 판단하지 못한 것**이었다.
@@ -80,9 +79,9 @@ soft delete 즉시 sitemap에서 빠지고 상세는 404가 된다.
 | `/community/[boardSlug]` (글 쓰는 게시판 목록) | **1쪽만 index** · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽 | — | 1쪽 = 최신순 · 태그 거르기 없음 · 1쪽. 2쪽부터 · `?tag=` 는 noindex, follow(`src/lib/list-index.ts`). 스위치 꺼짐이면 글 쓰는 새 게시판이 없어 전부 noindex |
 | `/community/menopause` · `/community/free` (옛 게시판 목록) | **noindex, follow** (모든 쪽) | 지금 보는 쪽 | ❌ | — | 쓰기가 닫힌 게시판이다 |
 | `/community/all` (전체글) | **1쪽만 index** · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽 | — | 메뉴에 전체글 칸이 있을 때만 연다(꺼짐 404) |
-| `/tag/[slug]` (태그) | 기본 자격 글 **8편 이상**이면 1쪽만 index · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽(8편 이상) | — | 8편 = 기본 3축 글(`INDEXABLE_TAG_POST_WHERE` ← `SEARCH_BASE_WHERE`)로 센다(`TAG_PAGE_INDEX_MIN_POSTS` · 2026-12-20 10 → 8 · 허브 28) · 얇은 쪽을 내지 않는다 · 허브는 묶음이 내용이라 글자 자격은 세지 않는다(2026-12-23). 꺼 둔 태그 · 스위치 꺼짐은 404 |
-| `/post/[postId]` (새 글) | index(자동 글은 자격 뒤 · 그 전 noindex,follow · 공유 카드·description 유지) | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 피벗 뒤 새 글의 유일한 주소 — 게시판이 주소에 없다 |
-| `/community/*/[postId]` (옛 글) | index(자동 글은 자격 뒤 · 그 전 noindex,follow · 공유 카드·description 유지) | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 옛 갱년기톡 · 자유게시판 글 — 주소 · canonical 그대로 · 이동 0 |
+| `/tag/[slug]` (태그) | 색인 대상 글 **8편 이상**이면 1쪽만 index · 그 밖 noindex, follow | 지금 보는 쪽 | ✅ 1쪽(8편 이상) | — | 8편 = 색인 대상 글(`INDEXABLE_TAG_POST_WHERE`)로 센다(`TAG_PAGE_INDEX_MIN_POSTS` · 2026-12-20 10 → 8 · 허브 28) · 얇은 쪽을 내지 않는다. 꺼 둔 태그 · 스위치 꺼짐은 404 |
+| `/post/[postId]` (새 글) | index | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 피벗 뒤 새 글의 유일한 주소 — 게시판이 주소에 없다 |
+| `/community/*/[postId]` (옛 글) | index | 자기 경로 | ✅ (`SEARCH_INDEXABLE_WHERE`) | — | 옛 갱년기톡 · 자유게시판 글 — 주소 · canonical 그대로 · 이동 0 |
 | `/terms` · `/privacy` · `/about` | index | 자기 경로 | ❌ | — | 신뢰 신호. sitemap 필수는 아님 · `/about`(소개 · Organization JSON-LD · 2026-12-23)은 네이버 실험 창(~1-5) 동안 sitemap 변경 0 이라 그 뒤 판단 |
 | `/magazine` | index | **자기 경로** (쪽·분류 포함) | ✅ 목록 + 공개 글 전부 | — | 발행 완료 · 공개 34건 (2026-09-21 코드 대조) |
 | `/best` | **noindex, follow** | `/best` 유지 | ❌ | — | 모아보기 로직 없음 (원칙 3) |
@@ -152,8 +151,7 @@ Micro Seed 원문 발췌는 목록 카드에서 Micro Seed 글의 미리보기�
 `npm run check:post-structured-data` 가 필수 칸 · `</script>` 이스케이프를 고정한다.
 
 **RSS · llms.txt · IndexNow (2026-12-04 · S4)**
-**IndexNow = 새 글 1회 알림 · 갱신은 sitemap.** IndexNow 는 자동 글이 검색 자격을 얻은 때(`searchEligibleAt`)도 1회 알린다(2026-12-23).
-셋 다 새 판정을 만들지 않는다 — 글 범위는 sitemap 과 같은
+**IndexNow = 새 글 1회 알림 · 갱신은 sitemap.** 셋 다 새 판정을 만들지 않는다 — 글 범위는 sitemap 과 같은
 `src/lib/search-targets.ts` 의 `SEARCH_TARGET_POST_WHERE`(= `SEARCH_INDEXABLE_WHERE` + 커뮤니티 게시판) 하나이고,
 색인 스위치도 robots 와 같은 `isIndexingAllowed()`(`SORAN_ALLOW_INDEXING`) 하나다.
 
@@ -164,7 +162,7 @@ Micro Seed 원문 발췌는 목록 카드에서 Micro Seed 글의 미리보기�
 /llms.txt           SITE.description 한 줄 · sitemap 이 싣는 목록 1쪽(게시판 · 모아보기 전체글) · 매거진 · sitemap · RSS 주소(고정 텍스트)
 /indexnow-key.txt   env INDEXNOW_KEY 그대로(text/plain) · 키가 없거나 꼴이 틀리면 404
 IndexNow            Vercel cron 10분마다 /api/internal/indexnow(CRON_SECRET Bearer — post-exposure-cleanup 과 같다)
-                    최근 12분 안에 공개된(publishAt ?? createdAt) 또는 검색 자격을 얻은(searchEligibleAt) 색인 대상 글만 · 최대 1000개 · 상태 저장 없음(같은 주소 많아야 2번)
+                    최근 12분 안에 공개된(publishAt ?? createdAt) 색인 대상 글만 · 최대 1000개 · 상태 저장 없음(같은 주소 많아야 2번)
                     api.indexnow.org · searchadvisor.naver.com 두 곳에 JSON POST · 타임아웃 10초 · 실패는 상태 코드만 로그
                     새 댓글(lastmod) · 수정 시각은 보지 않는다 — Persona 댓글마다 같은 주소를 다시 보내지 않는다(원칙 7 · §5)
                     키 없음 · 색인 스위치 꺼짐 · 0개 → 요청 0
@@ -272,13 +270,14 @@ sitemap 에서 뺐는데 상세가 200 이면 크롤러가 링크를 타고 들�
 - 2주 관찰 기간에는 `sitemap`·`robots`·`canonical` 을 **건드리지 않는다.**
   변수를 바꾸면 원인 분리가 불가능해진다.
 
-### 5-4. 한 번 색인된 글은 빼지 않는다 (2026-12-25 창업자 결정 · 234편 승계)
+### 5-4. 유입이 있는 글은 검색에서 빼지 않는다 (2026-12-27 창업자 결정)
 
-- 검색 자격(`searchEligibleAt`)이 한 번 찍힌 글은 뒤에 규칙이 바뀌어도 sitemap · `index` 에서 **빼지 않는다**.
+- 색인된 글 · 방문이 들어오는 글을 sitemap · `index` 에서 **빼지 않고, 주소도 바꾸지 않는다**.
   색인됐던 주소가 사라지면 검색 엔진이 사이트 전체를 다시 의심한다(원칙 7 · 우나어 4,600건 0 사고).
-- **초기 상태 = 「본문 ≥500자」 ∪ 「구글 노출 이력이 있는 글」**. 새 자격 규칙을 들일 때는 이 합집합을 먼저 적재한 뒤 규칙을 켠다 —
-  2026-12-25 밤 234편이 그렇게 승계됐다(sitemap 글 ≥895 유지).
-- 규칙을 새로 넣는 설계는 「지금 데이터에 적용하면 몇 편이 어떻게 바뀌나」 숫자 한 줄을 설계 §에 적는다(2026-12-25 딥다이브 C ③).
+- 색인 규칙 · noindex · sitemap · robots · canonical · 주소 꼴을 바꾸는 일은 **창업자가 정한다**. 실행자는 관측과 보고만 한다.
+- 경위: 2026-12-24 「자동 글은 글+댓글 ≥500자 뒤에만 색인」을 넣었다가, 구글 노출 · 실제 방문이 있던 글 243편이 같이 빠져
+  12-25(234편) · 12-27(9편) 되살린 뒤 **12-27 규칙을 되돌렸다**. 공개된 글은 12-24 전처럼 전부 색인 대상이다.
+  `Post.searchEligibleAt` 칸은 DB 에 남아 있으나 읽는 코드가 없다.
 
 ---
 

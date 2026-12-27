@@ -17,10 +17,6 @@
     {
       "path": "/api/internal/notify-push",
       "schedule": "*/5 * * * *"
-    },
-    {
-      "path": "/api/internal/search-eligible",
-      "schedule": "0 * * * *"
     }
   ]
 }
