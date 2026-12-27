@@ -7846,6 +7846,72 @@ const MAGAZINE_ARTICLE_RECORD = {
       }
     ]
   },
+  "mother-in-law-kimjang-together": {
+    "title": "시어머니는 며느리와 김장 같이하길 원할까?",
+    "description": "시댁 김장은 집집마다 분위기가 크게 달라요. 같이하자는 집도 있지만, 사 먹거나 각자 해결하는 집도 많다는 이야기가 나왔습니다.",
+    "cluster": "family",
+    "publishedAt": "2026-12-27",
+    "heroImage": {
+      "src": "/magazine/mother-in-law-kimjang-together/hero.webp",
+      "alt": "김장 재료와 장갑이 놓인 따뜻한 주방 식탁 장면",
+      "width": 1200,
+      "height": 675
+    },
+    "body": [
+      {
+        "type": "p",
+        "text": "시어머니가 며느리와 김장을 꼭 같이하고 싶어 한다고 보긴 어려워요. 요즘은 김치를 사 먹거나 각자 담그는 집도 있고, 가족 행사처럼 함께 하자는 집도 있어 결국 시댁 분위기와 관계 방식에 따라 달라집니다."
+      },
+      {
+        "type": "h2",
+        "text": "김장, 꼭 같이해야 하는 분위기는 아니에요"
+      },
+      {
+        "type": "p",
+        "text": "대화에서는 “요즘은 사 먹거나 따로 한다”는 반응과 “그래도 부르는 집은 있다”는 이야기가 함께 나왔어요. 예전처럼 모두가 모여 김장하는 게 당연한 분위기라기보다는, 각 집의 습관과 기대가 남아 있는 정도로 보는 편이 편합니다."
+      },
+      {
+        "type": "h2",
+        "text": "부르는 이유도 집마다 달라요"
+      },
+      {
+        "type": "list",
+        "items": [
+          "일손이 필요해서 같이하자고 하는 경우",
+          "가족이 모이는 계절 행사처럼 생각하는 경우",
+          "며느리에게 김장법을 알려주고 싶어 하는 경우",
+          "반대로 아이가 어리거나 바쁘면 오지 말라고 배려하는 경우",
+          "아예 사 먹거나 각자 해결하는 경우"
+        ]
+      },
+      {
+        "type": "h2",
+        "text": "부담스럽다면 먼저 기준을 정해도 좋아요"
+      },
+      {
+        "type": "p",
+        "text": "김장은 하루만 돕는 일처럼 보여도 준비, 이동, 뒷정리까지 생각하면 부담이 커질 수 있어요. 애매하게 끌려가기보다 올해 가능한 범위를 남편과 먼저 정해두고, 시댁에는 짧고 분명하게 말하는 편이 갈등을 줄이는 데 도움이 됩니다."
+      },
+      {
+        "type": "callout",
+        "text": "예를 들면 “올해는 일정상 오래 있긴 어렵고, 필요한 것만 잠깐 도울게요”처럼 가능한 선을 함께 말해보세요."
+      },
+      {
+        "type": "quotes",
+        "commentIds": [
+          "cmxohifx2001bxmxt6u255mm2",
+          "cmxoi0a8a000bxmj40c7qv4ce",
+          "cmxoit9j8000gxmw9s1yml48r"
+        ]
+      },
+      {
+        "type": "cta",
+        "href": "/tag/in-laws",
+        "label": "시댁 이야기 더 보기",
+        "text": "시댁 행사와 며느리 역할에 대한 다른 이야기들도 함께 나눠보세요."
+      }
+    ]
+  },
 } satisfies Record<string, MagazineArticleBody>
 
 export const MAGAZINE_ARTICLES: MagazineArticle[] = Object.entries(
