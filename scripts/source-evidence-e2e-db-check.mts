@@ -54,7 +54,7 @@ const LIST_RT = K('2026-10-01T07:05:00') // 레몬테라스 목록 회차(두 �
 /**
  * 공급 러너(JIT 생성) 회차 — 08:20 바퀴의 공급 회차(08:35 · 창 08:50~10:30).
  * 🔴 (2026-11-25 밤 4) 지평 = 지금 창 끝 + 다음 창 첫 자리 — 이 회차의 d3 지평은 09:30 · 13:30 두 칸(부족 2 · 회복 상한 6)이다.
- *    옛 08:00 회차는 지평이 09:30 한 칸(부족 1 · 상한 3)이라 수집 최신순 위 셋만 사서 네이버 카페 원천이 묶음에 들지 못했다.
+ *    옛 08:00 회차는 지평이 09:30 한 칸(부족 1 · 상한 3)이라 순위 위 셋만 사서 네이버 카페 원천이 묶음에 들지 못했다.
  */
 const SUPPLY_AT = K('2026-10-01T08:35:00')
 const PUBLISH_AT = K('2026-10-01T09:31:00') // 첫 슬롯(09:30) 발행 러너 회차
@@ -425,22 +425,22 @@ async function main(): Promise<void> {
     check('나머지 행은 그대로 기다린다(만료 0)', after.filter((r) => r.status === 'APPROVED').length === rows.length - 1 && after.every((r) => r.status !== 'EXPIRED'))
   }
 
-  // ── ② 가장 최신 후보가 발행 직전 만료 → 더 오래된 후보도 전부 만료 · 오래된 글로 대체하지 않음 ──
+  // ── ② 줄 맨 앞 후보가 발행 직전 만료 → 뒤 후보도 전부 만료 · 오래된 글로 대체하지 않음 ──
   {
-    const { sup } = await world('② 가장 최신 후보가 발행 직전 만료 → 더 오래된 후보도 전부 만료 · SLOT_UNFILLED')
+    const { sup } = await world('② 줄 맨 앞 후보가 발행 직전 만료 → 뒤 후보도 전부 만료 · SLOT_UNFILLED')
     check('공급 러너 정상 종료', sup.code === 0)
     const order = rankAt(await generated(), PUBLISH_AT)
     const first = order[0]!
     /**
-     * 🔴 (2026-12-12 A) 계획 시각에는 전부 게시 뒤 N(6h) 미만이다. 가장 최신 행이 N − 20ms이고 나머지는
+     * 🔴 (2026-12-12 A) 계획 시각에는 전부 게시 뒤 N(6h) 미만이다. 줄 맨 앞 행이 N − 20ms이고 나머지는
      *    1ms씩 더 오래됐다. 트랜잭션 시각(주입 시각 + 실제 경과)에는 전부 N 이상이다.
-     *    신선도 1순위에서는 가장 최신 행이 만료되면 그보다 오래된 행으로 슬롯을 채울 수 없다.
+     *    전부 만료면 어느 행으로도 슬롯을 채울 수 없다.
      */
     for (let i = 0; i < order.length; i += 1) {
       const row = order[i]!
       const posted = new Date(PUBLISH_AT.getTime() - ELIGIBILITY_WINDOW_MS + 20 - i)
       // 🔴 (2026-12-12 A) 게시 6h 가까운 원문을 발행 1시간 전에 수집했다 — 수집 시계라면 eligible 이었을 행을 게시 뒤 N 이 막는 것을 잰다.
-      //    순서는 게시 최신순이다 — 게시 시각이 1ms씩 더 이르니 순서가 그대로다(수집 시각도 1ms씩 더 이르다)
+      //    반응 백분위는 그대로 두고 게시 시각은 줄 순서대로 1ms씩 더 이르게 둔다 — 순서가 그대로다(수집 시각도 1ms씩 더 이르다)
       const after1 = iso(new Date(PUBLISH_AT.getTime() - H - i))
       await patchGate(row.id, (g) => {
         const e = g[SOURCE_EVIDENCE_KEY] as Record<string, unknown>

@@ -99,7 +99,7 @@ const ROW = (o: {
     },
   }])
   /**
-   * 🔴 원천 증거 — 순서는 정본 rank(게시 시각 최신순 · 2026-12-12 A)다. 옛 fixture 의 댓글 수는 게시 시각으로 옮겨 싣는다
+   * 🔴 원천 증거 — 순서는 정본 rank(반응 자리 → 게시 최신 · 2026-12-28)다. 댓글 수를 댓글 백분위와 게시 시각 둘 다로 옮겨 싣는다
    *    (댓글 수가 클수록 더 늦게 게시 · 4~5시간 전 — 기준 시각에 게시 뒤 N(6h) 안). 게시 시각을 주면 그 나이 그대로다(수집 = 게시 + 1.1h).
    *    게시 뒤 N 을 넘긴 게시 시각이면 예정 슬롯에서 ineligible 이다.
    */
@@ -1014,7 +1014,7 @@ console.log('\n⑩ 🔴 🔴 축별 자리 — raw 는 자리를 제한하고, �
     const p = sel({ rows: [...raws(10), ...seeds(10)], limit: 5 })
     check('🔴 🔴 **raw 댓글이 더 많아도 seed 4 · raw 1**',
       axisCount(p).seed === 4 && axisCount(p).raw === 1, JSON.stringify(axisCount(p)))
-    check('🔴 🔴 **각 축 안에서는 정본 순위(게시 최신순 — 이 fixture 는 댓글이 많을수록 늦게 게시) 그대로** — seed 상위 4 · raw 상위 1',
+    check('🔴 🔴 **각 축 안에서는 정본 순위(이 fixture 는 댓글이 많을수록 반응이 높고 늦게 게시) 그대로** — seed 상위 4 · raw 상위 1',
       ids(p) === 'w0,s0,s1,s2,s3', ids(p))
     check('🔴 plan.axis 가 실제 고른 수와 같다',
       p.axis.picked.seed === 4 && p.axis.picked.raw === 1
@@ -1712,9 +1712,10 @@ console.log('\n⑳ 🔴 🔴 부족 슬롯마다 원천을 따로 짝짓는다 �
     && mixed.get(sourceIdentityOf(W, 'jitA')!) === s2.toISOString(), JSON.stringify([...mixed]))
   check('🔴 유료 상한이 1 이면 한 원천만 · 상한 0 이면 0',
     jsel([A, B], [s1, s2], 1).picked.length === 1 && jsel([A, B], [s1, s2], 0).picked.length === 0)
+  // 🔴 반응 자리 — C 0.9(가장 오래됨) > A · B 0.6(조회) · 둘은 게시가 최신인 A 가 먼저다
   const plan = jsel([A, B, C], [s1, s2], 2)
-  check('🔴 상한 밖의 더 오래된 원천(C)은 고르지 않는다 — slotUnassigned · 고른 둘이 두 슬롯을 덮는다',
-    plan.picked.map(sid).sort().join(',') === 'jitA,jitB' && plan.dropped.slotUnassigned === 1
+  check('🔴 상한 밖의 후순위 원천(B)은 고르지 않는다 — slotUnassigned · 고른 둘(반응 1위 C · 다음 A)이 두 슬롯을 덮는다',
+    plan.picked.map(sid).sort().join(',') === 'jitA,jitC' && plan.dropped.slotUnassigned === 1
     && plan.jit?.coveredSlots === 2 && plan.jit?.maxFillableSlots === 2, JSON.stringify(plan.dropped))
   const twoMap = slotMap(plan)
   const ws = plan.workset

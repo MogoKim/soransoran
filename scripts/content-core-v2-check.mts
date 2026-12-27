@@ -1763,7 +1763,7 @@ console.log('\n🔴 🔴 **실행 사슬 — artifact.plan → voice candidate a
       '저는 48인데 요즘 그런 생각이 들더라고요.').adopted === 1)
 }
 
-console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확인한다 (선택 순서는 실제 원문 신선도다)**')
+console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확인한다 (선택 순서는 반응 자리 → 게시 최신이다)**')
 {
   /**
    * 🔴 앞판은 "다음 회차에 그 원천이 다시 뽑힌다" 고 단언했다. **철회한다.**
@@ -1773,7 +1773,7 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
    *      · 대기 시간 · 단계는 각 자리 안의 순위를 바꾸지 않는다
    */
   const NOW = new Date('2026-09-23T05:00:00Z')
-  // 🔴 (2026-12-12 A) 순서는 정본 rank — 게시 최신순이다(반응 백분위는 순서에 들지 않는다). 자격은 게시 뒤 N(6h) 안.
+  // 🔴 순서는 정본 rank — 반응 자리 → 게시 최신이다. 댓글 60 까지는 조회 백분위(0.6)에 묻혀 자리가 같다 · 자격은 게시 뒤 N(6h) 안.
   //    그래서 각 행의 게시 나이를 따로 준다 — 신규는 4.0~4.4h · 재시도는 4.8h~(신규보다 오래된 원문)
   const row = (id: string, comments: number, ageH: number) => ({
     sourceArticleId: id, sourceSite: 'navercafe:remonterrace',
@@ -1814,16 +1814,16 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
     const one = plan(1, new Map([['old-1', { atMs: ago(72) }]]), ['new-1'])
     return one.workset.sources.map((s) => s.sourceArticleId)[0] === 'new-1'
   })())
-  check('🔴 신규/재시도 신분과 무관하게 더 신선한 원문이 자리 하나를 가져간다', (() => {
-    const freshOld = row('new-old', 99, 5.5)
+  check('🔴 신규/재시도 신분과 무관하게 반응 자리가 높은 원문이 · 자리가 같으면 더 신선한 원문이 자리 하나를 가져간다', (() => {
     const retryNew = row('old-new', 1, 4)
-    const one = selectWorkset({
+    const one = (freshOld: ReturnType<typeof row>) => selectWorkset({
       rows: [freshOld, retryNew], humanDecided: EMPTY_HUMAN_DECISIONS,
       queuePending: new Set<string>(), queuedSources: EMPTY_SOURCE_KEYS, carriedOver: EMPTY_SOURCE_KEYS,
       concluded: new Set<string>(), attempted: new Map([[sourceKeyOf(RT_SITE, 'old-new'), { atMs: ago(72) }]]) as never,
       releaseOf, limit: 1, runId: 'r1', takenAt: NOW,
     })
-    return one.workset.sources.map((s) => s.sourceArticleId)[0] === 'old-new'
+    return one(row('new-old', 99, 5.5)).workset.sources.map((s) => s.sourceArticleId).join() === 'new-old'
+      && one(row('new-old', 2, 5.5)).workset.sources.map((s) => s.sourceArticleId).join() === 'old-new'
   })())
   check('🔴 `concluded` 에 들어간 원천은 다시 뽑히지 않는다', (() => {
     const p2 = selectWorkset({

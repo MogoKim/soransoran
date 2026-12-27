@@ -197,19 +197,15 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
     ]
     check('🔴 실행기 차감 — 이 바퀴 시작 뒤 연 본문(실패 회차 포함) · 앞 바퀴는 빼지 않는다',
       detailRequestsSince(runs, Date.parse('2026-12-15T13:20:00.000Z')) === 8)
-    /*
-     * 🔴 (2026-12-24 · HOT-LANE PR-B) 회차 기록에 선택 칸 `hotDetailRequests` 가 더해졌다 — 그 칸이 없는 옛 기록 줄이
-     *    판독(`collapseByRunId` · `isDetailSuccess`)을 그대로 지나고, 화제 차감에서는 0 으로 센다(남은 화제 몫을 줄이지 않는다).
-     */
-    const oldLine = JSON.parse(JSON.stringify({
-      runId: 'r-old', source: 'navercafe:fixture', trigger: 'schedule', mode: 'detail', status: 'ok',
+    // 🔴 회차 기록 한 줄이 판독(`collapseByRunId` · `isDetailSuccess`)을 지나 읽는 수 차감에 그대로 들어간다
+    const line = JSON.parse(JSON.stringify({
+      runId: 'r-1', source: 'navercafe:fixture', trigger: 'schedule', mode: 'detail', status: 'ok',
       startedAt: '2026-12-15T13:21:00.000Z', endedAt: '2026-12-15T13:30:00.000Z', code: null,
       listRows: 50, detailRequests: 3, bodyRows: 3, thinRows: 3, skippedSeen: 0, repeatedRows: 0, newUniqueThinRows: 3,
     })) as CollectRunRecord
-    const read = collapseByRunId([oldLine])
-    check('🔴 hotDetailRequests 없는 옛 회차 기록 — 판독 통과 · 상세 성공 그대로 · 화제 차감 0 · 읽는 수 차감 그대로',
-      read.length === 1 && isDetailSuccess(read[0]!) && !('hotDetailRequests' in read[0]!)
-        && detailRequestsSince(read, Date.parse('2026-12-15T13:20:00.000Z'), 'hotDetailRequests') === 0
+    const read = collapseByRunId([line])
+    check('🔴 회차 기록 — 판독 통과 · 상세 성공 · 읽는 수 차감',
+      read.length === 1 && isDetailSuccess(read[0]!)
         && detailRequestsSince(read, Date.parse('2026-12-15T13:20:00.000Z')) === 3)
   }
   // 🔴 (2026-12-07 Fable 판정 3 조건 6) 23:55 에 오늘 남은 수집 바퀴는 0 · 23:49 에는 23:50 하나

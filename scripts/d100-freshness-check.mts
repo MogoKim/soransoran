@@ -375,7 +375,7 @@ console.log('\n⑤ 목록 관측 → 증거 재료: 수집이 본 줄이 날짜�
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업자 결정) · 점수 칸은 없다(2026-12-23)')
+console.log('\n⑥ 수집 상세 선별 — 반응 자리가 같으면 게시 최신순 · 점수 칸은 없다(2026-12-23)')
 // ─────────────────────────────────────────────────────────
 {
   const today = (hh: number): string => new Date(Date.UTC(2026, 9, 12, hh - 9 + 24)).toISOString()
@@ -388,7 +388,7 @@ console.log('\n⑥ 수집 상세 선별 — 신선도 1순위 (2026-10-19 창업
     { sourceArticleId: '35070000', flags: [], postedOrderAt: dayOrder('2026-10-12') }, // 날짜만 10-12 → 10-12 12 KST
     { sourceArticleId: '35060000', flags: [], postedOrderAt: dayOrder('2026-10-11') }, // 날짜만 10-11
   ], { max: 3 })
-  check('🔴 가장 최신 글이 1순위', p.picked[0] === '35080500', p.picked.join())
+  check('🔴 자리가 같으면(여기서는 모두 모름) 가장 최신 글이 1순위', p.picked[0] === '35080500', p.picked.join())
   check('🔴 신선도 순서로 2위·3위 — 10-13 06시 → 날짜만 10-12', p.picked[1] === '35080001' && p.picked[2] === '35070000', p.picked.join())
   check('🔴 가장 오래된 글(날짜만 10-11)은 신선 글에 밀려 OVER_MAX',
     p.skipped.some((s) => s.sourceArticleId === '35060000' && s.reason === 'OVER_MAX'))
@@ -448,18 +448,20 @@ console.log('\n⑦ 원천 목록 — 쫑알 1쪽부터 · 유머 게시판 없�
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑧ 게시 최신순 하나 (2026-12-12 A) — 가장 최근에 쓰인 글이 먼저다 · 수집 시각·나이·반응·출처·주제는 순서에 없다 · 본문을 열 글도 같은 순서')
+console.log('\n⑧ 반응 자리 → 게시 최신 하나 (2026-12-28) — 수집 시각·나이·출처·주제는 순서에 없다 · 본문을 열 글도 같은 순서')
 // ─────────────────────────────────────────────────────────
 {
   const rank = (postedAtMs: number, commentsPct: number, ageAtSlotH: number) => ({ postedAtMs, commentsPct, viewsPct: 0.5, ageAtSlotH, velocity: null, tieBreak: '' })
   // 🔴 공급 묶음이 세우는 방식 그대로 — 판정 rank + 원천 열쇠를 정본 정렬에 넘긴다(`rankSignalOf(rank, key)` · 2026-12-12 M3)
   const supplyOrder = (xs: { r: ReturnType<typeof rank>; key: string }[]): string =>
     sortBySourceRank(xs, (x) => rankSignalOf(x.r, x.key)).map((x) => x.key).join()
-  check('🔴 더 늦게 게시된 글이 먼저다 — 반응이 더 낮고 기록 나이 칸이 더 커도(나이 칸은 순서에 안 쓴다)',
-    supplyOrder([{ r: rank(1000, 0.9, 1), key: 'a' }, { r: rank(2000, 0.1, 40), key: 'b' }]) === 'b,a'
-      && compareReleaseRank(rank(2000, 0.1, 70), rank(1000, 0.9, 1)) < 0)
-  check('🔴 게시 시각이 같으면 결정적 열쇠로 — 나이·반응·출처·주제 보너스 없음',
-    supplyOrder([{ r: rank(1000, 0.9, 5), key: 'b' }, { r: rank(1000, 0.1, 30), key: 'a' }]) === 'a,b')
+  check('🔴 반응 자리가 높은 글이 먼저다 — 더 먼저 게시됐고 기록 나이 칸이 더 커도(나이 칸은 순서에 안 쓴다)',
+    supplyOrder([{ r: rank(2000, 0.1, 1), key: 'a' }, { r: rank(1000, 0.9, 40), key: 'b' }]) === 'b,a'
+      && compareReleaseRank(rank(1000, 0.9, 70), rank(2000, 0.1, 1)) < 0)
+  check('🔴 자리가 같으면 더 늦게 게시된 글이 먼저다 — 두 백분위 중 큰 쪽이 자리다(댓글 0.1·0.4 는 조회 0.5 에 묻힌다)',
+    supplyOrder([{ r: rank(1000, 0.4, 1), key: 'a' }, { r: rank(2000, 0.1, 40), key: 'b' }]) === 'b,a')
+  check('🔴 자리·게시 시각이 같으면 결정적 열쇠로 — 나이·출처·주제 보너스 없음',
+    supplyOrder([{ r: rank(1000, 0.9, 5), key: 'b' }, { r: rank(1000, 0.9, 30), key: 'a' }]) === 'a,b')
   // 정적: 판정 정본 · 공급 순위 · 수집 동률 비교에 주제 · 출처 · 가중치가 들어 있지 않다
   const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
   const release = strip(readFileSync('src/lib/source-slot-release.ts', 'utf8'))
@@ -469,13 +471,13 @@ console.log('\n⑧ 게시 최신순 하나 (2026-12-12 A) — 가장 최근에 �
   const sr = workset.slice(workset.indexOf('const ranked = ', jitStart), workset.indexOf('const byRank = ', jitStart))
   check('🔴 공급 순위도 정본 정렬 + 열쇠 — 주제 · 출처 · 가중치 없음',
     /sortBySourceRank\(.*rankSignalOf\(c\.sk\.rank, c\.sk\.key\)\)/.test(sr) && !/menopause|wgang|WEIGHT|weight|quota|bonus/i.test(sr), sr)
-  // 🔴 (2026-12-12 A) 수집 순서는 하나 — 정본 정렬에 게시 순서 점 · 글 번호만. 시간당 댓글 순(`early-comments`)은 지웠다.
-  //    어디에도 점수 · 주제 · 출처 · 가중치 · 반응은 없다
+  // 🔴 수집 순서는 하나 — 정본 정렬에 반응 자리 · 게시 순서 점 · 글 번호만. 시간당 댓글 순(`early-comments`)은 지웠다.
+  //    어디에도 점수 · 주제 · 출처 · 가중치는 없고, 자리를 여기서 다시 계산하지 않는다(받은 값만 넘긴다)
   const supply = strip(readFileSync('scripts/lib/micro-seed-supply.mts', 'utf8'))
   const plan = supply.slice(supply.indexOf('export function planAutoFetch'))
   const order = plan.slice(plan.indexOf('const ordered = '), plan.indexOf('}))') + 3)
-  check('🔴 수집 순서는 정본 정렬(게시 순서 점 · 글 번호) 하나 — 점수·주제·출처·가중치·반응 없음',
-    /^const ordered = sortBySourceRank\(rows, \(r\) => \(\{ latestAtMs: postedMsOf\(r\), tieBreak: r\.sourceArticleId \}\)\)$/.test(order)
+  check('🔴 수집 순서는 정본 정렬(반응 자리 · 게시 순서 점 · 글 번호) 하나 — 점수·주제·출처·가중치 없음',
+    /^const ordered = sortBySourceRank\(rows, \(r\) => \(\{ reaction: r\.reaction, latestAtMs: postedMsOf\(r\), tieBreak: r\.sourceArticleId \}\)\)$/.test(order)
       && !/score|flags|menopause|wgang|weight|quota|comment|view/i.test(order), order)
   check('🔴 두 번째 수집 순서(시간당 댓글 비교)가 남아 있지 않다', !/compareEarlyComments|early-comments|commentCount|ageHours/.test(supply))
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **수집 재설계 검사**(12-05 · 지시서 2판 §3 · 2026-12-12 A 「고르는 한 줄」) — 목록(로그인 없는 창 · 쪽 규칙 · 장부 분리) ·
- *    고르는 한 줄(댓글 ≥1 · 쓴 지 N 안 · 게시 최신 → 글 번호 · 본문은 고른 순서로) · 막힌 회차의 계정 창 1쪽 대체 ·
+ * 🔴 **수집 재설계 검사**(12-05 · 지시서 2판 §3 · 「고르는 한 줄」) — 목록(로그인 없는 창 · 쪽 규칙 · 장부 분리) ·
+ *    고르는 한 줄(댓글 ≥1 · 쓴 지 N 안 · 반응 자리 → 게시 최신 → 글 번호 · 본문은 고른 순서로) · 막힌 회차의 계정 창 1쪽 대체 ·
  *    A(사진 글은 수로만 · 12-06 판정 v6 뒤) · 공지 줄 해시.
  *    네트워크 0 · DB 0 · 운영 HOME 0 — 보호장치 장부는 임시 디렉터리(`setGuardRoot`)에만 쓴다. 가짜 browser · 가짜 page.
  *    변이 하네스: `scripts/crawl2-mutation.mts`.
@@ -93,7 +93,7 @@ console.log('\n① 쪽 규칙 — 쪽의 일반 글이 전부 후보 창(지금 
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 글 아님 · 게시 최신 → 글 번호 · 본문은 고른 순서로')
+console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 글 아님 · 반응 자리 → 게시 최신 → 글 번호 · 본문은 고른 순서로')
 // ─────────────────────────────────────────────────────────
 {
   const day = '2026-12-05'
@@ -132,7 +132,7 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
     { r: row('1190', '12:40', now), c: null }, // 못 읽음 → 빠짐
     { r: row('1180', '12:30', now), c: 1 },
     { r: row('1170', '12:30', now), c: 7 }, // 같은 시각 → 글 번호
-    { r: row('1160', '09:00', now), c: 40 }, // 댓글이 많아도 시각 순서
+    { r: row('1160', '09:00', now), c: 40 }, // 댓글 수 그대로는 순서에 없다(자리를 모르면 시각 순서)
     { r: row('1150', '07:00', now), c: 99 }, // 창 밖
     { r: row('1140', '12:10', now, { sourcePinned: true }), c: 9 }, // 고정 글
   ]
@@ -141,9 +141,18 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
     return at === null ? [] : [{ sourceArticleId: r.sourceArticleId, flags: [], postedOrderAt: iso(at) }]
   })
   const plan = planAutoFetch(inputs, { max: 10 })
-  check('🔴 후보 = 댓글 ≥1 · N 안 · 고정 아님 · 순서 = 게시 최신 → 글 번호(댓글 수는 순서에 없다)', plan.picked.join() === '1170,1180,1160', plan.picked.join())
+  check('🔴 후보 = 댓글 ≥1 · N 안 · 고정 아님 · 자리를 모르면 순서 = 게시 최신 → 글 번호(댓글 수 그대로는 순서에 없다)', plan.picked.join() === '1170,1180,1160', plan.picked.join())
   check('🔴 몫이 순위의 앞을 자른다', planAutoFetch(inputs, { max: 2 }).picked.join() === '1170,1180')
-  check('🔴 더 늦게 게시된 글이 먼저다(글 번호가 작아도)',
+  check('🔴 반응 자리가 큰 글을 먼저 연다 — 더 먼저 게시됐어도 · 자리를 모르면 0.5 · 몫은 그 순서의 앞을 자른다', (() => {
+    const rs: AutoFetchInput[] = [
+      { sourceArticleId: '4001', flags: [], reaction: 0.4, postedOrderAt: kst(day, '12:50').toISOString() },
+      { sourceArticleId: '4002', flags: [], postedOrderAt: kst(day, '12:00').toISOString() },
+      { sourceArticleId: '4003', flags: [], reaction: 0.95, postedOrderAt: kst(day, '09:00').toISOString() },
+      { sourceArticleId: '4004', flags: [], reaction: 1, postedOrderAt: null },
+    ]
+    return planAutoFetch(rs, { max: 10 }).picked.join() === '4003,4002,4001,4004' && planAutoFetch(rs, { max: 1 }).picked.join() === '4003'
+  })())
+  check('🔴 자리가 같으면 더 늦게 게시된 글이 먼저다(글 번호가 작아도)',
     planAutoFetch([
       { sourceArticleId: '2001', flags: [], postedOrderAt: kst(day, '10:00').toISOString() },
       { sourceArticleId: '2002', flags: [], postedOrderAt: kst(day, '11:00').toISOString() },
@@ -154,8 +163,8 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
       { sourceArticleId: '3002', flags: [], postedOrderAt: kst(day, '08:00').toISOString() },
     ], { max: 10 }).picked.join() === '3002,3001')
   check('🔴 계획에 따로 여는 순서가 없다 — 본문은 picked 순서로 연다', Object.keys(plan).sort().join() === 'picked,skipped', Object.keys(plan).join())
-  check('🔴 순위는 공개 쪽과 같은 정렬 하나(`sortBySourceRank` · 게시 순서 점 → 글 번호) — 따로 비교 함수가 없다',
-    /const ordered = sortBySourceRank\(rows, \(r\) => \(\{ latestAtMs: postedMsOf\(r\), tieBreak: r\.sourceArticleId \}\)\)/.test(SUPPLY)
+  check('🔴 순위는 공개 쪽과 같은 정렬 하나(`sortBySourceRank` · 반응 자리 → 게시 순서 점 → 글 번호) — 따로 비교 함수가 없다',
+    /const ordered = sortBySourceRank\(rows, \(r\) => \(\{ reaction: r\.reaction, latestAtMs: postedMsOf\(r\), tieBreak: r\.sourceArticleId \}\)\)/.test(SUPPLY)
       && !/\.sort\(/.test(SUPPLY) && !/compareEarlyComments|perHour|openOrder/.test(SUPPLY))
   check('🔴 수집기가 본문을 고른 순서(plan.picked)로 연다 · 뒤집지 않는다',
     /for \(const \[idx, id\] of plan\.picked\.entries\(\)\)/.test(COLLECTOR) && !/openOrder/.test(COLLECTOR)
@@ -169,8 +178,12 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
       && /commentCount: r\.sourceCommentCountRead \? r\.sourceCommentCount : null,\s*\}, listedAtMs\)/.test(COLLECTOR)
       && /const listedAtMs = Date\.parse\(listedAtIso\)/.test(COLLECTOR)
       && /const pool = eligible\.filter\(\(r\) => orderAt\.has\(r\.sourceArticleId\)\)/.test(COLLECTOR))
+  check('🔴 수집기가 반응 자리를 공급과 같은 길(목록 관측 → `evidenceMaterialFor` → `reactionPlaceOf`)로 내 planAutoFetch 에 넘긴다',
+    /observed = readListObservations\(DATA_DIR, new Date\(listedAtMs\)\)/.test(COLLECTOR)
+      && /const m = evidenceMaterialFor\(observed, \{/.test(COLLECTOR) && /return reactionPlaceOf\(\{/.test(COLLECTOR)
+      && /reaction: reactionOf\(r\),/.test(COLLECTOR) && !/commentsPct|viewsPct/.test(COLLECTOR))
   check('🔴 수집기가 순서 점을 planAutoFetch 에 넘기고 몫만 준다',
-    /postedOrderAt: new Date\(orderAt\.get\(r\.sourceArticleId\)!\)\.toISOString\(\)/.test(COLLECTOR) && /\{ max: q\.quota(, hot)? \}/.test(COLLECTOR)
+    /postedOrderAt: new Date\(orderAt\.get\(r\.sourceArticleId\)!\)\.toISOString\(\)/.test(COLLECTOR) && /\{ max: q\.quota \}/.test(COLLECTOR)
       && !/postedFrom|earlyCandidateOf|candidateWindowOf|isNewSince|postedAfterOf/.test(COLLECTOR))
 }
 
@@ -438,7 +451,7 @@ console.log('\n⑦ 공지 줄 — 공백 종류 맞추기 · 두 회차에서 �
 
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 길과 막힌 회차의 계정 창 1쪽 둘뿐 · 순위는 옛 최신순 결과 그대로')
+console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 길과 막힌 회차의 계정 창 1쪽 둘뿐 · 자리를 모르면 순위는 게시 최신순 그대로')
 // ─────────────────────────────────────────────────────────
 {
   check('🔴 카페 표에 고르는 방식(selection) · 되돌림(newest) 칸이 없다',
@@ -454,7 +467,7 @@ console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 �
     return f.menuId === s.menuId && f.boardLabel === s.boardLabel && f.pageSize === LIST_PAGE_SIZE
       && f.maxListPages === 1 && f.listContext === 'account' && f.listOnAccount
   }))
-  // origin/main 120fec32 의 planAutoFetch(newest)가 같은 입력에 낸 결과 — 고르는 한 줄의 순위(게시 최신 → 글 번호)와 같다
+  // origin/main 120fec32 의 planAutoFetch(newest)가 같은 입력에 낸 결과 — 반응 자리를 하나도 모르는 회차(관측 판독 실패)는 이 줄과 같다
   const rows: AutoFetchInput[] = [
     { sourceArticleId: '5101', flags: [], postedOrderAt: '2026-12-05T04:10:00.000Z' },
     { sourceArticleId: '5100', flags: [], postedOrderAt: '2026-12-05T03:40:00.000Z' },
@@ -469,7 +482,7 @@ console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 �
     3: { picked: '5101,5100,5090', skipped: '5080:SKIP_FLAG,5050:OVER_MAX,5070:ALREADY_IN_VAULT,5060:OVER_MAX' },
     10: { picked: '5101,5100,5090,5050,5060', skipped: '5080:SKIP_FLAG,5070:ALREADY_IN_VAULT' },
   }
-  check('🔴 고르기 · 건너뛰기 = origin/main 최신순 결과(몫 1 · 3 · 10)', [1, 3, 10].every((max) => {
+  check('🔴 자리를 모르는 회차의 고르기 · 건너뛰기 = 게시 최신순 고정값(몫 1 · 3 · 10)', [1, 3, 10].every((max) => {
     const p = planAutoFetch(rows, { max })
     return p.picked.join() === golden[max]!.picked && p.skipped.map((x) => `${x.sourceArticleId}:${x.reason}`).join() === golden[max]!.skipped
   }), [1, 3, 10].map((max) => planAutoFetch(rows, { max }).picked.join()).join(' / '))

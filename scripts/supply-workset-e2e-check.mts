@@ -815,7 +815,7 @@ console.log('\n⑧ 🔴 🔴 옛 사본의 raw 축 — 판정을 통과하면 �
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑨ 🔴 🔴 최신 원천이 재선정에 밀리지 않는다 — 신규 먼저 (실제 파일)')
+console.log('\n⑨ 🔴 🔴 순서는 반응 자리 → 게시 최신 — 재시도 신분은 순서를 바꾸지 않는다 (실제 파일)')
 // ─────────────────────────────────────────────────────────
 {
   const w5 = makeWorld()
@@ -855,9 +855,8 @@ console.log('\n⑨ 🔴 🔴 최신 원천이 재선정에 밀리지 않는다 �
     concluded: concludedSourceKeys(got), attempted: attemptedOutcomes(got),
     limit: 5, runId: 'w5-freshness', takenAt: at,
   })
-  check('🔴 🔴 **반응이 높은 재시도보다 실제 게시 시각이 최신인 5건을 먼저 고른다**',
-    !plan.workset.sources.map(sid).includes('old-retry')
-      && plan.workset.sources.map(sid).join(',') === 'fresh-4,fresh-3,fresh-2,fresh-1,fresh-0',
+  check('🔴 🔴 **반응 자리가 가장 높은 글이 먼저 · 자리가 같은 다섯은 게시 최신순(가장 오래된 fresh-0 이 상한 밖)**',
+    plan.workset.sources.map(sid).join(',') === 'old-retry,fresh-4,fresh-3,fresh-2,fresh-1',
     plan.workset.sources.map(sid).join(','))
 }
 

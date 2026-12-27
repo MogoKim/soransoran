@@ -26,8 +26,10 @@ const H = 3_600_000
  */
 export function fakeSourceEvidence(at: Date, opts: {
   ageH?: number; site?: string; id?: string
-  /** 🔴 원천 상대 댓글 백분위 — 순서를 시험할 때만 준다(기본 0.7) */
+  /** 🔴 원천 상대 댓글 백분위 — 순서를 시험할 때만 준다(기본 0.7). 반응 자리는 두 백분위 중 큰 쪽이다 */
   commentsPct?: number
+  /** 🔴 원천 상대 조회 백분위(기본 0.6) */
+  viewsPct?: number
   /** 🔴 게시 시각을 직접 준다(주면 `ageH` 를 무시한다) · `null` 이면 게시 시각 모름 */
   postedAt?: Date | null
   /**
@@ -50,7 +52,7 @@ export function fakeSourceEvidence(at: Date, opts: {
     response: { views: 200, comments: opts.responseComments === undefined ? 8 : opts.responseComments, listRank: 2, listPage: 1, observedAt: listed.toISOString() },
     observations: [],
     sourceStats: {
-      basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: site, bucket: '<3h', n: 10, commentsPct: opts.commentsPct ?? 0.7, viewsPct: 0.6,
+      basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: site, bucket: '<3h', n: 10, commentsPct: opts.commentsPct ?? 0.7, viewsPct: opts.viewsPct ?? 0.6,
       // 🔴 (Lane B) 스냅샷은 적재 때(초안 시각) 뜬다 — 판정 시각보다 미래일 수 없다. 앞판은 기준 시각 `at` 을 창 끝으로
       //    써서, `at` 보다 이른 시각에 판정하는 검사가 "미래 표본" 을 들고 있었다(이제 판정이 `windowTo:future` 로 닫는다)
       windowFrom: new Date(drafted.getTime() - 72 * H).toISOString(), windowTo: drafted.toISOString(),

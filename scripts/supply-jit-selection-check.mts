@@ -8,7 +8,7 @@
  *   ① 채울 수 있는 최대 슬롯 수를 줄이지 않는다 — 작은 무작위 입력 300벌을 **따로 짠 전수 탐색**과 대조
  *   ② 같은 조건에서 정본 순위상 가장 좋은 집합을 고른다 — 전수 탐색과 대조
  *   ③ raw 는 자동 유료 묶음에 들어가지 않는다 · 재시도 상태는 선택 순위를 바꾸지 않고 관측으로만 남는다
- *   ④ 순위는 게시 최신순 → 결정적 열쇠 하나(반응 · 주제 · 출처는 순위에 들지 않는다 · 2026-12-12 A) · 시각을 지어내지 않는다
+ *   ④ 순위는 반응 자리 → 게시 최신 → 결정적 열쇠 하나(주제 · 출처는 순위에 들지 않는다 · 2026-12-28) · 시각을 지어내지 않는다
  *   🔴 (2026-12-12 A) 자격은 게시 뒤 N(6h) — fixture 의 원문 나이 · 자리 시각은 N 안팎을 가르도록 잡는다
  *   ⑤ 2026-10-10 08:15 · 12:15 · 14:15 운영 모양 재생에서 자동 소비 가능한 선택 수가 줄지 않는다
  */
@@ -69,11 +69,11 @@ const ROW = (o: {
   const capturedAt = o.capturedAt
     ?? (posted === null ? undefined : new Date(Math.min(posted.getTime() + 1.1 * H, evAt.getTime() - 0.9 * H)))
   if (posted !== null && capturedAt !== undefined && capturedAt.getTime() < posted.getTime()) throw new Error(`fixture ${o.id} — 수집이 게시보다 앞선다`)
-  let ev = fakeSourceEvidence(evAt, {
+  const ev = fakeSourceEvidence(evAt, {
     site, id: o.id, commentsPct: o.cp, postedAt: posted,
+    ...(o.vp === undefined ? {} : { viewsPct: o.vp }),
     ...(capturedAt === undefined ? {} : { capturedAt }),
   })
-  if (o.vp !== undefined) ev = { ...ev, sourceStats: { ...ev.sourceStats!, viewsPct: o.vp } }
   return { sourceArticleId: o.id, sourceSite: site, commentCount: 10, sourcePostedAt: '', sourceListedAt: '', input: input!, evidence: ev }
 }
 const KEY = (r: WorksetRow): string => sourceIdentityOf(r.sourceSite, r.sourceArticleId)!
@@ -116,7 +116,7 @@ const bruteCover = (valid: readonly (readonly boolean[])[], nSlots: number): num
 }
 const validOf = (r: WorksetRow, slots: readonly Date[], now = NOW): boolean[] =>
   [...slots].sort((a, b) => a.getTime() - b.getTime()).map((d) => preGenerationRelease(r, d, now).verdict === 'eligible')
-console.log('\n══ JIT 공급 선택 (P0-B1) — 실제 원문 신선도 단일 순위 → 최대 슬롯 → 결정적 동률 · raw 0 ══\n')
+console.log('\n══ JIT 공급 선택 (P0-B1) — 정본 단일 순위(반응 자리 → 게시 최신) → 최대 슬롯 → 결정적 동률 · raw 0 ══\n')
 
 // ── ① B형 반례 · 순위 탐욕이 슬롯을 잃는 모양 ──
 {
@@ -210,7 +210,7 @@ console.log('\n══ JIT 공급 선택 (P0-B1) — 실제 원문 신선도 단�
     p.jit?.slots === 1 && p.jit?.maxFillableSlots === 1 && p.jit?.coveredSlots === 1 && p.picked.length === 2, JSON.stringify(p.jit))
 }
 
-// ── ③ 상한 — 더 신선한 원문이 자리를 다 쓰면 오래된 재시도는 들지 않는다 ──
+// ── ③ 상한 — 신규가 자리를 다 쓰면 재시도는 들지 않는다 ──
 {
   // 🔴 (2026-12-12 A) 열두 자리(+0.25h ~ +3h) · 신규 12건은 게시 2.0~2.55h · 재시도 3건은 2.6~2.7h(더 오래됐지만 전 자리에 N 안) —
   //    만료돼서 빠지는 것이 아니라 상한 때문에 빠지는 것을 잰다
@@ -220,12 +220,12 @@ console.log('\n══ JIT 공급 선택 (P0-B1) — 실제 원문 신선도 단�
     ROW({ id: 'rt2', ageH: 2.7, cp: 0.12 })]
   const attempted = new Map([...retryOf([old[0]!], 9), ...retryOf([old[1]!], 7), ...retryOf([old[2]!], 3)])
   const p = run({ rows: [...fresh, ...old], slots, cap: 10, attempted })
-  check('③ 더 신선한 원문 12건 ≥ 상한 10 · 오래된 재시도 3건은 선택되지 않는다 · retryReserved 0',
+  check('③ 신규 원문 12건 ≥ 상한 10 · 오래된 재시도 3건은 선택되지 않는다 · retryReserved 0',
     !ids(p).some((x) => x.startsWith('rt')) && p.jit?.retryReserved === 0 && p.picked.length === 10, ids(p).join(','))
   check('③ 이 사례는 신규만으로 10슬롯을 모두 덮는다', p.jit?.coveredSlots === 10 && p.jit?.maxFillableSlots === 12)
   const one = run({ rows: [...fresh.slice(0, 2), old[0]!], slots: [at(1)], cap: 1, attempted: retryOf([old[0]!], 7) })
   const oneShort = run({ rows: [...fresh.slice(0, 2), old[0]!], slots: [at(1)], cap: 1, attempted: retryOf([old[0]!], 5) })
-  check('③ 상한 1 · 더 신선한 신규가 기다린 시간과 무관하게 선택된다',
+  check('③ 상한 1 · 신규가 기다린 시간과 무관하게 선택된다',
     ids(one).join() === 'f0' && ids(oneShort).join() === 'f0', `${ids(one)} · ${ids(oneShort)}`)
 }
 
@@ -290,29 +290,31 @@ console.log('\n══ JIT 공급 선택 (P0-B1) — 실제 원문 신선도 단�
     p.picked.length === 0 && p.workset.sources.length === 0 && p.dropped.rawNotAutoConsumed === 6 && p.jit?.rawExcluded === 6, JSON.stringify(p.dropped))
 }
 
-// ── ⑤ ⑥ ⑦ 순위 (2026-10-19 창업자 결정: 신선도 1순위 · 출처·주제 우대 없음 · 2026-12-12 A: 반응은 순위에 들지 않는다) ──
+// ── ⑤ ⑥ ⑦ 순위 (2026-12-28 반응 자리 → 게시 최신 · 2026-10-19 창업자 결정: 출처·주제 우대 없음) ──
 {
   const s = [at(1)]
-  // ⑤ 🔴 (2026-12-12 A) 게시 시각이 같으면 반응이 가르지 않는다 — 결정적 열쇠가 가른다.
-  //    같은 출처 · 같은 게시 시각 · 열쇠가 작은 쪽(qA)의 반응이 더 낮다 — 반응 높은 qZ 가 이기면 반응이 순위에 든 것이다
+  // ⑤ 🔴 같은 출처 · 같은 게시 시각 · 열쇠가 작은 쪽(qA)의 반응이 더 낮다 — 열쇠가 아니라 반응 자리가 가른다
   const tq = new Date(NOW.getTime() - 3 * H)
   const lo = ROW({ id: 'qA', posted: tq, cp: 0.5 })
   const hi = ROW({ id: 'qZ', posted: tq, cp: 0.9 })
-  check('⑤ 게시 시각이 같으면 반응(0.9 vs 0.5)이 아니라 결정적 열쇠가 가른다 — 열쇠 작은 qA(반응 0.5)가 앞',
-    ids(run({ rows: [hi, lo], slots: s, cap: 1 })).join() === 'qA' && ids(run({ rows: [lo, hi], slots: s, cap: 1 })).join() === 'qA')
+  check('⑤ 게시 시각이 같으면 반응 자리(댓글 0.9 vs 0.5)가 가른다 — 열쇠가 뒤인 qZ 가 앞',
+    ids(run({ rows: [hi, lo], slots: s, cap: 1 })).join() === 'qZ' && ids(run({ rows: [lo, hi], slots: s, cap: 1 })).join() === 'qZ')
+  const byViews = ROW({ id: 'qV', posted: tq, cp: 0.1, vp: 0.95 })
+  check('⑤ 자리는 두 백분위 중 큰 쪽이다 — 조회 0.95(댓글 0.1)가 댓글 0.9 를 이긴다',
+    ids(run({ rows: [hi, byViews], slots: s, cap: 1 })).join() === 'qV')
   // ⑥ 반응이 같으면 더 신선한 글이 가른다
   // 🔴 (2026-12-12 A) 4.5h 원문도 +1h 자리에 N 안이다(만료로 지는 것이 아니라 순위로 진다)
   const Gn = ROW({ id: 'fG', ageH: 2, cp: 0.8 })
   const Mo = ROW({ id: 'fM', ageH: 4.5, cp: 0.8, title: '갱년기 열감', site: WG })
-  check('⑥ 반응이 같으면 최신(2h)이 오래된(4.5h)을 이긴다 — 신선도 1순위',
+  check('⑥ 반응이 같으면 최신(2h)이 오래된(4.5h)을 이긴다',
     ids(run({ rows: [Mo, Gn], slots: s, cap: 1 })).join() === 'fG')
-  // ⑥-b 반응이 더 높아도 오래됐으면 뒤 — 신선도가 반응을 이긴다 (옛 정책 반례)
+  // ⑥-b 창(N) 안이면 더 오래됐어도 반응 자리가 높은 글이 먼저다
   const OldHi = ROW({ id: 'oH', ageH: 4.5, cp: 0.95 })
   const FreshLo = ROW({ id: 'fL', ageH: 2, cp: 0.5 })
-  check('⑥-b 신선도가 반응을 이긴다 — 더 늙은 고반응 글(4.5h · cp 0.95)은 신선 저반응 글(2h · cp 0.5)에 진다',
-    ids(run({ rows: [OldHi, FreshLo], slots: s, cap: 1 })).join() === 'fL')
+  check('⑥-b 반응 자리가 신선도를 이긴다 — 더 늙은 고반응 글(4.5h · cp 0.95)이 신선 저반응 글(2h · cp 0.5)보다 먼저다',
+    ids(run({ rows: [OldHi, FreshLo], slots: s, cap: 1 })).join() === 'oH')
   check('⑥ 🔴 진 쪽도 그 자리에 유효하다 — 만료가 아니라 순위로 진다(혼자면 그 글이 나간다)',
-    ids(run({ rows: [Mo], slots: s, cap: 1 })).join() === 'fM' && ids(run({ rows: [OldHi], slots: s, cap: 1 })).join() === 'oH')
+    ids(run({ rows: [Mo], slots: s, cap: 1 })).join() === 'fM' && ids(run({ rows: [FreshLo], slots: s, cap: 1 })).join() === 'fL')
   // ⑦ 게시 시각이 같으면 **결정적 열쇠**로 간다 — 주제·출처 보너스 없음 (🔴 2026-12-12 A · 게시 4h — +1h 자리에 N 안)
   const t0 = new Date(NOW.getTime() - 4 * H)
   const plain = ROW({ id: 'tP', posted: t0, cp: 0.7 })

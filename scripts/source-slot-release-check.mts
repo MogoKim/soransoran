@@ -118,7 +118,7 @@ console.log('\n① 오래된 원문을 오늘 수집 · 오늘 초안')
 console.log('\n② 최근이지만 반응 증거 없음 — 🔴 반응은 자격이 아니다(2026-12-12 A)')
 {
   const v = judge(ev({ views: null, comments: null }))
-  check('🔴 🔴 **최근 원문인데 수집 때 반응 관측이 없다 → eligible · 만료 아님 · 백분위 null(반응은 순위 관측값일 뿐)**',
+  check('🔴 🔴 **최근 원문인데 수집 때 반응 관측이 없다 → eligible · 만료 아님 · 백분위 null(반응은 순서에만 쓴다)**',
     v.verdict === 'eligible' && v.reasons.length === 0 && !v.expires && v.rank.commentsPct === null && v.rank.viewsPct === null, JSON.stringify(v.reasons))
   const noStats = judge(buildSourceEvidence({ ...readBack(ev()), sourceStats: null }))
   check('🔴 반응은 있는데 같은 원천 비교 표본이 없다 → eligible · 백분위 null(raw 수를 백분위로 쓰지 않는다)',
@@ -147,10 +147,10 @@ console.log('\n③ 원천 규모 차이로 raw 조회수 왜곡')
   check('🔴 원천마다 따로 백분위를 낸다 — 작은 카페 상위 글의 댓글 백분위가 큰 카페 중간 글보다 높다',
     (smallTop.rank.commentsPct ?? 0) > (bigMid.rank.commentsPct ?? 1),
     `small ${smallTop.rank.commentsPct} · big ${bigMid.rank.commentsPct}`)
-  check('🔴 원천 규모도 반응 백분위도 순서를 정하지 않는다 — 같은 게시 시각이면 열쇠(`b` < `s`)가 가른다',
+  check('🔴 raw 수가 아니라 자기 원천 안 자리가 순서를 정한다 — 조회 190 인 작은 카페 상위가 조회 600 인 큰 카페 중간보다 먼저(열쇠와 무관)',
     smallTop.rank.postedAtMs !== null && smallTop.rank.postedAtMs === bigMid.rank.postedAtMs
     && compareReleaseRank({ ...smallTop.rank, tieBreak: 'b' }, { ...bigMid.rank, tieBreak: 's' }) < 0
-    && compareReleaseRank({ ...smallTop.rank, tieBreak: 's' }, { ...bigMid.rank, tieBreak: 'b' }) > 0)
+    && compareReleaseRank({ ...smallTop.rank, tieBreak: 's' }, { ...bigMid.rank, tieBreak: 'b' }) < 0)
   check('관측 나이 구간 — <3h · 3-6h · 6-12h · 12-24h · 24-72h · 그 밖 null',
     observationBucketOf(1) === '<3h' && observationBucketOf(4) === '3-6h' && observationBucketOf(30) === '24-72h' && observationBucketOf(80) === null)
   check('🔴 72h 는 관측 구간의 끝일 뿐이다(자격 N 과 다른 값) — 구간 라벨 `24-72h` 그대로',
@@ -271,7 +271,7 @@ console.log('\n⑥ 이미 비용 쓴 draft vs 더 좋은 현재 후보')
   const undrafted = judge(ev({ id: 'd', views: 150, comments: 3, drafted: null, posted: hoursAgo(4) }))
   check('🔴 🔴 **초안이 이미 있다는 사실은 순서에 들어가지 않는다 — 초안 유무만 다른 두 판정의 순위가 같다**',
     drafted.verdict === 'eligible' && compareReleaseRank(drafted.rank, undrafted.rank) === 0 && fresh.verdict === 'eligible')
-  check('🔴 게시가 더 최신인 후보가 먼저다(비용 쓴 초안보다)', compareReleaseRank(fresh.rank, drafted.rank) < 0)
+  check('🔴 반응 자리가 더 높고 최신인 후보가 먼저다(비용 쓴 초안보다)', compareReleaseRank(fresh.rank, drafted.rank) < 0)
   check('🔴 rank 성분에 초안 시각 · 비용 칸이 없다', !Object.keys(drafted.rank).some((k) => /draft|cost|usd/i.test(k)))
   check('🔴 만료 사유 목록에 hard gate · Persona 가 없다(구제 레인 없음 · 사유가 정해져 있다)',
     !EXPIRING_REASONS.includes('HARD_GATE') && !EXPIRING_REASONS.includes('NO_PERSONA_AT_SLOT'))
@@ -599,7 +599,7 @@ console.log('\n⑭ 🔴 (Lane B) 작은 표본 정규화 — 신뢰도가 없으
       participationDriver: '동력', draftedAt: iso(hoursAgo(0.5)),
     }))
   const s0 = snap([], 5, 50)
-  /** 🔴 (2026-12-12 A) 반응은 자격이 아니다 — 신뢰도 없는 표본은 백분위 null(순위 관측값 없음)이고 판정은 eligible 이다 */
+  /** 🔴 (2026-12-12 A) 반응은 자격이 아니다 — 신뢰도 없는 표본은 백분위 null(순서에서는 자리 0.5)이고 판정은 eligible 이다 */
   const plain = (v: ReturnType<typeof verdictOf>): boolean => v.verdict === 'eligible' && v.rank.commentsPct === null && v.rank.viewsPct === null
   check('🔴 표본 0 → 백분위 null · 판정 eligible(자격 영향 0)', s0.n === 0 && s0.commentsPct === null && plain(verdictOf(s0, 5, 50)))
   const sSelf = snap([obs(0, 5, 50, me)], 5, 50)
@@ -631,8 +631,12 @@ console.log('\n⑭ 🔴 (Lane B) 작은 표본 정규화 — 신뢰도가 없으
   check('반복 관측 2회 → velocity 4/h (관측값 — 순서에는 쓰지 않는다)', twice.verdict === 'eligible' && twice.rank.velocity === 4
     && compareReleaseRank(twice.rank, once.rank) === 0)
   const legacy = { ...snap(spread, 4, 40), method: undefined } as unknown as ReturnType<typeof snap>
-  check('🔴 🔴 **정규화 판이 없는(옛) 스냅샷도 자격에 영향 0** — eligible · 순서는 게시 시각만(반응 같은 새 판과 순위 같음)',
+  check('🔴 🔴 **정규화 판이 없는(옛) 스냅샷도 자격에 영향 0** — eligible · 백분위가 같은 새 판과 순위 같음',
     verdictOf(legacy, 4, 40).verdict === 'eligible' && compareReleaseRank(verdictOf(legacy, 4, 40).rank, once.rank) === 0)
+  // 🔴 옛 증거 행(12-25 밤 ~ 이 배포 전)에는 `pickLane` 칸이 남아 있다 — 모르는 칸은 거르지 않고 읽는다(그 행이 멈추면 공급이 멈춘다)
+  const oldRow = { ...ev(), pickLane: 'hot' }
+  check('🔴 옛 표식 칸이 달린 증거 행도 읽힌다 · 판정은 표식 없는 행과 같다',
+    parseEvidence(oldRow).ok && JSON.stringify(judge(oldRow)) === JSON.stringify(judge(ev())))
   check('스냅샷은 지금 정규화 판을 적는다', snap(spread, 4, 40).method === SOURCE_STATS_METHOD)
   check('relativePosition — 값 없음 · 한 점 분포 → null · 두 값 이상이면 백분위',
     relativePosition(null, [1, 2]) === null && relativePosition(3, [2, 2]) === null && relativePosition(2, [1, 3]) === 0.5)
