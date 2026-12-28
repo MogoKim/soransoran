@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { TOUCH_MIN } from '@/lib/spacing'
 import { useEditor, EditorContent } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
@@ -9,7 +8,9 @@ import Image from '@tiptap/extension-image'
 import Youtube from '@tiptap/extension-youtube'
 import Placeholder from '@tiptap/extension-placeholder'
 import EditorIcon from '@/components/icons/EditorIcon'
-import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { FieldInput } from '@/components/ui/field'
+import { QuietBox } from '@/components/ui/quiet-box'
 import {
   MAX_IMAGE_BYTES,
   MAX_IMAGE_COUNT,
@@ -253,8 +254,9 @@ export default function PostEditor({
         class:
           // 🔴 본문이 이 화면의 주인공이다. 모바일에서는 화면 높이를 기준으로 잡아
           //    작은 상자에 글을 밀어 넣는 느낌이 들지 않게 한다.
+          //    초점 표시는 지우지 않는다(outline-none 금지) — 다른 입력칸과 같은 :focus-visible 선이 이 칸에 그려진다.
           //    svh 를 쓴다 — vh 는 주소창이 접힐 때 값이 바뀌어 입력 중에 상자가 튄다.
-          'min-h-[max(240px,42svh)] px-4 py-3 leading-[1.85] text-content-primary outline-none [word-break:keep-all] [overflow-wrap:anywhere]',
+          'min-h-[max(240px,42svh)] px-4 py-3 leading-[1.85] rounded-lg text-content-primary [word-break:keep-all] [overflow-wrap:anywhere]',
       },
       handlePaste: (_view, event) => {
         const text = event.clipboardData?.getData('text/plain')?.trim() ?? ''
@@ -402,7 +404,7 @@ export default function PostEditor({
 
   if (!editor) {
     // 에디터가 붙기 전에도 자리가 있어야 화면이 튀지 않는다.
-    return <div className="min-h-[max(240px,42svh)] rounded-lg border border-subtle bg-surface-card" />
+    return <div className="min-h-[max(240px,42svh)] rounded-lg border border-interactive bg-surface-card" />
   }
 
   const busy = uploading !== null
@@ -420,27 +422,28 @@ export default function PostEditor({
              화면에 붙여 두어야 하는 것은 등록 버튼이지 도구가 아니다. */}
       <div className="mb-3">
         {mediaSelected ? (
-          <div className="mb-1 flex items-center justify-between rounded-lg bg-surface-soft px-3">
-            <span className="text-sm text-content-secondary">사진·영상을 골랐어요</span>
-            <button
-              type="button"
+          <QuietBox variant="notice" className="mb-1 flex items-center justify-between gap-2">
+            <span>사진·영상을 골랐어요</span>
+            <Button
+              variant="text"
               // 버튼을 누르는 순간 에디터가 초점을 잃으면 무엇이 선택됐는지 사라진다.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 editor.chain().focus().deleteSelection().run()
                 setMediaSelected(false)
               }}
-              className={`inline-flex ${TOUCH_MIN} items-center gap-1.5 px-2 text-sm font-bold text-state-danger`}
+              className="-my-3 -mr-2 shrink-0"
             >
               <EditorIcon name="trash" size={18} />
               빼기
-            </button>
-          </div>
+            </Button>
+          </QuietBox>
         ) : null}
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
+        {/* 쓰는 글보다 먼저 눈에 띄지 않게 면 없는 글자 버튼이다. 첫 글자가 본문 칸 왼쪽 선에 맞도록 버튼 안 여백만큼 뺀다. */}
+        <div className="-ml-2 flex flex-wrap items-center gap-1">
+          <Button
+            variant="text"
             onClick={() => {
               // 🔴 고르는 창을 열기 전에 막는다. 열어 두고 서버 401 로 되돌리면
               //    본문에 미리보기가 들어갔다 사라지는 것을 한 번 보게 된다(handleFiles).
@@ -452,40 +455,29 @@ export default function PostEditor({
               fileRef.current?.click()
             }}
             disabled={busy}
-            className={`inline-flex ${TOUCH_MIN} items-center gap-1.5 rounded-xl bg-surface-page px-3 text-sm text-content-primary disabled:opacity-40`}
           >
             <EditorIcon name={busy ? 'spinner' : 'photo'} />
             {busy ? '올리는 중…' : '사진'}
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={() => { setError(''); setSheetOpen(true) }}
-            className={`inline-flex ${TOUCH_MIN} items-center gap-1.5 rounded-xl bg-surface-page px-3 text-sm text-content-primary`}
-          >
+          <Button variant="text" onClick={() => { setError(''); setSheetOpen(true) }}>
             <EditorIcon name="youtube" />
             유튜브
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="text"
             aria-pressed={editor.isActive('bold')}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.chain().focus().toggleBold().run()}
-            className={cn(
-              `inline-flex ${TOUCH_MIN} items-center gap-1.5 rounded-xl px-3 text-sm`,
-              editor.isActive('bold')
-                ? 'bg-brand-soft font-bold text-brand-strong'
-                : 'bg-surface-page text-content-primary',
-            )}
           >
             <EditorIcon name="bold" />
             굵게
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div className="rounded-lg border border-subtle bg-surface-card focus-within:border-interactive">
+      <div className="rounded-lg border border-interactive bg-surface-card">
         <EditorContent editor={editor} />
       </div>
 
@@ -516,7 +508,7 @@ export default function PostEditor({
             <p className="mt-1 text-sm text-content-muted">
               본문에 주소만 붙여넣어도 영상으로 바뀝니다.
             </p>
-            <input
+            <FieldInput
               type="url"
               inputMode="url"
               autoFocus
@@ -526,7 +518,7 @@ export default function PostEditor({
                 if (e.key === 'Enter') { e.preventDefault(); insertYoutube() }
               }}
               placeholder="https://www.youtube.com/watch?v=..."
-              className="mt-3 min-h-[52px] w-full rounded-lg border border-subtle bg-surface-page px-3"
+              className="mt-3"
             />
             {youtubeError ? (
               <p role="alert" className="mt-1 text-sm text-state-danger">
@@ -534,20 +526,15 @@ export default function PostEditor({
               </p>
             ) : null}
             <div className="mt-3 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={insertYoutube}
-                className={`${TOUCH_MIN} flex-1 rounded-lg bg-cta px-5 text-lg font-bold text-cta-content`}
-              >
+              <Button variant="primary" onClick={insertYoutube} className="flex-1">
                 넣기
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="text"
                 onClick={() => { setSheetOpen(false); setYoutubeUrl(''); setYoutubeError('') }}
-                className={`${TOUCH_MIN} px-4 text-content-muted`}
               >
                 그만두기
-              </button>
+              </Button>
             </div>
           </div>
         </div>

@@ -80,7 +80,7 @@ export default async function WritePage({
   const tags = SHOW_TAGS ? await getWritableTags() : []
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 pb-12 pt-[72px]">
+    <main className="mx-auto min-h-screen max-w-3xl px-5 pb-12 pt-[72px]">
       <PostForm defaultBoardSlug={searchParams.board} isLoggedIn={isLoggedIn} tags={tags} />
     </main>
   )

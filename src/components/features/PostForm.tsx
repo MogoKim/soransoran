@@ -2,16 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { TOUCH_MIN } from '@/lib/spacing'
 import { useFormState } from 'react-dom'
 import PostEditor from '@/components/features/PostEditor'
 import WriteFooter, { WriteFooterSpacer } from '@/components/features/WriteFooter'
 import WriteTopBar from '@/components/features/WriteTopBar'
+import { Button } from '@/components/ui/button'
+import { Chip } from '@/components/ui/chip'
+import { FieldInput, FieldPrompt, FieldSelect } from '@/components/ui/field'
+import { QuietBox } from '@/components/ui/quiet-box'
 import { createPost, type ActionState } from '@/lib/actions/posts'
 import { WRITABLE_BOARDS, WRITE_PRESELECTED_BOARD_SLUG, type WritableBoardSlug } from '@/lib/board-registry'
 import { MAX_MEMBER_POST_TAGS } from '@/lib/member-post-tags'
 import type { TagChip } from '@/lib/queries/tags'
-import { cn } from '@/lib/utils'
 import { trackEvent } from '@/lib/analytics/track'
 import { clearWriteAuthMarker, takeWriteAuthMarker } from '@/lib/analytics/write-auth-marker'
 import { firstImageUrl } from '@/lib/post-media'
@@ -456,63 +458,54 @@ export default function PostForm({
       ) : null}
 
       {restored ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="text-sm text-content-muted">
-            쓰다 만 글을 불러왔어요.
-          </p>
-          <button
-            type="button"
-            onClick={handleReset}
-            className={`inline-flex ${TOUCH_MIN} items-center px-2 text-sm text-content-muted underline`}
-          >
-            새로 쓰기
-          </button>
-        </div>
+        <QuietBox variant="notice">
+          <p role="status">쓰다 만 글을 불러왔어요.</p>
+          <div className="-mb-2.5 -ml-2 mt-1 flex">
+            <Button variant="text" onClick={handleReset}>
+              새로 쓰기
+            </Button>
+          </div>
+        </QuietBox>
       ) : null}
 
       {/* 🔴 누르기 전에는 아무것도 바꾸지 않는다. 게시판이 말없이 바뀌면
              갱년기 이야기가 자유게시판에 올라간다 — 되돌릴 수 없는 실수다.
              이미 뭔가 쓰고 있는 사람은 방해하지 않는다. */}
       {otherDraft && !title && !content ? (
-        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-surface-soft px-3">
-          <p role="status" className="flex-1 text-sm text-content-muted">
-            다른 게시판에 쓰다 만 글이 있어요.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              // 🔴 임시저장에 적힌 값이라 사람이 고칠 수 있다 — 레지스트리로 좁혀 쓴다.
-              setBoardSlug(resolveBoardSlug(otherDraft.boardSlug))
-              applyDraft(otherDraft, 'other-board')
-              setOtherDraft(null)
-            }}
-            className={`inline-flex ${TOUCH_MIN} shrink-0 items-center px-2 text-sm font-bold text-content-primary underline`}
-          >
-            이어서 쓰기
-          </button>
-          <button
-            type="button"
-            aria-label="안내 닫기"
-            onClick={() => setOtherDraft(null)}
-            className={`inline-flex ${TOUCH_MIN} min-w-[52px] shrink-0 items-center justify-center text-sm text-content-muted`}
-          >
-            ✕
-          </button>
-        </div>
+        <QuietBox variant="notice">
+          <p role="status">다른 게시판에 쓰다 만 글이 있어요.</p>
+          <div className="-mb-2.5 -ml-2 mt-1 flex">
+            <Button
+              variant="text"
+              onClick={() => {
+                // 🔴 임시저장에 적힌 값이라 사람이 고칠 수 있다 — 레지스트리로 좁혀 쓴다.
+                setBoardSlug(resolveBoardSlug(otherDraft.boardSlug))
+                applyDraft(otherDraft, 'other-board')
+                setOtherDraft(null)
+              }}
+            >
+              이어서 쓰기
+            </Button>
+            <Button
+              variant="text"
+              aria-label="안내 닫기"
+              onClick={() => setOtherDraft(null)}
+              className="min-w-[52px] justify-center"
+            >
+              ✕
+            </Button>
+          </div>
+        </QuietBox>
       ) : null}
 
       {/* 🔴 라벨을 떼고 고른 값·쓴 글이 그대로 보이게 한다. 글쓰기 화면에는
              입력칸이 셋뿐이라 "게시판·제목·내용" 을 적어 두면 글보다 안내가 먼저 읽힌다.
              아직 안 골랐으면 첫 줄이 "게시판을 골라 주세요" 다 — 그 줄은 다시 고를 수 없다. */}
-      <select
+      <FieldSelect
         name="boardSlug"
         aria-label="게시판"
         value={boardSlug}
         onChange={(e) => handleBoardChange(e.target.value)}
-        className={cn(
-          'min-h-[52px] border-b border-subtle bg-transparent',
-          boardSlug ? 'text-content-primary' : 'text-content-muted',
-        )}
       >
         {boardSlug ? null : (
           <option value="" disabled>
@@ -524,10 +517,11 @@ export default function PostForm({
             {b.label}
           </option>
         ))}
-      </select>
+      </FieldSelect>
 
       <div className="flex flex-col gap-1">
-        <input
+        <FieldInput
+          variant="underline"
           ref={guard.titleRef}
           name="title"
           type="text"
@@ -537,7 +531,6 @@ export default function PostForm({
           maxLength={MAX_POST_TITLE_LENGTH}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="min-h-[52px] border-b border-subtle bg-transparent text-lg font-bold text-content-primary placeholder:font-normal placeholder:text-content-muted aria-[invalid]:border-state-danger"
           placeholder={POST_TITLE_PLACEHOLDER}
         />
         {titleBlocked && guard.error ? (
@@ -571,21 +564,16 @@ export default function PostForm({
              3개를 고르면 나머지 칩은 잠긴다. 서버도 3개 넘게 · 표에 없는 것은 거절한다(member-post-tags). */}
       {tags.length > 0 ? (
         <div className="flex flex-col">
-          <button
-            type="button"
-            aria-expanded={tagsOpen}
-            onClick={() => setTagsOpen((v) => !v)}
-            className={`flex ${TOUCH_MIN} items-center justify-between gap-2 border-b border-subtle text-left text-content-secondary`}
-          >
+          <FieldPrompt aria-expanded={tagsOpen} onClick={() => setTagsOpen((v) => !v)} className="justify-between">
             <span className="break-keep">
               {pickedTags.length > 0
                 ? pickedTags.map((slug) => `#${tags.find((t) => t.slug === slug)?.label ?? slug}`).join(' ')
                 : `태그 붙이기 (선택 · ${MAX_MEMBER_POST_TAGS}개까지)`}
             </span>
-            <span aria-hidden className="shrink-0 text-sm">
+            <span aria-hidden className="shrink-0">
               {tagsOpen ? '접기 ▲' : '펼치기 ▼'}
             </span>
-          </button>
+          </FieldPrompt>
           {tagsOpen ? (
             <ul aria-label="태그" className="flex list-none flex-wrap gap-x-1.5 p-0 pt-1">
               {tags.map((tag) => {
@@ -593,8 +581,9 @@ export default function PostForm({
                 const full = !picked && pickedTags.length >= MAX_MEMBER_POST_TAGS
                 return (
                   <li key={tag.slug}>
-                    <button
-                      type="button"
+                    <Chip
+                      variant="selectable"
+                      selected={picked}
                       aria-pressed={picked}
                       disabled={full}
                       onClick={() =>
@@ -602,19 +591,9 @@ export default function PostForm({
                           prev.includes(tag.slug) ? prev.filter((s) => s !== tag.slug) : [...prev, tag.slug],
                         )
                       }
-                      className={`inline-flex ${TOUCH_MIN} items-center disabled:opacity-40`}
                     >
-                      <span
-                        className={cn(
-                          'whitespace-nowrap rounded-full border px-3 py-1 text-sm',
-                          picked
-                            ? 'border-brand bg-surface-soft font-bold text-content-primary'
-                            : 'border-interactive text-content-secondary',
-                        )}
-                      >
-                        #{tag.label}
-                      </span>
-                    </button>
+                      #{tag.label}
+                    </Chip>
                   </li>
                 )
               })}
