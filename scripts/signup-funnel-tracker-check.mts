@@ -42,7 +42,7 @@ const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 const code = (s: string) => s.replace(/^\s*(\*|\/\/|\/\*\*|\{\/\*).*$/gm, '')
 const gitShow = (ref: string, p: string) => execFileSync('git', ['show', `${ref}:${p}`], { encoding: 'utf8' })
 const BASE = '1e86082fdf37af89f0818ccf438a2f82e8d640fa' // ② 직전
-const DESIGN_A2 = '24d91315ba462080633f7f50f9133201762da9c3' // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
+const DESIGN_A2 = '0ff2e883023db5c985f8cc134e60bedefc26a5f0' // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
 const BEFORE_D1 = 'e52962834a21157e3835b9988d48e7f0e61b374f' // D1 직전
 
 let pass = 0
