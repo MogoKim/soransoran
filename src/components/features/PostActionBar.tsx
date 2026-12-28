@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
+import { TOUCH_MIN } from '@/lib/spacing'
+import Link from 'next/link'
 import { loginHref } from '@/lib/callback-url'
 import { togglePostLike } from '@/lib/actions/likes'
 import { togglePostScrap } from '@/lib/actions/scraps'
@@ -12,9 +14,6 @@ import {
   shareToKakao,
 } from '@/lib/share-link'
 import BottomSheet from '@/components/ui/BottomSheet'
-import { Button } from '@/components/ui/button'
-import { TextLink } from '@/components/ui/text-link'
-import { MoreMenu, ShareMenu } from '@/components/features/PostActionMenus'
 import ReportButton from '@/components/features/ReportButton'
 import { ACTION_BAR_MARK } from '@/lib/comment-compose-bar'
 
@@ -37,8 +36,8 @@ const SCRAP_NEEDS_LOGIN = '로그인하시면 스크랩을 쓰실 수 있어요.
 /**
  * 글 아래 행동 줄 — 읽고 → 공감하고 → 나누는 동선의 마디.
  *
- * 🔴 면이 있는 것은 공감 하나다 — 이 줄의 주된 반응이다. 공유·더보기는 오른쪽 끝에 면 없는 글자로 둔다.
- *    셋을 같은 면으로 채우면 무엇을 누르라는 줄인지 보이지 않는다.
+ * 🔴 공감은 왼쪽에 크게, 공유·더보기는 오른쪽에 작게 둔다.
+ *    셋을 같은 크기로 놓으면 무엇이 주된 반응인지 사라진다.
  *
  * 🔴 공감과 스크랩은 로그인 사용자에게 실제로 저장한다
  *    (togglePostLike · togglePostScrap). 비로그인에게는 로그인 안내만 한다.
@@ -230,14 +229,19 @@ export default function PostActionBar({
      *    "다 읽고 무엇을 할지 고르는 자리" 라서, 읽기의 끝을 길이나 비율로
      *    어림하지 않고 가리킨다. 표시를 지우면 바가 조용히 뜨지 않게 된다.
      */
-    <div {...{ [ACTION_BAR_MARK]: '' }} className="mt-7">
-      <div className="flex items-center gap-2 border-y border-subtle py-4">
-        <Button
-          variant={liked ? 'selected' : 'quiet'}
+    <div {...{ [ACTION_BAR_MARK]: '' }} className="mt-6 border-t border-subtle pt-3">
+      <div className="flex items-center gap-2">
+        {/* 공감 — 알약. 아직 켜지지 않는 상태라 채우지 않고 윤곽선으로 둔다 */}
+        <button
+          type="button"
           onClick={onLike}
           aria-label={liked ? '공감 취소' : '공감'}
           aria-pressed={liked}
-          className="min-w-[calc(4.75rem_+_2.6em)]"
+          className={
+            liked
+              ? `inline-flex ${TOUCH_MIN} min-w-[calc(4.25rem_+_2.6em)] items-center justify-center gap-2 rounded-full border border-interactive bg-surface-soft px-4 text-sm font-bold text-brand-strong transition duration-150 active:scale-[0.98]`
+              : `inline-flex ${TOUCH_MIN} min-w-[calc(4.25rem_+_2.6em)] items-center justify-center gap-2 rounded-full border border-interactive px-4 text-sm font-bold text-brand-strong transition duration-150 hover:bg-surface-soft active:scale-[0.98]`
+          }
         >
           <svg
             aria-hidden
@@ -252,71 +256,141 @@ export default function PostActionBar({
             <path d="M12 20s-7.2-4.6-7.2-9.4A4 4 0 0 1 12 7.6a4 4 0 0 1 7.2 3C19.2 15.4 12 20 12 20Z" />
           </svg>
           {/* 🔴 0 은 감춘다(창업자 11-24). 보이는 값(실제 + addedLikes)으로 판정한다.
-                폭은 버튼의 최소 폭(가운데 정렬)이 잡는다 — 처음 눌러 "공감 1" 이 돼도 버튼이 커지지 않는다.
-                최소 폭 = 고정 부분 4.75rem(좌우 여백 px-5 · 아이콘 h-5 · 간격 gap-2 두 번 — rem 이라 글자 크기를 따라가지 않는다)
+                폭은 알약의 최소 폭(가운데 정렬)이 잡는다 — 처음 눌러 "공감 1" 이 돼도 알약이 커지지 않는다.
+                최소 폭 = 고정 부분 4.25rem(좌우 여백 px-4 · 아이콘 h-5 · 간격 gap-2 두 번 — rem 이라 글자 크기를 따라가지 않는다)
                 + 글자 부분 2.6em("공감" + 숫자 한 자리 — 글자 크기 3단계를 따라간다).
-                보이지 않는 0 칸으로 폭을 잡으면 면 안에서 글자가 왼쪽으로 쏠려 보인다(11-25 #895). */}
+                11-25 운영 화면 실측(767px): 작게 110 · 기본 115 · 크게 125px · 0 → 1 폭 변화 0 · 좌우 여백 같음.
+                보이지 않는 0 칸으로 폭을 잡으면 테두리 안에서 글자가 왼쪽으로 쏠려 보였다(같은 날 #895 → 이 수정). */}
           <span>공감</span>
           {count + addedLikes > 0 ? <span className="tabular-nums">{count + addedLikes}</span> : null}
-        </Button>
+        </button>
 
-        {/* 끝 버튼의 점이 본문 오른쪽 선에 맞도록 버튼 안 여백(8px)만큼 뺀다 */}
-        <div className="-mr-2 ml-auto flex items-center gap-x-1">
-          {/* 🔴 목록은 이 버튼에 붙여 오른쪽 끝을 맞춘다. 화면 왼쪽으로 펼쳐지므로
-                좁은 폭에서도 밖으로 나가지 않는다. */}
-          <div className="relative" ref={shareRef}>
-            <Button
-              variant="text"
-              onClick={() => setShareOpen((open) => !open)}
-              aria-label="공유"
-              aria-haspopup="menu"
-              aria-expanded={shareOpen}
-            >
-              <svg
-                aria-hidden
-                viewBox="0 0 24 24"
-                className="h-5 w-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" />
-                <path d="M12 15V3.8" />
-                <path d="M8.2 7.6 12 3.8l3.8 3.8" />
-              </svg>
-              <span>공유</span>
-            </Button>
+        <div className="flex-1" />
 
-            {shareOpen ? (
-              <ShareMenu
-                webShareReady={webShareReady}
-                onKakaoShare={onKakaoShare}
-                onWebShare={onWebShare}
-                onCopyLink={onCopyLink}
-              />
-            ) : null}
-          </div>
-
-          <Button
-            variant="text"
-            onClick={() => {
-              setShareOpen(false)
-              setSheetOpen(true)
-            }}
-            aria-label="더보기"
-            className="min-w-[52px]"
-            aria-haspopup="dialog"
-            aria-expanded={sheetOpen}
+        {/* 🔴 목록은 이 버튼에 붙여 오른쪽 끝을 맞춘다. 화면 왼쪽으로 펼쳐지므로
+              좁은 폭에서도 밖으로 나가지 않는다. */}
+        <div className="relative" ref={shareRef}>
+          <button
+            type="button"
+            onClick={() => setShareOpen((open) => !open)}
+            aria-label="공유"
+            aria-haspopup="menu"
+            aria-expanded={shareOpen}
+            className={`inline-flex ${TOUCH_MIN} items-center gap-1.5 rounded-lg px-3 text-sm text-content-muted transition duration-150 hover:text-brand-strong active:scale-[0.98]`}
           >
-            <svg aria-hidden viewBox="0 0 24 24" className="ml-auto h-[22px] w-[22px]" fill="currentColor">
-              <circle cx="5" cy="12" r="1.8" />
-              <circle cx="12" cy="12" r="1.8" />
-              <circle cx="19" cy="12" r="1.8" />
+            <svg
+              aria-hidden
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" />
+              <path d="M12 15V3.8" />
+              <path d="M8.2 7.6 12 3.8l3.8 3.8" />
             </svg>
-          </Button>
+            <span>공유</span>
+          </button>
+
+          {shareOpen ? (
+            /* 🔴 카카오 브랜드 노랑을 칠하지 않는다. 색은 토큰에만 산다 —
+                  여기 리터럴을 두면 나중에 색을 바꿀 때 이 파일부터 놓친다. */
+            <div
+              role="menu"
+              aria-label="공유 방법"
+              className="absolute right-0 top-full z-50 mt-1 min-w-[200px] rounded-xl border border-subtle bg-surface-card p-1 shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onKakaoShare}
+                className={`flex w-full ${TOUCH_MIN} items-center gap-3 rounded-lg px-3 text-sm text-content-primary transition-colors duration-150 hover:bg-surface-soft`}
+              >
+                <svg
+                  aria-hidden
+                  viewBox="0 0 24 24"
+                  className="h-[22px] w-[22px] shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 4.2c-4.5 0-8.2 2.8-8.2 6.3 0 2.2 1.5 4.2 3.8 5.3l-.9 3.3 3.7-2.2c.5.1 1.1.1 1.6.1 4.5 0 8.2-2.8 8.2-6.5S16.5 4.2 12 4.2Z" />
+                </svg>
+                <span>카카오톡으로 공유</span>
+              </button>
+
+              {webShareReady ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={onWebShare}
+                  className={`flex w-full ${TOUCH_MIN} items-center gap-3 rounded-lg px-3 text-sm text-content-primary transition-colors duration-150 hover:bg-surface-soft`}
+                >
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 24 24"
+                    className="h-[22px] w-[22px] shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" />
+                    <path d="M12 15V3.8" />
+                    <path d="M8.2 7.6 12 3.8l3.8 3.8" />
+                  </svg>
+                  <span>다른 앱으로 공유</span>
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onCopyLink}
+                className={`flex w-full ${TOUCH_MIN} items-center gap-3 rounded-lg px-3 text-sm text-content-primary transition-colors duration-150 hover:bg-surface-soft`}
+              >
+                <svg
+                  aria-hidden
+                  viewBox="0 0 24 24"
+                  className="h-[22px] w-[22px] shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M10.5 13.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1.2 1.2" />
+                  <path d="M13.5 10.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1.2-1.2" />
+                </svg>
+                <span>링크 복사</span>
+              </button>
+            </div>
+          ) : null}
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShareOpen(false)
+            setSheetOpen(true)
+          }}
+          aria-label="더보기"
+          aria-haspopup="dialog"
+          aria-expanded={sheetOpen}
+          className={`inline-flex ${TOUCH_MIN} min-w-[52px] items-center justify-center rounded-lg text-content-muted transition duration-150 hover:text-brand-strong active:scale-[0.98]`}
+        >
+          <svg aria-hidden viewBox="0 0 24 24" className="h-[22px] w-[22px]" fill="currentColor">
+            <circle cx="5" cy="12" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="19" cy="12" r="1.8" />
+          </svg>
+        </button>
       </div>
 
       {/* 안내는 화면을 가리지 않는다 — 줄 아래에 남고, 다음 동작에서 갈린다 */}
@@ -326,7 +400,17 @@ export default function PostActionBar({
           {notice.login ? (
             <>
               {' '}
-              <TextLink href={loginHref(currentPath)}>로그인하기</TextLink>
+              {/* 🔴 여기엔 TOUCH_MIN 을 쓰지 않는다. 문장 안 링크는 inline 이라
+                     `min-height` 가 적용되지 않는다 — 붙여도 박스는 48px 그대로였고
+                     "지켰다" 는 착각만 남았다. 52px 을 실제로 만들려면 `inline-flex` 가
+                     필요한데 그러면 부모 `<p>` 가 25px 커지고 링크가 문장에서 튀어나온다.
+                     문장 안 inline 링크는 예외로 두고 **밑줄로 링크임을 보장한다** — 정본 §13-4. */}
+              <Link
+                href={loginHref(currentPath)}
+                className="text-link underline underline-offset-2"
+              >
+                로그인하기
+              </Link>
             </>
           ) : null}
         </p>
@@ -340,14 +424,51 @@ export default function PostActionBar({
       ) : null}
 
       <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="더보기">
-        <MoreMenu
-          scrapped={scrapped}
-          onScrap={onScrap}
-          onReport={() => {
-            setSheetOpen(false)
-            setReportOpen(true)
-          }}
-        />
+        <div className="flex flex-col [&>button+button]:border-t [&>button+button]:border-subtle">
+          <button
+            type="button"
+            onClick={onScrap}
+            aria-pressed={scrapped}
+            className={`flex ${TOUCH_MIN} items-center gap-3 text-content-primary transition-colors duration-150 hover:text-brand-strong`}
+          >
+            <svg
+              aria-hidden
+              viewBox="0 0 24 24"
+              className="h-[22px] w-[22px] shrink-0"
+              fill={scrapped ? 'currentColor' : 'none'}
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1Z" />
+            </svg>
+            <span>{scrapped ? '스크랩 해제' : '스크랩'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSheetOpen(false)
+              setReportOpen(true)
+            }}
+            className={`flex ${TOUCH_MIN} items-center gap-3 text-state-danger transition-opacity duration-150 hover:opacity-80`}
+          >
+            <svg
+              aria-hidden
+              viewBox="0 0 24 24"
+              className="h-[22px] w-[22px] shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M5 21V4h9l-.8 3.2H19l-1 4.4H5" />
+            </svg>
+            <span>신고</span>
+          </button>
+        </div>
       </BottomSheet>
     </div>
   )

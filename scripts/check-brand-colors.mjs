@@ -57,11 +57,12 @@ const PAIRS = [
    */
   { brand: 'cta', css: '--cta', why: '대표 행동 면 — 화면 CTA 와 CSS 없는 화면의 버튼이 같아야 한다' },
   /**
-   * 🔴 manifest background_color · OG 배경 · 최후 에러 화면이 이 값을 쓴다. 화면 바탕은 body 가
-   *    --surface-card(흰색)로 칠한다 — 갈라지면 공유 카드와 홈 화면의 바탕이 서로 다르다.
-   *    (🕘 2026-12-28 까지의 짝은 --surface-app 이었다)
+   * 🔴 웜 모노크롬 전환에서 KNOWN_DRIFT 를 해소하고 정식 PAIR 로 올렸다.
+   *    이전에는 brand.ts 만 폐기된 옛 바탕색에 남아 화면과 갈려 있었다 —
+   *    manifest background_color · OG 배경 · 최후 에러 화면이 그 값을 쓰는데
+   *    화면 바탕은 --surface-app 이 져서, 공유 카드와 홈 화면의 바탕이 서로 달랐다.
    */
-  { brand: 'background', css: '--surface-card', why: '페이지 바탕 — manifest·OG 배경과 화면이 같아야 한다' },
+  { brand: 'background', css: '--surface-app', why: '페이지 바탕 — manifest·OG 배경과 화면이 같아야 한다' },
 ]
 
 /**
@@ -71,7 +72,7 @@ const PAIRS = [
  * 🔴 값이 같아지면 이 목록에서 빼고 PAIRS 로 올려야 한다 — 그때 검사가 알려준다.
  *
  * 🔴 지금은 비어 있다. BRAND.background 가 유일한 drift 였고
- *    웜 모노크롬 전환에서 화면 바탕과 값을 맞춰 PAIRS 로 올렸다.
+ *    웜 모노크롬 전환에서 --surface-app 과 값을 맞춰 PAIRS 로 올렸다.
  */
 const KNOWN_DRIFT = []
 /** 이름은 비슷하나 역할이 달라 묶지 않기로 판정한 것 — 재발 방지용 기록 */

@@ -2,10 +2,10 @@
 
 import { useEffect, useRef } from 'react'
 import CommentForm from '@/components/features/CommentForm'
+import { TOUCH_MIN } from '@/lib/spacing'
 import GuestCommentForm from '@/components/features/GuestCommentForm'
 import { useComposeMode } from '@/components/features/ComposeModeProvider'
 import type { ReplyTargetInfo } from '@/components/features/ReplyTargetHeader'
-import { Button } from '@/components/ui/button'
 
 /**
  * 살아 있는 모든 댓글 아래의 "답글" — 원댓글이든 답글이든 같다(깊이 제한 없음).
@@ -64,15 +64,16 @@ export default function ReplyForm({
 
   if (!open) {
     return (
-      <Button
+      <button
         ref={buttonRef}
-        variant="text"
+        type="button"
         onClick={() => setOpenParentId(parentId)}
         aria-expanded={false}
         aria-label={`${target.name}님 댓글에 답글 쓰기`}
+        className={`inline-flex ${TOUCH_MIN} min-w-[52px] items-center justify-center rounded-lg px-2 text-sm text-content-muted transition duration-150 hover:text-brand-strong active:scale-[0.98]`}
       >
         답글
-      </Button>
+      </button>
     )
   }
 
@@ -105,9 +106,13 @@ export default function ReplyForm({
           onPosted={() => setOpenParentId(null)}
         />
       )}
-      <Button variant="quiet" onClick={cancel} className="mt-2">
+      <button
+        type="button"
+        onClick={cancel}
+        className={`mt-1 inline-flex ${TOUCH_MIN} min-w-[52px] items-center px-2 text-sm text-content-muted`}
+      >
         그만두기
-      </Button>
+      </button>
     </div>
   )
 }

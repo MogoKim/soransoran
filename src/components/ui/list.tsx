@@ -5,9 +5,9 @@ import { TITLE_ROW } from '@/lib/typography'
 import { cn } from '@/lib/utils'
 
 /** 목록 — 테두리 카드가 아니라 행 **사이** 선으로 읽힌다. 선은 목록이 긋고 행은 모른다. */
-export const List = forwardRef<HTMLUListElement, ComponentPropsWithoutRef<'ul'>>(function List({ className, ...ul }, ref) {
-  return <ul ref={ref} {...ul} className={cn(className, 'm-0 list-none divide-y divide-subtle p-0')} />
-})
+export function List({ className, ...ul }: ComponentPropsWithoutRef<'ul'>) {
+  return <ul {...ul} className={cn(className, 'm-0 list-none divide-y divide-subtle p-0')} />
+}
 
 type ListRowProps = Omit<ComponentPropsWithoutRef<typeof Link>, 'className' | 'title' | 'children'> & {
   title: string

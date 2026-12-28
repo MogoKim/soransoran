@@ -155,9 +155,9 @@ const BRAND_INK_USAGE = [
   /**
    * 🕘 워드마크는 2026-09-07 두 색 전환으로 이 목록에서 빠졌고,
    *    2026-09-21 에는 아예 글자가 아니게 됐다(가로형 이미지 로고).
-   *    목록을 줄인 것이지 기준을 푼 것이 아니다 — 남은 자리는 그대로 큰 글씨다.
-   *    2026-12-28 댓글 수가 회색 메타 글자가 되면서 CommentSection 도 빠졌다.
+   *    목록을 줄인 것이지 기준을 푼 것이 아니다 — 남은 두 자리는 그대로 큰 글씨다.
    */
+  { file: 'src/components/features/CommentSection.tsx', count: 1, kind: 'LARGE_TEXT', note: 'text-lg(--text-title 20~28px) bold 안의 댓글 수' },
   { file: 'src/components/features/PostListItem.tsx', count: 1, kind: 'LARGE_TEXT', note: '고정 22px bold 순번. 읽는 글자가 아니라 자리표 장식이다' },
 ]
 
@@ -364,16 +364,11 @@ const ACTION_BUTTON_RULES = {
   },
 }
 
-/** 고객 `Button` — 밀도 갈래가 없어 맵이 한 단이다. primary · danger 의 계약은 ActionButton default 와 같다.
- *  text 는 면이 없는 조용한 행동이다 — 면이나 흰 글씨가 들어오면 다른 갈래가 된다. */
+/** 고객 `Button` — 밀도 갈래가 없어 맵이 한 단이다. primary · danger 의 계약은 ActionButton default 와 같다. */
 const BUTTON_FILE = 'src/components/ui/button.tsx'
 const BUTTON_RULES = {
   primary: ACTION_BUTTON_RULES['primary.default'],
   danger: ACTION_BUTTON_RULES['danger.default'],
-  text: {
-    need: ['text-content-secondary', 'text-sm', 'font-semibold'],
-    ban: ['bg-cta', 'text-cta-content', 'bg-surface-app', 'bg-surface-card', 'bg-surface-page', 'bg-surface-soft'],
-  },
 }
 
 /** 변형 맵을 읽어 규칙과 대조한다. `tone: { size: '…' }`(ActionButton)과 `variant: '…'`(Button) 두 모양을 읽는다. */
@@ -382,7 +377,7 @@ export function checkActionButton(text, rel = 'src/components/ui/ActionButton.ts
   const consts = new Map()
   const found = {}
   const walk = (n) => {
-    if (ts.isPropertyAssignment(n) && /^(primary|danger|text)$/.test(n.name.getText?.() ?? '')) {
+    if (ts.isPropertyAssignment(n) && /^(primary|danger)$/.test(n.name.getText?.() ?? '')) {
       const tone = n.name.getText()
       if (ts.isObjectLiteralExpression(n.initializer)) {
         for (const prop of n.initializer.properties) {
@@ -859,14 +854,13 @@ function selfTest() {
     ...(() => {
       const OK_BUTTON =
         "const V = { primary: 'bg-cta text-lg font-bold text-cta-content', quiet: 'bg-surface-page', " +
-        "danger: 'border border-interactive font-bold text-state-danger', text: 'text-sm font-semibold text-content-secondary' }"
+        "danger: 'border border-interactive font-bold text-state-danger' }"
       const judge = (src) => checkActionButton(src, BUTTON_FILE, BUTTON_RULES)
       return [
-        ['Button primary · danger · text 가 규칙을 지키면 통과', judge(OK_BUTTON).length === 0],
+        ['Button primary · danger 가 규칙을 지키면 통과', judge(OK_BUTTON).length === 0],
         ['🔴 Button primary 에서 text-lg 를 빼면 실패', judge(OK_BUTTON.replace(' text-lg', '')).some((f) => /primary 에 text-lg/.test(f))],
         ['🔴 Button danger 에 bg-cta 가 들어오면 실패', judge(OK_BUTTON.replace("danger: '", "danger: 'bg-cta ")).some((f) => /danger 에 bg-cta 가 있으면/.test(f))],
-        ['🔴 Button text 에 면이 들어오면 실패', judge(OK_BUTTON.replace("text: '", "text: 'bg-surface-page ")).some((f) => /text 에 bg-surface-page 가 있으면/.test(f))],
-        ['🔴 Button 맵을 못 찾으면 실패', judge('const V = {}').length === 3],
+        ['🔴 Button 맵을 못 찾으면 실패', judge('const V = {}').length === 2],
       ]
     })(),
 
@@ -1109,7 +1103,7 @@ console.log(
     '(전부 text-cta-content · text-lg · font-bold)',
 )
 console.log('  ActionButton 의 tone×size 변형 4종은 필수·금지 클래스를 함께 검사했다.')
-console.log('  Button 의 primary · danger · text 도 같은 규칙으로 검사했다.')
+console.log('  Button 의 primary · danger 도 같은 규칙으로 검사했다.')
 console.log(
   `  ActionButton size="compact" 는 ${COMPACT_ALLOWED.length}곳(운영 표)에서 각 1건 · tone="primary" 로만 허용된다 ` +
     '— 다른 컴포넌트의 size="compact" 는 검사 대상이 아니다.',

@@ -18,11 +18,13 @@ export const BRAND = {
   /** 브랜드 시그니처 — OG 장식 면 (= --brand). 🔴 브라우저 theme-color 로 쓰지 않는다 */
   color: '#fa4601',
   /**
-   * 페이지 배경 — manifest background_color · theme_color · OG 배경 (= --surface-card)
+   * 페이지 배경 — manifest background_color · theme_color · OG 배경 (= --surface-app)
    *
-   * 🔴 화면 바탕(body)과 같은 흰색이다. check:brand-colors 의 정식 PAIR 라 한쪽만 바뀌면 CI 가 잡는다.
+   * 🔴 이전에는 이 값만 폐기된 옛 바탕색에 남아 화면과 갈려 있었다(KNOWN_DRIFT).
+   *    웜 모노크롬 전환에서 --surface-app 과 같은 값으로 맞췄고,
+   *    check:brand-colors 의 정식 PAIR 로 올려 다시 갈라지면 CI 가 잡는다.
    */
-  background: '#ffffff',
+  background: '#fbfaf9',
   /**
    * 큰 글씨 브랜드색 (= --brand-ink)
    *

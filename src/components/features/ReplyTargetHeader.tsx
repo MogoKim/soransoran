@@ -1,5 +1,4 @@
 import CommentBadges from '@/components/features/CommentBadges'
-import { QuietBox } from '@/components/ui/quiet-box'
 import { BLOCKED_COMMENT, DELETED_COMMENT } from '@/lib/comment-policy'
 
 /** 답글 작성칸 맨 위 — 누구에게, 무엇에 답하는지 */
@@ -37,19 +36,20 @@ export default function ReplyTargetHeader({ target, gone }: { target: ReplyTarge
             <span className="break-keep [overflow-wrap:anywhere]">
               <b className="text-content-primary">{target.name}</b>님에게 답글
             </span>
-            <span className="text-meta">
+            <span className="flex gap-2 text-meta">
               <CommentBadges isPostAuthor={target.isPostAuthor} isGuest={target.isGuest} />
             </span>
           </>
         )}
       </p>
-      <QuietBox variant="notice">
-        <blockquote aria-label="답하는 댓글" className="m-0 leading-[1.6]">
-          <span className="line-clamp-2 break-keep [overflow-wrap:anywhere]">
-            {gone === 'blocked' ? BLOCKED_COMMENT : gone === 'deleted' ? DELETED_COMMENT : `“${target.content}”`}
-          </span>
-        </blockquote>
-      </QuietBox>
+      <blockquote
+        aria-label="답하는 댓글"
+        className="m-0 rounded-r-lg border-l-[3px] border-subtle bg-surface-page px-2.5 py-1.5 text-sm leading-[1.6] text-content-secondary"
+      >
+        <span className="line-clamp-2 break-keep [overflow-wrap:anywhere]">
+          {gone === 'blocked' ? BLOCKED_COMMENT : gone === 'deleted' ? DELETED_COMMENT : `“${target.content}”`}
+        </span>
+      </blockquote>
     </div>
   )
 }
