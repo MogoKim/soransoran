@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { TOUCH_MIN } from '@/lib/spacing'
+import { Button } from '@/components/ui/button'
 import PageShell from '@/components/layouts/PageShell'
 import { requireMyUserId, BackToMy } from '@/components/features/my/shell'
 import { CONTACT_EMAIL } from '@/lib/public-site-info'
@@ -22,7 +22,7 @@ export default async function WithdrawalPage() {
 
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-4 pb-16 pt-3">
+      <main className="mx-auto max-w-3xl px-5 pb-16 pt-3">
         <BackToMy />
         <h1 className="mt-2 text-xl font-bold text-content-primary">탈퇴 안내</h1>
 
@@ -34,12 +34,9 @@ export default async function WithdrawalPage() {
           있으시면 탈퇴 전에 글 화면에서 직접 지워주세요.
         </p>
 
-        <a
-          href={`mailto:${CONTACT_EMAIL}`}
-          className={`mt-6 inline-flex ${TOUCH_MIN} items-center rounded-lg border border-interactive px-4 font-bold text-brand-strong no-underline transition duration-150 hover:bg-surface-soft active:scale-[0.98]`}
-        >
+        <Button variant="quiet" href={`mailto:${CONTACT_EMAIL}`} className="mt-6">
           문의로 탈퇴 요청하기
-        </a>
+        </Button>
       </main>
     </PageShell>
   )
