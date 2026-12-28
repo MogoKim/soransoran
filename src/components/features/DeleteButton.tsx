@@ -39,7 +39,7 @@ export default function DeleteButton({ boardSlug, postId, commentId }: DeleteBut
 
   if (!open) {
     return (
-      <Button variant="quiet" onClick={() => setOpen(true)}>
+      <Button variant={isComment ? 'text' : 'quiet'} onClick={() => setOpen(true)}>
         삭제
       </Button>
     )

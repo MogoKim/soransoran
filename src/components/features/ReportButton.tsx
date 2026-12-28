@@ -91,7 +91,7 @@ export default function ReportButton({
     return (
       <Button
         ref={openButtonRef}
-        variant="quiet"
+        variant={commentId ? 'text' : 'quiet'}
         onClick={() => {
           focusAfterToggle.current = 'select'
           setOpen(true)
@@ -103,7 +103,7 @@ export default function ReportButton({
   }
 
   return (
-    /* 🔴 부모 폭 안에서 줄어든다(w-full · min-w-0). 댓글 신고는 오른쪽 정렬 줄(flex justify-end)의 한 칸이라,
+    /* 🔴 부모 폭 안에서 줄어든다(w-full · min-w-0). 댓글 신고는 오른쪽 정렬 묶음(CommentActionRow)의 한 칸이라,
           기본 최소 폭(내용 폭)이면 WebKit 이 가장 긴 선택지로 잰 select 폭(419px)만큼 넓어져
           넘친 만큼 왼쪽 목록 밖으로 밀려 잘렸다(2026-10-01 실측). */
     <form action={formAction} className="w-full min-w-0">

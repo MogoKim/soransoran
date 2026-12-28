@@ -66,7 +66,7 @@ export default function ReplyForm({
     return (
       <Button
         ref={buttonRef}
-        variant="quiet"
+        variant="text"
         onClick={() => setOpenParentId(parentId)}
         aria-expanded={false}
         aria-label={`${target.name}님 댓글에 답글 쓰기`}

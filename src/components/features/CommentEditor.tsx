@@ -6,6 +6,7 @@ import { useFormState } from 'react-dom'
 import ActionButton from '@/components/ui/ActionButton'
 import { Button } from '@/components/ui/button'
 import { FieldTextarea } from '@/components/ui/field'
+import CommentActionRow from '@/components/features/CommentActionRow'
 import DeleteButton from '@/components/features/DeleteButton'
 import { useAutoResize } from '@/lib/use-auto-resize'
 import { useSubmitGuard } from '@/lib/use-submit-guard'
@@ -32,18 +33,22 @@ import {
  *    이쪽은 "고쳐 두기" 라 채운 채로 시작해 닫히는 것이 일이다.
  *
  * 🔴 삭제 UX 는 건드리지 않는다. DeleteButton 을 그대로 옆에 둔다.
+ *    공감 · 답글(actions)도 받아서 같은 줄에 놓는다 — 고치는 중에는 본문과 함께 사라진다.
  */
 export default function CommentEditor({
   commentId,
   postId,
   boardSlug,
   initialContent,
+  actions,
   children,
 }: {
   commentId: string
   postId: string
   boardSlug: string
   initialContent: string
+  /** 행동 줄 왼쪽 — 공감 · 답글 */
+  actions: React.ReactNode
   children: React.ReactNode
 }) {
   const pathname = usePathname()
@@ -80,13 +85,18 @@ export default function CommentEditor({
     return (
       <>
         {children}
-        {/* 오른쪽 끝으로 민다 — 본문 왼쪽 아래에 두면 읽는 줄 바로 밑이라 잘못 눌린다 */}
-        <div className="mt-2 flex flex-wrap justify-end gap-2">
-          <Button variant="quiet" onClick={() => setEditing(true)}>
-            수정
-          </Button>
-          <DeleteButton boardSlug={boardSlug} postId={postId} commentId={commentId} />
-        </div>
+        <CommentActionRow
+          manage={
+            <>
+              <Button variant="text" onClick={() => setEditing(true)}>
+                수정
+              </Button>
+              <DeleteButton boardSlug={boardSlug} postId={postId} commentId={commentId} />
+            </>
+          }
+        >
+          {actions}
+        </CommentActionRow>
       </>
     )
   }

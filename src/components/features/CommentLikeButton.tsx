@@ -88,11 +88,11 @@ export default function CommentLikeButton({
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <Button
-        variant={liked ? 'selected' : 'quiet'}
+        variant="text"
         onClick={onClick}
         aria-label={liked ? '공감 취소' : '공감'}
         aria-pressed={liked}
-        className="min-w-[calc(4.5rem_+_2.6em)]"
+        className="min-w-[calc(2.5rem_+_2.6em)]"
       >
         <svg
           aria-hidden
@@ -117,7 +117,7 @@ export default function CommentLikeButton({
              muted 는 메타용이라 읽어야 하는 문장을 내려 두는 셈이었다. 6.14 → 9.08 로 오른다.
              정본 §12-14 ② 가 남긴 "올려 맞추는 방향" 이다 — PostActionBar 를 내리지 않는다. */}
       {notice ? (
-        <p role="status" className="m-0 text-sm text-content-secondary">
+        <p role="status" className="m-0 pl-2 text-sm text-content-secondary">
           {notice.text}
           {notice.login ? (
             <>

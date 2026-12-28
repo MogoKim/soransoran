@@ -64,14 +64,14 @@ export default function GuestCommentControls({
 
   if (!mode) {
     return (
-      <div className="mt-2 flex gap-2">
-        <Button variant="quiet" onClick={() => setMode('edit')}>
+      <>
+        <Button variant="text" onClick={() => setMode('edit')}>
           고치기
         </Button>
-        <Button variant="quiet" onClick={() => setMode('delete')}>
+        <Button variant="text" onClick={() => setMode('delete')}>
           지우기
         </Button>
-      </div>
+      </>
     )
   }
 
@@ -134,7 +134,7 @@ export default function GuestCommentControls({
   )
 
   return (
-    <form action={mode === 'delete' ? deleteAction : editAction} className="mt-2">
+    <form action={mode === 'delete' ? deleteAction : editAction} className="mt-2 w-full min-w-0">
       <input type="hidden" name="commentId" value={commentId} />
       <input type="hidden" name="boardSlug" value={boardSlug} />
       {/* 옅은 주황 면은 되돌릴 수 없는 지우기에만 깐다 */}
