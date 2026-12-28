@@ -18,7 +18,7 @@
 | 무엇을 칠하나 | 토큰 |
 |---|---|
 | 브랜드 신호(헤더 워드마크·포인트·그림자) | `--brand` |
-| **큰 글씨** 브랜드색 | `--brand-ink` — 🔴 큰 글씨 전용 · 지금 쓰는 자리 0 (2026-12-28) |
+| **큰 글씨** 브랜드색(목록 순번) | `--brand-ink` — 🔴 큰 글씨 전용 |
 | **작은 글씨** 브랜드색(버튼 라벨·배지·메타) | `--brand-strong` |
 | 링크 | `--link` (= `--brand-strong` 과 같은 값 · 밑줄 필수) |
 | 누르는 것(버튼·FAB) | `--cta` (= `--brand` 원색) |
@@ -62,7 +62,7 @@
 
 | 자리 | 토큰 | 값 |
 |---|---|---|
-| **큰 글씨**(18.66px+bold · 24px+) — 지금 쓰는 자리 0 (로고는 이미지 · 순번은 2026-12-28 없앴다) | `--brand` · `--brand-ink` | `#FA4601` |
+| **큰 글씨**(18.66px+bold · 24px+) — 목록 순번 | `--brand` · `--brand-ink` | `#FA4601` |
 | **작은 글씨** — 버튼 라벨 · 배지 · 메타 · 링크 | `--brand-strong` · `--cta-edge` · `--link` | `#C43300` |
 
 원색 하나로 다 칠하면 버튼 라벨과 메타가 읽히지 않는다. 크기로 가른다.
@@ -178,8 +178,6 @@ bold 여도 그 경계 아래라 **일반 텍스트로 4.5:1 이 요구된다.**
 **적용 (2026-09-03 · PR-A)** — 매거진 상세·연관 카테고리 라벨 2곳 · 운영 콘솔 페르소나 상태 배지 3곳.
 댓글 작성자명 · 글 상세 작성자명 · 인기 댓글 라벨 · 인기 댓글 작성자명 4곳은 **미적용**(별도 판단 대상).
 
-> 🕘 2026-12-28 매거진 목록과 홈의 카테고리 알약은 없어지고 회색 메타 글자(`MetaLine`)가 됐다. 아래는 당시 기록이다.
-
 **적용 (2026-09-06 · 2차)** — **매거진 목록·홈 레일 카테고리 라벨 2곳**(`MagazineCard.tsx:39` · `HomeMagazineRail.tsx:58`).
 대비 **2.33:1 → 4.69:1** — `--brand-strong` 주석의 **"연분홍 면 4.69:1"** 이 바로 이 알약 자리다.
 
@@ -252,7 +250,7 @@ bold 여도 그 경계 아래라 **일반 텍스트로 4.5:1 이 요구된다.**
 |---|---|
 | `Logo.tsx` | `text-2xl` extrabold (28~38px) |
 | `error.tsx` | `text-2xl` extrabold 워드마크 표기 |
-| 🕘 `PostListItem.tsx` | 고정 22px bold 순번 — 2026-12-28 순번을 없애 빠졌다 |
+| `PostListItem.tsx` | 고정 22px bold 순번 |
 | 🕘 `CommentSection.tsx` | `text-lg` bold 안의 댓글 수 — 2026-12-28 회색 메타 글자로 바뀌어 빠졌다 |
 
 #### 🔴 `BRAND.background` drift 해소
@@ -662,7 +660,7 @@ CTA 면 위 글자는 같은 원리를 **크기로** 푼다 — 면을 어둡게
 | 토큰 | 역할 | 쓰는 곳 | 쓰지 않는 곳 |
 |---|---|---|---|
 | **brand** `#FA4601` | 브랜드 시그니처 | 헤더 워드마크 · **primary CTA · FAB fill**(`--cta`) · 포인트 · 활성 표시 면 · 그림자 · OG 장식 면 | 🔴 **작은 글씨** |
-| **brand-ink** `#FA4601` | 🔴 **큰 글씨** 브랜드색 | 지금 0곳 (2026-12-28) | 🔴 **작은 글씨**(버튼 라벨 · 배지 · 메타) · **링크** |
+| **brand-ink** `#FA4601` | 🔴 **큰 글씨** 브랜드색 | 목록 순번 22px bold | 🔴 **작은 글씨**(버튼 라벨 · 배지 · 메타) · **링크** |
 | **brand-strong** `#C43300` | 🔴 **작은 글씨** 브랜드색 | 버튼 라벨 · 배지 · 메타 · 강조 텍스트 · 제목 hover | 큰 면 fill |
 | **cta** `var(--brand)` `#FA4601` | 누르는 것 | 고객 primary CTA · FAB fill (**흰 글자 3.53:1** · §2-2-C) | 넓은 배경 면 · 작은 글씨 |
 | **cta-content** `#FFFFFF` | 🔴 **고객 primary CTA 내용색** | 고객 CTA 라벨 · FAB 의 `+` 아이콘과 "글쓰기" 라벨 (3.53:1 · §2-2-C) | 🔴 **admin compact CTA** — 17px 이라 본문 4.5 미달. 거기는 `--text-primary` |
@@ -675,8 +673,8 @@ CTA 면 위 글자는 같은 원리를 **크기로** 푼다 — 면을 어둡게
 웜 모노크롬 전환은 그 구조를 그대로 물려받아 값만 바꿨다(§2-1-C).
 
 ```
-🟢 --brand-ink     큰 글씨에만 — 지금 쓰는 자리 0 (2026-12-28)
-🟢 --brand-strong  켜진 버튼 · 칩 · 지금 쪽 번호 · 제목 hover
+🟢 --brand-ink     목록 순번 22px bold
+🟢 --brand-strong  배지 텍스트 · 메타 · 켜진 버튼 · 칩 · 강조 텍스트 · 제목 hover
 🟢 --link          링크 (2026-09-02 개정으로 갈라졌다 · §2-3-B). 지금은 --brand-strong 과 같은 값이다
 
 🚫 CTA 버튼 텍스트 — 고객 CTA 의 주황 면 위 글자는 --cta-content 흰색 하나다 (§2-2-C)
@@ -687,7 +685,7 @@ CTA 면 위 글자는 같은 원리를 **크기로** 푼다 — 면을 어둡게
 
 **소비처 실측(2026-09-07 · admin 제외)** — `text-brand-ink` **4파일 4건** ·
 `text-brand-strong` 28파일 · `text-link` 12파일 · `bg-cta` 11파일 · `border-brand` 1파일.
-`text-brand-ink` 는 `scripts/check-contrast.mjs` 의 `BRAND_INK_USAGE` 가 파일 이름으로 고정한다(2026-12-28 부터 빈 목록) —
+`text-brand-ink` 는 `scripts/check-contrast.mjs` 의 `BRAND_INK_USAGE` 가 파일 이름으로 고정한다 —
 새 자리에 쓰면 CI 가 막는다.
 
 정보 전달 아이콘은 각 표면의 전용 토큰(`--icon-*-text` 계열)을 그대로 쓴다.
@@ -1410,7 +1408,7 @@ slide-3   상단 51.90 dB · 하단 58.87 dB
 > 아이콘까지 주황으로 수렴시키면 게시판을 색으로 구분할 수 없다.
 
 색은 `src/lib/board-registry.ts` 가 정한다. 컴포넌트는 읽기만 한다.
-2026-12-28 부터 이 색을 칠하는 곳은 상단 메뉴(`IconMenu`) 하나다 — 목록과 화면 제목은 게시판 이름을 글자로만 적는다.
+`BoardBadge` · `ListHeader` · `IconMenu` 전부 `icon*Var` 를 쓴다.
 
 | 보드 | 토큰 접두 | bg | stroke | text | stroke on bg | text on bg |
 |---|---|---|---|---|---:|---:|
@@ -1662,7 +1660,8 @@ npm run typecheck · lint · build
 ```
 원색   🔴 고객 CTA · FAB fill — 대표 행동 (흰 글자 3.53:1 · §2-2-C)  --cta (= var(--brand))
 #FA4601 워드마크 (헤더 24px · 홈 hero 30px · 오류 화면 24px)     --brand / --brand-ink
-       슬라이드 점 · 온보딩 단계 바     border-brand / bg-brand
+       목록 순번 22px bold                                    --brand-ink
+       활성 표시 밑줄(정렬 탭) · 슬라이드 점 · 온보딩 단계 바     border-brand / bg-brand
        FAB 그림자                                             --shadow-brand
        OG 이미지 강조 바                                       BRAND.color
        🕘 브라우저 주소창 theme-color 는 2026-10-19 부터 선언하지 않는다(§3-2-A)
@@ -2247,10 +2246,6 @@ h1 에는 이미 *"이름이 이 화면의 주인공이다 — 섹션 제목보�
 
 ### 12-9. S1 제목 체계 — 역할 2종으로 정리 (2026-09-04 · E안)
 
-> 🟢 **2026-12-28 역할이 하나가 됐다.** 순번이 없어져 `title-ranked` 를 둘 이유가 사라졌다.
-> 목록 한 줄의 제목은 전부 `TITLE_ROW`(20px / w600 / lh1.5 · `ui/list.tsx`)이고, 구역 제목은 `TITLE_SECTION` 이다.
-> 크기 클래스를 붙이지 않는 규칙과 w600 의 근거는 그대로 유효하다. 아래 표와 상수 이름은 당시 기록이다.
-
 > 🟡 **시각 변화가 있다.** 카드·목록 제목 6곳이 바뀐다.
 > 게시판 1파일만 고친 1차 시안(PR #353 · A안)은 **채택하지 않고 닫았다** — 아래 경위를 남긴다.
 
@@ -2482,8 +2477,6 @@ AdminHomeOverrideForm text-xs text-state-success   12px  ← 혼자 다르다
 | **최근 새로 온 이웃** | **`text-xl`** | **28px** | **32px** ← 혼자 한 축 위 |
 | 읽어볼 이야기 | `text-lg` | 24px | 28px |
 | *(참고) 목록 글 제목* | *상속* | *20px* | *24px* |
-
-> 🕘 2026-12-28 부터 구역 제목은 전부 부품 `SectionHeader`(20px / w700)다. 아래는 당시 기록이다.
 
 이 규칙은 이미 코드에 적혀 있었다 — `src/app/page.tsx` 의 `SectionHeading` 주석이다.
 
@@ -2829,7 +2822,7 @@ region 2개 · heading 2개(h1 + "안내")
 
 #### ① 매거진 3곳 `TITLE_CARD` heading 화 — **네이버 색인 판단 전까지 `span` 유지**
 
-`MagazineCard`(매거진 목록 · 홈) · `RelatedMagazineList` 의 카드 제목은 **`span` 그대로 둔다.** (홈 레일은 2026-12-28 목록으로 합쳐졌다)
+`MagazineCard` · `HomeMagazineRail` · `RelatedMagazineList` 의 카드 제목은 **`span` 그대로 둔다.**
 
 **시각 변화가 막는 것이 아니다.** production 에서 DOM 을 실제로 교체해 재봤고 **13속성 전부 동일**했다
 (박스 좌표 소수점까지 · 문서 높이 무변화). 부모 `span → div` 까지 함께 바꿔도 0 이었다(§12-11).
