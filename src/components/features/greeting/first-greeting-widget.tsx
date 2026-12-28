@@ -1,28 +1,39 @@
 'use client'
 
 import { useState } from 'react'
+import { TOUCH_MIN } from '@/lib/spacing'
 import { useFormState, useFormStatus } from 'react-dom'
-import { Button } from '@/components/ui/button'
-import { FieldTextarea } from '@/components/ui/field'
-import { QuietBox } from '@/components/ui/quiet-box'
-import { SectionHeader } from '@/components/ui/section-header'
 import { submitGreeting, type GreetingActionState } from '@/lib/actions/greeting'
 import {
   FIRST_GREETING_MAX_LENGTH,
   FIRST_GREETING_MIN_LENGTH,
 } from '@/lib/greeting-policy'
+import { cn } from '@/lib/utils'
 
 const PLACEHOLDER = '예) 안녕하세요, 잘 부탁드려요!'
 
-/** 제출 중이거나 인사말이 짧으면 잠근다 — `useFormStatus` 는 폼 안쪽 컴포넌트에서만 읽힌다. */
+/**
+ * 🔴 ActionButton 을 쓰지 않는다.
+ *    그쪽은 disabled 를 prop 으로 받는데, 여기서는 입력 길이에 따라 매 글자
+ *    바뀌어야 한다. 폼 안에서 pending 과 길이를 함께 보는 버튼이 따로 필요하다.
+ */
 function SubmitButton({ enabled }: { enabled: boolean }) {
   const { pending } = useFormStatus()
   const disabled = pending || !enabled
 
   return (
-    <Button type="submit" variant="primary" block disabled={disabled} className="mt-3">
+    <button
+      type="submit"
+      disabled={disabled}
+      className={cn(
+        `mt-3 ${TOUCH_MIN} w-full rounded-xl bg-cta px-5 text-lg font-bold text-cta-content transition duration-150`,
+        /* 🔴 회색으로 죽인다 — opacity 로만 흐리면 "누를 수 있는데 흐린 것" 으로 읽힌다 */
+        'disabled:bg-surface-page disabled:text-content-muted disabled:opacity-100',
+        'enabled:hover:brightness-95 enabled:active:scale-95',
+      )}
+    >
       {pending ? '남기는 중…' : '첫 인사 남기기'}
-    </Button>
+    </button>
   )
 }
 
@@ -48,13 +59,16 @@ export default function FirstGreetingWidget() {
   // 저장이 끝나면 인사만 남긴다. 같은 자리에서 폼을 걷어낸다.
   if (state.postId) {
     return (
-      <section className="mt-6 px-5" aria-label="첫 인사 완료">
-        <QuietBox variant="flag">
-          <p role="status" className="m-0 font-bold text-content-primary">
-            인사를 남기셨어요. 반갑습니다!
-          </p>
-          <p className="m-0 mt-1 break-keep text-sm text-content-secondary">이웃들이 곧 인사를 건넬 거예요.</p>
-        </QuietBox>
+      <section
+        className="mx-4 my-4 rounded-2xl bg-surface-soft px-5 py-6 text-center"
+        aria-label="첫 인사 완료"
+      >
+        <p role="status" className="m-0 font-bold text-content-primary">
+          인사를 남기셨어요. 반갑습니다!
+        </p>
+        <p className="m-0 mt-1 break-keep leading-relaxed text-content-secondary">
+          이웃들이 곧 인사를 건넬 거예요.
+        </p>
       </section>
     )
   }
@@ -62,14 +76,19 @@ export default function FirstGreetingWidget() {
   const enabled = content.trim().length >= FIRST_GREETING_MIN_LENGTH
 
   return (
-    <section className="mt-6 px-5" aria-label="첫 인사 남기기">
-      <SectionHeader
-        title="처음 오셨군요! 첫 인사를 남겨보세요"
-        sub="이웃들이 따뜻하게 맞아드릴 거예요. 한 줄이면 충분해요."
-      />
+    <section className="mx-4 my-4 rounded-2xl bg-surface-soft px-5 py-6" aria-label="첫 인사 남기기">
+      <h2 className="m-0 break-keep font-bold leading-snug text-content-primary">
+        <span className="mr-1.5" aria-hidden>
+          👋
+        </span>
+        처음 오셨군요! 첫 인사를 남겨보세요
+      </h2>
+      <p className="m-0 mt-1 break-keep leading-relaxed text-content-secondary">
+        이웃들이 따뜻하게 맞아드릴 거예요. 한 줄이면 충분해요.
+      </p>
 
-      <form action={formAction} className="mt-3.5">
-        <FieldTextarea
+      <form action={formAction}>
+        <textarea
           name="content"
           rows={2}
           maxLength={FIRST_GREETING_MAX_LENGTH}
@@ -77,10 +96,11 @@ export default function FirstGreetingWidget() {
           onChange={(e) => setContent(e.target.value)}
           placeholder={PLACEHOLDER}
           aria-label="인사말"
+          className="mt-3 w-full resize-none rounded-xl border border-subtle bg-surface-card p-3 leading-relaxed text-content-primary placeholder:text-content-muted"
         />
 
         {state.error ? (
-          <p role="alert" className="mt-2 break-keep text-sm font-bold text-state-danger">
+          <p role="alert" className="mt-2 break-keep leading-snug text-state-danger">
             {state.error}
           </p>
         ) : null}

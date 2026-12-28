@@ -17,13 +17,31 @@
  */
 
 /**
- * 목록 한 줄의 제목(`ui/list.tsx`) — 20px / w600 / lh1.5
+ * 순번이 있는 목록의 제목 — 20px / w500 / lh1.5
+ *
+ * 🔴 순번(22px 코랄 이탤릭)이 위계를 지므로 제목은 덜 굵어도 잡힌다.
+ *    순번이 없는 목록은 제목이 혼자 서야 해서 TITLE_CARD(w600)를 쓴다.
+ *    두 역할의 차이는 "순번이 있는가" 하나다.
+ *
+ * 소비처: PostListItem — 홈 "지금 뜨는 이야기" · 베스트
+ */
+export const TITLE_RANKED = 'font-medium leading-[1.5]'
+
+/**
+ * 순번이 없는 카드·목록의 제목 — 20px / w600 / lh1.5
  *
  * 🔴 w600 이다. w500 은 제목 아래 미리보기(w400)와 한 단계 차이뿐이라
  *    두 블록이 한 문단처럼 읽혔고(2026-09-04 시안 실측), w700 은 두 줄 제목에서 덩어리가 무거웠다.
- *    미리보기가 있는 목록과 없는 목록이 같은 값을 쓴다 — 화면마다 굵기를 가르지 않는다.
+ *    w600 은 미리보기와 두 단계 차이라 제목이 잡히면서도 무겁지 않다.
+ *
+ * 🔴 미리보기가 있는 카드(게시판·매거진)와 없는 목록(마이)에 같은 값을 쓴다.
+ *    w600 은 양쪽에서 모두 성립해 "미리보기 유무로 굵기를 가른다" 는 규칙이 필요 없어졌다.
+ */
+export const TITLE_CARD = 'font-semibold leading-[1.5]'
+
+/**
+ * 부품 층의 제목 역할 두 개 — 목록 한 줄(`ui/list.tsx`) · 구역 제목(`ui/section-header.tsx`)
+ * 홈 · 목록은 순번과 색 배지를 가진 자기 줄을 쓰므로 TITLE_RANKED · TITLE_CARD 를 따로 둔다(창업자 결정 2026-12-28).
  */
 export const TITLE_ROW = 'font-semibold leading-[1.5]'
-
-/** 구역 제목(`ui/section-header.tsx`) */
 export const TITLE_SECTION = 'font-bold'

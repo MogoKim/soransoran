@@ -3,7 +3,7 @@ type EditorIconName = 'photo' | 'youtube' | 'bold' | 'spinner' | 'trash'
 /**
  * 글쓰기 툴바 아이콘.
  *
- * 🔴 아이콘 패키지를 새로 넣지 않는다. 소란소란은 MenuIcon 처럼
+ * 🔴 아이콘 패키지를 새로 넣지 않는다. 소란소란은 StatIcon·MenuIcon 처럼
  *    쓰는 모양만 직접 그려 왔다. 다섯 개 때문에 수백 개짜리 묶음을 들이면
  *    번들만 커지고 아이콘 규격이 두 벌이 된다.
  */

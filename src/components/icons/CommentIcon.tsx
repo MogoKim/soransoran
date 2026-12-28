@@ -3,7 +3,7 @@ type CommentIconName = 'reply-to' | 'deleted' | 'blocked' | 'expand' | 'collapse
 /**
  * 댓글 대화 스레드 아이콘.
  *
- * 🔴 아이콘 패키지를 새로 넣지 않는다 — EditorIcon · MenuIcon 과 같은 규칙이다.
+ * 🔴 아이콘 패키지를 새로 넣지 않는다 — EditorIcon · StatIcon 과 같은 규칙이다.
  *    모양은 Lucide(ISC) 의 corner-down-right · trash-2 · ban · chevron-down · chevron-up ·
  *    arrow-down 을 그대로 옮겼다. 새로 그린 모양이 아니다.
  * 🔴 전부 장식이다(aria-hidden). 뜻은 옆의 글자가 말한다 — 아이콘만으로 상태를 말하지 않는다.

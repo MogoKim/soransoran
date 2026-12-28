@@ -52,7 +52,7 @@ export default function NextToRead({
   if (next.length === 0) return null
 
   const list = (
-    <PostExposureList surface="NEXT_TO_READ" className="mt-1">
+    <PostExposureList as="list" surface="NEXT_TO_READ" className="mt-1">
       {next.map((post) => {
         const board = getBoardByType(post.boardType)
         if (!board) return null

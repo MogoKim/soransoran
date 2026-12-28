@@ -59,8 +59,8 @@ const COMBOS = [
   { fg: '--state-success', bgs: ['--surface-card', '--surface-page'], req: 'text', why: '완료 안내' },
   { fg: '--state-info', bgs: ['--surface-card', '--surface-page'], req: 'text', why: '정보 안내' },
 
-  // ── 브랜드 텍스트 (4.5:1) — 켜진 버튼 · 칩이 옅은 주황 면 위에 앉는다 ──
-  { fg: '--brand-strong', bgs: ['--surface-card', '--surface-page', '--surface-soft'], req: 'text', why: '작은 글씨 브랜드 텍스트 · 켜진 상태' },
+  // ── 브랜드 텍스트 (4.5:1) — 배지와 켜진 버튼 · 칩이 옅은 주황 면 위에 앉는다 ──
+  { fg: '--brand-strong', bgs: ['--surface-card', '--surface-page', '--surface-soft'], req: 'text', why: '작은 글씨 브랜드 텍스트 · 매거진 배지 · 켜진 상태' },
 
   // ── UI 경계 (3:1) ──
   { fg: '--border-interactive', bgs: ['--surface-card', '--surface-page'], req: 'ui', why: '입력·선택 상태 테두리' },
@@ -156,10 +156,9 @@ const BRAND_INK_USAGE = [
    * 🕘 워드마크는 2026-09-07 두 색 전환으로 이 목록에서 빠졌고,
    *    2026-09-21 에는 아예 글자가 아니게 됐다(가로형 이미지 로고).
    *    목록을 줄인 것이지 기준을 푼 것이 아니다 — 남은 자리는 그대로 큰 글씨다.
-   *    2026-12-28 댓글 수가 회색 메타 글자가 되고 목록 순번이 없어지면서 목록이 비었다.
-   *
-   * 🔴 비었다고 검사를 지우지 않는다. 새로 하나라도 생기면 NEW 로 걸린다.
+   *    2026-12-28 댓글 수가 회색 메타 글자가 되면서 CommentSection 도 빠졌다.
    */
+  { file: 'src/components/features/PostListItem.tsx', count: 1, kind: 'LARGE_TEXT', note: '고정 22px bold 순번. 읽는 글자가 아니라 자리표 장식이다' },
 ]
 
 /**
@@ -598,7 +597,7 @@ function selfTest() {
     ['#abc 단축형도 계산된다', contrast('#fff', '#000') === 21],
     [
       '기준 미달을 잡는다',
-      run(new Map([['--text-muted', '#cccccc'], ['--surface-card', '#ffffff'], ['#ffffff'], ['--surface-page', '#ffffff']]), {
+      run(new Map([['--text-muted', '#cccccc'], ['--surface-card', '#ffffff'], ['--surface-page', '#ffffff']]), {
         rebrand: true,
       }).failures.length > 0,
     ],
