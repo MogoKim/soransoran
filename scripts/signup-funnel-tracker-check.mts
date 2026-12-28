@@ -181,7 +181,7 @@ check('CommentSection 은 고정한 판과 글자 그대로 같다', cs === gitS
   const iProviderEnd = cs.indexOf('</ComposeModeProvider>')
   check('슬롯은 목록·빈 상태 뒤 · 입력창 앞 · 작성 모드 provider 안',
     iList > 0 && iEmpty > 0 && iList < iSlot && iEmpty < iSlot && iSlot < iAnchor && iProvider < iSlot && iSlot < iProviderEnd)
-  check('슬롯은 감싸는 DOM 없이 그대로 놓인다', /\n {10}\{afterComments\}\n/.test(cs))
+  check('슬롯은 감싸는 DOM 없이 그대로 놓인다', /\n {12}\{afterComments\}\n/.test(cs))
 }
 check('CommentSection 의 회원가입 전환 import 0', !/signup-funnel/i.test(cs))
 // A2 가 다시 조립한 파일은 그 커밋을, 나머지는 ② 직전을 기준으로 본다
