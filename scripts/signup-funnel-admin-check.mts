@@ -198,7 +198,7 @@ check('고객 구성: 낡은 정본 절 번호(v2.1 §7) 0', !composition.includ
 // 🔴 Admin Golden Master(2026-10-22)가 AdminUi · AdminOpsNav 의 겉모습과 주석을 바꿨다. 두 파일 전체를
 //    바이트로 고정하던 단언을, 그 고정이 지키려던 실제 계약 단언으로 바꾼다 — 메뉴 항목 · 탭 · 조회 · 고객 화면.
 const GM_BASE = '7ad654fc2b4b5fcf4cfc367c4567ca62e0eb22c1' // Golden Master 직전 main
-const DESIGN_A2 = '6b85977615d172dbe912243c5c354793974d34f7' // 고객 바탕을 흰색으로(값 변경 0)
+const DESIGN_A2 = 'b9c214ccb23454bcc4a6db9cdf9e46e9049537ea' // 고객 바탕을 흰색으로(값 변경 0)
 const showAt = (rev: string, p: string) => execFileSync('git', ['show', `${rev}:${p}`], { encoding: 'utf8' })
 const navNow = read(P.nav)
 const navBase = showAt(GM_BASE, P.nav)
