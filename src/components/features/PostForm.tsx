@@ -611,7 +611,7 @@ export default function PostForm({
         block={block}
         canSubmit={canSubmit}
         textLength={text.length}
-        label="등록하기"
+        label="등록"
         pendingLabel="등록 중…"
         busy={submitting}
       />
