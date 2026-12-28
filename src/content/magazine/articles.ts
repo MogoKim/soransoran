@@ -7846,6 +7846,71 @@ const MAGAZINE_ARTICLE_RECORD = {
       }
     ]
   },
+  "touched-by-mother-in-law-words": {
+    "title": "시어머니 말에 울컥하면 어떡하나요?",
+    "description": "시어머니의 따뜻한 말 한마디에 갑자기 눈물이 날 때가 있어요. 그 마음을 어색해하지 않고 받아들이는 방법을 정리했어요.",
+    "cluster": "family",
+    "publishedAt": "2026-12-28",
+    "heroImage": {
+      "src": "/magazine/touched-by-mother-in-law-words/hero.webp",
+      "alt": "따뜻한 햇살이 드는 식탁 위에 찻잔 두 개와 과일 접시가 놓여 있다.",
+      "width": 1200,
+      "height": 675
+    },
+    "body": [
+      {
+        "type": "p",
+        "text": "시어머니의 말에 눈물이 핑 도는 건 그만큼 마음이 긴장해 있었고, 뜻밖의 다정함이 크게 닿았다는 뜻일 수 있어요. 괜히 민망해하지 말고 ‘마음 써주셔서 감사하다’는 짧은 말로 받아도 충분합니다."
+      },
+      {
+        "type": "h2",
+        "text": "울컥한 건 약해서가 아니라 고마워서"
+      },
+      {
+        "type": "p",
+        "text": "가족 사이에서도 며느리라는 자리는 늘 편하지만은 않죠. 그래서 시어머니가 내 몸과 마음을 먼저 챙겨주는 말을 건네면, 그동안 눌러두었던 긴장이 풀리면서 눈물이 날 수 있어요."
+      },
+      {
+        "type": "p",
+        "text": "대화 속에서도 시어머니의 배려를 두고 “그 마음을 생각하면 찡하다”는 반응이 이어졌어요. 큰일이 해결되어 다행이라는 안도감에, 나를 챙겨준 말까지 더해지면 감정이 한꺼번에 올라오기도 합니다."
+      },
+      {
+        "type": "h2",
+        "text": "고마움을 전하는 말은 짧아도 괜찮아요"
+      },
+      {
+        "type": "list",
+        "items": [
+          "“어머니, 그렇게 말씀해주셔서 마음이 놓였어요.”",
+          "“챙겨주셔서 정말 감사했어요.”",
+          "“그 말 듣고 힘이 났어요.”",
+          "“제가 그때 좀 울컥했어요. 고마워서요.”"
+        ]
+      },
+      {
+        "type": "callout",
+        "text": "눈물이 났다고 해서 꼭 길게 설명할 필요는 없어요. 관계가 어색하지 않다면, 나중에라도 짧게 고마웠다고 전하는 것만으로도 충분히 따뜻한 답이 됩니다."
+      },
+      {
+        "type": "h2",
+        "text": "이런 순간이 관계를 조금 부드럽게 만들어요"
+      },
+      {
+        "type": "quotes",
+        "commentIds": [
+          "cmy3391qv0002xmoklxd87v9r",
+          "cmy33wfco000axmujaujx8axi",
+          "cmy346wpy000axm13ch4e8ylr"
+        ]
+      },
+      {
+        "type": "cta",
+        "href": "/tag/parents",
+        "label": "부모님 이야기 더 보기",
+        "text": "가족 사이에서 마음이 움직였던 순간들을 더 함께 나눠보세요."
+      }
+    ]
+  },
 } satisfies Record<string, MagazineArticleBody>
 
 export const MAGAZINE_ARTICLES: MagazineArticle[] = Object.entries(
