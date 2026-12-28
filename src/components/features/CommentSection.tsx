@@ -5,7 +5,7 @@ import CommentThread from '@/components/features/CommentThread'
 import ThreadNavProvider from '@/components/features/ThreadNavProvider'
 import CommentComposeAnchor from '@/components/features/CommentComposeAnchor'
 import ComposeModeProvider from '@/components/features/ComposeModeProvider'
-import SortableCommentList from '@/components/features/SortableCommentList'
+import SortableCommentList, { CommentSortProvider, CommentSortTabs } from '@/components/features/SortableCommentList'
 import { MetaLine } from '@/components/ui/meta-line'
 import { QuietBox } from '@/components/ui/quiet-box'
 import { SectionHeader } from '@/components/ui/section-header'
@@ -73,85 +73,91 @@ export default function CommentSection({
 
   return (
     <section className="mt-12">
-      {/* 🔴 0 은 감춘다(창업자 11-24). 댓글 수는 실제 값이다.
-            "많이 공감한 댓글" 은 보이는 공감(shownLikes) POPULAR_COMMENT_MIN_LIKES(3) 이상을 그 값의 순서로 고르고
-            같은 값을 그린다 — 아래 목록의 공감 버튼 · 공감순과 같은 숫자다 */}
-      <SectionHeader title="댓글" count={totalCount > 0 ? totalCount : undefined} />
+      {/* 정렬 버튼(제목 줄)과 목록이 같은 선택을 본다 */}
+      <CommentSortProvider>
+        {/* 🔴 0 은 감춘다(창업자 11-24). 댓글 수는 실제 값이다.
+              "많이 공감한 댓글" 은 보이는 공감(shownLikes) POPULAR_COMMENT_MIN_LIKES(3) 이상을 그 값의 순서로 고르고
+              같은 값을 그린다 — 아래 목록의 공감 버튼 · 공감순과 같은 숫자다 */}
+        <SectionHeader
+          title="댓글"
+          count={totalCount > 0 ? totalCount : undefined}
+          action={sortableCount >= COMMENT_SORT_TABS_MIN ? <CommentSortTabs /> : undefined}
+        />
 
-      {/* 🔴 여기에는 공감 버튼을 두지 않는다. 같은 댓글의 버튼이 위아래로 둘이면
-            한쪽만 눌린 채로 갈라져, 어느 숫자가 맞는지 알 수 없게 된다.
-            이 칸은 "먼저 보여주는" 자리이고, 누르는 일은 아래 목록에서 한다. */}
-      {popular.length > 0 ? (
-        <QuietBox variant="flag" className="mt-3.5">
-          <p className="text-meta font-bold text-brand-strong">많이 공감한 댓글</p>
-          <ul className="m-0 mt-2 flex list-none flex-col gap-4 p-0">
-            {popular.map((comment) => (
-              <li key={comment.id}>
-                <MetaLine
-                  lead
-                  items={[
-                    <span key="name" className="[overflow-wrap:anywhere]">{comment.name}</span>,
-                    comment.isGuest ? GUEST_BADGE : null,
-                    <span key="likes">공감 {shown(comment.id)}</span>,
-                  ]}
-                />
-                {/* 전문은 아래 목록에 그대로 있다 — 여기서는 두 줄까지만 보여준다 */}
-                <p className="mt-1.5 line-clamp-2 break-keep leading-[1.7] text-content-primary [overflow-wrap:anywhere]">
-                  {comment.content}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </QuietBox>
-      ) : null}
-
-      {/* 답글 · 댓글 수정 · 하단 진입 바가 같은 열림 상태를 본다 — 작성 자리가 둘이 되지 않게. */}
-      <ComposeModeProvider>
-        <ThreadNavProvider>
-          {threads.length === 0 ? (
-            <QuietBox variant="empty" className="mt-3.5">
-              <p className="font-bold text-content-primary">아직 댓글이 없어요</p>
-              <p className="mt-2 break-keep text-sm leading-relaxed text-content-muted">
-                짧아도 괜찮습니다. 첫 마디를 남겨보세요.
-              </p>
-            </QuietBox>
-          ) : (
-            <SortableCommentList
-              showTabs={sortableCount >= COMMENT_SORT_TABS_MIN}
-              items={threads.map((thread) => ({
-                id: thread.root.id,
-                // 공감순은 원댓글의 보이는 공감으로 스레드째 옮긴다 — 답글만 따로 떠오르지 않는다
-                shownLikes: shown(thread.root.id),
-                node: (
-                  <CommentThread
-                    thread={thread}
-                    boardSlug={boardSlug}
-                    postId={postId}
-                    currentUserId={currentUserId}
-                    isLoggedIn={isLoggedIn}
-                    likedCommentIds={likedCommentIds}
-                    shownLikes={shownLikes}
+        {/* 🔴 여기에는 공감 버튼을 두지 않는다. 같은 댓글의 버튼이 위아래로 둘이면
+              한쪽만 눌린 채로 갈라져, 어느 숫자가 맞는지 알 수 없게 된다.
+              이 칸은 "먼저 보여주는" 자리이고, 누르는 일은 아래 목록에서 한다. */}
+        {popular.length > 0 ? (
+          <QuietBox variant="flag" className="mt-3.5">
+            <p className="text-meta font-bold text-brand-strong">많이 공감한 댓글</p>
+            <ul className="m-0 mt-2 flex list-none flex-col gap-4 p-0">
+              {popular.map((comment) => (
+                <li key={comment.id}>
+                  <MetaLine
+                    lead
+                    items={[
+                      <span key="name" className="[overflow-wrap:anywhere]">{comment.name}</span>,
+                      comment.isGuest ? GUEST_BADGE : null,
+                      <span key="likes">공감 {shown(comment.id)}</span>,
+                    ]}
                   />
-                ),
-              }))}
-            />
-          )}
+                  {/* 전문은 아래 목록에 그대로 있다 — 여기서는 두 줄까지만 보여준다 */}
+                  <p className="mt-1.5 line-clamp-2 break-keep leading-[1.7] text-content-primary [overflow-wrap:anywhere]">
+                    {comment.content}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </QuietBox>
+        ) : null}
 
-          {afterComments}
-
-          {/* 입력은 만들지 않고 있는 것을 부른다 — 확인 절차·비밀번호·글자수는 각 폼의 규칙이다.
-                🔴 key 로 글마다 새로 만든다. 같은 경로 모양(/[boardSlug]/[postId])을 오갈 때
-                   React 가 같은 자리로 보고 상태를 이어 주면, 앞 글에서 뜬 바가 다음 글
-                   첫 화면에 그대로 남는다. */}
-          <CommentComposeAnchor key={postId}>
-            {isLoggedIn ? (
-              <CommentForm postId={postId} boardSlug={boardSlug} />
+        {/* 답글 · 댓글 수정 · 하단 진입 바가 같은 열림 상태를 본다 — 작성 자리가 둘이 되지 않게. */}
+        <ComposeModeProvider>
+          <ThreadNavProvider>
+            {threads.length === 0 ? (
+              <QuietBox variant="empty" className="mt-3.5">
+                <p className="font-bold text-content-primary">아직 댓글이 없어요</p>
+                <p className="mt-2 break-keep text-sm leading-relaxed text-content-muted">
+                  짧아도 괜찮습니다. 첫 마디를 남겨보세요.
+                </p>
+              </QuietBox>
             ) : (
-              <GuestCommentForm postId={postId} boardSlug={boardSlug} />
+              <SortableCommentList
+                items={threads.map((thread) => ({
+                  id: thread.root.id,
+                  // 공감순은 원댓글의 보이는 공감으로 스레드째 옮긴다 — 답글만 따로 떠오르지 않는다
+                  shownLikes: shown(thread.root.id),
+                  node: (
+                    <CommentThread
+                      thread={thread}
+                      boardSlug={boardSlug}
+                      postId={postId}
+                      currentUserId={currentUserId}
+                      isLoggedIn={isLoggedIn}
+                      likedCommentIds={likedCommentIds}
+                      shownLikes={shownLikes}
+                    />
+                  ),
+                }))}
+              />
             )}
-          </CommentComposeAnchor>
-        </ThreadNavProvider>
-      </ComposeModeProvider>
+
+            {afterComments}
+
+            {/* 입력은 만들지 않고 있는 것을 부른다 — 확인 절차·비밀번호·글자수는 각 폼의 규칙이다.
+                  🔴 key 로 글마다 새로 만든다. 같은 경로 모양(/[boardSlug]/[postId])을 오갈 때
+                     React 가 같은 자리로 보고 상태를 이어 주면, 앞 글에서 뜬 바가 다음 글
+                     첫 화면에 그대로 남는다. */}
+            <CommentComposeAnchor key={postId}>
+              {isLoggedIn ? (
+                <CommentForm postId={postId} boardSlug={boardSlug} />
+              ) : (
+                <GuestCommentForm postId={postId} boardSlug={boardSlug} />
+              )}
+            </CommentComposeAnchor>
+          </ThreadNavProvider>
+        </ComposeModeProvider>
+      </CommentSortProvider>
     </section>
   )
 }

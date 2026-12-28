@@ -37,8 +37,8 @@ const SCRAP_NEEDS_LOGIN = '로그인하시면 스크랩을 쓰실 수 있어요.
 /**
  * 글 아래 행동 줄 — 읽고 → 공감하고 → 나누는 동선의 마디.
  *
- * 🔴 공감은 왼쪽에, 공유·더보기는 오른쪽 끝에 떨어뜨려 둔다. 주황은 누른 공감에만 켜진다 —
- *    주된 반응이 무엇인지는 자리와 켜진 색이 말한다.
+ * 🔴 면이 있는 것은 공감 하나다 — 이 줄의 주된 반응이다. 공유·더보기는 오른쪽 끝에 면 없는 글자로 둔다.
+ *    셋을 같은 면으로 채우면 무엇을 누르라는 줄인지 보이지 않는다.
  *
  * 🔴 공감과 스크랩은 로그인 사용자에게 실제로 저장한다
  *    (togglePostLike · togglePostScrap). 비로그인에게는 로그인 안내만 한다.
@@ -260,59 +260,63 @@ export default function PostActionBar({
           {count + addedLikes > 0 ? <span className="tabular-nums">{count + addedLikes}</span> : null}
         </Button>
 
-        {/* 🔴 목록은 이 버튼에 붙여 오른쪽 끝을 맞춘다. 화면 왼쪽으로 펼쳐지므로
-              좁은 폭에서도 밖으로 나가지 않는다. */}
-        <div className="relative ml-auto" ref={shareRef}>
-          <Button
-            variant="quiet"
-            onClick={() => setShareOpen((open) => !open)}
-            aria-label="공유"
-            aria-haspopup="menu"
-            aria-expanded={shareOpen}
-          >
-            <svg
-              aria-hidden
-              viewBox="0 0 24 24"
-              className="h-5 w-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+        {/* 끝 버튼의 점이 본문 오른쪽 선에 맞도록 버튼 안 여백(8px)만큼 뺀다 */}
+        <div className="-mr-2 ml-auto flex items-center gap-x-1">
+          {/* 🔴 목록은 이 버튼에 붙여 오른쪽 끝을 맞춘다. 화면 왼쪽으로 펼쳐지므로
+                좁은 폭에서도 밖으로 나가지 않는다. */}
+          <div className="relative" ref={shareRef}>
+            <Button
+              variant="text"
+              onClick={() => setShareOpen((open) => !open)}
+              aria-label="공유"
+              aria-haspopup="menu"
+              aria-expanded={shareOpen}
             >
-              <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" />
-              <path d="M12 15V3.8" />
-              <path d="M8.2 7.6 12 3.8l3.8 3.8" />
+              <svg
+                aria-hidden
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7" />
+                <path d="M12 15V3.8" />
+                <path d="M8.2 7.6 12 3.8l3.8 3.8" />
+              </svg>
+              <span>공유</span>
+            </Button>
+
+            {shareOpen ? (
+              <ShareMenu
+                webShareReady={webShareReady}
+                onKakaoShare={onKakaoShare}
+                onWebShare={onWebShare}
+                onCopyLink={onCopyLink}
+              />
+            ) : null}
+          </div>
+
+          <Button
+            variant="text"
+            onClick={() => {
+              setShareOpen(false)
+              setSheetOpen(true)
+            }}
+            aria-label="더보기"
+            className="min-w-[52px]"
+            aria-haspopup="dialog"
+            aria-expanded={sheetOpen}
+          >
+            <svg aria-hidden viewBox="0 0 24 24" className="ml-auto h-[22px] w-[22px]" fill="currentColor">
+              <circle cx="5" cy="12" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="19" cy="12" r="1.8" />
             </svg>
-            <span>공유</span>
           </Button>
-
-          {shareOpen ? (
-            <ShareMenu
-              webShareReady={webShareReady}
-              onKakaoShare={onKakaoShare}
-              onWebShare={onWebShare}
-              onCopyLink={onCopyLink}
-            />
-          ) : null}
         </div>
-
-        <Button
-          variant="quiet"
-          onClick={() => {
-            setShareOpen(false)
-            setSheetOpen(true)
-          }}
-          aria-label="더보기"
-          aria-haspopup="dialog"
-          aria-expanded={sheetOpen}
-        >
-          <svg aria-hidden viewBox="0 0 24 24" className="h-[22px] w-[22px]" fill="currentColor">
-            <circle cx="5" cy="12" r="1.8" />
-            <circle cx="12" cy="12" r="1.8" />
-            <circle cx="19" cy="12" r="1.8" />
-          </svg>
-        </Button>
       </div>
 
       {/* 안내는 화면을 가리지 않는다 — 줄 아래에 남고, 다음 동작에서 갈린다 */}
