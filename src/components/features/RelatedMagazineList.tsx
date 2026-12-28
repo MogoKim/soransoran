@@ -1,4 +1,6 @@
 import RelatedMagazineLink from '@/components/features/RelatedMagazineLink'
+import { List } from '@/components/ui/list'
+import { SectionHeader } from '@/components/ui/section-header'
 import {
   SLOT_LABEL,
   type RelatedMagazineItem,
@@ -7,7 +9,6 @@ import {
 
 /**
  * 🔴 그림을 싣지 않는다 — 연관 글은 같은 분류에서 오고, 그림이 없는 글이 섞인다.
- * 🔴 목록 카드를 쓰지 않는다 — 본문이 이미 흰 면 위에 있다. 카드 안에 카드를 넣지 않는다.
  *
  * 🔴 화면은 그래프를 모른다. 무엇을 왜 골랐는지는 resolver 가 정하고,
  *    여기는 받은 순서대로 그린다. 그래야 그래프를 꺼도 이 파일이 그대로 산다.
@@ -31,35 +32,34 @@ export default function RelatedMagazineList({
   if (items.length === 0) return null
   return (
     <section
-      className="mt-8 border-t border-subtle pt-6"
+      className="mt-12"
       data-mgraph-source={resolution.source}
       data-mgraph-reason={resolution.reason ?? 'none'}
       data-mgraph-version={resolution.graphVersion}
     >
-      <h2 className="text-lg font-bold text-content-primary">함께 읽어보세요</h2>
-      <ul className="mt-2 flex flex-col [&>li+li]:border-t [&>li+li]:border-subtle">
+      <SectionHeader title="함께 읽어보세요" />
+      <List className="mt-1">
         {items.map(({ article, relationType, surface, slot, reason, source, position, graphVersion }) => (
-          <li key={article.slug}>
-            <RelatedMagazineLink
-              slug={article.slug}
-              title={article.title}
-              cluster={article.cluster}
-              publishedAt={article.publishedAt}
-              fromSlug={fromSlug}
-              relationType={relationType}
-              surface={surface}
-              slot={slot}
-              /* 🔴 폴백에는 슬롯 문구를 주지 않는다 — 슬롯인 척하면 화면이 거짓말을 한다 */
-              slotLabel={slot ? SLOT_LABEL[slot] : null}
-              reason={reason}
-              source={source}
-              position={position}
-              /* 🔴 목록 공통값이 아니라 **이 줄의** 버전이다 */
-              graphVersion={graphVersion}
-            />
-          </li>
+          <RelatedMagazineLink
+            key={article.slug}
+            slug={article.slug}
+            title={article.title}
+            cluster={article.cluster}
+            publishedAt={article.publishedAt}
+            fromSlug={fromSlug}
+            relationType={relationType}
+            surface={surface}
+            slot={slot}
+            /* 🔴 폴백에는 슬롯 문구를 주지 않는다 — 슬롯인 척하면 화면이 거짓말을 한다 */
+            slotLabel={slot ? SLOT_LABEL[slot] : null}
+            reason={reason}
+            source={source}
+            position={position}
+            /* 🔴 목록 공통값이 아니라 **이 줄의** 버전이다 */
+            graphVersion={graphVersion}
+          />
         ))}
-      </ul>
+      </List>
     </section>
   )
 }

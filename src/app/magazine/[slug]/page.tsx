@@ -1,10 +1,10 @@
 import type { Metadata } from 'next'
-import { TOUCH_MIN } from '@/lib/spacing'
 import Image from 'next/image'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import PageShell from '@/components/layouts/PageShell'
 import MagazineBody from '@/components/features/MagazineBody'
+import { MetaLine } from '@/components/ui/meta-line'
+import { NavRow } from '@/components/ui/nav-row'
 import RelatedMagazineList from '@/components/features/RelatedMagazineList'
 import SignupFunnelBoundary from '@/components/features/signup-funnel/SignupFunnelBoundary'
 import SignupFunnelMarker from '@/components/features/signup-funnel/SignupFunnelMarker'
@@ -139,26 +139,24 @@ export default async function MagazineArticlePage({ params }: { params: { slug: 
       ))}
 
       <SignupFunnelBoundary active={tracking} contentType="magazine">
-        <main className="mx-auto max-w-3xl px-4 pb-16">
+        <main className="mx-auto max-w-3xl px-5 pb-16">
           <nav className="py-2">
-            <Link href="/magazine" className={`inline-flex ${TOUCH_MIN} items-center text-sm text-link`}>
-              ← 매거진
-            </Link>
+            <NavRow variant="back" href="/magazine" label="매거진" />
           </nav>
 
-          {/* 커뮤니티 상세와 같은 면 규칙이다 — 오래 읽는 화면은 흰 면 위에 둔다 */}
-          <article className="rounded-2xl border border-subtle bg-surface-card px-4 py-5 sm:px-6 sm:py-6">
-            <h1 className="text-2xl font-bold leading-snug text-content-primary">{article.title}</h1>
+          {/* 커뮤니티 상세와 같은 조립이다 — 글은 흰 바탕 위에 그대로 놓인다 */}
+          <article>
+            <h1 className="mt-2 break-keep text-xl font-bold leading-snug text-content-primary">{article.title}</h1>
 
-            <p className="mt-3 flex flex-wrap items-center gap-x-2 text-meta text-content-muted">
-              <span className="font-bold text-brand-strong">
-                {MAGAZINE_CLUSTER_LABELS[article.cluster]}
-              </span>
-              <span aria-hidden>·</span>
-              <span>{`${BRAND_NAME} 편집팀`}</span>
-              <span aria-hidden>·</span>
-              <span>{formatMagazinePublishedDate(article.publishedAt)}</span>
-            </p>
+            <MetaLine
+              lead
+              className="mt-2.5"
+              items={[
+                MAGAZINE_CLUSTER_LABELS[article.cluster],
+                `${BRAND_NAME} 편집팀`,
+                formatMagazinePublishedDate(article.publishedAt),
+              ]}
+            />
 
             {article.heroImage ? (
               <Image
@@ -171,12 +169,12 @@ export default async function MagazineArticlePage({ params }: { params: { slug: 
               />
             ) : null}
 
-            <div className="mt-5">
+            <div className="mt-7">
               <MagazineBody article={article} />
             </div>
             {/* 가입 제안 복귀 위치(본문 끝) — 로그인한 사람에게도 늘 있다. 높이 0 · 고정 헤더 아래로 멈춘다. */}
             <div id={SIGNUP_RETURN_ANCHORS.magazine} aria-hidden className="scroll-mt-40" />
-            {/* 회원가입 전환 — 본문 카드 끝 감지 지점. 아래 연관 글은 기준이 아니다. 높이 0. */}
+            {/* 회원가입 전환 — 본문 끝 감지 지점. 아래 연관 글은 기준이 아니다. 높이 0. */}
             {tracking ? <SignupFunnelMarker kind="content-end" /> : null}
           </article>
 

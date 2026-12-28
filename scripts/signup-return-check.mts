@@ -31,7 +31,8 @@ const ROOT = process.cwd()
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 const code = (s: string) => s.replace(/^\s*(\*|\/\/|\/\*\*|\{\/\*).*$/gm, '')
 const BASE = 'de683ec47285161c8f6a93b2223e0213ed162578' // 이 단계 직전
-const gitShow = (p: string) => execFileSync('git', ['show', `${BASE}:${p}`], { encoding: 'utf8' })
+const DESIGN_A2 = '8b56a46859a2a797c823cb104035d02279475371' // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
+const gitShow = (p: string, ref = BASE) => execFileSync('git', ['show', `${ref}:${p}`], { encoding: 'utf8' })
 
 let pass = 0
 let fail = 0
@@ -294,11 +295,13 @@ console.log('\n■ 7. 개인정보 · 변경 경계')
 for (const [name, p] of [['복귀 상수', P.ret], ['복귀 검증', P.authRet], ['handler', P.handler]] as const)
   check(`${name}: storage·cookie 쓰기·이벤트 전송 0`, !/localStorage|sessionStorage|document\.cookie|sendAnonymousFunnelEvent|sendBeacon|fetch\(/.test(code(read(p))))
 const unchanged = [
-  'src/components/features/CommentSection.tsx', 'src/components/features/KakaoSignInButton.tsx',
+  'src/components/features/KakaoSignInButton.tsx',
   'src/lib/signup-funnel-send.ts', 'src/lib/signup-funnel.ts',
   'src/lib/auth.ts', 'src/lib/auth.config.ts', 'src/lib/callback-url.ts',
   'src/app/onboarding/page.tsx', 'src/components/ui/toast/toast-context.tsx',
 ].filter((p) => read(p) !== gitShow(p))
+if (read('src/components/features/CommentSection.tsx') !== gitShow('src/components/features/CommentSection.tsx', DESIGN_A2))
+  unchanged.push('src/components/features/CommentSection.tsx')
 check('변경 금지 파일(댓글·카카오 버튼·전송·인증·온보딩 화면·Toast) 그대로 — 표식 저장·가입 완료는 ⑤ 검사가 본다', unchanged.length === 0, unchanged.join(', '))
 const imports = (p: string) => [...read(p).matchAll(/^import .*$/gm)].map((m) => m[0])
 check('복귀 상수 import 는 타입 하나', JSON.stringify(imports(P.ret)) === JSON.stringify(["import type { SignupFunnelContentType } from '@/lib/signup-funnel'"]))

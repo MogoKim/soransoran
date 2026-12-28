@@ -4,13 +4,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import CommentIcon from '@/components/icons/CommentIcon'
 import { useThreadNav } from '@/components/features/ThreadNavProvider'
 import { commentAnchorId } from '@/lib/comment-view'
-import { TOUCH_MIN } from '@/lib/spacing'
+import { Button } from '@/components/ui/button'
 
 /**
- * 원댓글 아래 대화선 하나 — 후속 답변 전부가 같은 들여쓰기로 선다.
+ * 원댓글 아래 한 단계 들여 쓴 답글 — 후속 답변 전부가 같은 들여쓰기로 선다.
  *
- * 🔴 깊이에 따라 여백이 늘지 않는다. 답글의 답글도 이 선 안 같은 자리다.
- * 🔴 긴 스레드는 이 선 **안에서** 접는다. 새 면·카드를 만들지 않는다.
+ * 🔴 깊이에 따라 여백이 늘지 않는다. 답글의 답글도 같은 자리다.
+ * 🔴 긴 스레드는 이 들여쓰기 **안에서** 접는다. 새 면·카드를 만들지 않는다.
  *    접힌 버튼은 대화 규모와 마지막 활동을 말한다 — "18개 중 3개 보는 중 · 마지막 답글 3분 전 · 박마음".
  * 🔴 펼치면 새로 나타난 첫 답글이 버튼이 있던 자리에 오고 포커스가 거기로 간다.
  *    접으면 원댓글과 "더 보기" 버튼이 함께 보이는 자리로 — 둘이 한 화면에 안 들어가면
@@ -83,7 +83,7 @@ export default function ThreadReplies({
     <ul
       id={listId}
       aria-label={label}
-      className="m-0 mt-2 flex list-none flex-col gap-1.5 border-l-2 border-subtle p-0 pl-3.5"
+      className="m-0 mt-5 flex list-none flex-col gap-5 p-0 pl-5"
     >
       {items.map((item, i) => (
         <li key={item.id} hidden={collapsed && i >= preview}>
@@ -92,49 +92,47 @@ export default function ThreadReplies({
       ))}
       {collapsed && hiddenCount > 0 ? (
         <li>
-          <button
+          <Button
             id={`${listId}-more`}
-            type="button"
+            variant="quiet"
             onClick={(e) => toggle(e, true)}
             aria-expanded={false}
             aria-controls={listId}
             aria-label={`답글 ${hiddenCount}개 더 보기. 전체 ${items.length}개 중 ${preview}개 보는 중${lastReply ? `. 마지막 답글 ${lastReply}` : ''}`}
-            className={`-ml-2 grid ${TOUCH_MIN} grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 rounded-lg px-2 py-1.5 text-left`}
           >
-            <span className="text-brand-strong">
-              <CommentIcon name="expand" />
-            </span>
-            <span className="text-sm font-bold text-brand-strong">답글 {hiddenCount}개 더 보기</span>
-            <span className="col-start-2 text-meta leading-[1.4] text-content-muted">
-              <span className="block">
-                {items.length}개 중 {preview}개 보는 중
+            <CommentIcon name="expand" />
+            <span className="min-w-0 py-2 text-left">
+              답글 {hiddenCount}개 더 보기
+              <span className="block text-meta font-normal leading-[1.4] text-content-muted">
+                <span className="block">
+                  {items.length}개 중 {preview}개 보는 중
+                </span>
+                {lastReply ? (
+                  <span className="block break-keep [overflow-wrap:anywhere]">마지막 답글 {lastReply}</span>
+                ) : null}
               </span>
-              {lastReply ? (
-                <span className="block break-keep [overflow-wrap:anywhere]">마지막 답글 {lastReply}</span>
-              ) : null}
             </span>
-          </button>
+          </Button>
         </li>
       ) : null}
       {collapsible && expanded && last >= preview ? (
         <li>
-          <button
-            type="button"
+          <Button
+            variant="quiet"
             onClick={(e) => toggle(e, false)}
             aria-expanded
             aria-controls={listId}
             aria-label={`답글 접기. 지금 ${items.length}개 모두 보는 중`}
-            className={`-ml-2 grid ${TOUCH_MIN} grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 rounded-lg px-2 py-1.5 text-left`}
           >
-            <span className="text-brand-strong">
-              <CommentIcon name="collapse" />
+            <CommentIcon name="collapse" />
+            <span className="min-w-0 py-2 text-left">
+              답글 접기
+              <span className="block text-meta font-normal leading-[1.4] text-content-muted">
+                <span className="block">{items.length}개 모두 보는 중</span>
+                <span className="block">접으면 처음 {preview}개만 남아요</span>
+              </span>
             </span>
-            <span className="text-sm font-bold text-brand-strong">답글 접기</span>
-            <span className="col-start-2 text-meta leading-[1.4] text-content-muted">
-              <span className="block">{items.length}개 모두 보는 중</span>
-              <span className="block">접으면 처음 {preview}개만 남아요</span>
-            </span>
-          </button>
+          </Button>
         </li>
       ) : null}
     </ul>
