@@ -1,6 +1,6 @@
 # 디자인 시스템 — 부품과 조립법
 
-> **as-of 2026-12-28 (A2)**: 사이트 바탕(흰색)과 글 상세 두 종류(커뮤니티 · 매거진) · 댓글이 부품으로 조립돼 있다. 홈 · 목록 · 마이 · 글쓰기 · 로그인은 B 에서 갈아 끼운다.
+> **as-of 2026-12-28 (B)**: 고객 화면 전부가 부품으로 조립돼 있다. 손으로 조립한 자리는 5곳이 남았고(`scripts/design-system-baseline.json`), 아래 「남은 자리」에 이유를 적었다.
 
 이 문서는 **모양 층**의 정본이다 — 「이 자리는 어떤 부품인가」를 정한다.
 색 · 글자 크기의 **값**은 [`soransoran-brand-design-spec.md`](./soransoran-brand-design-spec.md) 가 정하고, 값이 어긋나면 그쪽이 맞다.
@@ -23,11 +23,11 @@
 | `text-link.tsx` | `TextLink` | `inline` · `standalone` | 문장 속 링크. 혼자 서면 `standalone`(52px) |
 | `nav-row.tsx` | `NavRow` | `plain` · `twoLine` · `back` | 다른 곳으로 가는 한 줄 · 돌아가기 |
 | `section-header.tsx` | `SectionHeader` | `count` · `sub` · `more` · `action` | 구역 제목 `<h2>`. `more` 는 목록이 한 화면보다 길 때만. `action` 은 그 구역을 보는 방식(정렬) — `Button text` 를 오른쪽 끝에 |
-| `list.tsx` | `List` · `ListRow` | `excerpt` · `thumb` · `note` · `titleAs` | 글 · 매거진 · 내 글 목록 |
+| `list.tsx` | `List` · `ListRow` | `excerpt` · `thumb` · `note` · `titleAs` | 글 · 매거진 · 내 글 · 새 이웃 목록. 그림은 `next/image` `fill` 로 넘기고 틀은 행이 정한다 |
 | `meta-line.tsx` | `MetaLine` | `lead` | 「40대 · 댓글 17 · 조회 357」. 숫자 계산과 0 을 뺄지는 호출부 몫 |
 | `quiet-box.tsx` | `QuietBox` | `flag` · `media` · `notice` · `empty` · `confirm` | 따로 떼어 보일 묶음. `confirm` 은 삭제 · 신고 확인만 |
-| `chip.tsx` | `Chip` | `static` · `link` · `selectable` | 태그 · 고르는 칩 |
-| `field.tsx` | `Field` · `FieldInput` · `FieldTextarea` · `FieldSelect` · `FieldPrompt` | `box` · `underline` | 입력. `FieldPrompt` 는 입력처럼 생긴 **누르는 것** |
+| `chip.tsx` | `Chip` | `static` · `link` · `selectable` | 태그 · 고르는 칩. 더 고를 수 없으면 `disabled` |
+| `field.tsx` | `Field` · `FieldInput` · `FieldTextarea` · `FieldSelect` · `FieldPrompt` | `box` · `underline` | 입력. `underline` 은 글 제목(쓰기 · 고치기). 오류는 `aria-invalid` 만 주면 선이 붉어진다. `FieldPrompt` 는 입력처럼 생긴 **누르는 것** |
 | `choice.tsx` | `ChoiceCheck` · `ChoiceSwitch` | — | 동의 체크 · 바로 바뀌는 설정 |
 
 - 모양은 부품이 정한다. `className` 은 **바깥 여백(`mt-*`)** 에만 쓴다 — 겹치는 클래스를 넘겨도 부품 쪽이 이긴다.
@@ -43,9 +43,19 @@
 | C | 글 상세 | `NavRow back` → `<h1>` → `MetaLine lead` → 본문 → `Chip` 줄 → 행동 줄(왼쪽 공감만 `quiet`/`selected`, 오른쪽 끝 공유 · 더보기는 `text`) → 댓글(D) → 이어읽기(B) → 끝맺음(E) |
 | D | 댓글 | `SectionHeader count` + `action`(등록순 · 공감순) → `QuietBox flag` → 댓글(`MetaLine lead` + 본문 + `Button text` 한 줄: 왼쪽 공감 · 답글, 오른쪽 끝 수정 · 삭제 · 신고) → `FieldPrompt` → `FieldTextarea` + `ActionButton`. 삭제 · 신고 확인은 `QuietBox confirm` |
 | E | 끝맺음 · 빈 상태 | 끝맺음은 캡션 한 줄 + `Button primary block`. 빈 상태는 `QuietBox empty` 안에 제목 · 한 줄 · `Button`. 내 화면은 `QuietBox notice` + `TextLink`. 대표 버튼은 되도록 한 화면에 하나 |
-| F | 목록 화면 | `ListHeader` → 정렬(`Button selected/quiet`) · 태그 필터(`Chip selectable`) → `List` → 쪽 번호 |
+| F | 목록 화면 | `ListHeader` → 태그 · 분류 필터(`Chip selectable`) → 정렬(면 없는 글자, 오른쪽 끝) → `List` → 쪽 번호(`Pagination`) |
 | G | 폼 | `Field`(라벨 · 입력 · 오류) → `Choice*` → 맨 아래 `ActionButton` |
 | H | 읽는 문서 | `<h1>` → `SectionHeader` → 문단 → `TextLink` |
+
+## 남은 자리 5
+
+| 파일 | 왜 부품이 아닌가 |
+|---|---|
+| `BoardListScreen.tsx` | 정렬은 글자 모양의 **이동**이다. `Button text` 는 `href` 를 받지 않고 쓰는 화면이 여기 하나다 |
+| `magazine/[slug]/page.tsx` | 대표 이미지의 모서리 |
+| `CommentItem.tsx` | 이동해 온 댓글을 잠시 켜는 면 |
+| `PostActionBar.tsx` | 글과 댓글 사이를 가르는 행동 줄의 위아래 선 |
+| `ReplyTargetLink.tsx` | 폭을 재어 이름을 줄이는 답글 대상 버튼 |
 
 ## 예외 — 부품으로 만들지 않는 것
 
