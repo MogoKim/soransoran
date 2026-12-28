@@ -59,7 +59,6 @@ const PAIRS = [
   /**
    * 🔴 manifest background_color · OG 배경 · 최후 에러 화면이 이 값을 쓴다. 화면 바탕은 body 가
    *    --surface-card(흰색)로 칠한다 — 갈라지면 공유 카드와 홈 화면의 바탕이 서로 다르다.
-   *    (🕘 2026-12-28 까지의 짝은 --surface-app 이었다)
    */
   { brand: 'background', css: '--surface-card', why: '페이지 바탕 — manifest·OG 배경과 화면이 같아야 한다' },
 ]

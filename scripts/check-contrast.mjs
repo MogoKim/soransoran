@@ -48,23 +48,23 @@ const REQ = {
  */
 const COMBOS = [
   // ── 본문 계열 (4.5:1) ──
-  { fg: '--text-primary', bgs: ['--surface-app', '--surface-card', '--surface-page', '--surface-soft'], req: 'text', why: '제목·본문' },
-  { fg: '--text-secondary', bgs: ['--surface-app', '--surface-card', '--surface-page', '--surface-soft'], req: 'text', why: '미리보기·보조 문장' },
-  { fg: '--text-muted', bgs: ['--surface-app', '--surface-card', '--surface-page'], req: 'text', why: '메타(작성자·날짜)·disabled 라벨' },
-  { fg: '--link', bgs: ['--surface-app', '--surface-card', '--surface-page'], req: 'text', why: '본문 안 링크' },
+  { fg: '--text-primary', bgs: ['--surface-card', '--surface-page', '--surface-soft'], req: 'text', why: '제목·본문' },
+  { fg: '--text-secondary', bgs: ['--surface-card', '--surface-page', '--surface-soft'], req: 'text', why: '미리보기·보조 문장' },
+  { fg: '--text-muted', bgs: ['--surface-card', '--surface-page'], req: 'text', why: '메타(작성자·날짜)·disabled 라벨' },
+  { fg: '--link', bgs: ['--surface-card', '--surface-page'], req: 'text', why: '본문 안 링크' },
 
-  // ── 상태색 (4.5:1) — 오류·경고는 카드와 바탕 양쪽에서 뜬다 ──
-  { fg: '--state-danger', bgs: ['--surface-app', '--surface-card', '--surface-page'], req: 'text', why: 'role=alert 오류 문구·삭제 버튼' },
-  { fg: '--state-warning', bgs: ['--surface-app', '--surface-card', '--surface-page'], req: 'text', why: '글자수 임박 안내' },
-  { fg: '--state-success', bgs: ['--surface-app', '--surface-card', '--surface-page'], req: 'text', why: '완료 안내' },
-  { fg: '--state-info', bgs: ['--surface-app', '--surface-card', '--surface-page'], req: 'text', why: '정보 안내' },
+  // ── 상태색 (4.5:1) — 오류·경고는 바탕과 조용한 면 양쪽에서 뜬다 ──
+  { fg: '--state-danger', bgs: ['--surface-card', '--surface-page'], req: 'text', why: 'role=alert 오류 문구·삭제 버튼' },
+  { fg: '--state-warning', bgs: ['--surface-card', '--surface-page'], req: 'text', why: '글자수 임박 안내' },
+  { fg: '--state-success', bgs: ['--surface-card', '--surface-page'], req: 'text', why: '완료 안내' },
+  { fg: '--state-info', bgs: ['--surface-card', '--surface-page'], req: 'text', why: '정보 안내' },
 
-  // ── 브랜드 텍스트 (4.5:1) — 배지가 연분홍 면 위에 앉는다 ──
-  { fg: '--brand-strong', bgs: ['--surface-app', '--surface-card', '--surface-page', '--surface-soft'], req: 'text', why: '작은 글씨 브랜드 텍스트·매거진 배지' },
+  // ── 브랜드 텍스트 (4.5:1) — 켜진 버튼 · 칩이 옅은 주황 면 위에 앉는다 ──
+  { fg: '--brand-strong', bgs: ['--surface-card', '--surface-page', '--surface-soft'], req: 'text', why: '작은 글씨 브랜드 텍스트 · 켜진 상태' },
 
   // ── UI 경계 (3:1) ──
-  { fg: '--border-interactive', bgs: ['--surface-card', '--surface-app', '--surface-page'], req: 'ui', why: '입력·선택 상태 테두리' },
-  { fg: '--focus-ring', bgs: ['--surface-app', '--surface-card', '--surface-page'], req: 'ui', why: '키보드 포커스 링' },
+  { fg: '--border-interactive', bgs: ['--surface-card', '--surface-page'], req: 'ui', why: '입력·선택 상태 테두리' },
+  { fg: '--focus-ring', bgs: ['--surface-card', '--surface-page'], req: 'ui', why: '키보드 포커스 링' },
 
   /**
    * ── 고객 primary CTA 내용 (3:1) ──
@@ -94,7 +94,7 @@ const COMBOS = [
    *    그럼에도 3:1 을 두는 것은 **리브랜딩 때 지키기로 한 내부 품질 목표**다 —
    *    새 색을 고를 때 "로고니까 아무 색이나 된다"로 가지 않기 위한 하한선이다.
    */
-  { fg: '--brand-ink', bgs: ['--surface-card', '--surface-app'], req: 'large', standard: 'internal', why: '브랜드 원색 — 워드마크 및 그 밖의 사용처' },
+  { fg: '--brand-ink', bgs: ['--surface-card'], req: 'large', standard: 'internal', why: '브랜드 원색 — 워드마크 및 그 밖의 사용처' },
 
   /**
    * ── 브랜드 원색을 글자로 쓸 때의 하한 (3:1) ──
@@ -115,7 +115,7 @@ const COMBOS = [
    * 🔴 이미지 로고 자체의 계약(경로·크기·@2x·구 계약 잔존)은 여기가 아니라
    *    `npm run check:brand-assets` 가 진다 — 글자 대비 검사로는 잴 수 없는 것이다.
    */
-  { fg: '--brand', bgs: ['--surface-card', '--surface-app'], req: 'large', standard: 'internal', why: '브랜드 원색을 글자로 쓸 때의 하한 — 지금 사용처 0' },
+  { fg: '--brand', bgs: ['--surface-card'], req: 'large', standard: 'internal', why: '브랜드 원색을 글자로 쓸 때의 하한 — 지금 사용처 0' },
 ]
 
 /**
@@ -598,7 +598,7 @@ function selfTest() {
     ['#abc 단축형도 계산된다', contrast('#fff', '#000') === 21],
     [
       '기준 미달을 잡는다',
-      run(new Map([['--text-muted', '#cccccc'], ['--surface-card', '#ffffff'], ['--surface-app', '#ffffff'], ['--surface-page', '#ffffff']]), {
+      run(new Map([['--text-muted', '#cccccc'], ['--surface-card', '#ffffff'], ['#ffffff'], ['--surface-page', '#ffffff']]), {
         rebrand: true,
       }).failures.length > 0,
     ],
