@@ -1,8 +1,7 @@
 'use client'
 
-import Link from 'next/link'
-import { TOUCH_MIN } from '@/lib/spacing'
 import Logo from '@/components/brand/Logo'
+import { Button } from '@/components/ui/button'
 
 /**
  * route 에러 화면
@@ -12,7 +11,7 @@ import Logo from '@/components/brand/Logo'
  */
 export default function Error({ reset }: { error: Error; reset: () => void }) {
   return (
-    <main className="mx-auto flex max-w-3xl flex-col items-center px-4 py-20 text-center">
+    <main className="mx-auto flex max-w-3xl flex-col items-center px-5 py-20 text-center">
       {/* 🔴 브랜드명을 여기서 직접 마크업하지 않는다 — 워드마크는 Logo 한 곳이 정본이다 */}
       <Logo />
       <h1 className="mt-6 text-xl font-bold text-content-primary">
@@ -22,19 +21,12 @@ export default function Error({ reset }: { error: Error; reset: () => void }) {
         잠시 후 다시 시도해 주세요. 계속 같은 화면이 보이면 알려주시면 확인하겠습니다.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
-        <button
-          type="button"
-          onClick={reset}
-          className={`inline-flex ${TOUCH_MIN} items-center rounded-lg bg-cta px-6 text-lg font-bold text-cta-content transition duration-150 hover:brightness-95 active:scale-95`}
-        >
+        <Button variant="primary" onClick={reset}>
           다시 시도
-        </button>
-        <Link
-          href="/"
-          className={`inline-flex ${TOUCH_MIN} items-center rounded-lg border border-interactive px-6 font-bold text-brand-strong no-underline transition duration-150 hover:bg-surface-soft active:scale-[0.98]`}
-        >
+        </Button>
+        <Button variant="quiet" href="/">
           홈으로
-        </Link>
+        </Button>
       </div>
     </main>
   )

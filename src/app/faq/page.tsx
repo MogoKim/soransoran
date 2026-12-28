@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
+import { SectionHeader } from '@/components/ui/section-header'
+import { TextLink } from '@/components/ui/text-link'
 import { SITE } from '@/lib/brand'
 import { WRITABLE_BOARDS } from '@/lib/board-registry'
 import { GUEST_PASSWORD_LENGTH } from '@/lib/guest-comment-policy'
@@ -10,8 +11,6 @@ export const metadata: Metadata = {
   description: `${SITE.name}에 처음 오신 분들이 자주 묻는 다섯 가지`,
   alternates: { canonical: '/faq' },
 }
-
-const LINK = 'text-link underline underline-offset-2'
 
 /** 글을 올릴 수 있는 게시판 이름 — 게시판 표에서 읽는다(게시판이 바뀌어도 옛 이름을 안내하지 않는다) */
 const BOARD_NAMES = WRITABLE_BOARDS.map((b) => b.label).join(', ')
@@ -42,9 +41,9 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
         </p>
         <p>
           하지 않았으면 하는 것은{' '}
-          <Link href="/rules" className={LINK}>
+          <TextLink href="/rules">
             커뮤니티 규칙
-          </Link>
+          </TextLink>
           에 적어 두었습니다.
         </p>
       </>
@@ -73,9 +72,9 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
         </p>
         <p>
           급한 일이라면{' '}
-          <Link href="/contact" className={LINK}>
+          <TextLink href="/contact">
             문의
-          </Link>
+          </TextLink>
           로도 알려주실 수 있습니다.
         </p>
       </>
@@ -91,9 +90,9 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
         </p>
         <p>
           어떤 정보를 받고 어떻게 다루는지는{' '}
-          <Link href="/privacy" className={LINK}>
+          <TextLink href="/privacy">
             개인정보처리방침
-          </Link>
+          </TextLink>
           에 적어 두었습니다.
         </p>
       </>
@@ -104,7 +103,7 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
 export default function FaqPage() {
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-4 pb-16">
+      <main className="mx-auto max-w-3xl px-5 pb-16">
         <h1 className="pt-8 text-xl font-bold text-content-primary">자주 묻는 질문</h1>
 
         <p className="mt-4 leading-relaxed text-content-primary">
@@ -112,9 +111,9 @@ export default function FaqPage() {
         </p>
 
         {FAQS.map((faq) => (
-          <section key={faq.q} className="mt-10">
-            <h2 className="text-lg font-bold leading-relaxed text-content-primary">{faq.q}</h2>
-            <div className="mt-3 flex flex-col gap-3 leading-relaxed text-content-primary">
+          <section key={faq.q} className="mt-12">
+            <SectionHeader title={faq.q} />
+            <div className="mt-3.5 flex flex-col gap-3 leading-relaxed text-content-primary">
               {faq.a}
             </div>
           </section>
