@@ -16,7 +16,7 @@ import { MAX_COMMENT_LENGTH, MIN_COMMENT_LENGTH } from '@/lib/comment-policy'
 import { GUEST_PASSWORD_LENGTH, GUEST_PASSWORD_PLACEHOLDER } from '@/lib/guest-comment-policy'
 
 /**
- * 비회원 댓글의 고치기·지우기.
+ * 비회원 댓글의 수정 · 삭제. 버튼 이름은 회원 댓글과 같다 — 같은 일을 두 이름으로 부르지 않는다.
  *
  * 🔴 비밀번호는 눌러야 열린다. 댓글마다 입력칸을 펼쳐 두면 목록을 읽을 수 없고,
  *    읽으려던 사람이 실수로 고치게 된다.
@@ -66,10 +66,10 @@ export default function GuestCommentControls({
     return (
       <>
         <Button variant="text" onClick={() => setMode('edit')}>
-          고치기
+          수정
         </Button>
         <Button variant="text" onClick={() => setMode('delete')}>
-          지우기
+          삭제
         </Button>
       </>
     )
@@ -111,7 +111,7 @@ export default function GuestCommentControls({
         </Field>
         <ActionButton
           tone={mode === 'delete' ? 'danger' : 'primary'}
-          label={mode === 'delete' ? '지우기' : '저장'}
+          label={mode === 'delete' ? '삭제' : '저장'}
           pendingLabel="처리 중…"
           disabled={
             password.length !== GUEST_PASSWORD_LENGTH ||
