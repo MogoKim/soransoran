@@ -21,7 +21,7 @@ import { GUEST_PASSWORD_LENGTH, GUEST_PASSWORD_PLACEHOLDER } from '@/lib/guest-c
  * 🔴 비밀번호는 눌러야 열린다. 댓글마다 입력칸을 펼쳐 두면 목록을 읽을 수 없고,
  *    읽으려던 사람이 실수로 고치게 된다.
  *
- * 🔴 고치기와 지우기를 각각 독립 form 으로 둔다.
+ * 🔴 수정과 삭제를 각각 독립 form 으로 둔다.
  *    한 form 에 버튼 둘을 두면 어느 것을 눌렀는지 구분할 방법이 submitter 로 돌아가는데,
  *    react-dom 18 + useFormState 에서는 submitter 의 name·value 가 FormData 에 오지 않는다.
  *

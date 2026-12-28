@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
  * 🔴 읽는 것이 주인공이라 버튼은 전부 면 없는 `Button text` 다.
  * 🔴 글자를 키워 한 줄에 안 들어가면 오른쪽 묶음이 통째로 다음 줄 오른쪽으로 간다.
  * 양 끝 버튼의 글자가 본문 좌우 선에 맞도록 버튼 안 여백(8px)만큼 바깥으로 뺀다 — 여기 한 곳에서만.
- * 버튼이 폼으로 펴지면(신고 · 삭제 확인 · 비회원 고치기) 그 묶음은 본문 폭을 다 쓴다.
+ * 버튼이 폼으로 펴지면(신고 · 삭제 확인 · 비회원 댓글 수정) 그 묶음은 본문 폭을 다 쓴다.
  */
 export default function CommentActionRow({ children, manage }: { children: ReactNode; manage?: ReactNode }) {
   return (
