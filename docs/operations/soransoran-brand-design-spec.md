@@ -18,7 +18,7 @@
 | 무엇을 칠하나 | 토큰 |
 |---|---|
 | 브랜드 신호(헤더 워드마크·포인트·그림자) | `--brand` |
-| **큰 글씨** 브랜드색(워드마크·순번) | `--brand-ink` — 🔴 큰 글씨 전용 |
+| **큰 글씨** 브랜드색(워드마크·순번·댓글 수) | `--brand-ink` — 🔴 큰 글씨 전용 |
 | **작은 글씨** 브랜드색(버튼 라벨·배지·메타) | `--brand-strong` |
 | 링크 | `--link` (= `--brand-strong` 과 같은 값 · 밑줄 필수) |
 | 누르는 것(버튼·FAB) | `--cta` (= `--brand` 원색) |
@@ -62,7 +62,7 @@
 
 | 자리 | 토큰 | 값 |
 |---|---|---|
-| **큰 글씨**(18.66px+bold · 24px+) — 워드마크 · 목록 순번 | `--brand` · `--brand-ink` | `#FA4601` |
+| **큰 글씨**(18.66px+bold · 24px+) — 워드마크 · 목록 순번 · 댓글 수 | `--brand` · `--brand-ink` | `#FA4601` |
 | **작은 글씨** — 버튼 라벨 · 배지 · 메타 · 링크 | `--brand-strong` · `--cta-edge` · `--link` | `#C43300` |
 
 원색 하나로 다 칠하면 버튼 라벨과 메타가 읽히지 않는다. 크기로 가른다.
@@ -239,7 +239,7 @@ bold 여도 그 경계 아래라 **일반 텍스트로 4.5:1 이 요구된다.**
 
 | 토큰 | 쓰는 자리 | 요구 | 흰 카드 |
 |---|---|---|---|
-| `--brand` · `--brand-ink` `#FA4601` | 워드마크 · 목록 순번 22px bold | 3.0 | 3.53 ✅ |
+| `--brand` · `--brand-ink` `#FA4601` | 워드마크 · 목록 순번 22px bold · 댓글 수 | 3.0 | 3.53 ✅ |
 | `--brand-strong` · `--cta-edge` · `--link` `#C43300` | 버튼 라벨 · 배지 · 메타 · 링크 | 4.5 | 5.49 ✅ |
 | `--cta` = `var(--brand)` `#FA4601` + `--cta-content` `#FFFFFF` | 고객 primary CTA · FAB fill 과 그 위 글자 | 3.0 (큰 굵은 글씨) | **3.53 ✅** (§2-2-C) |
 
@@ -251,12 +251,12 @@ bold 여도 그 경계 아래라 **일반 텍스트로 4.5:1 이 요구된다.**
 | `Logo.tsx` | `text-2xl` extrabold (28~38px) |
 | `error.tsx` | `text-2xl` extrabold 워드마크 표기 |
 | `PostListItem.tsx` | 고정 22px bold 순번 |
-| 🕘 `CommentSection.tsx` | `text-lg` bold 안의 댓글 수 — 2026-12-28 회색 메타 글자로 바뀌어 빠졌다 |
+| `CommentSection.tsx` | `text-lg` bold 안의 댓글 수 |
 
 #### 🔴 `BRAND.background` drift 해소
 
 `src/lib/brand.ts` 만 폐기된 옛 바탕색에 남아 **manifest `background_color` · OG 배경 ·
-최후 에러 화면이 화면과 갈려 있었다.** 화면 바탕과 값을 맞추고(🕘 `--surface-app` → 2026-12-28 부터 `--surface-card`)
+최후 에러 화면이 화면과 갈려 있었다.** `--surface-app` 과 값을 맞추고
 `check:brand-colors` 의 정식 PAIR 로 올렸다.
 
 - **`KNOWN_DRIFT` 0건** — 대조 7쌍 전부 일치
@@ -496,10 +496,10 @@ production HTML                  건너뛰기 링크 마크업 없음
 
 | 토큰 | 값 | 비고 |
 |---|---|---|
-| `--surface-card` | `#FFFFFF` | **고객 화면의 바탕**이자 글 읽는 면 (`body` · 2026-12-28) |
-| `--surface-page` | `#F3F1EF` | 흰 바탕 위 조용한 면 — 따로 떼어 보일 묶음 · 조용한 버튼. 1.12:1 |
-| `--surface-soft` | `#FFE7DC` | 켜진 상태 · 되돌릴 수 없는 일의 확인 폼. 흰 바탕과 1.18:1 |
-| `--surface-app` | `#FBFAF9` | 🕘 2026-12-28 까지의 바탕. 칠하는 고객 화면이 없다 — 나머지 화면을 부품으로 옮긴 뒤 지운다. 아래 「바탕 위」 수치는 이 값 위 실측이고, 지금 바탕의 값은 「카드 위」다 |
+| `--surface-app` | `#FBFAF9` | **페이지 바탕.** 목록이 이 위에 면 없이 얹힌다 |
+| `--surface-page` | `#F3F1EF` | 흰 면 위 옅은 블록 **겸 hover.** 카드와 1.12:1 |
+| `--surface-card` | `#FFFFFF` | 글 읽는 면 |
+| `--surface-soft` | `#FFE7DC` | 브랜드 강조 블록 · 눌림 표면. 카드와 1.18:1 |
 | `--border-subtle` | `#E4E0DC` | 웜 뉴트럴 장식 구분선. 카드 위 1.31:1 · 바탕 위 1.25:1 |
 | `--border-interactive` | `#8A8380` | 웜 뉴트럴. 카드 위 3.72:1 · 바탕 위 3.57:1 · 옅은 블록 위 3.30:1 (전부 3:1 통과) |
 | `--text-primary` | `#241E1B` | 바탕 위 15.78:1 · 카드 위 16.45:1 |
@@ -550,9 +550,7 @@ production HTML                  건너뛰기 링크 마크업 없음
 
 > 🕘 **이전 팔레트의 결정 기록이다. 값은 대체됐다(현재 웜 뉴트럴).**
 > 🔴 **원칙은 그대로다 — 면적이 가장 넓은 바탕에 브랜드 계열을 깔지 않는다.**
-> 웜 모노크롬 전환도 이 원칙을 지켰다. 채도를 거의 없앤 웜 뉴트럴을 썼고,
-> 2026-12-28 부터 바탕은 흰색 하나다 — 아래 표의 「흰 카드를 도입」은 그때의 해법이고, 지금은 카드 없이
-> 행 사이 선과 조용한 면으로 가른다([`design-system.md`](./design-system.md) 원칙 1 · 2 · 3).
+> 웜 모노크롬 전환도 이 원칙을 지켰다. 채도를 거의 없앤 웜 뉴트럴을 쓴다.
 
 **이전 값** `--surface-page: #FFF8F6` · `--border-subtle: #F2C9C1`
 
@@ -658,7 +656,7 @@ CTA 면 위 글자는 같은 원리를 **크기로** 푼다 — 면을 어둡게
 | 토큰 | 역할 | 쓰는 곳 | 쓰지 않는 곳 |
 |---|---|---|---|
 | **brand** `#FA4601` | 브랜드 시그니처 | 헤더 워드마크 · **primary CTA · FAB fill**(`--cta`) · 포인트 · 활성 표시 면 · 그림자 · OG 장식 면 | 🔴 **작은 글씨** |
-| **brand-ink** `#FA4601` | 🔴 **큰 글씨** 브랜드색 | 워드마크 · 목록 순번 22px bold | 🔴 **작은 글씨**(버튼 라벨 · 배지 · 메타) · **링크** |
+| **brand-ink** `#FA4601` | 🔴 **큰 글씨** 브랜드색 | 워드마크 · 목록 순번 22px bold · 댓글 수 | 🔴 **작은 글씨**(버튼 라벨 · 배지 · 메타) · **링크** |
 | **brand-strong** `#C43300` | 🔴 **작은 글씨** 브랜드색 | 버튼 라벨 · 배지 · 메타 · 강조 텍스트 · 제목 hover | 큰 면 fill |
 | **cta** `var(--brand)` `#FA4601` | 누르는 것 | 고객 primary CTA · FAB fill (**흰 글자 3.53:1** · §2-2-C) | 넓은 배경 면 · 작은 글씨 |
 | **cta-content** `#FFFFFF` | 🔴 **고객 primary CTA 내용색** | 고객 CTA 라벨 · FAB 의 `+` 아이콘과 "글쓰기" 라벨 (3.53:1 · §2-2-C) | 🔴 **admin compact CTA** — 17px 이라 본문 4.5 미달. 거기는 `--text-primary` |
@@ -671,7 +669,7 @@ CTA 면 위 글자는 같은 원리를 **크기로** 푼다 — 면을 어둡게
 웜 모노크롬 전환은 그 구조를 그대로 물려받아 값만 바꿨다(§2-1-C).
 
 ```
-🟢 --brand-ink     워드마크(헤더·홈 hero·오류 화면) · 목록 순번 22px bold
+🟢 --brand-ink     워드마크(헤더·홈 hero·오류 화면) · 목록 순번 22px bold · 댓글 수 20px+ bold
 🟢 --brand-strong  배지 텍스트 · 작성자명 · 메타 · 버튼 라벨 · 강조 텍스트 · 제목 hover
 🟢 --link          링크 (2026-09-02 개정으로 갈라졌다 · §2-3-B). 지금은 --brand-strong 과 같은 값이다
 
@@ -1439,19 +1437,18 @@ slide-3   상단 51.90 dB · 하단 58.87 dB
 
 | 토큰 | 값 | 요건 | 쓰는 곳 |
 |---|---|---|---|
-| `--border-subtle` | `#E4E0DC` | 없음(장식) | 행 · 구역 **사이** 선 · 표 (아직 옮기지 않은 화면의 카드 테두리) |
+| `--border-subtle` | `#E4E0DC` | 없음(장식) | 구분선 · 카드 테두리 · 표 |
 | `--border-interactive` | `#8A8380` | **3:1** (카드 3.72 · 바탕 3.57 · 옅은 블록 3.31 ✅) | **테두리로 존재를 알리는 요소** |
 
 > 🕘 이전 값은 코랄 계열 `#F2C9C1` · `#B87F73` 이었다. 2026-08-27 에 웜 뉴트럴로 갈라졌고,
 > 2026-09-07 웜 모노크롬 전환에서 새 바탕에 맞춰 한 단계 조정했다(§2-1-C).
 
-`--border-interactive` 를 쓰는 곳은 다섯이다.
+`--border-interactive` 를 쓰는 곳은 넷이다.
 
 ```
-ui/field        실제 입력칸 전부 — 옅은 선(1.31:1)이면 칸이 보이지 않는다. 글 상세 · 댓글은 2026-12-28 에 옮겼다
 HeaderAuth      헤더 로그인 버튼
 error.tsx       "홈으로"
-ActionButton · ui/button    danger 아웃라인 (삭제 · 신고)
+ActionButton    danger 아웃라인 (삭제 · 신고)
 FontSizeToggle  글씨 크기 선택된 항목
 ```
 
@@ -1476,12 +1473,12 @@ FontSizeToggle  글씨 크기 선택된 항목
 ### 7-A. 🔴 목록 행 hover 는 면을 만들지 않는다 (2026-08-29 개정)
 
 목록에 면이 없는데 가리킬 때만 네모가 생기면 **그 네모가 글보다 먼저 읽힌다.**
-행은 배경을 바꾸지 않고 **제목만 `--brand-strong` 으로 반응**한다.
+행은 배경을 바꾸지 않고 **제목만 `--brand-ink` 로 반응**한다.
 
 | 상태 | 배경 | 제목 |
 |---|---|---|
-| hover | **변화 없음** | `--text-primary` → `--brand-strong` |
-| active | **변화 없음** | `--text-primary` → `--brand-strong` |
+| hover | **변화 없음** | `--text-primary` → `--brand-ink` |
+| active | **변화 없음** | `--text-primary` → `--brand-ink` |
 
 ```
 🔴 배경을 쓰지 않는다.
@@ -1493,11 +1490,11 @@ FontSizeToggle  글씨 크기 선택된 항목
    모바일에서 가장 자주 보이는 상태였는데 가장 무거운 반응이기도 했다.
 
 🔴 hover 전용 색을 새로 만들지 않는다.
-   --brand-strong 하나로 끝난다.
+   제목이 쓰는 --brand-ink 하나로 끝난다.
 ```
 
 **구현** — `<a>` 에 `group`, 제목에 `transition-colors duration-150
-group-hover:text-brand-strong group-active:text-brand-strong`.
+group-hover:text-brand-ink group-active:text-brand-ink`.
 
 **적용 9면** — 홈 인기글 · `/best` · 게시판 2 · 홈 매거진 레일 · `/magazine`
 · 이어읽기 · 새로 온 이웃 · 함께 읽기.
@@ -1633,7 +1630,7 @@ npm run typecheck · lint · build
 > 🕘 2026-09-07까지는 이 행이 "로그인 슬라이드 3장뿐" 이었다. 그 3장이 마지막 stale 자산이었다.
 | ~~CTA 흰 글씨 대비 예외~~ → **예외 0건** (현행: `--cta-content` `#FFFFFF` 3.53:1 이 큰 굵은 글씨 3:1 을 실제 통과) | ✅ 해소 · 2026-09-07 → **기준 갱신 2026-09-08** |
 | ~~`--brand-ink` 대비 예외 2건~~ → **예외 0건** (큰 글씨 3:1 실제 통과) | ✅ 해소 · 2026-09-07 |
-| ~~`BRAND.background` drift~~ → **화면 바탕과 정식 PAIR** (2026-12-28 부터 `--surface-card`) | ✅ 해소 · `KNOWN_DRIFT` **0건** |
+| ~~`BRAND.background` drift~~ → **`--surface-app` 과 정식 PAIR** | ✅ 해소 · `KNOWN_DRIFT` **0건** |
 | `text-brand-ink` 49건 → **큰 글씨 4건만 유지, 45건 `--brand-strong` 이관** | ✅ 반영 · `BASELINE_DEBT` **0건** |
 | 🕘 ~~아이콘 2종 · 로그인 이미지 3장 미교체~~ | 2026-09-08 당시 후속 과제 · 현재는 전부 현행 브랜드 자산으로 교체 완료 (§3-2-A) |
 | ~~웜 아이보리 바탕 `#FFF8F6`~~ → **중립 바탕 `#F2F3F5`** (바탕 겸 hover) | 🕘 2026-08-27 개정 §2-3-A — **현재는 웜 뉴트럴 `#FBFAF9` 로 대체** |
@@ -1659,7 +1656,7 @@ npm run typecheck · lint · build
 ```
 원색   🔴 고객 CTA · FAB fill — 대표 행동 (흰 글자 3.53:1 · §2-2-C)  --cta (= var(--brand))
 #FA4601 워드마크 (헤더 24px · 홈 hero 30px · 오류 화면 24px)     --brand / --brand-ink
-       목록 순번 22px bold                                    --brand-ink
+       목록 순번 22px bold · 댓글 수                          --brand-ink
        활성 표시 밑줄(정렬 탭) · 슬라이드 점 · 온보딩 단계 바     border-brand / bg-brand
        FAB 그림자                                             --shadow-brand
        OG 이미지 강조 바                                       BRAND.color
@@ -1955,14 +1952,13 @@ data-font-size 전환  : 작게 18px / 기본 20px / 크게 24px  ← 제목이 
 ### 12-3. 역할 사전
 
 전수 분류로 확인한 14 개 역할이다. **지금 쓰이고 있는 것을 적은 것**이고, 별칭은 아직 만들지 않았다.
-글 상세 두 종류는 2026-12-28 에 부품으로 옮겨 크기가 하나로 정해졌다 — 글 제목 `text-xl` · 구역 제목 `SectionHeader`(20px).
 
 | 역할 | 현재 클래스 | 크기 | 대표 사용처 | 판정 | 별칭 후보 |
 |---|---|---|---|---|---|
 | **body** | *(클래스 없음)* | 20px | 글 본문 · 댓글 본문 · 목록 제목 | 🟢 일관 | `body` |
-| **page-title** | `text-xl` / `text-2xl` | 28 / 32px | 글 상세를 포함한 일반 페이지 / 로그인·온보딩 등 | 🔴 **2종 혼재** | `title-page` |
+| **page-title** | `text-xl` / `text-2xl` | 28 / 32px | 일반 페이지 22곳 / 읽는 화면·로그인·온보딩 5곳 | 🔴 **2종 혼재** | `title-page` |
 | **card-title** | *(없음)* / `text-base` / `text-lg` | 20 / 20 / 24px | PostListItem / PostCard / MagazineCard·레일·마이 | 🔴 **3종 혼재** | `title-card` |
-| **section-title** | `SectionHeader` / `text-lg font-bold` | 20 / 24px | 댓글 머리 · 이어서 읽기 · 함께 읽어보세요 / 아직 옮기지 않은 화면 · 정책 소제목 | 🟡 1곳 역행(§12-5) | `title-section` |
+| **section-title** | `text-lg font-bold` | 24px | `<h2>` — 댓글 머리 · 이어서 읽기 · 정책 소제목 | 🟡 1곳 역행(§12-5) | `title-section` |
 | **meta** | `text-meta text-content-muted` | 17px | 작성자 · 날짜 · 조회수 · 댓글수 · 배지 | 🟢 **가장 일관됨** | ✅ **`text-meta` 도입 완료 (§12-7)** |
 | **label** | `text-sm` | 18px | `min-h-[52px]` 버튼·링크 38곳 | 🟡 body-compact 와 같은 클래스 | `label` |
 | **status** | 계열마다 다름 | 12~20px | `role="alert"` 오류는 §12-8 에서 `text-sm` 로 통일 · `role="status"` 는 **9종으로 갈려 있다** | 🔴 **별칭 불가**(§12-10) | 🚫 지금은 만들지 않는다 |
@@ -1970,7 +1966,7 @@ data-font-size 전환  : 작게 18px / 기본 20px / 크게 24px  ← 제목이 
 | **caption** | `text-xs` | 17px | Footer 주소 · 부연 설명 5곳 | 🟡 meta 와 미분리 | `caption` |
 | **link** | `text-sm text-link` | 18px | 목록으로 · 마이 뒤로가기 5곳 (+ 전역 `a:not([class])`) | 🟢 색은 분리됨(§2-3-B) | `link` |
 | **count** | `text-[22px]` 고정 | 22px | 목록 순번 | 🟢 **고정 근거 있음** — 글자 크기 축을 따르지 않는다 | `count-rank` |
-| **brand-text** | `text-xs font-bold text-brand-strong` | 17px | "많이 공감한 댓글" 라벨 (작성자명은 `MetaLine` 첫 조각 — 회색 600) | 🟢 §2-1-B 에서 정리됨 | *(meta 겸용)* |
+| **brand-text** | `text-xs font-bold text-brand-strong` | 17px | 댓글 작성자명 · "많이 공감한 댓글" | 🟢 §2-1-B 에서 정리됨 | *(meta 겸용)* |
 | **control** | `text-xs`/`text-lg`/`text-xl` | 17/24/28px | 글자 크기 토글의 "가" 미리보기 | 🟢 **의도적** — 크기 차이 자체가 미리보기다 | *(만들지 않는다)* |
 | **nav-label** | `text-xs leading-tight` | 17px | 상단 아이콘 메뉴 게시판 4칸 | 🟡 주 동선인데 최소 크기 · 근거는 있음 | `label-nav` |
 
@@ -2284,8 +2280,8 @@ w700 은 잡히지만 두 줄 제목에서 덩어리가 무거웠다.
 
 | 역할 | 값 | 코드 상수 | 적용처 | 왜 |
 |---|---|---|---|---|
-| **`title-ranked`** | 20px / **w500** / lh1.5 | `TITLE_RANKED` **1곳** | 홈 "지금 뜨는 이야기" · 베스트 (`PostListItem`) | **순번(22px 코랄 이탤릭)이 위계를 지므로** 제목은 덜 굵어도 잡힌다 |
-| **`title-card`** | 20px / **w600** / lh1.5 | `TITLE_CARD` **5곳** | 게시판 목록 · 매거진 목록 · 홈 매거진 레일 · 마이 글·스크랩 (이어서 읽기 · 함께 읽어보세요는 부품 `ListRow` 의 `TITLE_ROW` — 같은 값) | 제목이 혼자 서야 하는 목록 |
+| **`title-ranked`** | 20px / **w500** / lh1.5 | `TITLE_RANKED` **1곳** | 홈 "지금 뜨는 이야기" · 베스트 · 이어서 읽기 (`PostListItem`) | **순번(22px 코랄 이탤릭)이 위계를 지므로** 제목은 덜 굵어도 잡힌다 |
+| **`title-card`** | 20px / **w600** / lh1.5 | `TITLE_CARD` **6곳** | 게시판 목록 · 매거진 목록 · 홈 매거진 레일 · 함께 읽어보세요 · 마이 글·스크랩 | 제목이 혼자 서야 하는 목록 |
 
 🔴 **두 역할 모두 코드에 상수로 존재한다.** 값을 바꿀 때 `src/lib/typography.ts` 한 곳만 고친다.
 

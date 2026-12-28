@@ -34,8 +34,7 @@ const ROOT = process.cwd()
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 const code = (s: string) => s.replace(/^\s*(\*|\/\/|\/\*\*|\{\/\*).*$/gm, '')
 const BASE = '8030d173f21458fd804fe2512b58331f728e7c50' // 이 단계 직전
-const DESIGN_A2 = '0ff2e883023db5c985f8cc134e60bedefc26a5f0' // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
-const gitShow = (p: string, ref = BASE) => execFileSync('git', ['show', `${ref}:${p}`], { encoding: 'utf8' })
+const gitShow = (p: string) => execFileSync('git', ['show', `${BASE}:${p}`], { encoding: 'utf8' })
 
 let pass = 0
 let fail = 0
@@ -321,16 +320,13 @@ console.log('\n■ 7. 개인정보 · 공유 파일')
 for (const [name, p] of [['저장', P.storage], ['flow', P.flow], ['dialog', P.dialog], ['tracker', P.tracker]] as const)
   check(`${name}: 콘텐츠 ID·slug·회원 값·쿠키 0`, !/postId|slug|userId|session\.user|email|nickname|document\.cookie|sessionStorage/.test(code(read(p))))
 check('저장·flow 는 window·document·Date.now 를 직접 부르지 않는다', !/\bwindow\.|\bdocument\.|Date\.now/.test(code(read(P.storage)) + code(read(P.flow))))
-// A2 가 다시 조립한 파일은 그 커밋을, 나머지는 이 단계 직전을 기준으로 본다
-const A2_REBUILT = new Set(['CommentSection', 'ReplyForm', 'CommentEditor', 'GuestCommentControls']
-  .map((name) => `src/components/features/${name}.tsx`))
 const sharedUnchanged = [
   'src/components/features/CommentSection.tsx', 'src/components/features/ComposeModeProvider.tsx',
   'src/components/features/ReplyForm.tsx', 'src/components/features/CommentEditor.tsx',
   'src/components/features/GuestCommentControls.tsx', 'src/components/features/CommentComposeAnchor.tsx',
   'src/components/ui/toast/toast-tokens.ts', 'src/components/ui/BottomSheet.tsx',
   'src/components/features/WriteLoginPrompt.tsx', 'src/lib/callback-url.ts', 'src/lib/auth.ts', 'src/lib/auth.config.ts',
-].filter((p) => read(p) !== gitShow(p, A2_REBUILT.has(p) ? DESIGN_A2 : BASE))
+].filter((p) => read(p) !== gitShow(p))
 check('공유 파일(댓글·Toast·시트·인증) 변경 0 — 로그인 복귀는 D2 검사, 온보딩은 ⑤ 검사가 따로 본다', sharedUnchanged.length === 0, sharedUnchanged.join(', '))
 check('Toast 레이어는 이미 70 — dialog 60 보다 위', /export const TOAST_Z = 70/.test(read('src/components/ui/toast/toast-tokens.ts')))
 const imports = (p: string) => [...read(p).matchAll(/^import .*$/gm)].map((m) => m[0])

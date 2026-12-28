@@ -3,7 +3,6 @@ import { Fragment } from 'react'
 import { BRAND_NAME } from '@/lib/brand-name'
 import { TOUCH_MIN } from '@/lib/spacing'
 import Link from 'next/link'
-import { Button } from '@/components/ui/button'
 import type { MagazineArticle, MagazineBlock } from '@/content/magazine/types'
 import { postHref } from '@/lib/post-href'
 import { DISCOVERY_ELIGIBLE_WHERE } from '@/lib/post-visibility'
@@ -109,11 +108,14 @@ function Block({ block }: { block: MagazineBlock }) {
         <div className="mt-8 border-t border-subtle pt-6">
           {block.text ? <p className={TEXT_CLASS}>{block.text}</p> : null}
           {/* 🔴 이 CTA 는 라벨이 길다. "크게" 에서 한 줄에 안 들어가므로 두 줄을 허용한다 —
-                 문구를 줄이지 않고 높이가 자라게 둔다(부품의 52px 은 하한일 뿐이다).
-                 두 줄이 왼쪽으로 몰려 보이지 않게 글자를 가운데 맞춘다. */}
-          <Button variant="primary" href={ctaHref(block.href)} className="mt-3">
-            <span className="py-2 text-center leading-snug">{block.label}</span>
-          </Button>
+                 문구를 줄이지 않고 높이가 자라게 둔다(min-h 52px 는 하한일 뿐이다).
+                 items-center 만으로는 두 줄이 왼쪽으로 몰려 보여 가운데 정렬을 함께 건다. */}
+          <Link
+            href={ctaHref(block.href)}
+            className={`mt-3 inline-flex ${TOUCH_MIN} items-center justify-center rounded-lg bg-cta px-6 py-2 text-center text-lg font-bold leading-snug text-cta-content no-underline transition duration-150 hover:brightness-95 active:scale-95`}
+          >
+            {block.label}
+          </Link>
         </div>
       )
     case 'quotes':
@@ -142,9 +144,9 @@ function MagazineBrandBanner({ src }: { src: string }) {
       <div className="min-w-0 flex-1 p-4 sm:p-5">
         <p className="break-keep text-lg font-bold leading-snug text-content-primary">자매처럼 편하게, 속마음까지 {BRAND_NAME}.</p>
         <p className="mt-2 break-keep text-content-primary">고민과 일상을 눈치 보지 않고 나눠요.</p>
-        <Button variant="primary" href="/" className="mt-3">
+        <Link href="/" className={`mt-3 inline-flex ${TOUCH_MIN} items-center justify-center rounded-lg bg-cta px-5 py-2 text-center text-lg font-bold text-cta-content`}>
           {BRAND_NAME} 둘러보기
-        </Button>
+        </Link>
       </div>
     </aside>
   )

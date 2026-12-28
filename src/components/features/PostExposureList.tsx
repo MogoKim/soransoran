@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
-import { List } from '@/components/ui/list'
 import {
   POST_EXPOSURE_BATCH_MAX,
   POST_EXPOSURE_WINDOW_MS,
@@ -64,8 +63,7 @@ export default function PostExposureList({
   className,
   children,
 }: {
-  /** list = 부품 `List` 로 그린다(행 사이 선). ol · ul 은 아직 옛 카드 모양을 className 으로 넘기는 화면이 쓴다 */
-  as: 'ol' | 'ul' | 'list'
+  as: 'ol' | 'ul'
   surface: PostExposureListSurface
   className?: string
   children: ReactNode
@@ -127,9 +125,6 @@ export default function PostExposureList({
     }
   }, [surface])
 
-  if (as === 'list') {
-    return <List ref={rootRef as RefObject<HTMLUListElement>} className={className}>{children}</List>
-  }
   return as === 'ol'
     ? <ol ref={rootRef as RefObject<HTMLOListElement>} className={className}>{children}</ol>
     : <ul ref={rootRef as RefObject<HTMLUListElement>} className={className}>{children}</ul>

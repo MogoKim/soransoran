@@ -1,11 +1,11 @@
 'use client'
 
+import Link from 'next/link'
+import { TOUCH_MIN } from '@/lib/spacing'
 import { usePathname } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
 import { toggleCommentLike } from '@/lib/actions/comment-likes'
 import { loginHref } from '@/lib/callback-url'
-import { Button } from '@/components/ui/button'
-import { TextLink } from '@/components/ui/text-link'
 
 const FAILED = '공감 처리에 실패했어요. 잠시 뒤 다시 시도해 주세요.'
 
@@ -87,12 +87,14 @@ export default function CommentLikeButton({
 
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Button
-        variant="text"
+      <button
+        type="button"
         onClick={onClick}
         aria-label={liked ? '공감 취소' : '공감'}
         aria-pressed={liked}
-        className="min-w-[calc(2.5rem_+_2.6em)]"
+        className={`inline-flex ${TOUCH_MIN} items-center gap-1.5 rounded-lg px-2 text-sm transition duration-150 active:scale-[0.98] ${
+          liked ? 'font-bold text-brand-strong' : 'text-content-muted hover:text-brand-strong'
+        }`}
       >
         <svg
           aria-hidden
@@ -106,23 +108,30 @@ export default function CommentLikeButton({
         >
           <path d="M12 20s-7.2-4.6-7.2-9.4A4 4 0 0 1 12 7.6a4 4 0 0 1 7.2 3C19.2 15.4 12 20 12 20Z" />
         </svg>
-        {/* 🔴 0 은 감춘다(창업자 11-24) — 보이는 값(실제 + addedLikes)으로 판정한다.
-              폭은 최소 폭이 잡는다(PostActionBar 와 같은 방법 · 아이콘만 h-4) — 처음 눌러 "공감 1" 이 돼도 버튼이 커지지 않는다. */}
+        {/* 🔴 0 은 감춘다(창업자 11-24) — 보이는 값(실제 + addedLikes)으로 판정한다. 자리는 남긴다 — 숫자 칸이 사라졌다 생겼다 하면
+              처음 누를 때 줄 폭이 흔들린다. 0 일 때는 보이지 않는 한 칸(invisible · 읽기 도구에도 없음)으로 폭만 잡는다. */}
         <span>공감</span>
-        {count + addedLikes > 0 ? <span className="tabular-nums">{count + addedLikes}</span> : null}
-      </Button>
+        <span className={`tabular-nums ${count + addedLikes > 0 ? '' : 'invisible'}`}>{count + addedLikes}</span>
+      </button>
 
       {/* 🔴 색은 `PostActionBar` 의 notice 와 맞춘다 — 둘은 같은 자리의 쌍둥이다
              (같은 state 모양 · 같은 마크업 · 같은 "동작 결과 안내문" 역할).
              muted 는 메타용이라 읽어야 하는 문장을 내려 두는 셈이었다. 6.14 → 9.08 로 오른다.
-             정본 §12-14 ② 가 남긴 "올려 맞추는 방향" 이다 — PostActionBar 를 내리지 않는다. */}
+             정본 §12-14 ② 가 남긴 "올려 맞추는 방향" 이다 — PostActionBar 를 내리지 않는다.
+          🔴 링크에 밑줄을 붙인다. 색만으로 링크를 구분하지 않는다.
+             본문이 9.08 로 오르면 링크(5.50)와 격차가 벌어져 더 그렇다. */}
       {notice ? (
-        <p role="status" className="m-0 pl-2 text-sm text-content-secondary">
+        <p role="status" className="m-0 text-sm text-content-secondary">
           {notice.text}
           {notice.login ? (
             <>
               {' '}
-              <TextLink href={loginHref(pathname)}>카카오로 시작하기</TextLink>
+              <Link
+                href={loginHref(pathname)}
+                className="text-link underline underline-offset-2"
+              >
+                카카오로 시작하기
+              </Link>
             </>
           ) : null}
         </p>

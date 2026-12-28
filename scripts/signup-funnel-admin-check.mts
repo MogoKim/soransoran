@@ -198,7 +198,6 @@ check('고객 구성: 낡은 정본 절 번호(v2.1 §7) 0', !composition.includ
 // 🔴 Admin Golden Master(2026-10-22)가 AdminUi · AdminOpsNav 의 겉모습과 주석을 바꿨다. 두 파일 전체를
 //    바이트로 고정하던 단언을, 그 고정이 지키려던 실제 계약 단언으로 바꾼다 — 메뉴 항목 · 탭 · 조회 · 고객 화면.
 const GM_BASE = '7ad654fc2b4b5fcf4cfc367c4567ca62e0eb22c1' // Golden Master 직전 main
-const DESIGN_A2 = 'b9c214ccb23454bcc4a6db9cdf9e46e9049537ea' // 고객 바탕을 흰색으로(값 변경 0)
 const showAt = (rev: string, p: string) => execFileSync('git', ['show', `${rev}:${p}`], { encoding: 'utf8' })
 const navNow = read(P.nav)
 const navBase = showAt(GM_BASE, P.nav)
@@ -242,7 +241,7 @@ const outsideAdmin = (css: string) => {
   return a > 0 && b > a ? css.slice(0, css.lastIndexOf('/*', a)) + css.slice(css.lastIndexOf('/*', b)) : ''
 }
 check('globals.css 운영 콘솔 구역 밖(고객 토큰 · 선택자) 그대로', outsideAdmin(read('src/app/globals.css')) !== ''
-  && outsideAdmin(read('src/app/globals.css')) === outsideAdmin(showAt(DESIGN_A2, 'src/app/globals.css')))
+  && outsideAdmin(read('src/app/globals.css')) === outsideAdmin(showAt(GM_BASE, 'src/app/globals.css')))
 
 // ─────────── 5. 경계 ───────────
 console.log('\n■ 5. 경계 — 공개 화면·인증·온보딩 변경 0 · import 고정')
@@ -250,8 +249,7 @@ console.log('\n■ 5. 경계 — 공개 화면·인증·온보딩 변경 0 · im
 const APPROVED_FOLLOW_UPS: Record<string, string> = {
   'src/components/features/signup-funnel/SignupFunnelTracker.tsx': 'c9b0c8e0ed01b4d23275ea3b1016732320fd90fa', // dialog 비동기 로드
   'src/app/community/[boardSlug]/[postId]/page.tsx': '0d3eaf4aac2bcb1c5950b491ec029cf1071d55ae', // 게시판 변경 · 옛 주소 307
-  'src/app/magazine/[slug]/page.tsx': '6b85977615d172dbe912243c5c354793974d34f7', // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
-  'src/components/features/CommentSection.tsx': '8b56a46859a2a797c823cb104035d02279475371', // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
+  'src/app/magazine/[slug]/page.tsx': 'ebee96dabe76f0707ff21e4829ccf94a81a2f831', // mgraph 기사 경로 재구성(#732)
   'prisma/schema.prisma': 'ec147fa851c427a3ae17486895523acd44aa093c', // 상세 실노출 기록
 }
 const isAncestor = (rev: string) => { try { execFileSync('git', ['merge-base', '--is-ancestor', rev, 'HEAD']); return true } catch { return false } }
