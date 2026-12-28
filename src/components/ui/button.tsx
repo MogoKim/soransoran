@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import type { ComponentPropsWithoutRef } from 'react'
+import { forwardRef, type ComponentPropsWithoutRef } from 'react'
 import { TOUCH_MIN } from '@/lib/spacing'
 import { cn } from '@/lib/utils'
 
@@ -48,8 +48,9 @@ type ButtonProps =
  * 누르는 것 — `href` 가 있으면 링크, 없으면 `<button type="button">`. 어느 쪽이든 같은 모양이다.
  *
  * 폼 제출은 여기가 아니라 `ActionButton` 이다(제출 중 표시를 그쪽이 진다).
+ * `ref` 는 `<button>` 쪽에만 간다 — 닫은 뒤 포커스를 이 버튼으로 돌려놓는 화면이 쓴다.
  */
-export function Button(props: ButtonProps) {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(props, ref) {
   if (props.href !== undefined) {
     const { variant, block, className, ...link } = props
     return <Link {...link} className={cn(className, BASE_CLASS, LINK_STATE, VARIANT_CLASS[variant], block && 'flex w-full')} />
@@ -57,9 +58,10 @@ export function Button(props: ButtonProps) {
   const { variant, block, className, type = 'button', ...button } = props
   return (
     <button
+      ref={ref}
       {...button}
       type={type}
       className={cn(className, BASE_CLASS, BUTTON_STATE, VARIANT_CLASS[variant], block && 'flex w-full')}
     />
   )
-}
+})
