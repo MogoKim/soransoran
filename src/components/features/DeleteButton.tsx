@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { TOUCH_MIN } from '@/lib/spacing'
 import { useRouter } from 'next/navigation'
 import { useFormState } from 'react-dom'
 import ActionButton from '@/components/ui/ActionButton'
+import { Button } from '@/components/ui/button'
+import { QuietBox } from '@/components/ui/quiet-box'
 import { deletePost, deleteComment, type DeleteActionState } from '@/lib/actions/delete'
 
 /**
@@ -38,42 +39,36 @@ export default function DeleteButton({ boardSlug, postId, commentId }: DeleteBut
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={`inline-flex ${TOUCH_MIN} items-center px-3 text-sm text-content-muted underline`}
-      >
+      <Button variant="quiet" onClick={() => setOpen(true)}>
         삭제
-      </button>
+      </Button>
     )
   }
 
   return (
-    <form action={formAction} className="mt-2 flex flex-col gap-2 rounded-lg bg-surface-soft p-3">
+    <form action={formAction} className="w-full min-w-0">
       <input type="hidden" name="boardSlug" value={boardSlug} />
       <input type="hidden" name="postId" value={postId} />
       {commentId ? <input type="hidden" name="commentId" value={commentId} /> : null}
 
-      <p className="text-sm text-content-primary">
-        {isComment ? '이 댓글을 지울까요?' : '이 글을 지울까요?'} 지운 뒤에는 되돌릴 수 없습니다.
-      </p>
-
-      {state.error ? (
-        <p role="alert" className="text-sm text-state-danger">
-          {state.error}
+      <QuietBox variant="confirm">
+        <p className="text-sm text-content-primary">
+          {isComment ? '이 댓글을 지울까요?' : '이 글을 지울까요?'} 지운 뒤에는 되돌릴 수 없습니다.
         </p>
-      ) : null}
 
-      <div className="flex gap-2">
-        <ActionButton tone="danger" label="삭제" pendingLabel="삭제 중…" />
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className={`${TOUCH_MIN} px-4 text-content-muted`}
-        >
-          그대로 두기
-        </button>
-      </div>
+        {state.error ? (
+          <p role="alert" className="mt-2 text-sm text-state-danger">
+            {state.error}
+          </p>
+        ) : null}
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          <ActionButton tone="danger" label="삭제" pendingLabel="삭제 중…" />
+          <Button variant="quiet" onClick={() => setOpen(false)}>
+            그대로 두기
+          </Button>
+        </div>
+      </QuietBox>
     </form>
   )
 }
