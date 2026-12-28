@@ -251,7 +251,7 @@ const APPROVED_FOLLOW_UPS: Record<string, string> = {
   'src/components/features/signup-funnel/SignupFunnelTracker.tsx': 'c9b0c8e0ed01b4d23275ea3b1016732320fd90fa', // dialog 비동기 로드
   'src/app/community/[boardSlug]/[postId]/page.tsx': '0d3eaf4aac2bcb1c5950b491ec029cf1071d55ae', // 게시판 변경 · 옛 주소 307
   'src/app/magazine/[slug]/page.tsx': '6b85977615d172dbe912243c5c354793974d34f7', // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
-  'src/components/features/CommentSection.tsx': '6b85977615d172dbe912243c5c354793974d34f7', // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
+  'src/components/features/CommentSection.tsx': '8b56a46859a2a797c823cb104035d02279475371', // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
   'prisma/schema.prisma': 'ec147fa851c427a3ae17486895523acd44aa093c', // 상세 실노출 기록
 }
 const isAncestor = (rev: string) => { try { execFileSync('git', ['merge-base', '--is-ancestor', rev, 'HEAD']); return true } catch { return false } }
