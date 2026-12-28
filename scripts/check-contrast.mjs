@@ -155,9 +155,9 @@ const BRAND_INK_USAGE = [
   /**
    * 🕘 워드마크는 2026-09-07 두 색 전환으로 이 목록에서 빠졌고,
    *    2026-09-21 에는 아예 글자가 아니게 됐다(가로형 이미지 로고).
-   *    목록을 줄인 것이지 기준을 푼 것이 아니다 — 남은 두 자리는 그대로 큰 글씨다.
+   *    목록을 줄인 것이지 기준을 푼 것이 아니다 — 남은 자리는 그대로 큰 글씨다.
+   *    2026-12-28 댓글 수가 회색 메타 글자가 되면서 CommentSection 도 빠졌다.
    */
-  { file: 'src/components/features/CommentSection.tsx', count: 1, kind: 'LARGE_TEXT', note: 'text-lg(--text-title 20~28px) bold 안의 댓글 수' },
   { file: 'src/components/features/PostListItem.tsx', count: 1, kind: 'LARGE_TEXT', note: '고정 22px bold 순번. 읽는 글자가 아니라 자리표 장식이다' },
 ]
 
