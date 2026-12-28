@@ -19,7 +19,7 @@
 
 | 파일 | 컴포넌트 | 갈래 | 언제 |
 |---|---|---|---|
-| `button.tsx` | `Button` | `primary` · `quiet` · `selected` · `danger` + `block` | 누르는 것. `href` 를 주면 링크가 된다. 폼 제출은 `ActionButton` |
+| `button.tsx` | `Button` | `primary` · `quiet` · `selected` · `danger` · `text` + `block` | 누르는 것. `href` 를 주면 링크가 된다(`text` 제외). `text` 는 줄마다 반복되는 조용한 행동 — 면 없이 글자색만 반응하고 켜짐도 글자색이다. 폼 제출은 `ActionButton` |
 | `text-link.tsx` | `TextLink` | `inline` · `standalone` | 문장 속 링크. 혼자 서면 `standalone`(52px) |
 | `nav-row.tsx` | `NavRow` | `plain` · `twoLine` · `back` | 다른 곳으로 가는 한 줄 · 돌아가기 |
 | `section-header.tsx` | `SectionHeader` | `count` · `sub` · `more` | 구역 제목 `<h2>`. `more` 는 목록이 한 화면보다 길 때만 |
@@ -41,7 +41,7 @@
 | A | 화면 뼈대 | `PageShell` → `<main>` `max-w-3xl` · 좌우 20px · 구역 사이 48px · 제목과 내용 사이 14px |
 | B | 목록 + 꼬리 | `SectionHeader` → `List` → `NavRow` 하나 → (있으면) `QuietBox media` 하나. 긴 목록은 꼬리 대신 `more` |
 | C | 글 상세 | `NavRow back` → `<h1>` → `MetaLine lead` → 본문 → `Chip` 줄 → `Button` 줄 → 댓글(D) → 이어읽기(B) → 끝맺음(E) |
-| D | 댓글 | `SectionHeader count` → `QuietBox flag` → 댓글(`MetaLine lead` + 본문) → `FieldPrompt` → `FieldTextarea` + `ActionButton`. 삭제 · 신고 확인은 `QuietBox confirm` |
+| D | 댓글 | `SectionHeader count` → `QuietBox flag` → 댓글(`MetaLine lead` + 본문 + `Button text` 한 줄: 왼쪽 공감 · 답글, 오른쪽 끝 수정 · 삭제 · 신고) → `FieldPrompt` → `FieldTextarea` + `ActionButton`. 삭제 · 신고 확인은 `QuietBox confirm` |
 | E | 끝맺음 · 빈 상태 | 끝맺음은 캡션 한 줄 + `Button primary block`. 빈 상태는 `QuietBox empty` 안에 제목 · 한 줄 · `Button`. 내 화면은 `QuietBox notice` + `TextLink`. 대표 버튼은 되도록 한 화면에 하나 |
 | F | 목록 화면 | `ListHeader` → 정렬(`Button selected/quiet`) · 태그 필터(`Chip selectable`) → `List` → 쪽 번호 |
 | G | 폼 | `Field`(라벨 · 입력 · 오류) → `Choice*` → 맨 아래 `ActionButton` |
@@ -67,10 +67,12 @@
   - 줄어도 실패한다 → `node scripts/check-design-system.mjs --write-baseline` 으로 낮춰 같이 커밋한다. 이 명령은 낮추기만 한다 — 늘어난 파일이 있으면 거절한다.
   - 세는 것: 맨 `<button>` · `<input>` · `<textarea>` · `<select>` · `<h2>` / 면 · 선 · 반경 · 그림자 · 링크색 클래스 / 52px 만 건 손 조립 링크 / 부품 `className` 으로 모양을 덮는 호출.
   - `--verbose` 는 줄 번호와, 파서가 못 푼 className 을 보여 준다.
-- `npm run check:contrast` — `Button` 의 `primary`(흰 글씨는 `text-lg` + `font-bold` 와 한 몸) · `danger` 계약을 본다.
+- `npm run check:contrast` — `Button` 의 `primary`(흰 글씨는 `text-lg` + `font-bold` 와 한 몸) · `danger` · `text`(면 없음) 계약을 본다.
 
 ## 부품에 갈래를 더하기 전에
 
 1. 지금 갈래와 조립법으로 정말 안 되는가 — 대개 바깥 여백이나 순서의 문제다.
 2. 두 화면 이상이 쓰는가 — 한 곳뿐이면 갈래가 아니라 예외다.
 3. 원칙 6줄을 지키는가 — 어긋나면 갈래가 아니라 원칙부터 다시 정한다.
+
+더한 근거: `Button text`(2026-12-28) — 링크가 아닌 조용한 행동이다. `TextLink` 는 `href` 전용이라 덮지 못하고, 댓글마다 `quiet` 를 쌓으면 본문보다 버튼이 먼저 읽힌다. 쓰는 곳은 댓글 행동 줄이다.
