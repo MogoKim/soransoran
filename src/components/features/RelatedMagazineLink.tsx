@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * 연관 글 한 줄 — 마크업은 예전 그대로고, 본 사실과 누른 사실만 덧붙여 센다.
+ * 연관 글 한 줄 — 모양은 부품 `ListRow` 가 정하고, 여기는 본 사실과 누른 사실만 센다.
  *
  * 🔴 이 파일이 따로 있는 이유는 계측 하나 때문이다.
  *    목록(RelatedMagazineList)은 서버 컴포넌트로 남는다. 계측을 위해 목록 전체를
@@ -17,7 +17,8 @@
  *    · sessionStorage 가 막혀도 깊이만 1로 세질 뿐 이동은 정상이다
  *    · preventDefault 를 쓰지 않으므로 Link 의 이동은 계측과 무관하게 일어난다
  */
-import Link from 'next/link'
+import { ListRow } from '@/components/ui/list'
+import { MetaLine } from '@/components/ui/meta-line'
 import { useEffect, useRef } from 'react'
 import type { MagazineRecommendationSlot } from '@/content/magazine/graph/types'
 import { MAGAZINE_CLUSTER_LABELS, type MagazineCluster } from '@/content/magazine/types'
@@ -31,7 +32,6 @@ import type {
   MagazineRelationType,
   RelatedMagazineSource,
 } from '@/lib/magazine-graph'
-import { TITLE_CARD } from '@/lib/typography'
 
 export type RelatedLinkProps = {
   slug: string
@@ -125,10 +125,10 @@ export default function RelatedMagazineLink({
   }, [])
 
   return (
-    <Link
+    <ListRow
       ref={ref}
       href={`/magazine/${slug}`}
-      className="group flex min-h-[72px] items-center gap-3 py-3 no-underline"
+      title={title}
       onClick={() =>
         trackEvent('magazine_related_click', {
           ...params,
@@ -136,42 +136,16 @@ export default function RelatedMagazineLink({
           depth: recordRelatedClick(fromSlug, slug),
         })
       }
-    >
-      <span className="flex min-w-0 flex-col gap-1">
-        <span
-          className={`line-clamp-2 break-keep ${TITLE_CARD} text-content-primary transition-colors duration-150 group-hover:text-brand-strong group-active:text-brand-strong`}
-        >
-          {title}
-        </span>
-        {/* 🔴 그래프가 고른 줄만 이유를 보여 준다. 폴백에는 붙이지 않는다 */}
-        {reason ? (
-          <span className="line-clamp-2 break-keep text-meta text-content-muted">{reason}</span>
-        ) : null}
-        <span className="flex flex-wrap items-center gap-x-1.5 text-meta text-content-muted">
-          {/* 🔴 슬롯 문구가 있으면 분류 앞에 둔다. 폴백은 예전과 똑같이 분류만 보인다 */}
-          {slotLabel ? (
-            <>
-              <span
-                className={
-                  slot === 'BRIDGE_DISCOVERY'
-                    ? // 🔴 발견은 직접 연관과 **약하게** 구분한다. 색을 달리하지 않고 무게만 낮춘다
-                      'font-normal text-content-muted'
-                    : 'font-bold text-brand-strong'
-                }
-              >
-                {slotLabel}
-              </span>
-              <span aria-hidden>·</span>
-            </>
-          ) : null}
-          <span className="font-bold text-brand-strong">{MAGAZINE_CLUSTER_LABELS[cluster]}</span>
-          <span aria-hidden>·</span>
-          {formatMagazinePublishedDate(publishedAt)}
-        </span>
-      </span>
-      <span aria-hidden className="ml-auto shrink-0 text-content-muted">
-        →
-      </span>
-    </Link>
+      /* 🔴 그래프가 고른 줄만 이유를 보여 준다. 폴백에는 붙이지 않는다 */
+      note={reason}
+      meta={
+        /* 🔴 슬롯 문구가 있으면 분류 앞에 둔다. 폴백은 분류만 보인다.
+              발견(BRIDGE_DISCOVERY)은 직접 연관과 **약하게** 구분한다 — 색이 아니라 굵기만 낮춘다 */
+        <MetaLine
+          lead={slotLabel !== null && slot !== 'BRIDGE_DISCOVERY'}
+          items={[slotLabel, MAGAZINE_CLUSTER_LABELS[cluster], formatMagazinePublishedDate(publishedAt)]}
+        />
+      }
+    />
   )
 }
