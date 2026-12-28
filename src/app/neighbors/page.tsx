@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import PageShell from '@/components/layouts/PageShell'
 import Pagination from '@/components/features/Pagination'
 import { GreetingList } from '@/components/features/greeting/newcomer-greetings'
+import { QuietBox } from '@/components/ui/quiet-box'
 import { HOME_NEWCOMERS } from '@/lib/board-registry'
 import { getBlockedUserIds } from '@/lib/queries/posts'
 import { GREETING_PAGE_SIZE, getGreetingsPage } from '@/lib/queries/greeting'
@@ -38,10 +39,12 @@ export default async function NeighborsPage({ searchParams }: { searchParams: Ne
 
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-4 pb-16" data-nosnippet>
+      <main className="mx-auto max-w-3xl px-5 pb-16" data-nosnippet>
         <h1 className="py-6 text-xl font-bold text-content-primary">새로 온 이웃</h1>
         {greetings.length === 0 ? (
-          <p className="py-10 text-center text-content-muted">아직 인사를 남긴 분이 없어요.</p>
+          <QuietBox variant="empty">
+            <p className="break-keep text-content-secondary">아직 인사를 남긴 분이 없어요.</p>
+          </QuietBox>
         ) : (
           <GreetingList greetings={greetings} />
         )}

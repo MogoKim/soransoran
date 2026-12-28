@@ -1,4 +1,5 @@
 import KakaoSignInButton from '@/components/features/KakaoSignInButton'
+import { QuietBox } from '@/components/ui/quiet-box'
 
 /**
  * 홈 참여 유도 카드 — 비로그인에게만 보인다.
@@ -12,17 +13,14 @@ import KakaoSignInButton from '@/components/features/KakaoSignInButton'
  *    한 번 말한다. 그래서 목적지도 다르다 — 카드는 가입(로그인 후 홈)이고
  *    글쓰기는 FAB 과 상세 CTA 가 맡는다.
  *
- * 상세 CTA(WriteCta) 는 중성 배경이고 이 카드는 bg-surface-soft 다.
- * 둘이 같은 화면에 있지는 않지만, 성격이 다른 블록을 같은 옷으로 두지 않는다.
- *
  * 시작 CTA는 중간 화면 없이 카카오 인증을 연다. 가입 판정은 인증 뒤 서버가 처리한다.
  */
 export default function HomeJoinCta({ isLoggedIn }: { isLoggedIn: boolean }) {
   if (isLoggedIn) return null
 
   return (
-    <section className="border-t-4 border-surface-page px-4 py-5">
-      <div className="rounded-lg bg-surface-soft px-5 py-6 text-center">
+    <section className="mt-12 px-5">
+      <QuietBox variant="empty">
         <p className="m-0 font-bold text-content-primary">
           같은 시기를 지나는 사람들이 있어요
         </p>
@@ -33,7 +31,7 @@ export default function HomeJoinCta({ isLoggedIn }: { isLoggedIn: boolean }) {
         <div className="mt-4 flex flex-col items-center">
           <KakaoSignInButton callbackUrl="/" />
         </div>
-      </div>
+      </QuietBox>
     </section>
   )
 }

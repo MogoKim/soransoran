@@ -8,6 +8,7 @@ import type { TagChip } from '@/lib/queries/tags'
 import { boardListKeep, buildBoardListHref, lastPageOf, sortTabKeys, type BoardSort } from '@/lib/list-query'
 import { OPEN_BOARD_SORTS } from '@/lib/board-registry'
 import { cn } from '@/lib/utils'
+import { Chip } from '@/components/ui/chip'
 import PostCard from '@/components/features/PostCard'
 import PostExposureList from '@/components/features/PostExposureList'
 import Pagination from '@/components/features/Pagination'
@@ -85,35 +86,26 @@ export default function BoardListScreen({
     <PageShell showWriteFab>
       {/* 제목을 감춘 자리라 메뉴와 목록이 맞붙는다. 위 여백은 이 pt 가 혼자 만든다.
           아래 여백은 pb-16 이면 충분하다 — FAB 자리는 PageShell 이 따로 확보한다. */}
-      <main className="mx-auto max-w-3xl px-4 pb-16 pt-3">
+      <main className="mx-auto max-w-3xl px-5 pb-16 pt-3">
         {header}
 
         {/* 태그 칩 한 줄 — 넘치면 옆으로 민다(줄을 바꾸면 칩이 목록을 밀어낸다).
-            누르면 `?tag=` 로 거르고, 켜진 칩을 다시 누르면 푼다. 정렬은 그대로 · 쪽은 1쪽으로.
-            🔴 칩은 52px 높이의 링크 안에 작은 알약을 그린다 — 눈에 보이는 크기와 누르는 크기를 가른다. */}
+            누르면 `?tag=` 로 거르고, 켜진 칩을 다시 누르면 푼다. 정렬은 그대로 · 쪽은 1쪽으로. */}
         {chips.length > 0 ? (
-          <nav aria-label="태그" className="-mx-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <ul className="flex w-max list-none gap-1.5 p-0 px-4">
+          <nav aria-label="태그" className="-mx-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <ul className="flex w-max list-none gap-1.5 p-0 px-5">
               {chips.map((chip) => {
                 const active = chip.slug === activeTag?.slug
                 return (
                   <li key={chip.slug}>
-                    <Link
+                    <Chip
+                      variant="selectable"
+                      selected={active}
                       href={buildBoardListHref(basePath, { sort, tag: active ? undefined : chip.slug })}
                       aria-current={active ? 'true' : undefined}
-                      className={`inline-flex ${TOUCH_MIN} items-center no-underline`}
                     >
-                      <span
-                        className={cn(
-                          'whitespace-nowrap rounded-full border px-3 py-1 text-sm',
-                          active
-                            ? 'border-brand bg-surface-soft font-bold text-content-primary'
-                            : 'border-interactive text-content-secondary',
-                        )}
-                      >
-                        #{chip.label}
-                      </span>
-                    </Link>
+                      <span className="whitespace-nowrap">#{chip.label}</span>
+                    </Chip>
                   </li>
                 )
               })}
@@ -124,10 +116,9 @@ export default function BoardListScreen({
         {/* 🔴 글이 없으면 탭도 없다. 정렬할 것이 없는데 고르게 하면 눌러도 아무 일이 없다.
                고를 정렬이 하나뿐이어도(SORT_TABS 가 빈 목록) 같은 이유로 없다.
                제목이 sr-only 라, 글이 있을 때는 이 줄이 화면의 첫 줄이 된다.
-               -mr-3 은 마지막 탭의 좌우 여백을 되돌린다 — 그래야 마지막 탭의 오른쪽 끝이
-               아래 글 카드의 글자 끝과 같은 선에 선다. */}
+               -mr-2 는 끝 글자를 본문 오른쪽 선에 맞춘다. */}
         {posts.length > 0 && SORT_TABS.length > 0 ? (
-          <nav aria-label="정렬" className="-mr-3 flex items-center justify-end">
+          <nav aria-label="정렬" className="-mr-2 flex items-center justify-end gap-x-1">
             {SORT_TABS.map((tab) => {
               const active = tab.key === sort
               return (
@@ -143,14 +134,11 @@ export default function BoardListScreen({
                      보조기술도 묶음 단위로 읽는다. 상단 메뉴(IconMenu)가 현재 게시판에
                      'page' 를 쓰는 것도 같은 이유로 고치지 않는다. */
                   aria-current={active ? 'true' : undefined}
-                  /* 밑줄은 border-b-2 로 항상 자리를 차지한다. 비활성일 때 투명하게 두면
-                     고를 때마다 글자가 위아래로 흔들리지 않는다.
-                     brand 는 글자로는 대비가 모자라 밑줄로만 쓴다 (globals.css §브랜드). */
-                  className={`inline-flex ${TOUCH_MIN} shrink-0 items-center whitespace-nowrap border-b-2 px-3 text-sm no-underline transition-colors duration-150 ${
-                    active
-                      ? 'border-brand font-bold text-content-primary'
-                      : 'border-transparent text-content-muted hover:text-content-primary'
-                  }`}
+                  /* 면이 아니라 글자로 고른다 — 댓글 정렬(Button text)과 같은 모양이고, 이쪽은 이동이라 링크다 */
+                  className={cn(
+                    `inline-flex ${TOUCH_MIN} shrink-0 items-center whitespace-nowrap px-2 text-sm no-underline transition-colors duration-150 hover:text-brand-strong`,
+                    active ? 'font-bold text-brand-strong' : 'font-semibold text-content-secondary',
+                  )}
                 >
                   {tab.label}
                 </Link>
@@ -167,15 +155,9 @@ export default function BoardListScreen({
             ctaHref={writeHref}
           />
         ) : (
-          /* 🔴 목록에 면을 주지 않는다.
-                흰 면 + 위아래 선 + 화면 끝까지 닿는 폭이 겹치면 목록이 "표" 로 읽힌다.
-                글은 바탕 위에 그대로 얹고, 사이를 가르는 선만 남긴다.
-                행 hover 는 PostCard 가 제목색으로 처리한다 — 면을 만들지 않는다. */
-          <PostExposureList as="ul" surface="BOARD" className="flex flex-col [&>li+li]:border-t [&>li+li]:border-subtle">
+          <PostExposureList surface="BOARD">
             {posts.map((post) => (
-              <li key={post.id}>
-                <PostCard post={post} showBoard={showBoard} />
-              </li>
+              <PostCard key={post.id} post={post} showBoard={showBoard} />
             ))}
           </PostExposureList>
         )}

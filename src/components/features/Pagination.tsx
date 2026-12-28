@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useState, type FormEvent } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui/button'
+import { Chevron } from '@/components/ui/chevron'
+import { FieldInput } from '@/components/ui/field'
 import { TOUCH_MIN } from '@/lib/spacing'
 import { buildListHref, type ListKeepParams } from '@/lib/list-query'
 
@@ -44,17 +46,20 @@ function nearbyPages(current: number, total: number): number[] {
 /** 묶음 이동 폭. 번호 3개를 건너뛰어 창이 겹치지 않고 다음 묶음으로 넘어간다. */
 const BUNCH = 3
 
+const ROW = 'flex flex-wrap items-center justify-center gap-[6px]'
+
 /**
  * 게시판 목록 페이지 이동.
  *
- *   1줄  (이전) (맨앞) [현재 쪽 입력] (이동) (다음)
+ *   1줄  (이전) (맨앞) (다음)
  *   2줄  ‹묶음  현재±1 번호 3개  묶음›
+ *   3줄  [현재 쪽 입력] 이동
  *
  * 🔴 불가능한 동작은 **숨긴다**. 흐린 버튼을 남기면 누를 수 있는 것처럼 보이고,
  *    눌러도 아무 일이 없으면 고장으로 읽힌다.
  *
  * 🔴 "맨뒤" 는 없다. 끝으로 가려면 쪽 번호를 직접 넣는다 —
- *    버튼이 하나 늘면 한 줄이 넘치고, 마지막 페이지를 찾는 일 자체가 드물다.
+ *    마지막 페이지를 찾는 일 자체가 드물다.
  *
  * 🔴 현재 페이지는 **링크가 아니다**(`<span>`). 지금 있는 자리로 가는 링크는
  *    스크린리더에서 "링크, 4 페이지" 로 읽혀 이동할 수 있는 것처럼 들린다.
@@ -71,7 +76,7 @@ const BUNCH = 3
  *    `FAB.tsx` 는 모든 화면 공유다. **이번 범위 밖의 별도 UX 과제로 남긴다.**
  *
  * 🔴 간격은 고정 px 다. rem 이면 글자를 키울 때 간격까지 함께 커져 줄이 넘친다.
- *    그래도 넘칠 수 있으므로 두 줄 모두 `flex-wrap` 을 연다 —
+ *    그래도 넘칠 수 있으므로 줄마다 `flex-wrap` 을 연다 —
  *    우나어는 `shrink-0` 고정이라 가장 큰 글자·360px 에서 실제로 4px 넘쳤다
  *    (2026-09-21 실측). 소란소란의 "크게"(24px)가 우나어의 가장 큰 단계와 같은 값이라
  *    한 단계만 올려도 같은 일이 난다.
@@ -102,109 +107,73 @@ export default function Pagination({ currentPage, totalPages, basePath, keep }: 
     router.push(hrefFor(Math.min(Math.max(parsed, 1), totalPages)))
   }
 
-  /* 누르는 것의 모양 — 흰 카드 위 옅은 블록(--surface-page)에 장식 테두리.
-     우나어의 연회색 소프트칩을 소란소란의 웜 뉴트럴로 옮긴 것이다.
-     연한 주황(--surface-soft)은 쓰지 않는다 — 버튼이 5~9개라 화면이 주황으로 덮인다.
-     hover 는 면이 아니라 테두리가 진다(--border-interactive, 3.72:1). */
-  const control = `inline-flex ${TOUCH_MIN} items-center justify-center rounded-lg border border-subtle bg-surface-page text-base font-medium text-content-primary no-underline transition duration-150 hover:border-interactive active:scale-[0.98]`
-  /* 글자 버튼은 좌우 여백으로, 번호는 정사각으로. 번호는 세 자리가 되어도 눌리도록
-     고정 폭이 아니라 최소 폭이다 — 하루 100건이면 100쪽은 곧 온다. */
-  const labelBox = 'px-[11px]'
-  const squareBox = 'w-[52px]'
-  const numberBox = 'min-w-[52px] px-2'
-
   return (
-    <nav
-      aria-label="페이지 이동"
-      /* 목록은 바탕 위에 면 없이 얹혀 있다. 조작부만 흰 카드로 세워 "여기부터 조작" 을 알린다.
-         면이 아니라 테두리가 세운다 — 흰 카드는 이 바탕 위에서 1.04:1 이다(globals.css §표면).
-         카드 안이라야 버튼의 옅은 블록(1.12:1)도 실제로 보인다. */
-      className="mt-8 rounded-2xl border border-subtle bg-surface-card px-2 py-4"
-    >
-      <form onSubmit={handleJump} className="flex flex-wrap items-center justify-center gap-x-[3px] gap-y-2">
+    <nav aria-label="페이지 이동" className="mt-12">
+      <div className={ROW}>
         {!isFirst && (
-          <Link href={hrefFor(currentPage - 1)} rel="prev" className={`${control} ${labelBox}`}>
+          <Button variant="quiet" href={hrefFor(currentPage - 1)} rel="prev">
             이전
-          </Link>
+          </Button>
         )}
 
         {!isFirst && (
-          <Link href={hrefFor(1)} aria-label="맨 앞 페이지로" className={`${control} ${labelBox}`}>
+          <Button variant="quiet" href={hrefFor(1)} aria-label="맨 앞 페이지로">
             맨앞
-          </Link>
+          </Button>
         )}
-
-        {/* 🔴 TOUCH_MIN 을 쓰지 않는다. 입력칸은 "쓰는 곳" 이라 터치 상수의 대상이 아니다
-            (src/lib/spacing.ts). 높이가 같은 것은 한 줄로 서기 위해서다. */}
-        <input
-          inputMode="numeric"
-          pattern="[0-9]*"
-          value={jump}
-          onChange={(event) => setJump(event.target.value.replace(/[^0-9]/g, ''))}
-          aria-label={`이동할 페이지 번호 (1부터 ${totalPages}). 현재 ${currentPage} 페이지`}
-          className="h-[52px] w-[52px] rounded-lg border border-subtle bg-surface-card text-center text-base font-medium text-content-primary transition duration-150 focus:border-interactive"
-        />
-
-        <button type="submit" className={`${control} ${labelBox}`}>
-          이동
-        </button>
 
         {!isLast && (
-          <Link href={hrefFor(currentPage + 1)} rel="next" className={`${control} ${labelBox}`}>
+          <Button variant="quiet" href={hrefFor(currentPage + 1)} rel="next">
             다음
-          </Link>
+          </Button>
         )}
-      </form>
+      </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-[10px] gap-y-2">
+      <div className={`mt-3.5 ${ROW}`}>
         {hasPrevBunch && (
-          <Link
-            href={hrefFor(Math.max(1, currentPage - BUNCH))}
-            aria-label="이전 페이지 묶음"
-            className={`${control} ${squareBox}`}
-          >
-            <span aria-hidden className="text-xl leading-none">
-              ‹
-            </span>
-          </Link>
+          <Button variant="quiet" href={hrefFor(Math.max(1, currentPage - BUNCH))} aria-label="이전 페이지 묶음">
+            <Chevron direction="left" />
+          </Button>
         )}
 
         {pages.map((page) =>
           page === currentPage ? (
-            /* 🔴 지금 쪽만 브랜드 면이다. 흰 글씨는 이 면 위에서 3.53:1 이라
-                  큰 글씨 기준(3:1)으로만 선다 — text-lg + font-bold 가 그 계약이다
-                  (globals.css §고객 primary CTA 내용색). 크기를 내리면 대비가 깨진다. */
+            /* 지금 쪽은 면이 아니라 글자로 — 누를 수 있는 번호만 면을 가진다 */
             <span
               key={page}
               aria-current="page"
-              className={`inline-flex ${TOUCH_MIN} ${numberBox} items-center justify-center rounded-lg bg-cta text-lg font-bold text-cta-content`}
+              className={`inline-flex ${TOUCH_MIN} min-w-[52px] items-center justify-center px-2 font-bold text-brand-strong`}
             >
               {page}
             </span>
           ) : (
-            <Link
-              key={page}
-              href={hrefFor(page)}
-              aria-label={`${page} 페이지`}
-              className={`${control} ${numberBox}`}
-            >
+            <Button key={page} variant="quiet" href={hrefFor(page)} aria-label={`${page} 페이지`}>
               {page}
-            </Link>
+            </Button>
           ),
         )}
 
         {hasNextBunch && (
-          <Link
-            href={hrefFor(Math.min(totalPages, currentPage + BUNCH))}
-            aria-label="다음 페이지 묶음"
-            className={`${control} ${squareBox}`}
-          >
-            <span aria-hidden className="text-xl leading-none">
-              ›
-            </span>
-          </Link>
+          <Button variant="quiet" href={hrefFor(Math.min(totalPages, currentPage + BUNCH))} aria-label="다음 페이지 묶음">
+            <Chevron />
+          </Button>
         )}
       </div>
+
+      <form onSubmit={handleJump} className={`mt-3.5 ${ROW}`}>
+        <div className="w-24">
+          <FieldInput
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={jump}
+            onChange={(event) => setJump(event.target.value.replace(/[^0-9]/g, ''))}
+            aria-label={`이동할 페이지 번호 (1부터 ${totalPages}). 현재 ${currentPage} 페이지`}
+          />
+        </div>
+        <Button type="submit" variant="text">
+          이동
+        </Button>
+      </form>
     </nav>
   )
 }

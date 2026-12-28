@@ -16,7 +16,7 @@ type ListRowProps = Omit<ComponentPropsWithoutRef<typeof Link>, 'className' | 't
   /** 보통 `MetaLine`. 숫자 계산은 호출부가 한다 — 이 부품은 받은 것을 그리기만 한다 */
   meta?: ReactNode
   excerpt?: string
-  /** 오른쪽 그림. 이미지는 호출부가 `next/image` 로 넘긴다 */
+  /** 오른쪽 그림 — 호출부는 `next/image` 를 `fill` 로 넘긴다. 틀(4:3 · 모서리)은 행이 정해 그림 비율이 줄 수에 흔들리지 않는다 */
   thumb?: ReactNode
   /** 메타 위 한 줄 — 매거진 연결 이유 · 슬롯 라벨 */
   note?: ReactNode
@@ -52,7 +52,9 @@ export const ListRow = forwardRef<HTMLAnchorElement, ListRowProps>(function List
           {note ? <div className="mt-1.5 break-keep text-meta text-content-muted">{note}</div> : null}
           {meta ? <div className="mt-1.5">{meta}</div> : null}
         </div>
-        {thumb ? <div className="shrink-0">{thumb}</div> : null}
+        {thumb ? (
+          <div className="relative aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-lg bg-surface-page sm:w-40">{thumb}</div>
+        ) : null}
       </Link>
     </li>
   )

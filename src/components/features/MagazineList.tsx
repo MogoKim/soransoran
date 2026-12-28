@@ -1,6 +1,6 @@
-import Link from 'next/link'
-import { TOUCH_MIN } from '@/lib/spacing'
 import MagazineCard from '@/components/features/MagazineCard'
+import { Chip } from '@/components/ui/chip'
+import { List } from '@/components/ui/list'
 import { buildMagazineListHref, MAGAZINE_ALL_CLUSTER } from '@/lib/list-query'
 import type { MagazineListCluster } from '@/lib/magazine'
 import { MAGAZINE_CLUSTER_LABELS, type MagazineArticle } from '@/content/magazine/types'
@@ -43,40 +43,33 @@ export default function MagazineList({
       {clusters.length > 1 ? (
         <nav
           aria-label="분류"
-          className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="-mx-5 flex gap-1.5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {[MAGAZINE_ALL_CLUSTER as MagazineListCluster, ...clusters].map((key) => {
             const active = key === activeCluster
             return (
-              <Link
+              <Chip
                 key={key}
+                variant="selectable"
+                selected={active}
                 href={buildMagazineListHref(basePath, { cluster: key })}
                 /* 🔴 'page' 가 아니라 'true' 다. 'page' 는 "여러 쪽 중 지금 쪽" 을 뜻하고
                    그 집합은 아래 쪽 이동이다. 여기는 분류의 집합이다. */
                 aria-current={active ? 'true' : undefined}
-                /* 🔴 바탕이 밝아지면서 흰 면만으로는 칩 모양이 서지 않는다 — 바탕과 1.04:1 이다.
-                   그래서 쉬는 칩에만 실선을 준다. 한 줄로 늘어선 알약이라 격자로는 읽히지 않는다.
-                   고른 칩은 면으로 서니 선을 얹지 않는다 — 선과 면을 겹쳐 두 번 강조하지 않는다. */
-                className={`inline-flex ${TOUCH_MIN} shrink-0 items-center whitespace-nowrap rounded-full px-4 text-sm no-underline transition duration-150 active:scale-[0.98] ${
-                  active
-                    ? 'bg-surface-soft font-bold text-brand-strong'
-                    : 'border border-subtle bg-surface-card font-medium text-content-primary hover:bg-surface-soft'
-                }`}
+                className="shrink-0 whitespace-nowrap"
               >
                 {key === MAGAZINE_ALL_CLUSTER ? '전체' : MAGAZINE_CLUSTER_LABELS[key]}
-              </Link>
+              </Chip>
             )
           })}
         </nav>
       ) : null}
 
-      <ul className="flex list-none flex-col gap-3 p-0">
+      <List>
         {articles.map((article) => (
-          <li key={article.slug}>
-            <MagazineCard article={article} />
-          </li>
+          <MagazineCard key={article.slug} article={article} />
         ))}
-      </ul>
+      </List>
     </>
   )
 }

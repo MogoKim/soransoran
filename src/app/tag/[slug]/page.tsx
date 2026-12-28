@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import BoardListScreen from '@/components/features/BoardListScreen'
 import { hubOf, magazineLinkLabel } from '@/content/hubs'
 import { getMagazineArticleBySlug } from '@/lib/magazine'
-import { TOUCH_MIN } from '@/lib/spacing'
+import { TextLink } from '@/components/ui/text-link'
 import { COMMUNITY_BOARD_TYPES, OPEN_BOARD_SORTS, SHOW_TAGS } from '@/lib/board-registry'
 import { getPostsByBoard } from '@/lib/queries/posts'
 import { listRobots } from '@/lib/list-index'
@@ -87,12 +86,9 @@ export default async function TagPage({
             {/* 글 수는 이 목록의 total — 보는 사람이 넘겨 볼 수 있는 수다(색인 수가 아니다) */}
             <p className="mt-2 text-meta text-content-muted">이 주제의 이야기 {total}편</p>
             {magazine ? (
-              <Link
-                href={`/magazine/${magazine.slug}`}
-                className={`inline-flex ${TOUCH_MIN} items-center break-keep text-link underline underline-offset-2`}
-              >
-                {magazineLinkLabel(magazine.title)}
-              </Link>
+              <TextLink variant="standalone" href={`/magazine/${magazine.slug}`}>
+                <span className="break-keep">{magazineLinkLabel(magazine.title)}</span>
+              </TextLink>
             ) : null}
           </div>
         ) : (

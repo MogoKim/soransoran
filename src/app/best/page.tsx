@@ -55,20 +55,16 @@ export default async function BestPage({ searchParams }: { searchParams: BestSea
 
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-4 pb-16">
+      <main className="mx-auto max-w-3xl px-5 pb-16">
         <ListHeader board={board} />
 
         {result.posts.length === 0 ? (
           <EmptyState title={board.emptyTitle} body={board.emptyBody} />
         ) : (
-          /* -mx-4 로 바깥 여백을 되돌린다 — 행이 자기 px-4 를 가지므로 그대로 두면 32px 이 된다.
-             구분선은 항목 사이에만 긋는다.
-             🔴 rank 를 넘기지 않는다 — 순번 자리 자체가 그려지지 않는다(PostListItem). */
-          <PostExposureList as="ul" surface="BEST" className="m-0 -mx-4 flex list-none flex-col p-0 [&>li+li]:border-t [&>li+li]:border-subtle">
+          /* 순번을 그리지 않는다 — 입성 순서이지 인기 순위가 아니다 */
+          <PostExposureList surface="BEST">
             {result.posts.map((post) => (
-              <li key={post.id}>
-                <PostListItem post={post} surface="page" emphasis hideEmptyStats />
-              </li>
+              <PostListItem key={post.id} post={post} />
             ))}
           </PostExposureList>
         )}
