@@ -1,7 +1,8 @@
 'use client'
 
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
-import { TOUCH_MIN } from '@/lib/spacing'
+import { Button } from '@/components/ui/button'
+import { List } from '@/components/ui/list'
 
 type Sort = 'oldest' | 'likes'
 
@@ -13,11 +14,6 @@ export type SortableCommentItem = {
   node: ReactNode
 }
 
-const TAB =
-  `inline-flex ${TOUCH_MIN} items-center rounded-full px-4 text-sm transition duration-150 active:scale-[0.98]`
-const TAB_ON = `${TAB} border border-interactive bg-surface-soft font-bold text-brand-strong`
-const TAB_OFF = `${TAB} border border-transparent text-content-muted hover:text-brand-strong`
-
 /**
  * 🔴 서버가 그린 댓글을 받아 순서만 바꾼다. 여기서 다시 그리지 않는다 —
  *    CommentItem 을 client 로 끌어오면 이름·시간·배지까지 브라우저로 따라온다.
@@ -26,11 +22,9 @@ const TAB_OFF = `${TAB} border border-transparent text-content-muted hover:text-
 export default function SortableCommentList({
   items,
   showTabs,
-  listClassName,
 }: {
   items: SortableCommentItem[]
   showTabs: boolean
-  listClassName: string
 }) {
   const [sort, setSort] = useState<Sort>('oldest')
 
@@ -43,33 +37,31 @@ export default function SortableCommentList({
   return (
     <>
       {showTabs ? (
-        <div className="mt-3 flex items-center gap-1">
-          <button
-            type="button"
+        <div className="mt-3.5 flex items-center gap-2">
+          <Button
+            variant={sort === 'oldest' ? 'selected' : 'quiet'}
             onClick={() => setSort('oldest')}
             aria-pressed={sort === 'oldest'}
-            className={sort === 'oldest' ? TAB_ON : TAB_OFF}
           >
             등록순
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant={sort === 'likes' ? 'selected' : 'quiet'}
             onClick={() => setSort('likes')}
             aria-pressed={sort === 'likes'}
-            className={sort === 'likes' ? TAB_ON : TAB_OFF}
           >
             공감순
-          </button>
+          </Button>
         </div>
       ) : null}
 
-      {/* CommentItem 이 <li> 를 그린다 — Fragment 로 감싸 <li> 가 <ul> 의 직계로 남게 한다.
-          한 겹이라도 끼면 목록이 사이에 긋는 구분선(`[&>li+li]`)이 걸리지 않는다. */}
-      <ul className={listClassName}>
+      {/* CommentThread 가 <li> 를 그린다 — Fragment 로 감싸 <li> 가 목록의 직계로 남게 한다.
+          한 겹이라도 끼면 목록이 사이에 긋는 구분선이 걸리지 않는다. */}
+      <List>
         {sorted.map((item) => (
           <Fragment key={item.id}>{item.node}</Fragment>
         ))}
-      </ul>
+      </List>
     </>
   )
 }

@@ -1,9 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { TOUCH_MIN } from '@/lib/spacing'
+import { useEffect, useId, useState } from 'react'
 import { useFormState } from 'react-dom'
 import ActionButton from '@/components/ui/ActionButton'
+import { Button } from '@/components/ui/button'
+import { Field, FieldInput, FieldTextarea } from '@/components/ui/field'
+import { QuietBox } from '@/components/ui/quiet-box'
 import { useComposeLock } from '@/components/features/ComposeModeProvider'
 import {
   updateGuestComment,
@@ -27,9 +29,6 @@ import { GUEST_PASSWORD_LENGTH, GUEST_PASSWORD_PLACEHOLDER } from '@/lib/guest-c
  */
 type Mode = 'edit' | 'delete' | null
 
-const SMALL_BTN =
-  `inline-flex ${TOUCH_MIN} min-w-[52px] items-center justify-center rounded-lg px-2 text-sm text-content-muted hover:text-content-primary`
-
 export default function GuestCommentControls({
   commentId,
   boardSlug,
@@ -42,6 +41,7 @@ export default function GuestCommentControls({
   const [mode, setMode] = useState<Mode>(null)
   const [password, setPassword] = useState('')
   const [draft, setDraft] = useState(content)
+  const passwordId = useId()
 
   const [editState, editAction] = useFormState<GuestCommentState, FormData>(updateGuestComment, {})
   const [deleteState, deleteAction] = useFormState<GuestCommentState, FormData>(
@@ -64,67 +64,27 @@ export default function GuestCommentControls({
 
   if (!mode) {
     return (
-      <div className="mt-1 flex gap-1">
-        <button type="button" className={SMALL_BTN} onClick={() => setMode('edit')}>
+      <div className="mt-2 flex gap-2">
+        <Button variant="quiet" onClick={() => setMode('edit')}>
           고치기
-        </button>
-        <button type="button" className={SMALL_BTN} onClick={() => setMode('delete')}>
+        </Button>
+        <Button variant="quiet" onClick={() => setMode('delete')}>
           지우기
-        </button>
+        </Button>
       </div>
     )
   }
 
-  const passwordField = (
-    <label className="flex w-[120px] flex-col gap-1">
-      <span className="text-sm text-content-muted">비밀번호</span>
-      <input
-        type="password"
-        name="guestPassword"
-        value={password}
-        onChange={(e) => setPassword(e.target.value.replace(/\D/g, ''))}
-        inputMode="numeric"
-        maxLength={GUEST_PASSWORD_LENGTH}
-        placeholder={GUEST_PASSWORD_PLACEHOLDER}
-        autoComplete="off"
-        className="min-h-[52px] rounded-lg border border-subtle bg-surface-page px-3"
-      />
-    </label>
-  )
-
-  const cancel = (
-    <button
-      type="button"
-      className={SMALL_BTN}
-      onClick={() => {
-        setMode(null)
-        setPassword('')
-        setDraft(content)
-      }}
-    >
-      취소
-    </button>
-  )
-
-  return (
-    <form
-      action={mode === 'delete' ? deleteAction : editAction}
-      className="mt-2 flex flex-col gap-2 rounded-lg border border-subtle bg-surface-page p-3"
-    >
-      <input type="hidden" name="commentId" value={commentId} />
-      <input type="hidden" name="boardSlug" value={boardSlug} />
-
+  const fields = (
+    <div className="flex flex-col gap-2">
       {mode === 'edit' ? (
-        <>
-          <textarea
-            name="content"
-            rows={3}
-            maxLength={MAX_COMMENT_LENGTH}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            className="resize-none rounded-lg border border-subtle bg-surface-card p-3 leading-[1.7]"
-          />
-        </>
+        <FieldTextarea
+          name="content"
+          rows={3}
+          maxLength={MAX_COMMENT_LENGTH}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
       ) : (
         <p className="m-0 text-sm text-content-primary">이 댓글을 지울까요?</p>
       )}
@@ -136,7 +96,19 @@ export default function GuestCommentControls({
       ) : null}
 
       <div className="flex flex-wrap items-end gap-2">
-        {passwordField}
+        <Field label="비밀번호" htmlFor={passwordId} className="w-[140px]">
+          <FieldInput
+            id={passwordId}
+            type="password"
+            name="guestPassword"
+            value={password}
+            onChange={(e) => setPassword(e.target.value.replace(/\D/g, ''))}
+            inputMode="numeric"
+            maxLength={GUEST_PASSWORD_LENGTH}
+            placeholder={GUEST_PASSWORD_PLACEHOLDER}
+            autoComplete="off"
+          />
+        </Field>
         <ActionButton
           tone={mode === 'delete' ? 'danger' : 'primary'}
           label={mode === 'delete' ? '지우기' : '저장'}
@@ -147,8 +119,26 @@ export default function GuestCommentControls({
           }
           className="min-w-[76px] shrink-0 whitespace-nowrap"
         />
-        {cancel}
+        <Button
+          variant="quiet"
+          onClick={() => {
+            setMode(null)
+            setPassword('')
+            setDraft(content)
+          }}
+        >
+          취소
+        </Button>
       </div>
+    </div>
+  )
+
+  return (
+    <form action={mode === 'delete' ? deleteAction : editAction} className="mt-2">
+      <input type="hidden" name="commentId" value={commentId} />
+      <input type="hidden" name="boardSlug" value={boardSlug} />
+      {/* 옅은 주황 면은 되돌릴 수 없는 지우기에만 깐다 */}
+      {mode === 'delete' ? <QuietBox variant="confirm">{fields}</QuietBox> : fields}
     </form>
   )
 }

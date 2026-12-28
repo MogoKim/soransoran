@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { TOUCH_MIN } from '@/lib/spacing'
 import { usePathname } from 'next/navigation'
 import { useFormState } from 'react-dom'
 import ActionButton from '@/components/ui/ActionButton'
+import { Button } from '@/components/ui/button'
+import { FieldTextarea } from '@/components/ui/field'
 import DeleteButton from '@/components/features/DeleteButton'
 import { useAutoResize } from '@/lib/use-auto-resize'
 import { useSubmitGuard } from '@/lib/use-submit-guard'
@@ -80,14 +81,10 @@ export default function CommentEditor({
       <>
         {children}
         {/* 오른쪽 끝으로 민다 — 본문 왼쪽 아래에 두면 읽는 줄 바로 밑이라 잘못 눌린다 */}
-        <div className="mt-2 flex justify-end gap-1">
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className={`inline-flex ${TOUCH_MIN} items-center px-3 text-sm text-content-muted underline`}
-          >
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          <Button variant="quiet" onClick={() => setEditing(true)}>
             수정
-          </button>
+          </Button>
           <DeleteButton boardSlug={boardSlug} postId={postId} commentId={commentId} />
         </div>
       </>
@@ -110,27 +107,25 @@ export default function CommentEditor({
         )
       ) : null}
 
-      <textarea
+      <FieldTextarea
         ref={textareaRef}
         name="content"
         rows={2}
         maxLength={MAX_COMMENT_LENGTH}
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        className="min-h-[52px] w-full resize-none overflow-y-auto rounded-lg border border-subtle bg-surface-page p-3 leading-[1.7]"
       />
 
       <div className="flex justify-end gap-2">
-        <button
-          type="button"
+        <Button
+          variant="quiet"
           onClick={() => {
             setContent(initialContent)
             setEditing(false)
           }}
-          className={`inline-flex ${TOUCH_MIN} items-center px-4 text-content-muted`}
         >
           그만두기
-        </button>
+        </Button>
         <ActionButton
           tone="primary"
           label="저장"

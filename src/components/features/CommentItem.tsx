@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { formatRelativeTime } from '@/lib/date'
 import CommentEditor from '@/components/features/CommentEditor'
 import GuestCommentControls from '@/components/features/GuestCommentControls'
@@ -7,6 +8,7 @@ import ReplyForm from '@/components/features/ReplyForm'
 import ReplyTargetLink from '@/components/features/ReplyTargetLink'
 import CommentBadges from '@/components/features/CommentBadges'
 import CommentIcon from '@/components/icons/CommentIcon'
+import { MetaLine } from '@/components/ui/meta-line'
 import { CommentStateBadge } from '@/components/features/ThreadNavProvider'
 import { BLOCKED_COMMENT, DELETED_COMMENT } from '@/lib/comment-policy'
 import { commentAnchorId, type CommentView } from '@/lib/comment-view'
@@ -21,9 +23,6 @@ import { commentAnchorId, type CommentView } from '@/lib/comment-view'
  *    대상 줄은 남긴다. 그 줄은 **다른** 댓글을 가리키므로 이 댓글의 정보를 되살리지 않는다.
  * 🔴 수정 · 삭제 · 신고 · 공감 · 비회원 고치기는 기존 컴포넌트를 그대로 쓴다.
  */
-const ARTICLE =
-  'scroll-mt-24 rounded-lg transition-colors duration-700 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 data-[flash=true]:bg-surface-soft'
-
 export default function CommentItem({
   comment,
   boardSlug,
@@ -49,16 +48,16 @@ export default function CommentItem({
   if (comment.state !== 'live') {
     const text = comment.state === 'blocked' ? BLOCKED_COMMENT : DELETED_COMMENT
     return (
-      <article id={commentAnchorId(comment.id)} tabIndex={-1} aria-label={text} className={`${ARTICLE} py-1`}>
+      <CommentArticle id={comment.id} label={text}>
         {replyLine}
-        <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm italic text-content-muted">
+        <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-content-muted">
           <CommentIcon name={comment.state === 'blocked' ? 'blocked' : 'deleted'} />
           <span>{text}</span>
-          <span className="text-meta not-italic">
+          <span className="text-meta">
             <CommentStateBadge commentId={comment.id} />
           </span>
         </p>
-      </article>
+      </CommentArticle>
     )
   }
 
@@ -79,7 +78,7 @@ export default function CommentItem({
       <p className="mt-1.5 whitespace-pre-wrap break-keep leading-[1.7] text-content-primary [overflow-wrap:anywhere]">
         {comment.content}
       </p>
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <CommentLikeButton
           commentId={comment.id}
           likeCount={comment.likeCount}
@@ -103,17 +102,20 @@ export default function CommentItem({
     : `${name}님 댓글`
 
   return (
-    <article id={commentAnchorId(comment.id)} tabIndex={-1} aria-label={label} className={ARTICLE}>
+    <CommentArticle id={comment.id} label={label}>
       {replyLine}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-content-muted">
-        {/* 🔴 작성자 이름은 자르지 않는다. 길면 이름 전체가 줄을 바꾼다 */}
-        <span className="min-w-0 break-keep font-bold text-brand-strong [overflow-wrap:anywhere]">{name}</span>
-        <CommentBadges isPostAuthor={comment.isPostAuthor} isGuest={comment.isGuest} />
-        {/* "· 시간" 은 한 덩어리 — 줄이 바뀌어도 점이 앞줄 끝에 매달리지 않는다 */}
-        <span className="inline-flex gap-2 whitespace-nowrap">
-          <span aria-hidden>·</span>
-          <span>{formatRelativeTime(comment.createdAt)}</span>
-        </span>
+        <MetaLine
+          lead
+          items={[
+            /* 🔴 작성자 이름은 자르지 않는다. 길면 이름 전체가 줄을 바꾼다 */
+            <span key="name" className="[overflow-wrap:anywhere]">{name}</span>,
+            comment.isPostAuthor || comment.isGuest ? (
+              <CommentBadges key="badges" isPostAuthor={comment.isPostAuthor} isGuest={comment.isGuest} />
+            ) : null,
+            <span key="time" className="whitespace-nowrap">{formatRelativeTime(comment.createdAt)}</span>,
+          ]}
+        />
         <CommentStateBadge commentId={comment.id} />
       </div>
 
@@ -143,6 +145,23 @@ export default function CommentItem({
           ) : null}
         </>
       )}
+    </CommentArticle>
+  )
+}
+
+/**
+ * 댓글 하나의 자리 — 이동해 온 댓글을 잠시 옅은 주황 면으로 켠다(data-flash · ThreadNavProvider 가 켜고 끈다).
+ * 이 켜짐은 부품에 없는 모양이라 여기 한 곳에만 둔다.
+ */
+function CommentArticle({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  return (
+    <article
+      id={commentAnchorId(id)}
+      tabIndex={-1}
+      aria-label={label}
+      className="scroll-mt-24 rounded-lg transition-colors duration-700 focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 data-[flash=true]:bg-surface-soft"
+    >
+      {children}
     </article>
   )
 }
