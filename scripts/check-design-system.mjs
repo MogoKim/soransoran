@@ -75,6 +75,7 @@ const EXCEPTIONS = [
   { file: 'src/components/features/signup-funnel/SignupPromptDialog.tsx', group: FLOATING, why: '가입 안내 대화상자' },
   { file: 'src/components/features/WriteLoginPrompt.tsx', group: FLOATING, why: '글쓰기 로그인 대화상자' },
   { file: 'src/components/features/ThreadNavProvider.tsx', group: FLOATING, why: '대화로 돌아가는 알약' },
+  { file: 'src/components/features/PostActionMenus.tsx', group: FLOATING, why: '글 아래 공유 · 더보기 메뉴' },
 
   { file: 'src/components/features/KakaoSignInButton.tsx', group: EXTERNAL, why: '카카오 버튼 규정' },
 

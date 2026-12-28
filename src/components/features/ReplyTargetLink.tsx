@@ -15,6 +15,7 @@ import type { ReplyToView } from '@/lib/comment-view'
  * 🔴 보이는 "님에게 답글" 이 접근 이름 안에 그대로 들어간다 — 음성 조작으로 부를 수 있게.
  * 🔴 지운·차단 대상은 이름이 없다. 문구만 두고, 좁으면 두 줄까지 줄바꿈한다(자르지 않는다).
  * 🔴 보이는 높이는 한 줄, 누르는 높이는 52px — 위아래 음수 여백으로 메타 줄과 겹친다(메타 줄에는 누르는 것이 없다).
+ * 🔴 부품 Button 이 아니다 — 자식 폭을 직접 더해 이름을 줄이므로 부품의 좌우 여백 · 간격 · 면이 붙으면 계산과 한 줄 모양이 깨진다.
  */
 export default function ReplyTargetLink({ fromId, target }: { fromId: string; target: ReplyToView }) {
   const nav = useThreadNav()
@@ -81,7 +82,7 @@ export default function ReplyTargetLink({ fromId, target }: { fromId: string; ta
       </span>
       {gone ? (
         <span className="min-w-0 break-keep [overflow-wrap:anywhere]">
-          <span className="italic text-content-secondary">{goneText}</span>에 대한 답글
+          <span className="text-content-secondary">{goneText}</span>에 대한 답글
         </span>
       ) : (
         <>
