@@ -35,7 +35,7 @@ function Bullets({ items }: { items: string[] }) {
 export default function RulesPage() {
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-5 pb-16">
+      <main className="mx-auto max-w-3xl px-5 pb-16 [overflow-wrap:anywhere]">
         <h1 className="pt-8 text-xl font-bold text-content-primary">커뮤니티 규칙</h1>
 
         <p className="mt-4 leading-relaxed text-content-primary">

@@ -34,7 +34,7 @@ function Article({ title, children }: { title: string; children: React.ReactNode
 export default function PrivacyPage() {
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-5 pb-16">
+      <main className="mx-auto max-w-3xl px-5 pb-16 [overflow-wrap:anywhere]">
         <h1 className="pt-8 text-xl font-bold text-content-primary">개인정보처리방침</h1>
         <p className="mt-2 text-sm text-content-muted">시행일: {EFFECTIVE_DATE}</p>
 

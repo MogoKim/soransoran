@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { ListRow } from '@/components/ui/list'
 import { MetaLine } from '@/components/ui/meta-line'
 import { SHOW_TAGS, getBoardByType } from '@/lib/board-registry'
@@ -39,7 +40,7 @@ export default function PostCard({ post, showBoard = false }: { post: PostCardDa
     { id: post.id, createdAt: post.createdAt, commentCount, realViews: post.viewCount },
     new Date(),
   )
-  const tags = SHOW_TAGS ? post.tags?.map(({ tag }) => `#${tag.label}`).join(' ') : undefined
+  const tags = SHOW_TAGS ? (post.tags ?? []) : []
 
   return (
     <ListRow
@@ -56,7 +57,15 @@ export default function PostCard({ post, showBoard = false }: { post: PostCardDa
             formatRelativeTime(post.createdAt),
             commentCount > 0 ? `댓글 ${commentCount}` : null,
             views > 0 ? `조회 ${views}` : null,
-            tags,
+            tags.length > 0
+              ? tags.map(({ tag }, i) => (
+                  <Fragment key={tag.slug}>
+                    {i > 0 ? ' ' : null}
+                    {/* `#` 과 낱말 사이에서 줄이 갈리지 않게 한다 */}
+                    <span className="whitespace-nowrap">#{tag.label}</span>
+                  </Fragment>
+                ))
+              : null,
           ]}
         />
       }
