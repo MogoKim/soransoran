@@ -178,7 +178,7 @@ console.log('\n⑥ 본문을 읽기 전에 후보를 버리지 않는다 — 반
   check('🟢 후보가 충분하면 상한까지 연다', p.picked.length === 10)
   check('🟢 자리가 같으면 가장 신선한 글이 1순위 — 신선도 순서를 지킨다',
     p.picked.slice(0, 3).join(',') === 'a0,a1,a2')
-  check('🔴 나머지는 몫 밖(OVER_MAX)으로 남는다 — 다음 바퀴가 다시 보지만 순위가 앞선 글이 있으면 열리지 않는다',
+  check('🔴 나머지는 몫 밖(OVER_MAX)으로 남는다 — 이 바퀴에서 고르지 않은 글이다(다음 바퀴의 후보는 이 목록 뒤 글)',
     p.skipped.every((x) => x.reason === 'OVER_MAX'))
   /** 🔴 하드 차단은 그대로다 */
   const hard = planAutoFetch([

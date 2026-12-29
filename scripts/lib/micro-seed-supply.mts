@@ -5,7 +5,7 @@
  *    스크립트 안에 두면 브라우저 없이는 검증할 수 없다. fixture 가 직접 부른다
  *    (import 는 원천 순위 정본 `source-slot-release` 하나 — DB · 파일 · 네트워크 없음).
  * 🔴 한 바퀴에 몇 건을 여는지는 여기 없다 — 실행 때 `collect-sources.cycleDetailQuota` 가 정한다.
- * 🔴 후보(댓글 ≥1 · 쓴 지 N 안)를 고르는 것도 여기 없다 — `collect-sources.pickCandidateOf` 가 정하고,
+ * 🔴 후보(댓글 ≥1 · 쓴 지 N 안 · 앞 목록 뒤)를 고르는 것도 여기 없다 — `collect-sources.pickCandidateOf` 가 정하고,
  *    여기서는 받은 후보의 **순서**(반응 자리 → 게시 최신 → 글 번호 · `sortBySourceRank`)와 건너뛰기만 정한다.
  */
 import { sortBySourceRank } from '../../src/lib/source-slot-release'
@@ -164,7 +164,7 @@ export function planAutoFetch(
      *    위의 `ALREADY_IN_VAULT`(중복)와 `SKIP_FLAG`(언어 핏) 둘뿐이다.
      */
     if (picked.length >= max) {
-      skipped.push({ sourceArticleId: r.sourceArticleId, reason: 'OVER_MAX', detail: `이 바퀴 몫 ${max}건 밖 — 다음 바퀴에서 열린다` })
+      skipped.push({ sourceArticleId: r.sourceArticleId, reason: 'OVER_MAX', detail: `이 바퀴 몫 ${max}건 밖 — 고르기의 결과다(다음 바퀴는 이 목록 뒤 글을 본다)` })
       continue
     }
     picked.push(r.sourceArticleId)

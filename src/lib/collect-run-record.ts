@@ -102,6 +102,7 @@ export type CollectRunRecord = {
   newUniqueThinRows: number
   /**
    * 🔴 **이 바퀴의 후보 수** — 고르는 한 줄(`pickCandidateOf`)을 지난 아직 안 연 글(2026-12-12 A).
+   *    🔴 2026-12-29 부터 앞 목록 뒤에 올라온 글만 센다 — 그 전 기록(N 안 전부)보다 작다. 두 때의 수를 견주지 않는다.
    *    관측 칸이다 — 몫 계산은 읽지 않는다(카페 사이 몫은 고르게 · `collect-sources.cafeReadShare`). 옛 기록에는 없다 — 모르면 없는 것이다.
    *    🔴 A 전 판의 `newSincePrevious`(앞 바퀴 뒤 새 글)와 단위가 다르다 — 그 칸을 읽지 않는다(섞으면 바꾼 첫날 몫이 한 바퀴로 쏠린다).
    */
@@ -114,7 +115,7 @@ export type CollectRunRecord = {
   listPages?: number | null
   /**
    * 🔴 **바퀴 마감으로 열지 못한 고른 글 수**(S2 ⑤ · 관측 칸). 본문을 한 편이라도 읽었으면 그 회차는 `ok` 다 —
-   *    남은 글은 다음 바퀴가 다시 본다. 마감에 안 걸린 회차 · 옛 기록에는 없다.
+   *    이 칸이 0 보다 크면 다음 바퀴가 이 회차를 후보의 앞 목록으로 쓰지 않는다(`candidateMarkOf`) — 남은 글이 N 안이면 다시 후보다. 마감에 안 걸린 회차 · 옛 기록에는 없다.
    */
   deadlineLeft?: number | null
 }

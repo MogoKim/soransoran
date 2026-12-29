@@ -256,10 +256,10 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
   check('🔴 후보 창 끝은 열려 있다 — 쓴 지 정확히 N 은 밖 · 1분 젊으면 안', !inCandidateWindow(exactAt('7', edge), listed) && inCandidateWindow(exactAt('8', inside), listed))
   check('고정 글은 창 안 시각이어도 후보 창 밖이다', !inCandidateWindow(exactAt('9', inside, { sourcePinned: true }), listed))
   check('🔴 고르는 한 줄 — 창 안이어도 댓글 0 · 못 읽음은 후보 아님 · 댓글 1 이면 순서 점',
-    pickCandidateOf({ ...exactAt('10', inside), commentCount: 0 }, listed) === null
-      && pickCandidateOf({ ...exactAt('10', inside), commentCount: null }, listed) === null
-      && pickCandidateOf({ ...exactAt('10', inside), commentCount: 1 }, listed) === Date.parse(inside)
-      && pickCandidateOf({ ...exactAt('11', edge), commentCount: 50 }, listed) === null)
+    pickCandidateOf({ ...exactAt('10', inside), commentCount: 0 }, listed, null) === null
+      && pickCandidateOf({ ...exactAt('10', inside), commentCount: null }, listed, null) === null
+      && pickCandidateOf({ ...exactAt('10', inside), commentCount: 1 }, listed, null) === Date.parse(inside)
+      && pickCandidateOf({ ...exactAt('11', edge), commentCount: 50 }, listed, null) === null)
   const page = (isos: string[]) => isos.map((t, i) => exactAt(String(100 + i), t))
   const at = (h: number): string => new Date(listed - h * H).toISOString()
   check('🔴 쪽의 일반 글이 전부 창 안이면 다음 쪽을 읽는다', readNextPage({ pageRows: page([at(0.5), at(2.9)]), page: 1, maxPages: 3, listedAtMs: listed }))

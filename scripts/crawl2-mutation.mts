@@ -38,6 +38,11 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   // ② 고르는 한 줄
   { name: '고르기 — 댓글 0 도 후보', edits: [{ file: F.table, find: '!(r.commentCount >= 1)', replace: '!(r.commentCount >= 0)' }] },
   { name: '고르기 — 댓글 못 읽음(null)을 후보로', edits: [{ file: F.table, find: 'if (r.commentCount === null || !(r.commentCount >= 1)', replace: 'if (r.commentCount !== null && !(r.commentCount >= 1)' }] },
+  { name: '앞 목록 — 조건을 지운다(N 안 전부를 바퀴마다 다시 훑는다)', edits: [{ file: F.table, find: '  if (beforePreviousList(r, listedAtMs, previousListedAtMs)) return null\n', replace: '' }] },
+  { name: '앞 목록 — 같은 분에 올라온 글을 버린다(같거나 뒤 → 뒤)', edits: [{ file: F.table, find: 'span.youngestMs < Math.floor(previousListedAtMs / MINUTE_MS) * MINUTE_MS', replace: 'span.youngestMs <= Math.floor(previousListedAtMs / MINUTE_MS) * MINUTE_MS' }] },
+  { name: '앞 목록 — 분으로 내리지 않는다(같은 분 글을 놓친다)', edits: [{ file: F.table, find: 'Math.floor(previousListedAtMs / MINUTE_MS) * MINUTE_MS', replace: 'previousListedAtMs' }] },
+  { name: '앞 목록 — 날짜만 줄을 이른 끝으로 견준다', edits: [{ file: F.table, find: 'span.youngestMs < Math.floor(', replace: 'span.oldestMs < Math.floor(' }] },
+  { name: '앞 목록 — 정기 회차가 늘 null 을 넘긴다', edits: [{ file: F.collector, find: '      }, listedAtMs, previousListedAtMs)\n', replace: '      }, listedAtMs, null)\n' }] },
   { name: '고르기 — 순서 점을 구간 가운데가 아니라 어린 끝으로', edits: [{ file: F.table, find: '  return listRowSpanOf(r, listedAtMs)!.orderMs', replace: '  return listRowSpanOf(r, listedAtMs)!.youngestMs' }] },
   { name: '고르기 — 목록에 온 순서 그대로(정본 정렬을 안 봄)', edits: [{ file: F.supply, find: '  const ordered = sortBySourceRank(rows, (r) => ({ reaction: r.reaction, latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId }))', replace: '  const ordered = [...rows]' }] },
   { name: '고르기 — 정렬 입력에서 반응 자리를 빼먹는다(게시 최신순으로 되돌아감)', edits: [{ file: F.supply, find: '({ reaction: r.reaction, latestAtMs:', replace: '({ latestAtMs:' }] },

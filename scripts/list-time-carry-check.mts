@@ -5,15 +5,18 @@
  *    (2026-12-12 A — 날짜만이면 그날 구간의 가운데로 밀리고, 어린 끝으로 창을 재 너무 넓게 들어온다).
  *    실제 함수(`buildCollected` · `pickCandidateOf` · `readNextPage` · `assertNaverCandidate` ·
  *    `thinRowFromCollected` · `postedOfListRow`)를 그대로 부른다. 네트워크 0 · 파일 0 · DB 0.
+ *    ⑥ 은 같은 파일이 갖는 후보의 앞 목록(`candidateMarkOf` · 2026-12-29)이다 — 시각 이어 받기와 쓰임이 다르다.
  *    변이 하네스: `scripts/list-time-carry-mutation.mts`.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { pickCandidateOf, readNextPage } from '../src/lib/collect-sources'
+import type { CollectRunRecord } from '../src/lib/collect-run-record'
+import { inCandidateWindow, pickCandidateOf, readNextPage } from '../src/lib/collect-sources'
+import { judgeCollectTerminal } from '../src/lib/naver-member-gate'
 import { thinRowFromCollected } from '../src/lib/micro-seed-navercafe-thin'
 import { ARTICLE_URL, assertNaverCandidate, buildCollected, type NaverListItem } from './lib/micro-seed-navercafe.mjs'
-import { carriedTimeOf, previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
+import { candidateMarkOf, carriedTimeOf, previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
 import { postedOfListRow } from './lib/source-list-observations.mjs'
 
 let pass = 0
@@ -43,7 +46,7 @@ const L0100 = kst('2026-12-08', '01:00')
 const L0100_MS = Date.parse(L0100)
 /** 고르는 한 줄 — 목록 줄의 댓글은 3(`item` 기본) */
 const pickAt = (r: { sourceArticleId: string; sourcePinned?: boolean; sourcePostedAt: string | null; sourcePostedDay: string | null }, atMs = L0100_MS): number | null =>
-  pickCandidateOf({ sourceArticleId: r.sourceArticleId, sourcePinned: r.sourcePinned, sourcePostedAt: r.sourcePostedAt, sourcePostedDay: r.sourcePostedDay, commentCount: 3 }, atMs)
+  pickCandidateOf({ sourceArticleId: r.sourceArticleId, sourcePinned: r.sourcePinned, sourcePostedAt: r.sourcePostedAt, sourcePostedDay: r.sourcePostedDay, commentCount: 3 }, atMs, null)
 const prevRows = asRecords([
   listRow(item('898', '18:30'), L2350),
   listRow(item('899', '22:55'), L2350),
@@ -155,16 +158,78 @@ console.log('\n── ⑤ 수집기 배선 — 목록 행 · 본문 행 · 쪽 �
       && count("const rawRows = items.map((i) => rowOf(i, '', listedAtIso))") === 1
       && count('const row = rowOf(known.get(id)!, body, new Date().toISOString())') === 1
       && count('buildCollected(CAFE_ID') === 1)
-  check('🔴 옛 표식 갈래(앞 바퀴 뒤 새 글 하한 · 표식)가 수집기에 남지 않았다',
-    count('postedAfterOf') === 0 && count('sourcePostedAfter') === 0 && count('prevMark') === 0 && count('markOf') === 0 && count('.mark') === 0)
+  // 앞 목록 시각은 2026-12-29 부터 후보의 시작점이다(⑥). 2026-12-12 에 지운 숫자 넷은 그대로 지운 채다 — 이름과 동작을 둘 다 본다.
+  const SOURCES = readFileSync(join(import.meta.dirname, '../src/lib/collect-sources.ts'), 'utf-8')
+  const CARRY = readFileSync(join(import.meta.dirname, 'lib/navercafe-list-carry.mts'), 'utf-8')
+  check('🔴 12-12 에 지운 숫자 넷(겹침 1h · 최소 나이 · 최대 창 · 글 번호 표식)의 이름이 수집기 · 판정 · 앞 목록 파일에 없다',
+    [C, SOURCES, CARRY].every((t) => !/EARLY_MARK_OVERLAP_MS|EARLY_MIN_AGE_MS|EARLY_WINDOW_\w+|maxCycleGapMinutes|maxArticleId|ListMark|listMarkOf|isNewSince|candidateWindowOf|earlyCandidateOf|postedAfterOf|sourcePostedAfter|prevMark|\.mark\b/.test(t)))
+  const nowMs = Date.parse(kst('2026-12-08', '14:00'))
+  const at = (id: string, hm: string, prevHm: string | null): boolean => pickCandidateOf(
+    { sourceArticleId: id, sourcePostedAt: kst('2026-12-08', hm), sourcePostedDay: null, commentCount: 1 }, nowMs,
+    prevHm === null ? null : Date.parse(kst('2026-12-08', prevHm))) !== null
+  check('🔴 그 넷이 동작으로도 없다 — 앞 목록 1분 전 글은 밖(겹침 0) · 쓴 지 1분 글은 안(최소 나이 0) · 앞 목록이 없으면 N 끝까지(따로 둔 최대 창 0) · 번호가 작아도 뒤에 쓴 글은 안(번호를 안 본다)',
+    !at('9', '12:59', '13:00') && at('9', '13:59', '13:00') && at('9', '11:01', null) && at('1', '13:00', '13:00'))
   check('🔴 쪽 규칙(timingOf)도 이어 받는다',
     count('const timingOf = (i: NaverListItem): ListRowTiming => withCarriedTime({') === 1
       && count('}, previousListFor(i.sourceMenuId))') === 1
       && count('      timingOf, memberCheck,') === 1)
   check('🔴 확인 실행(--list-probe)도 같은 이어 받기로 센다', count('const timed = items.map((i) => withCarriedTime({') === 1 && count('}, prev))') === 1)
-  check('🔴 앞 목록은 파일 하나에서 · 회차마다 한 번', count('const prev = previousListOf(rows, menuId)') === 1
+  check('🔴 이어 받을 앞 목록은 파일 하나에서 · 회차마다 한 번', count('const prev = rows === null ? null : previousListOf(rows, menuId)') === 1
     && count('if (!previousLists.has(menuId)) previousLists.set(menuId, readPreviousList(menuId))') === 1)
   check('옛 표식 함수(readPreviousMark)는 남지 않았다', count('readPreviousMark') === 0)
+}
+
+console.log('\n── ⑥ 후보의 앞 목록 — 본문 단계를 정상으로 끝낸 정기 회차의 목록 시각만 쓴다(2026-12-29) ──')
+{
+  const D = '2026-12-08'
+  const NOW = Date.parse(kst(D, '14:00'))
+  const run = (hm: string, o: Partial<CollectRunRecord> = {}): CollectRunRecord => ({
+    runId: `R${hm}`, source: 'navercafe:x', trigger: 'schedule', mode: 'detail', status: 'ok',
+    startedAt: kst(D, hm), endedAt: kst(D, hm), code: null, listRows: 50, detailRequests: 5, bodyRows: 5, thinRows: 4,
+    skippedSeen: 0, repeatedRows: 0, newUniqueThinRows: 4, listFallback: null, ...o,
+  })
+  /** 회차 → 그 회차의 목록 파일 줄. 목록은 시작 2분 뒤에 봤다 */
+  const listedOf = (hm: string): string => new Date(Date.parse(kst(D, hm)) + 2 * 60_000).toISOString()
+  const readRows = (runId: string): Record<string, unknown>[] | null => asRecords([listRow(item('700', '09:00'), listedOf(runId.slice(1)))])
+  const mark = (runs: CollectRunRecord[], o: Partial<Parameters<typeof candidateMarkOf>[0]> = {}): number | null =>
+    candidateMarkOf({ runs, menuId: MENU, nowMs: NOW, emptyBodyStop: 2, readRows, ...o })
+  const M12 = Date.parse(listedOf('12:00'))
+  const M13 = Date.parse(listedOf('13:00'))
+  check('가장 최근 정상 정기 회차의 목록 시각이다(회차 시작이 아니라 목록을 본 시각) · 기록 순서와 무관하다',
+    mark([run('12:00'), run('13:00')]) === M13 && mark([run('13:00'), run('12:00')]) === M13)
+  check('🔴 반례 ② 회차 기록이 없으면 null — 후보는 N 이다', mark([]) === null)
+  check('🔴 반례 ③ N 보다 오래된 회차는 앞 목록이 아니다 — 11:00(정확히 N)은 null · 11:01 은 쓴다',
+    mark([run('11:00')]) === null && mark([run('11:01')]) === Date.parse(listedOf('11:01')))
+  check('🔴 반례 ⑥ 앞 회차가 마감에 걸렸으면 그 앞 정상 회차를 쓴다 · 남긴 글 0 은 정상이다',
+    mark([run('12:00'), run('13:00', { deadlineLeft: 3 })]) === M12 && mark([run('12:00'), run('13:00', { deadlineLeft: 0 })]) === M13)
+  check('🔴 반례 ⑥ 앞 회차가 막혔으면(403 · 429 · 로그인 화면 = 실패) 쓰지 않는다 · 도는 중인 회차(자기 자신)도 아니다',
+    mark([run('12:00'), run('13:00', { status: 'failed', code: 'LOGIN_WALL' })]) === M12
+      && mark([run('12:00'), run('13:00', { status: 'started', endedAt: null })]) === M12)
+  check('🔴 반례 ⑥ 본문이 연달아 비어 멈췄을 수 있는 회차(못 읽음 2)는 쓰지 않는다 · 1편은 멈춤이 아니다',
+    mark([run('12:00'), run('13:00', { bodyRows: 3 })]) === M12 && mark([run('12:00'), run('13:00', { bodyRows: 4 })]) === M13)
+  check('🔴 반례 ⑦ 앞 회차가 계정 창 1쪽 대체였으면 쓰지 않는다', mark([run('12:00'), run('13:00', { listFallback: 'LIST_ANON_BLOCKED' })]) === M12)
+  check('🔴 손 실행 · 목록만 본 회차는 앞 목록이 아니다',
+    mark([run('12:00'), run('13:00', { trigger: 'manual' })]) === M12 && mark([run('12:00'), run('13:00', { mode: 'scout' })]) === M12)
+  check('목록 파일이 없거나 다른 게시판이면 그 앞 회차를 본다',
+    mark([run('12:00'), run('13:00')], { readRows: (id) => (id === 'R13:00' ? null : readRows(id)) }) === M12
+      && mark([run('12:00')], { menuId: '999' }) === null)
+  check('🔴 반례 ⑪ 후보가 0 인 바퀴는 정상 종료다 — 상세 0 · 본문 0 은 실패가 아니고, 그 목록이 다음 바퀴의 앞 목록이 된다',
+    judgeCollectTerminal({ memberGateId: null, detailRequests: 0, bodyRows: 0 }) === null
+      && mark([run('12:00'), run('13:00', { candidateCount: 0, detailRequests: 0, bodyRows: 0, thinRows: 0, newUniqueThinRows: 0 })]) === M13)
+
+  // 반례 ⑩ — 확인 실행은 네트워크라 여기서 못 돈다. 두 자리가 같은 함수 · 같은 인자를 쓰는 것을 원문으로 못 박는다
+  const C = readFileSync(join(import.meta.dirname, 'micro-seed-collect-navercafe.mts'), 'utf-8')
+  const count = (s: string): number => C.split(s).length - 1
+  check('🔴 반례 ⑩ 정기 회차와 --list-probe 가 같은 앞 목록 시각을 고르는 한 줄에 넘긴다(그래서 후보 수가 같다)',
+    count('const previousListedAtMs = candidateMarkFor(lane.menuId, listedAtMs)') === 1
+      && count('const previousListedAtMs = candidateMarkFor(lane.menuId, listedAt.getTime())') === 1
+      && count('      }, listedAtMs, previousListedAtMs)\n') === 1
+      && count('listedAt.getTime(), previousListedAtMs) !== null') === 1
+      && count('pickCandidateOf(') === 2)
+  check('🔴 회차 기록은 이 카페의 정기 장부에서 · 목록 파일은 그 회차의 이름으로 읽는다 · 이어 받기(`previousListFor`)와 섞지 않는다',
+    count('runs: readRunRecords(GUARD_SOURCE), menuId, nowMs, emptyBodyStop: EMPTY_BODY_STOP,') === 1
+      && count("readRows: (runId) => readListRows(runOutputPath(CAFE_ID, runId, 'list')),") === 1)
+  check('🔴 쪽 넘김 · 후보의 바깥 창은 앞 목록을 받지 않는다(반례 ④)', readNextPage.length === 1 && inCandidateWindow.length === 2)
 }
 
 console.log(`\n${fail === 0 ? '✅' : '🔴'} 앞 목록 시각 이어 받기 — ${pass} 통과 · ${fail} 실패`)

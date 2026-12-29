@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 /**
  * 🔴 **수집 재설계 검사**(12-05 · 지시서 2판 §3 · 「고르는 한 줄」) — 목록(로그인 없는 창 · 쪽 규칙 · 장부 분리) ·
- *    고르는 한 줄(댓글 ≥1 · 쓴 지 N 안 · 반응 자리 → 게시 최신 → 글 번호 · 본문은 고른 순서로) · 막힌 회차의 계정 창 1쪽 대체 ·
+ *    고르는 한 줄(댓글 ≥1 · 쓴 지 N 안 · 앞 목록 뒤 · 반응 자리 → 게시 최신 → 글 번호 · 본문은 고른 순서로) · 막힌 회차의 계정 창 1쪽 대체 ·
  *    A(사진 글은 수로만 · 12-06 판정 v6 뒤) · 공지 줄 해시.
  *    네트워크 0 · DB 0 · 운영 HOME 0 — 보호장치 장부는 임시 디렉터리(`setGuardRoot`)에만 쓴다. 가짜 browser · 가짜 page.
  *    변이 하네스: `scripts/crawl2-mutation.mts`.
@@ -98,8 +98,8 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
 {
   const day = '2026-12-05'
   const now = kst(day, '13:20')
-  const pick = (r: ListRowTiming, commentCount: number | null, at: Date = now): number | null =>
-    pickCandidateOf({ ...r, commentCount }, at.getTime())
+  const pick = (r: ListRowTiming, commentCount: number | null, at: Date = now, prev: Date | null = null): number | null =>
+    pickCandidateOf({ ...r, commentCount }, at.getTime(), prev === null ? null : prev.getTime())
   check('🔴 댓글 0 은 후보가 아니다(창 안이어도)', pick(row('1100', '12:50', now), 0) === null)
   check('🔴 댓글 수를 못 읽음(null)은 후보가 아니다', pick(row('1100', '12:50', now), null) === null)
   check('🔴 댓글 1 · 쓴 지 30분 → 후보(최소 나이 없음) · 순서 점 = 게시 시각',
@@ -117,6 +117,24 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
   check('🔴 03:30 — 같은 줄은 어린 끝(00:00)에서 3.5h → 후보 아님', pick(row('5001', '2026.12.04.', at0330), 2, at0330) === null)
   const sameDay = pick({ sourceArticleId: '5002', sourcePinned: false, sourcePostedAt: null, sourcePostedDay: day }, 1, at01)
   check('🔴 어린 끝은 min(그날 끝, 목록 시각) — 오늘 날짜만 줄을 01:00 에 보면 순서 점은 00:30', sameDay === kst(day, '00:30').getTime(), iso(sameDay))
+  // 후보의 시작점 = max(지금 − N, 앞 목록 시각) — 2026-12-29. 앞 목록은 11:50:40 에 봤다(분으로 내리면 11:50)
+  const prevAt = new Date(kst(day, '11:50').getTime() + 40_000)
+  check('🔴 반례 ① 앞 목록 전 글은 댓글이 있어도 후보가 아니다 · 뒤 글은 후보다',
+    pick(row('1101', '11:49', now), 9, now, prevAt) === null && pick(row('1102', '11:51', now), 1, now, prevAt) === kst(day, '11:51').getTime())
+  check('🔴 반례 ② 앞 목록이 없으면 N 이다 — 10:21 글이 후보', pick(row('1101', '10:21', now), 1, now, null) === kst(day, '10:21').getTime())
+  check('🔴 반례 ③ 앞 목록이 N 보다 오래되면 N 이다 — 창을 넓히지 않는다(10:20 밖 · 10:21 안)',
+    pick(row('1101', '10:20', now), 9, now, kst(day, '08:00')) === null && pick(row('1102', '10:21', now), 9, now, kst(day, '08:00')) !== null)
+  check('🔴 반례 ④ 쪽 넘김 · 후보의 바깥 창은 앞 목록과 무관하다 — 앞 목록 전 글뿐인 쪽도 N 안이면 다음 쪽을 읽는다',
+    pick(row('1101', '11:30', now), 9, now, prevAt) === null && inCandidateWindow(row('1101', '11:30', now), now.getTime())
+      && readNextPage({ pageRows: [row('1101', '11:30', now), row('1100', '10:40', now)], page: 1, maxPages: 6, listedAtMs: now.getTime() }))
+  check('🔴 반례 ⑤ 게시 분이 앞 목록 분과 같으면 후보다(11:50 글 · 11:50:40 목록)',
+    pick(row('1101', '11:50', now), 1, now, prevAt) === kst(day, '11:50').getTime())
+  check('🔴 반례 ⑧ 앞 목록 때 댓글 0 이던 글은 지금 5여도 후보가 아니다',
+    pick(row('1101', '11:40', now), 0, prevAt) === null && pick(row('1101', '11:40', now), 5, now, prevAt) === null)
+  check('🔴 반례 ⑨ 날짜만 줄은 어린 끝으로 견준다 — 01:00 에 어제 줄: 앞 목록 23:50 이면 후보 · 00:20 이면 아니다 · 오늘 줄은 늘 뒤다',
+    pick(row('5001', '2026.12.04.', at01), 2, at01, kst('2026-12-04', '23:50')) === d01
+      && pick(row('5001', '2026.12.04.', at01), 2, at01, kst(day, '00:20')) === null
+      && pick({ sourceArticleId: '5002', sourcePinned: false, sourcePostedAt: null, sourcePostedDay: day }, 1, at01, kst(day, '00:20')) !== null)
   const exact = (id: string, d: string, hm: string): ListRowTiming =>
     ({ sourceArticleId: id, sourcePinned: false, sourcePostedAt: kst(d, hm).toISOString(), sourcePostedDay: null })
   const between = planAutoFetch([
@@ -175,12 +193,12 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
       })())
   check('🔴 수집기가 후보를 고르는 한 줄로 정한다 — 댓글을 못 읽은 줄은 null 로 넘긴다',
     /const at = pickCandidateOf\(\{/.test(COLLECTOR)
-      && /commentCount: r\.sourceCommentCountRead \? r\.sourceCommentCount : null,\s*\}, listedAtMs\)/.test(COLLECTOR)
+      && /commentCount: r\.sourceCommentCountRead \? r\.sourceCommentCount : null,\s*\}, listedAtMs, previousListedAtMs\)/.test(COLLECTOR)
       && /const listedAtMs = Date\.parse\(listedAtIso\)/.test(COLLECTOR)
       && /const pool = eligible\.filter\(\(r\) => orderAt\.has\(r\.sourceArticleId\)\)/.test(COLLECTOR))
   check('🔴 수집기가 반응 자리를 공급과 같은 길(목록 관측 → `evidenceMaterialFor` → `reactionPlaceOf`)로 내 planAutoFetch 에 넘긴다',
     /observed = readListObservations\(DATA_DIR, new Date\(listedAtMs\)\)/.test(COLLECTOR)
-      && /const m = evidenceMaterialFor\(observed, \{/.test(COLLECTOR) && /return reactionPlaceOf\(\{/.test(COLLECTOR)
+      && /const m = evidenceMaterialFor\(observed, \{/.test(COLLECTOR) && /return reactionPlaceOf\(ev\)/.test(COLLECTOR)
       && /reaction: reactionOf\(r\),/.test(COLLECTOR) && !/commentsPct|viewsPct/.test(COLLECTOR))
   check('🔴 수집기가 순서 점을 planAutoFetch 에 넘기고 몫만 준다',
     /postedOrderAt: new Date\(orderAt\.get\(r\.sourceArticleId\)!\)\.toISOString\(\)/.test(COLLECTOR) && /\{ max: q\.quota \}/.test(COLLECTOR)

@@ -18,7 +18,7 @@
  *       수집 시각 · 초안 시각 · 목록 시각으로 **대신하지 않는다**(A1 §6: 네이버 `sourceListedAt` 은 회차 시작 시각 하나라
  *       수집 시각과 같은 뜻이다 — 게시 시각의 대용이 될 수 없다).
  *    ③ 고르는 창 N — 예정 슬롯에서 **게시 시각의 어린 끝**이 N 안인가(`withinEligibilityWindow` · 2026-12-12 A 「고르는 한 줄」).
- *       수집(목록 후보)도 같은 함수 · 같은 N 으로 고른다. 이벤트 · 키워드 · 상시 분기 없음
+ *       수집(목록 쪽 넘김 · 후보의 바깥 창)도 같은 함수 · 같은 N 이다 — 후보의 시작점만 앞 목록이 더 좁힌다(`collect-sources.pickCandidateOf`). 이벤트 · 키워드 · 상시 분기 없음
  *       🔴 (2026-10-13 Batch D1 · canon §2.1) 날짜만 아는 게시 시각은 00:00 으로 만들지 않는다 — 그날 구간
  *       (`postedWindow`)을 그대로 받는다(`postedSpanOf`). 자격은 **어린 끝**(min(그날 끝, 수집 시각))으로 잰다 —
  *       모르면 막지 않고 순서에서 뒤에 세운다. 기록하는 나이는 늙은 끝이다.
@@ -52,7 +52,7 @@ const HOUR_MS = 3_600_000
 
 /**
  * 🔴 **N — 고르는 창 하나** (2026-12-12 A 「고르는 한 줄」 · 창업자 승인). 원문이 쓰인 지 N 안인 글만 고르고 · 낸다.
- *    수집(목록 후보 · `micro-seed-collect-navercafe`) · 슬롯 판정(`judgeSlotRelease`) · 이월 셈(`carryLoadableAt`) ·
+ *    수집(목록 쪽 넘김 · 후보의 바깥 창 · `collect-sources.inCandidateWindow`) · 슬롯 판정(`judgeSlotRelease`) · 이월 셈(`carryLoadableAt`) ·
  *    이월 기한(`CARRY_OVER_LOOKBACK_MS`) · 큐 읽기 범위(`queueReadFromOf`)가 이 값 하나를 `withinEligibilityWindow` 로 읽는다.
  *    시계 시각은 게시 시각의 어린 끝이다(`postedSpanOf`). 🔴 한도를 바꾸는 일은 이 한 자리다 — 부르는 쪽이 숫자를 다시 적지 않는다.
  *    N = 3h — 글은 쓰인 시간대에 나간다(2026-12-28 창업자). 2026-12-15~28 공개 644편 가운데 578편(90%)이 게시 뒤 3h 안에 나갔다
@@ -851,8 +851,9 @@ function rankPctsOf(ev: Pick<SourceEvidenceRecord, 'postedAt' | 'sourceStats'>):
 
 /** 🔴 자리를 모르는 글 — 보통 글이다(앞세우지도 뒤로 보내지도 않는다) */
 const UNKNOWN_REACTION_PLACE = 0.5
+const placeKnown = (p: RankPcts): boolean => p.commentsPct !== null || p.viewsPct !== null
 const placeOfPcts = (p: RankPcts): number =>
-  (p.commentsPct === null && p.viewsPct === null ? UNKNOWN_REACTION_PLACE : Math.max(p.commentsPct ?? 0, p.viewsPct ?? 0))
+  (placeKnown(p) ? Math.max(p.commentsPct ?? 0, p.viewsPct ?? 0) : UNKNOWN_REACTION_PLACE)
 
 /**
  * 🔴 **반응 자리(0~1) — 계산은 여기 하나다** (canon §2.3 · 2026-12-28). 같은 원천 · 같은 관측 나이 글 가운데
@@ -860,6 +861,8 @@ const placeOfPcts = (p: RankPcts): number =>
  *    부르는 쪽(수집 목록)은 이 값을 `SourceRankSignal.reaction` 에 싣기만 한다 — max · 0.5 를 다시 쓰지 않는다.
  */
 export const reactionPlaceOf = (ev: Pick<SourceEvidenceRecord, 'postedAt' | 'sourceStats'>): number => placeOfPcts(rankPctsOf(ev))
+/** 자리를 아는 글인가 — 관측용(수집기 로그 「자리 아는 글」). 순서는 이 값을 읽지 않는다 */
+export const reactionPlaceKnownOf = (ev: Pick<SourceEvidenceRecord, 'postedAt' | 'sourceStats'>): boolean => placeKnown(rankPctsOf(ev))
 
 /**
  * 🔴 **원천 순위의 유일한 정본 비교** (canon §2.3 · 2026-12-28) — 게시 시각을 아는가(모르면 언제나 뒤) →
