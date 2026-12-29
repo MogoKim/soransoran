@@ -1,5 +1,3 @@
-import { TOUCH_MIN } from '@/lib/spacing'
-import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
 import CommentSection from '@/components/features/CommentSection'
 import DeleteButton from '@/components/features/DeleteButton'
@@ -15,6 +13,10 @@ import SignupFunnelMarker from '@/components/features/signup-funnel/SignupFunnel
 import SignupReturnHandler from '@/components/features/signup-funnel/SignupReturnHandler'
 import WriteCta from '@/components/features/WriteCta'
 import TrustStrip from '@/components/features/TrustStrip'
+import { Button } from '@/components/ui/button'
+import { Chip } from '@/components/ui/chip'
+import { MetaLine } from '@/components/ui/meta-line'
+import { NavRow } from '@/components/ui/nav-row'
 import { getRequestSession } from '@/lib/request-session'
 import { isSignupFunnelTracking } from '@/lib/signup-funnel-tracking'
 import { SIGNUP_RETURN_ANCHORS } from '@/lib/signup-return'
@@ -30,7 +32,7 @@ import PostBody from '@/components/features/PostBody'
 import { SCROLL_START_MARK } from '@/lib/comment-compose-bar'
 import { postEditHref, postHref } from '@/lib/post-href'
 import { countLiveComments } from '@/lib/comment-view'
-import { displayPostCounts } from '@/lib/display-counts'
+import { displayPostCounts, displayPostViews } from '@/lib/display-counts'
 import { tagHref } from '@/lib/list-query'
 
 export type PostDetail = NonNullable<Awaited<ReturnType<typeof getPostDetail>>>
@@ -99,6 +101,7 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
   ])
   // 보이는 조회 · 공감 — 실제 + 글의 나이 · 공개 댓글 수에 맞춘 값(display-counts · 스위치 꺼짐이면 실제 그대로).
   // 공감 버튼에는 더한 몫만 넘긴다 — 누른 뒤 서버가 돌려주는 실제 값 위에 같은 몫을 얹어야 숫자가 튀지 않는다.
+  const now = new Date()
   const shown = displayPostCounts(
     {
       id: post.id,
@@ -107,8 +110,16 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
       realViews: post.viewCount,
       realLikes: likeState.likeCount,
     },
-    new Date(),
+    now,
   )
+  // 이어읽기의 조회도 같은 계산이다 — 목록 부품은 받은 숫자를 그리기만 한다
+  const nextPosts = nextToRead.posts.map((p) => ({
+    ...p,
+    shownViews: displayPostViews(
+      { id: p.id, createdAt: p.createdAt, commentCount: p._count.comments, realViews: p.viewCount },
+      now,
+    ),
+  }))
 
   return (
     <PageShell menuActiveHref={menuHrefFor(board)}>
@@ -118,7 +129,7 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
       <SignupReturnHandler contentType="community" />
 
       <SignupFunnelBoundary active={tracking} contentType="community">
-        <main className="mx-auto max-w-3xl px-4 pb-16">
+        <main className="mx-auto max-w-3xl px-5 pb-16">
           {/* 🔴 글 맨 위를 가리키는 표시. 하단 댓글 바가 "여기서 얼마나 내려왔는지" 를 잰다.
                 높이 0 이라 화면에는 아무것도 더하지 않는다. 지우면 짧은 글에서 바가
                 첫 화면부터 뜬다(comment-compose-bar 의 SCROLL_START_GAP_PX 주석). */}
@@ -127,63 +138,48 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
           {/* 돌아가는 길과 신뢰 띠가 한 줄을 나눈다 — 좁은 화면 · 큰 글자에서는 띠가 아랫줄로 내려간다 */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 py-2">
             <nav>
-              <Link
-                href={board.href}
-                className={`inline-flex ${TOUCH_MIN} items-center text-sm text-link`}
-              >
-                ← {board.label}
-              </Link>
+              <NavRow variant="back" href={board.href} label={board.label} />
             </nav>
             <TrustStrip />
           </div>
 
-          {/* 🔴 본문도 흰 면 위에 올린다.
-              바탕이 중립 회색이 된 뒤, 상세만 바탕 위에 글자를 직접 두면
-              서비스에서 가장 오래 읽는 화면이 유일하게 "종이 없는 화면" 이 된다.
-              목록·매거진 카드와 같은 면을 써서 읽는 자리를 분명히 한다. */}
-          <article className="rounded-2xl border border-subtle bg-surface-card px-4 py-5 sm:px-6 sm:py-6">
-            <h1 className="text-2xl font-bold leading-snug text-content-primary">{post.title}</h1>
+          {/* 글은 바탕 위에 그대로 놓인다 — 바탕이 흰색이라 카드가 필요 없다 */}
+          <article>
+            <h1 className="mt-2 break-keep text-xl font-bold leading-snug text-content-primary">{post.title}</h1>
 
-            <p className="mt-3 flex flex-wrap items-center gap-x-2 text-meta text-content-muted">
-              <span className="font-bold text-brand-strong">{displayName(post.author)}</span>
-              <span aria-hidden>·</span>
-              {/* 기계가 읽는 날짜 — 화면 글자는 "3시간 전" 이어도 dateTime 은 정확한 시각이다 */}
-              <time dateTime={post.createdAt.toISOString()}>{formatRelativeTime(post.createdAt)}</time>
-              {/* 🔴 조회 0 은 감춘다(창업자 11-24) — 보이는 값으로 판정한다. 구분점도 같이 빠진다 */}
-              {shown.views > 0 ? (
-                <>
-                  <span aria-hidden>·</span>
-                  <span>조회 {shown.views}</span>
-                </>
-              ) : null}
-            </p>
+            {/* time — 기계가 읽는 날짜. 화면 글자는 "3시간 전" 이어도 dateTime 은 정확한 시각이다.
+                🔴 조회 0 은 감춘다(창업자 11-24) — 보이는 값으로 판정한다. 구분점도 같이 빠진다 */}
+            <MetaLine
+              lead
+              className="mt-2.5"
+              items={[
+                displayName(post.author),
+                <time key="time" dateTime={post.createdAt.toISOString()}>{formatRelativeTime(post.createdAt)}</time>,
+                shown.views > 0 ? <span key="views">조회 {shown.views}</span> : null,
+              ]}
+            />
             {/* 🔴 sanitize 는 PostBody 안에서 한다 — 이 화면이 잊을 수 있는 일이 아니게. */}
-            <PostBody content={post.content} className="mt-5" />
-            {/* 태그 — 누르면 그 태그의 글 모음(/tag/slug). 52px 누름 자리 안에 작은 알약을 그린다.
+            <PostBody content={post.content} className="mt-7" />
+            {/* 태그 — 누르면 그 태그의 글 모음(/tag/slug).
                 본문 아래 · 수정 줄 위: 다 읽은 사람이 "이런 이야기 더" 로 넘어가는 자리다. */}
             {SHOW_TAGS && post.tags.length > 0 ? (
-              <ul aria-label="태그" className="mt-4 flex list-none flex-wrap gap-x-1.5 p-0">
+              <ul aria-label="태그" className="mt-7 flex list-none flex-wrap gap-x-2 p-0">
                 {post.tags.map(({ tag }) => (
                   <li key={tag.slug}>
-                    <Link href={tagHref(tag.slug)} className={`inline-flex ${TOUCH_MIN} items-center no-underline`}>
-                      <span className="whitespace-nowrap rounded-full border border-interactive px-3 py-1 text-sm text-content-secondary">
-                        #{tag.label}
-                      </span>
-                    </Link>
+                    <Chip variant="link" href={tagHref(tag.slug)}>
+                      <span className="whitespace-nowrap">#{tag.label}</span>
+                    </Chip>
                   </li>
                 ))}
               </ul>
             ) : null}
             {session?.user?.id === post.author.id ? (
-              <div className="mt-6 flex items-center gap-3 border-t border-subtle pt-3">
-                {/* 🔴 코랄 fill 을 쓰지 않는다. 여기는 글을 읽는 화면이고
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {/* 🔴 대표 버튼(주황 면)을 쓰지 않는다. 여기는 글을 읽는 화면이고
                       수정·삭제는 필요할 때만 찾는 손잡이다. 삭제와 같은 무게로 둔다. */}
-                <Link
-                  href={postEditHref(post)}
-                  className={`inline-flex ${TOUCH_MIN} items-center px-3 text-sm text-content-muted underline`}
-                >
+                <Button variant="quiet" href={postEditHref(post)}>
                   수정
-                </Link>
+                </Button>
                 <DeleteButton boardSlug={board.slug} postId={post.id} />
               </div>
             ) : null}
@@ -191,7 +187,7 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
           {/* 회원가입 전환 — 본문 끝 감지 지점. 높이 0 이라 화면에 아무것도 더하지 않는다. */}
           {tracking ? <SignupFunnelMarker kind="body-end" /> : null}
 
-          {/* 🔴 행동 줄은 본문 밖에 둔다. 카드 안에 넣으면 글의 일부로 읽힌다 —
+          {/* 🔴 행동 줄은 본문 밖에 둔다. 글 안에 넣으면 글의 일부로 읽힌다 —
                 여기는 다 읽은 뒤 무엇을 할지 고르는 자리다.
                 신고는 여기 더보기 안으로 옮겼다. 글마다 신고 버튼이 상시 떠 있을 자리가 아니다. */}
           <PostActionBar
@@ -217,7 +213,7 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
             afterComments={tracking ? <SignupFunnelCommentsEnd /> : undefined}
           />
 
-          <NextToRead posts={nextToRead.posts} currentPostId={post.id} hub={nextToRead.hub} />
+          <NextToRead posts={nextPosts} currentPostId={post.id} hub={nextToRead.hub} />
 
           <WriteCta boardSlug={board.slug} />
         </main>

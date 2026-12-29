@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { useFormState } from 'react-dom'
 import ActionButton from '@/components/ui/ActionButton'
+import { FieldTextarea } from '@/components/ui/field'
 import { useAutoResize } from '@/lib/use-auto-resize'
 import { useSubmitGuard } from '@/lib/use-submit-guard'
 import { createComment, type CommentActionState } from '@/lib/actions/comments'
@@ -104,7 +105,7 @@ export default function CommentForm({
     <form
       action={formAction}
       onSubmit={guardSubmit}
-      className="flex flex-col gap-2 rounded-2xl border border-subtle bg-surface-card p-4"
+      className="flex flex-col gap-2"
     >
       <input type="hidden" name="postId" value={postId} />
       <input type="hidden" name="boardSlug" value={boardSlug} />
@@ -124,17 +125,18 @@ export default function CommentForm({
 
       {/* items-end — 입력창이 길어져도 등록 버튼은 손가락 가까운 아래에 남는다 */}
       <div className="flex items-end gap-2">
-        <textarea
-          ref={textareaRef}
-          name="content"
-          rows={1}
-          maxLength={MAX_COMMENT_LENGTH}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          aria-label={replyTarget && !targetGone ? `${replyTarget.name}님에게 보낼 답글` : parentId ? '답글' : '댓글'}
-          className="min-h-[52px] flex-1 resize-none overflow-y-auto rounded-lg border border-subtle bg-surface-page p-3 leading-[1.7]"
-          placeholder={COMMENT_PLACEHOLDER}
-        />
+        <div className="flex min-w-0 flex-1">
+          <FieldTextarea
+            ref={textareaRef}
+            name="content"
+            rows={1}
+            maxLength={MAX_COMMENT_LENGTH}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            aria-label={replyTarget && !targetGone ? `${replyTarget.name}님에게 보낼 답글` : parentId ? '답글' : '댓글'}
+            placeholder={COMMENT_PLACEHOLDER}
+          />
+        </div>
         <ActionButton
           tone="primary"
           label="등록"

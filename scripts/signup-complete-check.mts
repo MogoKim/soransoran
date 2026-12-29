@@ -257,6 +257,7 @@ check('helper import 고정(D100 0)', JSON.stringify(imports('src/lib/signup-com
 // 이 단계 뒤 승인된 후속 보정 — 그 파일만 보정 commit 을 기준으로 고정하고 나머지는 BASE 그대로 본다
 const APPROVED_FOLLOW_UPS: Record<string, string> = {
   'src/components/features/signup-funnel/SignupPromptDialog.tsx': '0e2269a5dd59a575b5b54f0b507626101e851839', // 접근성 색상
+  'src/components/features/CommentSection.tsx': '8b56a46859a2a797c823cb104035d02279475371', // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
   'src/components/features/signup-funnel/SignupFunnelTracker.tsx': 'c9b0c8e0ed01b4d23275ea3b1016732320fd90fa', // dialog 비동기 로드
 }
 const isAncestor = (rev: string) => { try { execFileSync('git', ['merge-base', '--is-ancestor', rev, 'HEAD']); return true } catch { return false } }

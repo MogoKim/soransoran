@@ -1,9 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { usePathname } from 'next/navigation'
 import { useFormState } from 'react-dom'
 import ActionButton from '@/components/ui/ActionButton'
+import { Field, FieldInput, FieldTextarea } from '@/components/ui/field'
+import { QuietBox } from '@/components/ui/quiet-box'
 import GuestTurnstile, { TURNSTILE_SITE_KEY } from '@/components/features/GuestTurnstile'
 import KakaoSignInButton from '@/components/features/KakaoSignInButton'
 import { useAutoResize } from '@/lib/use-auto-resize'
@@ -116,6 +118,8 @@ export default function GuestCommentForm({
   const [formError, setFormError] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  /** 한 화면에 폼이 둘일 수 있다(글 아래 · 답글) — 라벨이 자기 칸을 가리키게 id 를 폼마다 만든다 */
+  const fieldId = useId()
   const nav = useThreadNav()
   /** 🔴 쓰는 도중 대상을 쓸 수 없게 됐다(지움 · 차단) — 이름·원문을 숨기고 등록을 막는다. 쓴 글(content)은 지우지 않는다 */
   const goneReason = replyTargetGoneOf(state.code)
@@ -355,7 +359,7 @@ export default function GuestCommentForm({
       ref={formRef}
       action={formAction}
       onSubmit={handleSubmit}
-      className="flex flex-col gap-2 rounded-2xl border border-subtle bg-surface-card p-4"
+      className="flex flex-col gap-2"
     >
       <input type="hidden" name="postId" value={postId} />
       <input type="hidden" name="boardSlug" value={boardSlug} />
@@ -364,7 +368,7 @@ export default function GuestCommentForm({
       {/* 🔴 답글에는 제목 대신 대상 머리를 둔다 — 누구의 무슨 말에 답하는지 */}
       {parentId && replyTarget ? <ReplyTargetHeader target={replyTarget} gone={goneReason} /> : null}
       {parentId ? null : (
-        <p className="m-0 mb-1 text-lg font-bold text-content-primary">{GUEST_COMPOSE_TITLE}</p>
+        <p className="m-0 mb-1 font-bold text-content-primary">{GUEST_COMPOSE_TITLE}</p>
       )}
 
       {error ? (
@@ -377,19 +381,22 @@ export default function GuestCommentForm({
               🔴 폼 위의 안내다. 폼을 대신하지 않는다 — 두 줄째를 막지 않기 위해서다.
               🔴 로그인은 KakaoSignInButton 하나를 지난다 — 가입 뒤 목적지(onboardingHref) 감싸기가 그 버튼 안에 있다.
                  돌아올 곳은 지금 글이다. */
-        <div role="status" className="flex flex-col items-start gap-2 rounded-lg bg-surface-soft p-3">
-          <p className="m-0 font-bold text-content-primary">{GUEST_REPLY_NOTIFY_TITLE}</p>
-          <p className="m-0 text-sm text-content-muted">{GUEST_REPLY_NOTIFY_BODY}</p>
-          <KakaoSignInButton callbackUrl={pathname} label={GUEST_REPLY_NOTIFY_CTA} onSignInStart={handleSignInStart} />
-        </div>
+        <QuietBox variant="notice" role="status">
+          <div className="flex flex-col items-start gap-2">
+            <p className="m-0 text-base font-bold text-content-primary">{GUEST_REPLY_NOTIFY_TITLE}</p>
+            <p className="m-0">{GUEST_REPLY_NOTIFY_BODY}</p>
+            <KakaoSignInButton callbackUrl={pathname} label={GUEST_REPLY_NOTIFY_CTA} onSignInStart={handleSignInStart} />
+          </div>
+        </QuietBox>
       ) : null}
 
       {/* 🔴 처음부터 세 줄로 연다. 한 줄짜리 칸은 "한 줄만 쓰라" 는 말처럼 읽혀,
              하고 싶은 말이 있어도 짧게 끊게 만든다.
-             🔴 min-h 는 em 이다 — useAutoResize 가 내용에 맞춰 style.height 를 바꿔도
-             min-height 가 이기고, em 이라 글자 크기 3단계에서 모두 세 줄을 지킨다.
-             rows 만으로는 안 된다: 빈 칸의 scrollHeight 는 한 줄이라 곧바로 줄어든다. */}
-      <textarea
+             🔴 최소 높이는 em 이다 — useAutoResize 가 내용에 맞춰 style.height 를 바꿔도
+             min-height 가 이기고, em 이라 글자 크기 3단계에서 모두 세 줄을 지킨다(세 줄 5.1em + 위아래 여백 · 선 30px).
+             rows 만으로는 안 된다: 빈 칸의 scrollHeight 는 한 줄이라 곧바로 줄어든다.
+             부품의 최소 높이(52px)가 클래스로는 이기므로 style 로 준다. */}
+      <FieldTextarea
         ref={textareaRef}
         name="content"
         rows={3}
@@ -403,7 +410,7 @@ export default function GuestCommentForm({
           setFormError('')
         }}
         aria-label={replyTarget && !targetGone ? `${replyTarget.name}님에게 보낼 답글` : parentId ? '답글' : '댓글'}
-        className="min-h-[6.5em] resize-none overflow-y-auto rounded-lg border border-subtle bg-surface-page p-3 leading-[1.7]"
+        style={{ minHeight: 'calc(5.1em + 30px)' }}
         placeholder={GUEST_COMMENT_PLACEHOLDER}
       />
 
@@ -422,9 +429,9 @@ export default function GuestCommentForm({
              글자 크기 "크게" 에서 이름 칸이 두 글자 폭까지 눌린다. */}
       {identityOpen ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-          <label className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-sm text-content-muted">{GUEST_NICKNAME_LABEL}</span>
-            <input
+          <Field label={GUEST_NICKNAME_LABEL} htmlFor={`${fieldId}-nickname`} className="min-w-0 flex-1">
+            <FieldInput
+              id={`${fieldId}-nickname`}
               type="text"
               name="guestNickname"
               value={nickname}
@@ -432,13 +439,18 @@ export default function GuestCommentForm({
               maxLength={GUEST_NICKNAME_MAX}
               placeholder={GUEST_NICKNAME_PLACEHOLDER}
               autoComplete="nickname"
-              className="min-h-[52px] rounded-lg border border-subtle bg-surface-page px-3"
             />
-          </label>
+          </Field>
 
-          <label className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="text-sm text-content-muted">{GUEST_PASSWORD_LABEL}</span>
-            <input
+          <Field
+            label={GUEST_PASSWORD_LABEL}
+            htmlFor={`${fieldId}-password`}
+            hint={GUEST_PASSWORD_HINT}
+            className="min-w-0 flex-1"
+          >
+            <FieldInput
+              id={`${fieldId}-password`}
+              aria-describedby={`${fieldId}-password-hint`}
               type="password"
               name="guestPassword"
               value={password}
@@ -447,10 +459,8 @@ export default function GuestCommentForm({
               maxLength={GUEST_PASSWORD_LENGTH}
               placeholder={GUEST_PASSWORD_PLACEHOLDER}
               autoComplete="off"
-              className="min-h-[52px] rounded-lg border border-subtle bg-surface-page px-3"
             />
-            <span className="text-xs text-content-muted">{GUEST_PASSWORD_HINT}</span>
-          </label>
+          </Field>
         </div>
       ) : null}
 
@@ -474,17 +484,14 @@ export default function GuestCommentForm({
 
       {/* 🔴 내용을 가운데로 모은다(justify-center). ActionButton 의 기본은 inline-flex 왼쪽
              정렬이라 전폭으로 늘리면 글자가 왼쪽에 붙어 버튼으로 읽히지 않는다.
-             🔴 못 누를 때 윤곽선을 준다. 비활성 배경(--surface-page)은 카드(흰색)와
-             1.12:1 이라 면만으로는 버튼이 거기 있는지 보이지 않는다.
-             새 색을 만들지 않고 이미 있는 구분선 토큰으로 모양만 세운다.
-             🔴 공용 ActionButton 을 고치지 않는다 — 다른 화면의 버튼까지 함께 바뀐다. */}
+             못 누를 때의 옷은 ActionButton 이 정한다(다른 화면과 같은 회색 면). */}
       <ActionButton
         tone="primary"
         label={parentId ? GUEST_REPLY_SUBMIT_LABEL : GUEST_SUBMIT_LABEL}
         pendingLabel={submitPendingLabel(phase)}
         busy={busy}
         disabled={targetGone || !canSubmit}
-        className="mt-1 w-full justify-center disabled:border disabled:border-subtle"
+        className="mt-1 w-full justify-center"
       />
     </form>
   )

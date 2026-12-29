@@ -5,10 +5,10 @@ import { THREAD_COLLAPSE_MIN_REPLIES, THREAD_PREVIEW_REPLIES } from '@/lib/comme
 import type { ThreadView } from '@/lib/comment-view'
 
 /**
- * 대화 스레드 하나 — 원댓글은 기존 자리, 후속 답변은 그 아래 대화선 하나(ThreadReplies).
+ * 대화 스레드 하나 — 원댓글은 기존 자리, 후속 답변은 그 아래 한 단계 들여 쓴다(ThreadReplies).
  *
- * 🔴 답글의 답글도 같은 선 안 같은 들여쓰기다. 깊이는 "↳ 누구님에게 답글" 이 말한다.
- * 🔴 면과 구분선은 목록이 진다 — 이 줄은 여백만 갖는다(카드 안에 카드를 만들지 않는다).
+ * 🔴 답글의 답글도 같은 들여쓰기다. 깊이는 "↳ 누구님에게 답글" 이 말한다.
+ * 🔴 구분선은 목록이 진다 — 이 줄은 위아래 여백만 갖는다.
  */
 export default function CommentThread({
   thread,
@@ -43,7 +43,7 @@ export default function CommentThread({
   const rootLabel = root.state === 'live' ? `${root.name}님 댓글` : '삭제되거나 차단된 댓글'
 
   return (
-    <li className="px-4 py-4">
+    <li className="py-5">
       {item(root)}
       {thread.replies.length > 0 ? (
         <ThreadReplies

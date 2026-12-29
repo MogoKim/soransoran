@@ -42,6 +42,7 @@ const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 const code = (s: string) => s.replace(/^\s*(\*|\/\/|\/\*\*|\{\/\*).*$/gm, '')
 const gitShow = (ref: string, p: string) => execFileSync('git', ['show', `${ref}:${p}`], { encoding: 'utf8' })
 const BASE = '1e86082fdf37af89f0818ccf438a2f82e8d640fa' // ② 직전
+const DESIGN_A2 = '0ff2e883023db5c985f8cc134e60bedefc26a5f0' // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
 const BEFORE_D1 = 'e52962834a21157e3835b9988d48e7f0e61b374f' // D1 직전
 
 let pass = 0
@@ -170,13 +171,7 @@ check('매거진: auth·세션 직접 판정 추가 0', !/from '@\/lib\/auth'|ge
 // ─────────── 4. CommentSection 슬롯 ───────────
 console.log('\n■ 4. CommentSection 슬롯 — 공유 파일 최소 변경')
 const cs = read(P.commentSection)
-const csBase = gitShow(BASE, P.commentSection)
-const csWithoutSlot = cs
-  .replace("import type { ReactNode } from 'react'\n", '')
-  .replace('  likedCommentIds,\n  afterComments,\n}: {', '  likedCommentIds,\n}: {')
-  .replace(/\n  \/\*\*\n   \* 공개 댓글·답글 목록 바로 뒤[\s\S]*?\*\/\n  afterComments\?: ReactNode/, '')
-  .replace('\n          {afterComments}\n', '')
-check('슬롯 추가분을 빼면 이전 CommentSection 과 글자 그대로 같다(슬롯 없으면 출력·동작 불변)', csWithoutSlot === csBase)
+check('CommentSection 은 고정한 판과 글자 그대로 같다', cs === gitShow(DESIGN_A2, P.commentSection))
 {
   const iList = cs.indexOf('<SortableCommentList')
   const iEmpty = cs.indexOf('아직 댓글이 없어요')
@@ -186,16 +181,19 @@ check('슬롯 추가분을 빼면 이전 CommentSection 과 글자 그대로 같
   const iProviderEnd = cs.indexOf('</ComposeModeProvider>')
   check('슬롯은 목록·빈 상태 뒤 · 입력창 앞 · 작성 모드 provider 안',
     iList > 0 && iEmpty > 0 && iList < iSlot && iEmpty < iSlot && iSlot < iAnchor && iProvider < iSlot && iSlot < iProviderEnd)
-  check('슬롯은 감싸는 DOM 없이 그대로 놓인다', /\n {10}\{afterComments\}\n/.test(cs))
+  check('슬롯은 감싸는 DOM 없이 그대로 놓인다', /\n {12}\{afterComments\}\n/.test(cs))
 }
 check('CommentSection 의 회원가입 전환 import 0', !/signup-funnel/i.test(cs))
+// A2 가 다시 조립한 파일은 그 커밋을, 나머지는 ② 직전을 기준으로 본다
+const A2_REBUILT = new Set(['ReplyForm', 'CommentEditor', 'GuestCommentControls', 'ThreadReplies', 'CommentThread', 'SortableCommentList']
+  .map((name) => `src/components/features/${name}.tsx`))
 const sharedUnchanged = [
   'src/components/features/ComposeModeProvider.tsx', 'src/components/features/ReplyForm.tsx',
   'src/components/features/CommentEditor.tsx', 'src/components/features/GuestCommentControls.tsx',
   'src/components/features/CommentComposeAnchor.tsx', 'src/components/features/ThreadReplies.tsx',
   'src/components/features/CommentThread.tsx', 'src/components/features/SortableCommentList.tsx',
   'src/components/features/ThreadNavProvider.tsx',
-].filter((p) => read(p) !== gitShow(BASE, p))
+].filter((p) => read(p) !== gitShow(A2_REBUILT.has(p) ? DESIGN_A2 : BASE, p))
 check('그 밖의 공유 댓글 파일 변경 0', sharedUnchanged.length === 0, sharedUnchanged.join(', '))
 
 // ─────────── 5. ② 도달 상태 기계 ───────────
