@@ -303,8 +303,7 @@ export const RHYTHM_PASS_LINES = {
   /** 새벽 01:00~05:59 비중 — 존재 곡선 2판 §6(옛 「≤ 8%」 는 시계 0.1 · 01:00~04:59 창의 선이었다) */
   nightShare: [0.03, 0.05] as const,
   within2hMin: 0.6,
-  /** 글당 Persona 댓글 중앙 — D50 완성 기준 8줄(12-19 승인 · `2026-12-19/D50-DONE-CRITERIA-1219.md` 2번 「3~5」). 옛 3판 §7 의 4~5 는 12-23 창업자 결정으로 8줄에 맞췄다 */
-  perPostMedian: [3, 5] as const,
+  perPostMedian: [4, 5] as const,
   onePostsMax: 13,
   dailyComments: [230, 320] as const,
   morningShareMax: 0.12,
