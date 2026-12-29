@@ -355,7 +355,8 @@ async function main(): Promise<void> {
 
   console.log('\n③-b 러너 두 프로세스 동시 · 운영 트리거(local) · 다음 틱에 만료된 행')
   {
-    const T3 = new Date(RUN_AT.getTime() + 2 * H)
+    // 🔴 ① 의 eligible 행 C(T1 에 게시 1h)는 이 틱에도 N 안이다(게시 2h) — 만료는 아래 T4 가 본다
+    const T3 = new Date(RUN_AT.getTime() + 1 * H)
     const c3 = new Date(T3.getTime() - 5 * 60_000)
     const X1 = await row({ gate: ev(T3, 7), createdAt: c3 })
     const X2 = await row({ gate: ev(T3, 6.5), createdAt: c3 })

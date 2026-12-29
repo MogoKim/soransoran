@@ -711,15 +711,16 @@ contractValidPersonas: async () => 30,
     /** 🔴 정본 판정이 읽는 증거 기록 — 게시 시각만 바꾼다(반응 · 표본 · 참여 동력은 있다) */
     const evAt = (k: string, postedMs: number): unknown => ({
       sourceEvidence: buildSourceEvidence({
-        postedAt: iso(postedMs), capturedAt: iso(postedMs + 30 * 60_000),
+        postedAt: iso(postedMs), capturedAt: iso(postedMs + 10 * 60_000),
         sourceSite: site, sourceArticleId: `pfc-${k}`, dedupKey: `${site}|pfc-${k}`,
-        response: { comments: 3, views: 100, observedAt: iso(postedMs + 30 * 60_000) },
+        response: { comments: 3, views: 100, observedAt: iso(postedMs + 10 * 60_000) },
         sourceStats: { basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: site, bucket: '<3h', n: 5,
-          commentsPct: 0.5, viewsPct: 0.5, windowFrom: iso(postedMs - 72 * 3_600_000), windowTo: iso(postedMs + 30 * 60_000) },
+          commentsPct: 0.5, viewsPct: 0.5, windowFrom: iso(postedMs - 72 * 3_600_000), windowTo: iso(postedMs + 10 * 60_000) },
         participationDriver: '공감',
       }),
     })
-    const fresh = now.getTime() - 2 * 3_600_000
+    // 🔴 07:00 판정 15분 전에 올라온 원문이다 — 그날 첫 자리(09:30 · 2h45m)가 N(3h) 안이라야 결말이 「모름」이다
+    const fresh = now.getTime() - 15 * 60_000
     /**
      * 용량 창 = UTC [09-27T22:00Z, 09-30T22:00Z). 지금 10-01 07:00 KST · d5 첫 슬롯 이후 판정.
      *    창 안: PUBLISHED 2 · EXPIRED 1 · DECLINED 1 ·
@@ -914,13 +915,13 @@ contractValidPersonas: async () => 30,
     const windowFrom = new Date('2026-10-05T15:00:00Z')
     const windowTo = new Date('2026-10-08T15:00:00Z')
     const iso = (ms: number): string => new Date(ms).toISOString()
-    const fresh = now.getTime() - 2 * 3_600_000
+    const fresh = now.getTime() - 15 * 60_000
     const evOf = (k: string): Record<string, unknown> => ({
       sourceEvidence: buildSourceEvidence({
-        postedAt: iso(fresh), capturedAt: iso(fresh + 30 * 60_000), sourceSite: site, sourceArticleId: k, dedupKey: `${site}|${k}`,
-        response: { comments: 3, views: 100, observedAt: iso(fresh + 30 * 60_000) },
+        postedAt: iso(fresh), capturedAt: iso(fresh + 10 * 60_000), sourceSite: site, sourceArticleId: k, dedupKey: `${site}|${k}`,
+        response: { comments: 3, views: 100, observedAt: iso(fresh + 10 * 60_000) },
         sourceStats: { basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: site, bucket: '<3h', n: 5,
-          commentsPct: 0.5, viewsPct: 0.5, windowFrom: iso(fresh - 72 * 3_600_000), windowTo: iso(fresh + 30 * 60_000) },
+          commentsPct: 0.5, viewsPct: 0.5, windowFrom: iso(fresh - 72 * 3_600_000), windowTo: iso(fresh + 10 * 60_000) },
         participationDriver: '공감',
       }),
       [SEMANTIC_RECORD_KEY]: CLEAN_SEMANTIC,
@@ -1142,14 +1143,14 @@ contractValidPersonas: async () => 30,
     const runCreatedAt = (runId: string): Date => new Date(Date.UTC(
       +runId.slice(0, 4), +runId.slice(4, 6) - 1, +runId.slice(6, 8), +runId.slice(9, 11), +runId.slice(11, 13),
     ) + 60_000)
-    const fresh = now.getTime() - 2 * 3_600_000
+    const fresh = now.getTime() - 15 * 60_000
     const iso = (ms: number): string => new Date(ms).toISOString()
     const evOf = (k: string): Record<string, unknown> => ({
       sourceEvidence: buildSourceEvidence({
-        postedAt: iso(fresh), capturedAt: iso(fresh + 30 * 60_000), sourceSite: site, sourceArticleId: k, dedupKey: `${site}|${k}`,
-        response: { comments: 3, views: 100, observedAt: iso(fresh + 30 * 60_000) },
+        postedAt: iso(fresh), capturedAt: iso(fresh + 10 * 60_000), sourceSite: site, sourceArticleId: k, dedupKey: `${site}|${k}`,
+        response: { comments: 3, views: 100, observedAt: iso(fresh + 10 * 60_000) },
         sourceStats: { basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: site, bucket: '<3h', n: 5,
-          commentsPct: 0.5, viewsPct: 0.5, windowFrom: iso(fresh - 72 * 3_600_000), windowTo: iso(fresh + 30 * 60_000) },
+          commentsPct: 0.5, viewsPct: 0.5, windowFrom: iso(fresh - 72 * 3_600_000), windowTo: iso(fresh + 10 * 60_000) },
         participationDriver: '공감',
       }),
       [SEMANTIC_RECORD_KEY]: CLEAN_SEMANTIC,
