@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import {
   toDetailRecord, toRawDetailRecord, statsOf, violatesAdapt, accessOf,
-  DETAIL_KEYS, RAW_DETAIL_KEYS, FORBIDDEN_KEYS, OPTIONAL_DETAIL_KEYS,
+  DETAIL_KEYS, RAW_DETAIL_KEYS, FORBIDDEN_KEYS,
   SOURCE_AXIS,
   DEFAULT_IMAGE_COUNT, DEFAULT_LENGTH_BASIS, ADAPT_PREFIX,
   type ThinRow,
@@ -41,15 +41,10 @@ console.log('\n① 🔴 전문이 사본으로도 새지 않는다')
   const r = toRawDetailRecord(ok())
   check('🔴 detail 사본에 전문 키 없음', FORBIDDEN_KEYS.every((k) => !(k in d)))
   check('🔴 raw-detail 사본에 전문 키 없음', FORBIDDEN_KEYS.every((k) => !(k in r)))
-  // 🔴 「필수 칸 ⊆ 행 ⊆ 계약」 — 표식(pickLane) 같은 선택 칸은 모르면 없다(12-26)
-  const keysMatch = (row: object, contract: readonly string[]): boolean => {
-    const keys = Object.keys(row)
-    const required = contract.filter((k) => !OPTIONAL_DETAIL_KEYS.includes(k))
-    return required.every((k) => keys.includes(k)) && keys.every((k) => contract.includes(k))
-  }
-  check('detail 키가 계약 안이고 필수 칸이 다 있다', keysMatch(d, DETAIL_KEYS))
-  check('raw-detail 키가 계약 안이고 필수 칸이 다 있다', keysMatch(r, RAW_DETAIL_KEYS))
-  check('🔴 선택 칸(pickLane)은 모르면 없다 — 옛 파일 · 그림자 행 모양 그대로', !('pickLane' in d) && !('pickLane' in r))
+  check('detail 키가 계약과 같다',
+    Object.keys(d).sort().join(',') === [...DETAIL_KEYS].sort().join(','))
+  check('raw-detail 키가 계약과 같다',
+    Object.keys(r).sort().join(',') === [...RAW_DETAIL_KEYS].sort().join(','))
   check(`bodyHead 가 ${BODY_HEAD_CHARS}자 이하`, String(d.bodyHead).length <= BODY_HEAD_CHARS)
   check('🔴 입력에 없는 것은 출력에도 없다 — 지어내지 않는다', (() => {
     const src = ok()
@@ -228,18 +223,6 @@ console.log('\n⑥ 🔴 상수를 건드리지 않았다')
     'sourcePostedAt' in dl && 'sourceListedAt' in dl && 'sourceCapturedAt' in dl)
   check('🔴 [ST] 옛 행도 계약 관문을 통과한다',
     violatesAdapt(dl, DETAIL_KEYS, BODY_HEAD_CHARS).length === 0)
-
-  // 🔴 (12-26 사고) 고른 자리 표식 — 싣는 칸은 허용 목록에도 있어야 한다. 그림자(칸 없음)만 돌려 보고 on 을 못 잡았던 구멍
-  check('🔴 [HL] detail 계약에 pickLane 이 있다', DETAIL_KEYS.includes('pickLane'))
-  check('🔴 [HL] raw-detail 계약에 pickLane 이 있다', RAW_DETAIL_KEYS.includes('pickLane'))
-  const hot = toDetailRecord({ ...withTimes, pickLane: 'hot' } as ThinRow)
-  const hotRaw = toRawDetailRecord({ ...withTimes, pickLane: 'hot' } as ThinRow)
-  check('🔴 [HL] 표식 hot 을 실은 detail 행이 계약 관문을 통과한다(12-25 밤 공급 멈춤의 재현)',
-    hot.pickLane === 'hot' && violatesAdapt(hot, DETAIL_KEYS, BODY_HEAD_CHARS).length === 0)
-  check('🔴 [HL] 표식 hot 을 실은 raw-detail 행도 통과한다',
-    hotRaw.pickLane === 'hot' && violatesAdapt(hotRaw, RAW_DETAIL_KEYS, BODY_HEAD_CHARS).length === 0)
-  check('🔴 [HL] 모르는 표식(warm)은 칸이 생기지 않아 그대로 통과한다',
-    !('pickLane' in toDetailRecord({ ...withTimes, pickLane: 'warm' } as ThinRow)))
   check('🔴 [ST] 🔴 옛 행의 게시 시각을 가져온 시각으로 메우지 않는다',
     dl.sourcePostedAt === '' && dl.sourceCapturedAt === '')
 
