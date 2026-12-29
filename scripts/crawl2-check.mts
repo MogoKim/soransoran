@@ -62,17 +62,17 @@ const unknownRow = (id: string): ListRowTiming => ({ sourceArticleId: id, source
 console.log('\n① 쪽 규칙 — 쪽의 일반 글이 전부 후보 창(지금 − N) 안이면 다음 쪽 · 한 줄이라도 밖이면 멈춤')
 // ─────────────────────────────────────────────────────────
 {
-  check('전제 — N = 6h(공개 쪽과 같은 상수 `ELIGIBILITY_WINDOW_MS`)', ELIGIBILITY_WINDOW_MS === 6 * H, String(ELIGIBILITY_WINDOW_MS / H))
+  check('전제 — N = 3h(공개 쪽과 같은 상수 `ELIGIBILITY_WINDOW_MS`)', ELIGIBILITY_WINDOW_MS === 3 * H, String(ELIGIBILITY_WINDOW_MS / H))
   const day = '2026-12-05'
   const now = kst(day, '13:20')
   const nextOf = (rows: ListRowTiming[], page = 1, max = 6, at: Date = now) =>
     readNextPage({ pageRows: rows, page, maxPages: max, listedAtMs: at.getTime() })
-  check('🔴 전부 창 안(가장 오래된 글 07:30 · 5h50m) → 다음 쪽',
-    nextOf([row('1050', '13:10', now), row('1040', '10:00', now), row('1030', '07:30', now)]))
-  check('🔴 한 줄이라도 창 밖(가운데 07:00 · 6h20m) → 멈춤',
-    !nextOf([row('1050', '13:10', now), row('1030', '07:00', now), row('1060', '13:15', now)]))
-  check('🔴 쓴 지 정확히 N(07:20)은 창 밖 → 멈춤 · 1분 젊으면(07:21) 창 안 → 다음 쪽',
-    !nextOf([row('1030', '07:20', now)]) && nextOf([row('1031', '07:21', now)]))
+  check('🔴 전부 창 안(가장 오래된 글 10:30 · 2h50m) → 다음 쪽',
+    nextOf([row('1050', '13:10', now), row('1040', '11:40', now), row('1030', '10:30', now)]))
+  check('🔴 한 줄이라도 창 밖(가운데 10:00 · 3h20m) → 멈춤',
+    !nextOf([row('1050', '13:10', now), row('1030', '10:00', now), row('1060', '13:15', now)]))
+  check('🔴 쓴 지 정확히 N(10:20)은 창 밖 → 멈춤 · 1분 젊으면(10:21) 창 안 → 다음 쪽',
+    !nextOf([row('1030', '10:20', now)]) && nextOf([row('1031', '10:21', now)]))
   check('고정 글은 쪽 판정에서 뺀다(오래된 공지가 있어도 다음 쪽)',
     nextOf([row('9', '2020.01.01.', now, { sourcePinned: true }), row('1030', '11:30', now)]))
   check('쪽 상한에 닿으면 멈춤 · 그 앞 쪽은 다음 쪽', !nextOf([row('1050', '13:10', now)], 6, 6) && nextOf([row('1050', '13:10', now)], 5, 6))
@@ -81,10 +81,10 @@ console.log('\n① 쪽 규칙 — 쪽의 일반 글이 전부 후보 창(지금 
   // 날짜만 아는 줄 — 어린 끝 = min(그날 끝, 목록 시각)
   const at01 = kst(day, '01:00')
   check('🔴 01:00 — 어제 날짜만 줄은 어린 끝(오늘 00:00)에서 1h → 창 안 → 다음 쪽', nextOf([row('5001', '2026.12.04.', at01)], 1, 6, at01))
-  const at0559 = kst(day, '05:59')
-  const at06 = kst(day, '06:00')
-  check('🔴 날짜만 줄의 경계 — 05:59 는 창 안 · 06:00(어린 끝에서 정확히 N)은 창 밖',
-    nextOf([row('5001', '2026.12.04.', at0559)], 1, 6, at0559) && !nextOf([row('5001', '2026.12.04.', at06)], 1, 6, at06))
+  const at0259 = kst(day, '02:59')
+  const at03 = kst(day, '03:00')
+  check('🔴 날짜만 줄의 경계 — 02:59 는 창 안 · 03:00(어린 끝에서 정확히 N)은 창 밖',
+    nextOf([row('5001', '2026.12.04.', at0259)], 1, 6, at0259) && !nextOf([row('5001', '2026.12.04.', at03)], 1, 6, at03))
   check('후보 창은 공개 쪽 구간 함수(`postedSpanOf`)를 지난다 — 날짜만 줄의 구간이 같다',
     JSON.stringify(listRowSpanOf(row('5001', '2026.12.04.', at01), at01.getTime()))
       === JSON.stringify(postedSpanOf({ exactMs: null, window: postedWindowOfKstDay('2026-12-04'), seenAtMs: at01.getTime() })))
@@ -104,8 +104,8 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
   check('🔴 댓글 수를 못 읽음(null)은 후보가 아니다', pick(row('1100', '12:50', now), null) === null)
   check('🔴 댓글 1 · 쓴 지 30분 → 후보(최소 나이 없음) · 순서 점 = 게시 시각',
     pick(row('1100', '12:50', now), 1) === kst(day, '12:50').getTime(), iso(pick(row('1100', '12:50', now), 1)))
-  check('🔴 쓴 지 정확히 N(07:20)은 후보가 아니다 · 1분 젊으면(07:21) 후보',
-    pick(row('900', '07:20', now), 5) === null && pick(row('901', '07:21', now), 5) === kst(day, '07:21').getTime())
+  check('🔴 쓴 지 정확히 N(10:20)은 후보가 아니다 · 1분 젊으면(10:21) 후보',
+    pick(row('900', '10:20', now), 5) === null && pick(row('901', '10:21', now), 5) === kst(day, '10:21').getTime())
   check('🔴 고정 글은 후보가 아니다(댓글이 많아도) · 창 판정에서도 빠진다',
     pick(row('1011', '11:50', now, { sourcePinned: true }), 30) === null && !inCandidateWindow(row('1011', '11:50', now, { sourcePinned: true }), now.getTime()))
   check('시각을 못 읽은 줄은 후보가 아니다', pick(unknownRow('1012'), 9) === null)
@@ -113,8 +113,8 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
   const at01 = kst(day, '01:00')
   const d01 = pick(row('5001', '2026.12.04.', at01), 2, at01)
   check('🔴 01:00 — 어제 날짜만 줄(댓글 2)은 후보 · 순서 점은 그날 구간 가운데(어제 12:00)', d01 === kst('2026-12-04', '12:00').getTime(), iso(d01))
-  const at0630 = kst(day, '06:30')
-  check('🔴 06:30 — 같은 줄은 어린 끝(00:00)에서 6.5h → 후보 아님', pick(row('5001', '2026.12.04.', at0630), 2, at0630) === null)
+  const at0330 = kst(day, '03:30')
+  check('🔴 03:30 — 같은 줄은 어린 끝(00:00)에서 3.5h → 후보 아님', pick(row('5001', '2026.12.04.', at0330), 2, at0330) === null)
   const sameDay = pick({ sourceArticleId: '5002', sourcePinned: false, sourcePostedAt: null, sourcePostedDay: day }, 1, at01)
   check('🔴 어린 끝은 min(그날 끝, 목록 시각) — 오늘 날짜만 줄을 01:00 에 보면 순서 점은 00:30', sameDay === kst(day, '00:30').getTime(), iso(sameDay))
   const exact = (id: string, d: string, hm: string): ListRowTiming =>
@@ -132,7 +132,7 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
     { r: row('1190', '12:40', now), c: null }, // 못 읽음 → 빠짐
     { r: row('1180', '12:30', now), c: 1 },
     { r: row('1170', '12:30', now), c: 7 }, // 같은 시각 → 글 번호
-    { r: row('1160', '09:00', now), c: 40 }, // 댓글 수 그대로는 순서에 없다(자리를 모르면 시각 순서)
+    { r: row('1160', '11:00', now), c: 40 }, // 댓글 수 그대로는 순서에 없다(자리를 모르면 시각 순서)
     { r: row('1150', '07:00', now), c: 99 }, // 창 밖
     { r: row('1140', '12:10', now, { sourcePinned: true }), c: 9 }, // 고정 글
   ]

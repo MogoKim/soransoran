@@ -83,8 +83,8 @@ const SR = { complete: true, deterministicPass: true, unsupportedAdditions: 0, l
 const gate = (voiceCode: string | null, evidence: { at: Date; id: string } | null = null) => ({
   holds: [], blocks: [], semanticReview: SR, [QUALITY_CONTRACT_KEY]: currentQualityContract(),
   // 🔴 원문 증거 — 초안 적재 시각 기준으로 만든다(게시 < 목록 < 수집 < 초안 ≤ 행 생성)
-  //    🔴 (2026-11-25 밤 4) 수집은 적재 1시간 전이다 — 옛 기본(적재 4.9h 전)은 적재 2~3시간 뒤 회차에서 수집 뒤 6시간을 넘겨 만료다
-  ...(evidence === null ? {} : fakeEvidenceGate(evidence.at, { id: evidence.id, capturedAt: new Date(evidence.at.getTime() - 3_600_000) })),
+  //    게시 1시간 · 수집 0.5시간 전에 적재한다 — 적재 1~1.5시간 뒤 회차에서 게시 2~2.5시간이라 N(3h) 안이다
+  ...(evidence === null ? {} : fakeEvidenceGate(evidence.at, { id: evidence.id, ageH: 1, capturedAt: new Date(evidence.at.getTime() - 1_800_000) })),
   autoDraft: {
     provenance: MACHINE_PROFILE.envelopeProvenance, sourceDecision: MACHINE_PROFILE.sourceDecision,
     draftRuleVersion: MACHINE_PROFILE.envelopeRuleVersion,
@@ -197,8 +197,8 @@ async function main(): Promise<void> {
     console.log(`\n── 반례 ${scenario} ──`)
     await wipe()
     await seedEvidence()
-    const older = new Date(NOW.getTime() - 3 * 3600e3)
-    const newer = new Date(NOW.getTime() - 2 * 3600e3)
+    const older = new Date(NOW.getTime() - 1.5 * 3600e3)
+    const newer = new Date(NOW.getTime() - 1 * 3600e3)
     let first: { id: string }
     let firstPersona: { id: string; code: string }
     if (scenario === 'A 생활사 충돌') {
@@ -264,8 +264,8 @@ async function main(): Promise<void> {
     const now = AT
     const p1 = await persona('PC1')
     const p2 = await persona('PC2')
-    const c1 = await autoRow(p1, '아침에 산책을 다녀왔어요. 다들 어떻게 지내세요?', new Date(now.getTime() - 3 * 3600e3))
-    const c2 = await autoRow(p2, '오늘 시장에서 호박을 샀어요. 다들 어떻게 지내세요?', new Date(now.getTime() - 2 * 3600e3))
+    const c1 = await autoRow(p1, '아침에 산책을 다녀왔어요. 다들 어떻게 지내세요?', new Date(now.getTime() - 1.5 * 3600e3))
+    const c2 = await autoRow(p2, '오늘 시장에서 호박을 샀어요. 다들 어떻게 지내세요?', new Date(now.getTime() - 1 * 3600e3))
     const [r1, r2] = await Promise.all([runRunnerAsync(), runRunnerAsync()])
     const observed = ranPublishPath(r1.out) && ranPublishPath(r2.out)
     check('[C] 발행 경로를 실제로 탔다 (슬롯·운영 창 안) — 밖이면 미관측', observed)
@@ -295,8 +295,8 @@ async function main(): Promise<void> {
     console.log(`\n── D 시각 경계 ${e.label} ──`)
     await wipe()
     await seedEvidence()
-    const d1 = await autoRow(await persona('PD1'), '아침에 산책을 다녀왔어요. 다들 어떻게 지내세요?', new Date(e.at.getTime() - 3 * 3600e3))
-    const d2 = await autoRow(await persona('PD2'), '오늘 시장에서 호박을 샀어요. 다들 어떻게 지내세요?', new Date(e.at.getTime() - 2 * 3600e3))
+    const d1 = await autoRow(await persona('PD1'), '아침에 산책을 다녀왔어요. 다들 어떻게 지내세요?', new Date(e.at.getTime() - 1.5 * 3600e3))
+    const d2 = await autoRow(await persona('PD2'), '오늘 시장에서 호박을 샀어요. 다들 어떻게 지내세요?', new Date(e.at.getTime() - 1 * 3600e3))
     const r = runRunner(e.at)
     const published = await prisma.originalPostApprovalQueue.count({ where: { id: { in: [d1.id, d2.id] }, status: 'PUBLISHED' } })
     check(`[D ${e.label}] 러너 exit 0`, r.code === 0, `${r.code}`)

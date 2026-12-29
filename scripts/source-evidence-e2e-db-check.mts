@@ -49,8 +49,8 @@ const K = (s: string): Date => new Date(`${s}+09:00`)
 const H = 3_600_000
 
 /** 🔴 고정 시각 — 2026-10-01(목) KST. d3 슬롯 09:30 · 13:30 · 19:00 */
-const LIST_NC = K('2026-10-01T07:00:00') // 네이버 카페 목록 회차
-const LIST_RT = K('2026-10-01T07:05:00') // 레몬테라스 목록 회차(두 번째 카페)
+const LIST_NC = K('2026-10-01T08:25:00') // 네이버 카페 목록 회차
+const LIST_RT = K('2026-10-01T08:30:00') // 레몬테라스 목록 회차(두 번째 카페)
 /**
  * 공급 러너(JIT 생성) 회차 — 08:20 바퀴의 공급 회차(08:35 · 창 08:50~10:30).
  * 🔴 (2026-11-25 밤 4) 지평 = 지금 창 끝 + 다음 창 첫 자리 — 이 회차의 d3 지평은 09:30 · 13:30 두 칸(부족 2 · 회복 상한 6)이다.
@@ -115,13 +115,13 @@ const BODY = (topic: string): string => `${topic} 이야기예요. 요즘 아침
 
 /** 네이버 카페 — 후보 넷(댓글 순위가 갈리게) + 같은 카페의 다른 글 여덟(비교 표본) */
 const NC: Src[] = [
-  { id: 'nc901', title: '요즘 잠이 안 와서 고민이에요', body: BODY('잠'), postedAt: K('2026-10-01T05:10:00'), comments: 42, views: 900 },
-  { id: 'nc902', title: '김장 준비 벌써 하시나요', body: BODY('김장'), postedAt: K('2026-10-01T05:40:00'), comments: 25, views: 600 },
-  { id: 'nc903', title: '가을 산책길 추천해 주세요', body: BODY('산책'), postedAt: K('2026-10-01T06:10:00'), comments: 12, views: 300 },
-  { id: 'nc904', title: '저녁 메뉴 뭐 하세요', body: BODY('저녁'), postedAt: K('2026-10-01T06:20:00'), comments: 4, views: 120 },
+  { id: 'nc901', title: '요즘 잠이 안 와서 고민이에요', body: BODY('잠'), postedAt: K('2026-10-01T06:35:00'), comments: 42, views: 900 },
+  { id: 'nc902', title: '김장 준비 벌써 하시나요', body: BODY('김장'), postedAt: K('2026-10-01T07:05:00'), comments: 25, views: 600 },
+  { id: 'nc903', title: '가을 산책길 추천해 주세요', body: BODY('산책'), postedAt: K('2026-10-01T07:35:00'), comments: 12, views: 300 },
+  { id: 'nc904', title: '저녁 메뉴 뭐 하세요', body: BODY('저녁'), postedAt: K('2026-10-01T07:45:00'), comments: 4, views: 120 },
 ]
 /** 🔴 같은 카페 표본 — 댓글 60 인 글이 있어 네이버 후보는 백분위 1 이 아니다(레몬테라스 rt9300001 이 그 카페의 유일한 선두) */
-const NC_POP = [0, 1, 2, 3, 5, 8, 13, 60].map((c, k) => ({ id: `ncp${k}`, comments: c, views: c * 20 + 10, postedAt: K('2026-10-01T05:30:00') }))
+const NC_POP = [0, 1, 2, 3, 5, 8, 13, 60].map((c, k) => ({ id: `ncp${k}`, comments: c, views: c * 20 + 10, postedAt: K('2026-10-01T06:55:00') }))
 
 /**
  * 네이버 카페 한 곳의 목록 · 얇은 행 — 🔴 수집기(`buildCollected`)가 쓰는 목록 줄 칸 그대로 · 제목 · 본문은 합성.
@@ -134,7 +134,7 @@ function writeCafe(cafe: string, listAt: Date, cand: readonly Src[], pop: readon
     sourceSite: site, sourceArticleId: s.id, sourceUrl: `https://example.invalid/${cafe}/${s.id}`,
     sourceBoardName: '자유게시판', sourceCommentCount: s.comments, originalTitle: s.title, rawBody: '',
     sourceCapturedAt: listed, dedupKey: `${site}|${s.id}`, qualityFlags: [], qualitySignals: {},
-    sourceListedAt: listed, sourcePostedLabel: '05:10', sourcePostedAt: iso(s.postedAt), sourcePage: 1, sourceRankOnPage: k + 1,
+    sourceListedAt: listed, sourcePostedLabel: '06:35', sourcePostedAt: iso(s.postedAt), sourcePage: 1, sourceRankOnPage: k + 1,
     sourceViewCount: s.views, sourceCommentCountRead: true, sourceRunId: `lb-${cafe}`, sourceRowLabel: null, sourcePinned: false,
     sourceMenuId: '1', sourceBoardKey: 'free', sourceExcludeReason: null,
   }))
@@ -156,14 +156,14 @@ function writeNavercafe(): void {
   writeCafe('wgang', LIST_NC, NC, NC_POP.map((p) => ({ ...p, title: `다른 글 ${p.id}`, body: '' })))
 }
 
-/** 두 번째 카페(레몬테라스) — 후보 둘(본문 읽음) + 같은 카페 다른 글 넷 · 목록 회차 07:05 */
+/** 두 번째 카페(레몬테라스) — 후보 둘(본문 읽음) + 같은 카페 다른 글 넷 · 목록 회차 08:30 */
 const RT: Src[] = [
-  { id: 'rt9300001', kst: '2026-10-01T06:31:00', comments: 31, views: 820, title: '갱년기 열감 어떻게 버티세요' },
-  { id: 'rt9300002', kst: '2026-10-01T06:12:00', comments: 9, views: 240, title: '아침 운동 시작했어요' },
-  { id: 'rt9300003', kst: '2026-10-01T05:58:00', comments: 0, views: 35, title: '다른 글 하나' },
-  { id: 'rt9300004', kst: '2026-10-01T05:40:00', comments: 2, views: 60, title: '다른 글 둘' },
-  { id: 'rt9300005', kst: '2026-10-01T05:20:00', comments: 5, views: 90, title: '다른 글 셋' },
-  { id: 'rt9300006', kst: '2026-10-01T05:02:00', comments: 1, views: 44, title: '다른 글 넷' },
+  { id: 'rt9300001', kst: '2026-10-01T07:56:00', comments: 31, views: 820, title: '갱년기 열감 어떻게 버티세요' },
+  { id: 'rt9300002', kst: '2026-10-01T07:37:00', comments: 9, views: 240, title: '아침 운동 시작했어요' },
+  { id: 'rt9300003', kst: '2026-10-01T07:23:00', comments: 0, views: 35, title: '다른 글 하나' },
+  { id: 'rt9300004', kst: '2026-10-01T07:05:00', comments: 2, views: 60, title: '다른 글 둘' },
+  { id: 'rt9300005', kst: '2026-10-01T06:45:00', comments: 5, views: 90, title: '다른 글 셋' },
+  { id: 'rt9300006', kst: '2026-10-01T06:27:00', comments: 1, views: 44, title: '다른 글 넷' },
 ].map((c) => ({ id: c.id, title: c.title, comments: c.comments, views: c.views, postedAt: K(c.kst), body: BODY(c.title) }))
 function writeRemonterrace(): void {
   // 🔴 손상된 목록 줄 — 공급 러너가 죽지 않고 세기만 해야 한다(④ 공급 쪽)
@@ -334,7 +334,7 @@ async function world(label: string, supplyEnv: Record<string, string> = {}): Pro
   dump(`supply-${label.slice(0, 1)}`, sup.out)
   /**
    * 🔴 (2026-11-25 밤 4) 지평 = 지금 창 끝 + 다음 창 첫 자리 — 한 회차는 지평 두 칸만큼(적재 상한 2)만 적재하고 나머지 후보는
-   *    상한 컷으로 남긴다. 1분 뒤 같은 바퀴의 다음 회차가 그 파일을 이월로 적재한다(게시 뒤 N(6h) · 회차 id 6시간 안) —
+   *    상한 컷으로 남긴다. 1분 뒤 같은 바퀴의 다음 회차가 그 파일을 이월로 적재한다(게시 뒤 N(3h) · 회차 id 도 N 안) —
    *    시나리오들이 견줄 후보(3위 이상)가 생긴다. 검사가 읽는 공급 출력은 첫 회차 것이다.
    */
   const sup2 = runSupply(new Date(SUPPLY_AT.getTime() + 60_000), supplyEnv)
@@ -396,17 +396,17 @@ async function main(): Promise<void> {
     check('🔴 두 카페 모두 생성 · 적재됐다(레몬테라스 · 우아한 갱년기) — 기계 초안 APPROVED', c82.length >= 1 && ncs.length >= 1 && rows.every((r) => r.status === 'APPROVED'), rows.map((r) => `${r.rawContent?.sourceSite}:${srcId(r)}`).join(','))
     check('🔴 모든 적재 행의 sourceEvidence 가 모양 확인을 지난다', rows.every((r) => parseEvidence(evOf(r)).ok))
     const e82 = c82.map(evOf)
-    check('🔴 🔴 **⑤ 레몬테라스 증거 — 반응은 그 카페 목록 관측(07:05)에서 · 원천 상대 표본은 그 카페 줄만(자기 제외 5) · 목록 = 수집 = 목록 회차**',
+    check('🔴 🔴 **⑤ 레몬테라스 증거 — 반응은 그 카페 목록 관측(08:30)에서 · 원천 상대 표본은 그 카페 줄만(자기 제외 5) · 목록 = 수집 = 목록 회차**',
       e82.length > 0 && e82.every((e) => (e?.response as Record<string, unknown>)?.observedAt === iso(LIST_RT)
         && (e?.sourceStats as Record<string, unknown>)?.sourceKey === 'navercafe:remonterrace' && (e?.sourceStats as Record<string, unknown>)?.n === RT.length - 1
         && e?.listedAt === iso(LIST_RT) && e?.capturedAt === iso(LIST_RT)),
       JSON.stringify(e82.map((e) => [e?.postedAt, e?.response, e?.sourceStats])))
     const t = e82.find((e) => (e?.response as Record<string, unknown>)?.comments === 31)
-    check('🔴 레몬테라스 게시 시각 = 목록 06:31:00 KST — 수집 · 초안 시각으로 메우지 않았다', t?.postedAt === iso(K('2026-10-01T06:31:00')), String(t?.postedAt))
-    check('🔴 네이버 증거 — 반응은 네이버 목록 관측(07:00) · 표본은 같은 카페 다른 글', ncs.every((r) => (evOf(r)?.response as Record<string, unknown>)?.observedAt === iso(LIST_NC)
+    check('🔴 레몬테라스 게시 시각 = 목록 07:56:00 KST — 수집 · 초안 시각으로 메우지 않았다', t?.postedAt === iso(K('2026-10-01T07:56:00')), String(t?.postedAt))
+    check('🔴 네이버 증거 — 반응은 네이버 목록 관측(08:25) · 표본은 같은 카페 다른 글', ncs.every((r) => (evOf(r)?.response as Record<string, unknown>)?.observedAt === iso(LIST_NC)
       && (evOf(r)?.sourceStats as Record<string, unknown>)?.sourceKey === 'navercafe:wgang'))
     const expected = rankAt(rows, PUBLISH_AT)
-    check('발행 시각에 적재 행 전부 eligible(게시 뒤 N(6h) 안 · 동력)', expected.length === rows.length, `${expected.length}/${rows.length}`)
+    check('발행 시각에 적재 행 전부 eligible(게시 뒤 N(3h) 안 · 동력)', expected.length === rows.length, `${expected.length}/${rows.length}`)
 
     const pub = await runPublish(PUBLISH_AT)
     dump('pub-1', pub.out)
@@ -417,7 +417,7 @@ async function main(): Promise<void> {
       `${published.length} · ${await postsNow()} · ${await logsNow()}`)
     check('🔴 🔴 **발행된 행 = 정본 순위 1위** (슬롯 나이 → 댓글 백분위 → 조회 백분위 · 2026-10-19 창업자)', published[0]?.id === expected[0]?.id,
       `발행 ${published[0] === undefined ? '-' : srcId(published[0])} · 기대 ${expected[0] === undefined ? '-' : srcId(expected[0])}`)
-    check('🔴 🔴 **⑤ 가장 최근에 수집된 카페(레몬테라스 07:05)의 후보가 발행까지 갔다**', published[0]?.rawContent?.sourceSite.endsWith('navercafe:remonterrace') === true && srcId(published[0]!) === 'rt9300001')
+    check('🔴 🔴 **⑤ 가장 최근에 수집된 카페(레몬테라스 08:30)의 후보가 발행까지 갔다**', published[0]?.rawContent?.sourceSite.endsWith('navercafe:remonterrace') === true && srcId(published[0]!) === 'rt9300001')
     if (published[0] !== undefined) await consistent(published[0].id, '①')
     check('🔴 🔴 **C2 commit 뒤 댓글 깨움 정확히 1회** — 표식 trigger=event · kickstart 대상 = 댓글 러너 label',
       wakeCalls().length === 1 && wakeCalls()[0] === KICK && wakeMarker()?.trigger === 'event' && /깨움\(comment\) 표식 REQUESTED · kickstart OK/.test(pub.out),
@@ -432,14 +432,14 @@ async function main(): Promise<void> {
     const order = rankAt(await generated(), PUBLISH_AT)
     const first = order[0]!
     /**
-     * 🔴 (2026-12-12 A) 계획 시각에는 전부 게시 뒤 N(6h) 미만이다. 줄 맨 앞 행이 N − 20ms이고 나머지는
+     * 🔴 (2026-12-12 A) 계획 시각에는 전부 게시 뒤 N(3h) 미만이다. 줄 맨 앞 행이 N − 20ms이고 나머지는
      *    1ms씩 더 오래됐다. 트랜잭션 시각(주입 시각 + 실제 경과)에는 전부 N 이상이다.
      *    전부 만료면 어느 행으로도 슬롯을 채울 수 없다.
      */
     for (let i = 0; i < order.length; i += 1) {
       const row = order[i]!
       const posted = new Date(PUBLISH_AT.getTime() - ELIGIBILITY_WINDOW_MS + 20 - i)
-      // 🔴 (2026-12-12 A) 게시 6h 가까운 원문을 발행 1시간 전에 수집했다 — 수집 시계라면 eligible 이었을 행을 게시 뒤 N 이 막는 것을 잰다.
+      // 🔴 (2026-12-12 A) 게시 3h 가까운 원문을 발행 1시간 전에 수집했다 — 수집 시계라면 eligible 이었을 행을 게시 뒤 N 이 막는 것을 잰다.
       //    반응 백분위는 그대로 두고 게시 시각은 줄 순서대로 1ms씩 더 이르게 둔다 — 순서가 그대로다(수집 시각도 1ms씩 더 이르다)
       const after1 = iso(new Date(PUBLISH_AT.getTime() - H - i))
       await patchGate(row.id, (g) => {
@@ -474,7 +474,7 @@ async function main(): Promise<void> {
 
   // ── ③ 전원 탈락 → SLOT_UNFILLED ──
   {
-    const { sup } = await world('③ 전원 탈락 — 슬롯 시각에 모든 원천이 게시 뒤 N(6h) 을 넘었다 → SLOT_UNFILLED')
+    const { sup } = await world('③ 전원 탈락 — 슬롯 시각에 모든 원천이 게시 뒤 N(3h) 을 넘었다 → SLOT_UNFILLED')
     check('공급 러너 정상 종료', sup.code === 0)
     const late = K('2026-10-04T09:31:00')
     const pub = await runPublish(late)

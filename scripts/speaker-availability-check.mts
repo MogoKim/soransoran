@@ -49,13 +49,13 @@ const H = 3_600_000
 
 /**
  * 🔴 9/23 하루 세 자리 — 같은 날 한 화자 한 편을 잰다.
- *    🔴 (2026-11-25 밤 4) 원천은 수집 뒤 6시간 안의 자리에만 걸린다 — 정본 d3 증명일 세 자리(09:30 · 13:30 · 19:00)는
- *       한 글이 다 덮을 수 없는 폭(9.5h)이다. 같은 날 · 같은 화자 규칙은 그대로이므로 **수집 6시간 안 세 자리**
- *       (09:30 · 11:30 · 13:30)로 잰다. 판정 시각은 첫 자리 09:30 · 증거는 08:06 수집(`fakeEvidenceGate(13:00)`).
- *    🔴 (2026-12-12 A) 자격은 게시 뒤 N(6h) — 원천은 07:45 게시 · 08:06 수집이라 세 자리(1.75h · 3.75h · 5.75h) 모두 N 안이다.
+ *    🔴 (2026-11-25 밤 4) 원천은 게시 뒤 N(3h) 안의 자리에만 걸린다 — 정본 d3 증명일 세 자리(09:30 · 13:30 · 19:00)는
+ *       한 글이 다 덮을 수 없는 폭(9.5h)이다. 같은 날 · 같은 화자 규칙은 그대로이므로 **N 안 세 자리**
+ *       (09:30 · 10:00 · 10:30)로 잰다. 판정 시각은 첫 자리 09:30.
+ *    🔴 (2026-12-12 A) 원천은 07:45 게시 · 08:06 수집이라 세 자리(1.75h · 2.25h · 2.75h) 모두 N 안이다.
  *       초안(수집 + 0.9h = 09:00)은 판정 시각 09:30 보다 앞이다.
  */
-const SLOTS = [9.5, 11.5, 13.5].map((h) => new Date(START.getTime() + h * H))
+const SLOTS = [9.5, 10, 10.5].map((h) => new Date(START.getTime() + h * H))
 const JUDGE_AT = SLOTS[0]!
 const EVIDENCE_AT = new Date(START.getTime() + 13 * H)
 const POSTED_AT = new Date(START.getTime() + 7.75 * H)
@@ -89,9 +89,9 @@ console.log(`① 🔴 🔴 실측 재현 — P01 글 2건 + P06 글 1건은 9/23
 {
   const hist = fresh(['P01', 'P06', 'P07', 'P10'])
   const m = matchOpportunitiesToSlots(SLOTS, [oppOf('a', 'P01', hist), oppOf('b', 'P01', hist), oppOf('c', 'P06', hist)])
-  check('fixture 전제 — 같은 날 세 자리 · d3 증명일 자리 수(3)와 같다 · 셋 다 수집 6시간 안',
+  check('fixture 전제 — 같은 날 세 자리 · d3 증명일 자리 수(3)와 같다 · 셋 다 게시 뒤 3시간 안',
     SLOTS.length === 3 && slotTimesOn('2026-09-23', d3).length === 3
-    && SLOTS.every((d) => d.getTime() - (EVIDENCE_AT.getTime() - 4.9 * H) < 6 * H), String(SLOTS.length))
+    && SLOTS.every((d) => d.getTime() - POSTED_AT.getTime() < 3 * H), String(SLOTS.length))
   check('🔴 🔴 **같은 화자 2건은 하루에 한 편만 나간다 — 2/3**',
     m.filled === 2 && keysOf(m.bySlot).filter((k) => k === 'a' || k === 'b').length === 1, JSON.stringify(m))
   check('🔴 쓸 수 있던 화자는 넉넉했다 — 사람이 모자란 것이 아니다',

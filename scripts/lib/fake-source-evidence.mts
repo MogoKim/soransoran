@@ -10,17 +10,25 @@
  * 🔴 원문 URL · 제목 · 본문 · 닉네임 없음.
  */
 import {
-  buildSourceEvidence, judgeSlotRelease, releaseStampOf, RELEASE_STAMP_KEY, SOURCE_EVIDENCE_KEY, SOURCE_STATS_METHOD,
+  buildSourceEvidence, ELIGIBILITY_WINDOW_MS, judgeSlotRelease, releaseStampOf, RELEASE_STAMP_KEY, SOURCE_EVIDENCE_KEY, SOURCE_STATS_METHOD,
   type ReleaseStamp, type SourceEvidenceRecord,
 } from '../../src/lib/source-slot-release'
 
 const H = 3_600_000
 
+/** 🔴 기본 기록이 기준 시각 뒤에 더 eligible 인 시간 — 가까운 자리 하나를 덮는다. 기본 나이는 N − 이 값이다(N 을 다시 적지 않는다) */
+const DEFAULT_LEFT_MS = 1.1 * H
+/** 게시 → 수집 — 2026-12-15~28 공개 644편의 읽을 때 나이 중앙 10분 */
+const CAPTURE_AFTER_POST_MS = H / 6
+/** 목록 → 수집(본문을 연 때) */
+const LIST_BEFORE_CAPTURE_MS = 0.1 * H
+/** 수집 → 초안 — 공급은 수집 바퀴 시작 +15분에 돈다 */
+const DRAFT_AFTER_CAPTURE_MS = 0.3 * H
+
 /**
  * 🔴 기준 시각 `at` 에서 **ageH 시간 전** 게시된 원문 · 반응 관측 · 원천 상대 표본 · 참여 동력이 있는 기록.
- *    기본 ageH=4.9 — 수집 = 게시 + 1.1h = 기준 − 3.8h.
- *    🔴 (2026-12-12 A) 게시 뒤 N(6h) 만료 — 기본 기록은 **기준 시각 뒤 1.1시간까지만** eligible 이다(그 뒤 자리는
- *       `SOURCE_TOO_OLD_AT_SLOT`). 옛 기본(게시 6h 전 · 수집 뒤 6h 만료)과 같은 자리 수를 덮는다.
+ *    기본 나이 = N − 1.1h(`ELIGIBILITY_WINDOW_MS` 에서 센다) · 수집 = 게시 + 10분 · 목록 = 수집 − 6분 · 초안 = 수집 + 18분.
+ *    🔴 게시 뒤 N 만료 — 기본 기록은 **기준 시각 뒤 1.1시간까지만** eligible 이다(그 뒤 자리는 `SOURCE_TOO_OLD_AT_SLOT`).
  *       하루 여러 자리를 한 기록이 덮는 모양은 실제에 없다 — fixture 도 만들지 않는다.
  *       오래된 원문을 최근에 수집한 모양은 `capturedAt` 으로 준다(원문 나이 · 수집 나이를 따로 시험할 때).
  */
@@ -33,18 +41,18 @@ export function fakeSourceEvidence(at: Date, opts: {
   /** 🔴 게시 시각을 직접 준다(주면 `ageH` 를 무시한다) · `null` 이면 게시 시각 모름 */
   postedAt?: Date | null
   /**
-   * 🔴 수집 시각을 직접 준다 — 주면 목록 = 수집 − 0.1h · 초안 = 수집 + 0.9h(기본 기록과 같은 간격)다.
+   * 🔴 수집 시각을 직접 준다 — 주면 목록 = 수집 − 6분 · 초안 = 수집 + 18분(기본 기록과 같은 간격)이다.
    *    게시 시각은 목록보다 앞이어야 한다(부르는 쪽이 지킨다 — 어기면 판정이 POSTED_AFTER_CAPTURE 로 막는다).
    */
   capturedAt?: Date
   /** 🔴 목록 관측 댓글 수 — 원천 판독(모름이면 대화 크기 1)을 시험할 때 준다(기본 8 · `null` 이면 모름) */
   responseComments?: number | null
 } = {}): SourceEvidenceRecord {
-  const ageH = opts.ageH ?? 4.9
-  const posted = opts.postedAt instanceof Date ? opts.postedAt : new Date(at.getTime() - ageH * H)
-  const captured = opts.capturedAt ?? new Date(posted.getTime() + 1.1 * H)
-  const listed = new Date(captured.getTime() - 0.1 * H)
-  const drafted = new Date(captured.getTime() + 0.9 * H)
+  const ageMs = opts.ageH === undefined ? ELIGIBILITY_WINDOW_MS - DEFAULT_LEFT_MS : opts.ageH * H
+  const posted = opts.postedAt instanceof Date ? opts.postedAt : new Date(at.getTime() - ageMs)
+  const captured = opts.capturedAt ?? new Date(posted.getTime() + CAPTURE_AFTER_POST_MS)
+  const listed = new Date(captured.getTime() - LIST_BEFORE_CAPTURE_MS)
+  const drafted = new Date(captured.getTime() + DRAFT_AFTER_CAPTURE_MS)
   const site = opts.site ?? 'navercafe:fixture'
   return buildSourceEvidence({
     postedAt: opts.postedAt === null ? null : posted.toISOString(), listedAt: listed.toISOString(), capturedAt: captured.toISOString(),

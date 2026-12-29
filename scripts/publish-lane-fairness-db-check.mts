@@ -59,14 +59,13 @@ async function main(): Promise<void> {
     await prisma.persona.create({ data: { code, userId: u.id, status: 'active' } })
   }
   /**
-   * 🔴 (2026-11-25 밤 4) 수집 뒤 6시간 — 옛 fixture 의 수집(게시 + 1.1h)은 50시간 · 23시간 전이라 지금 전부 만료다.
-   *    수집 나이를 1/10 로 줄여 둔다 — 사람 행 5.0~5.3시간 · 자동 행 0.85~2.3시간 전 수집.
-   * 🔴 자격은 게시 뒤 N(6h) · 순서는 반응 자리(전부 같음) → 게시 최신이다. 게시 나이도 1/10 로 줄여
-   *    **옛 나이 순서(사람 행이 더 오래 · 자동 행이 더 최신)를 그대로** 둔다 — 사람 행 5.15~5.4시간 · 자동 행 0.96~2.4시간 전 게시.
-   *    수집은 늘 게시 0.11시간 뒤다(게시 → 수집 순서 보존).
+   * 🔴 (2026-11-25 밤 4) 수집 나이를 1/20 로 줄여 둔다 — 사람 행 2.5~2.65시간 · 자동 행 0.43~1.15시간 전 수집.
+   * 🔴 자격은 게시 뒤 N(3h) · 순서는 반응 자리(전부 같음) → 게시 최신이다. 게시 나이도 1/20 로 줄여
+   *    **옛 나이 순서(사람 행이 더 오래 · 자동 행이 더 최신)를 그대로** 둔다 — 사람 행 2.58~2.7시간 · 자동 행 0.48~1.2시간 전 게시.
+   *    수집은 늘 게시 0.055시간 뒤다(게시 → 수집 순서 보존).
    */
-  const postedAgeOf = (ageH: number): number => ageH / 10
-  const capturedOf = (ageH: number): Date => new Date(NOW.getTime() - ((ageH - 1.1) * 3_600_000) / 10)
+  const postedAgeOf = (ageH: number): number => ageH / 20
+  const capturedOf = (ageH: number): Date => new Date(NOW.getTime() - ((ageH - 1.1) * 3_600_000) / 20)
   const human = async (daysAgo: number) => {
     const r = await raw(`${AUTOFILL_SITE_PREFIX}fixture`, new Date(NOW.getTime() - daysAgo * DAY))
     return (await prisma.originalPostApprovalQueue.create({

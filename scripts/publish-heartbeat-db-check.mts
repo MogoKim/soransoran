@@ -68,10 +68,10 @@ const GITHUB_ENV = markedStageEnv({
   SORAN_RELEASE_WINDOW_STAGE: 'd10', SORAN_RELEASE_WINDOW_FROM: '2026-09-23', SORAN_RELEASE_WINDOW_UNTIL: '2026-09-29',
 })
 /**
- * 🔴 원문 증거 기준 시각 — 그 후보가 **나갈 자리 시각**. 수집은 1시간 앞 · 게시는 1.2시간 앞이라 기준 −1h ~ +4.8h 의 발행에서
- *    eligible 이다(게시 뒤 N(6h) · 2026-12-12 A — 옛 「게시 4.9h 앞」은 기준 +1.1h 뒤 자리에서 만료라 절전 회수 묶음이 다 못 나간다).
+ * 🔴 원문 증거 기준 시각 — 그 후보가 **나갈 자리 시각**. 수집은 1시간 앞 · 게시는 1.2시간 앞이라 기준 −0.7h ~ +1.8h 의 발행에서
+ *    eligible 이다(게시 뒤 N(3h)).
  *    증거 없는 옛 fixture 는 트랜잭션이 EXPIRED 로 옮긴다(source-slot-v1).
- *    🔴 (2026-11-25 밤 4) 옛 기준(시나리오 날 KST 자정 하나 · 수집 = 게시 + 1.1h)은 수집 뒤 6시간 만료로 하루 내내 쓸 수 없다 —
+ *    🔴 (2026-11-25 밤 4) 옛 기준(시나리오 날 KST 자정 하나)은 N 만료로 하루 내내 쓸 수 없다 —
  *       실제 공급도 그 자리 가까이에서 수집한 글을 만든다. 그래서 후보마다 **나갈 자리**를 기준으로 만든다
  *       (`wake` 는 dedupKey 순으로 고르므로 만든 순서 = 나가는 순서다 · dedupKey 는 자릿수를 맞춘다).
  *       자리가 아직 아닌 틱은 트랜잭션의 슬롯 관문(SLOT_CLOSED · SLOT_CONSUMED)이 원천 판정보다 먼저 막는다.
@@ -179,11 +179,15 @@ async function main(): Promise<void> {
   console.log('\n② 🔴 절전 뒤 wake — 같은 날짜 · 운영 창 안에서만 · 한 틱 1건')
   {
     await wipe()
-    // 🔴 나갈 자리 기준 — 1번 08:10 · 2~8번 15:07 절전 뒤 회수(15:07~17:30) · 9~14번 다음 날 08:10
+    // 🔴 나갈 자리 기준 — 1번 08:10 · 2~6번 15:07 절전 뒤 회수(15:07~15:25) · 7번 16:10 · 8번 17:30 · 9~14번 다음 날 08:10
     evidenceAt = K('2026-10-10T08:10:00')
     await cand()
     evidenceAt = K('2026-10-10T15:07:00')
-    for (let i = 0; i < 7; i += 1) await cand()
+    for (let i = 0; i < 5; i += 1) await cand()
+    evidenceAt = K('2026-10-10T16:10:00')
+    await cand()
+    evidenceAt = K('2026-10-10T17:30:00')
+    await cand()
     evidenceAt = K('2026-10-11T08:10:00')
     for (let i = 0; i < 6; i += 1) await cand()
     const date = '2026-10-10'

@@ -27,7 +27,7 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
   // ① 후보 창 · 쪽 규칙(2026-12-12 A — 「지금 − N」 하나)
   { name: '창 — N 비교를 지운다(시각만 알면 창 안)', edits: [{ file: F.table, find: '  return span !== null && withinEligibilityWindow(span.youngestMs, listedAtMs)', replace: '  return span !== null' }] },
   { name: '창 — 날짜만 줄을 이른 끝(그날 00:00)으로 잰다', edits: [{ file: F.table, find: 'withinEligibilityWindow(span.youngestMs, listedAtMs)', replace: 'withinEligibilityWindow(span.oldestMs, listedAtMs)' }] },
-  { name: '창 — 끝을 닫는다(쓴 지 정확히 N 도 안)', edits: [{ file: F.table, find: 'withinEligibilityWindow(span.youngestMs, listedAtMs)', replace: 'listedAtMs - span.youngestMs <= 6 * 3_600_000' }] },
+  { name: '창 — 끝을 닫는다(쓴 지 정확히 N 도 안)', edits: [{ file: F.table, find: 'withinEligibilityWindow(span.youngestMs, listedAtMs)', replace: 'listedAtMs - span.youngestMs <= 3 * 3_600_000' }] },
   { name: '창 — 날짜만 줄의 구간을 버린다', edits: [{ file: F.table, find: '    window: r.sourcePostedDay === null ? null : postedWindowOfKstDay(r.sourcePostedDay),', replace: '    window: null,' }] },
   { name: '창 — 날짜만 줄의 어린 끝을 목록 시각에서 닫지 않는다', edits: [{ file: F.table, find: '    seenAtMs: listedAtMs,', replace: '    seenAtMs: Number.POSITIVE_INFINITY,' }] },
   { name: '창 — 고정 글을 창 안으로', edits: [{ file: F.table, find: '  if (r.sourcePinned === true) return false\n', replace: '' }] },

@@ -6,7 +6,7 @@
  *
  *   지점 넷을 하나씩 되돌리거나 바꾸면 그 계약을 재는 검사가 반드시 FAIL 해야 한다. 한 변이라도 살아남으면 exit 1.
  *     ① 지평 끝   — 지금 창 끝까지 + 다음 창 첫 자리 1칸(`upcomingSlots`) · 판정서 §2.1 반례 표
- *     ② 게시 뒤 N — 고르는 창 N(6h · 게시 시각의 어린 끝 · `judgeSlotRelease`) · 대기 결말 lost(`pendingFateOf`) · 칸 ·
+ *     ② 게시 뒤 N — 고르는 창 N(3h · 게시 시각의 어린 끝 · `judgeSlotRelease`) · 대기 결말 lost(`pendingFateOf`) · 칸 ·
  *                   이월 셈 · 이월 기한 · 순서 점(2026-12-12 A 「고르는 한 줄」 — 옛 「수집 뒤 6시간」 지점을 옮겼다)
  *     ③ 반응 자리 — 정본 비교의 첫 열쇠(`compareSignal`) · 큐 행 신호의 자리 칸(`sourceRankSignalOf`)
  *     ④ 읽기 범위 — 큐 `createdAt ≥ 지금 − N − 시계 오차`(`loadPublishableStock` · 도장 회차 `stampTargetWhere`) · 발행 이력 8일
@@ -63,8 +63,8 @@ const MUTATIONS: Mutation[] = [
   M('게시 뒤 N', 'N 판정을 지운다', RELEASE,
     "  if (!withinEligibilityWindow(span.youngestMs, i.slotAt.getTime())) return out('ineligible', 'SOURCE_TOO_OLD_AT_SLOT')\n", '', 'release'),
   M('게시 뒤 N', 'N 을 24시간으로 늘린다', RELEASE,
-    'export const ELIGIBILITY_WINDOW_MS = 6 * HOUR_MS', 'export const ELIGIBILITY_WINDOW_MS = 24 * HOUR_MS', 'release'),
-  M('게시 뒤 N', 'N 경계를 닫힌 쪽으로 바꾼다(정확히 6시간을 통과시킨다)', RELEASE,
+    'export const ELIGIBILITY_WINDOW_MS = 3 * HOUR_MS', 'export const ELIGIBILITY_WINDOW_MS = 24 * HOUR_MS', 'release'),
+  M('게시 뒤 N', 'N 경계를 닫힌 쪽으로 바꾼다(정확히 3시간을 통과시킨다)', RELEASE,
     '  return atMs - clockMs < ELIGIBILITY_WINDOW_MS\n', '  return atMs - clockMs <= ELIGIBILITY_WINDOW_MS\n', 'release'),
   M('게시 뒤 N', '🔴 자격 시계를 수집 시각으로 되돌린다(옛 「수집 뒤 6시간」)', RELEASE,
     'if (!withinEligibilityWindow(span.youngestMs, i.slotAt.getTime()))', 'if (!withinEligibilityWindow(captured.getTime(), i.slotAt.getTime()))', 'release'),

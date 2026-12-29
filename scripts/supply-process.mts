@@ -70,7 +70,7 @@ import {
 } from '../src/lib/supply-selection-trace'
 /** 🔴 원천 기회 판정 정본 — 유료 생성 전 · 예정 슬롯 기준 */
 import {
-  buildSourceEvidence, judgeSlotRelease,
+  buildSourceEvidence, ELIGIBILITY_WINDOW_MS, judgeSlotRelease,
   type SlotReleaseVerdict, type SourceEvidenceRecord,
 } from '../src/lib/source-slot-release'
 import { evidenceMaterialFor, readListObservations, type ListObservationIndex } from './lib/source-list-observations.mjs'
@@ -870,7 +870,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
   }
   console.log(`   수요 ${policy.reason}`)
   console.log(`   이월 얹힘 ${policy.upTo - policy.buy}건 · 새로 산 수 ${policy.buy}건 (적재 상한 ${policy.upTo})`
-    + ` — 이월은 마지막 빈 자리 ${new Date(carryAt.atMs).toISOString()} 에 수집 뒤 6h 안인 것만 센다`
+    + ` — 이월은 마지막 빈 자리 ${new Date(carryAt.atMs).toISOString()} 에 게시 뒤 ${ELIGIBILITY_WINDOW_MS / 3_600_000}h 안인 것만 센다`
     + ` (지금 기준 ${carry.picked.reduce((n, x) => n + x.loadable, 0)}건 → 그 자리 기준 ${carried}건)`)
   if (policy.llm) {
     console.log(`   유료 원천 ${paid.sources}건 / 묶음 상한 ${WORKSET_LIMIT} — 근거 ${paid.basis}`

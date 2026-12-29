@@ -108,10 +108,10 @@ console.log('\n① 오래된 원문을 오늘 수집 · 오늘 초안')
   check('🔴 🔴 **16일 전 원문 + 오늘 수집 · 오늘 초안 → SOURCE_TOO_OLD_AT_SLOT · ineligible · 만료 사유**',
     v.verdict === 'ineligible' && v.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT' && v.expires)
   const draftAgeH = (NOW.getTime() - Date.parse(e.draftedAt!)) / H
-  check('🔴 옛 판정이었다면(초안 시각 = sourceCapturedAt) 나이 < N(6h) 로 eligible 이었다 — 그 오판을 재현한다', draftAgeH * H < ELIGIBILITY_WINDOW_MS)
-  check('🔴 경계 — 게시 5.99h eligible · 6h SOURCE_TOO_OLD_AT_SLOT (시간 단위 · floor 없음 · 끝 열림)',
-    judge(ev({ posted: hoursAgo(5.99) })).verdict === 'eligible' && judge(ev({ posted: hoursAgo(6) })).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
-    `${judge(ev({ posted: hoursAgo(5.99) })).verdict} · ${judge(ev({ posted: hoursAgo(6) })).reasons.join()}`)
+  check('🔴 옛 판정이었다면(초안 시각 = sourceCapturedAt) 나이 < N(3h) 로 eligible 이었다 — 그 오판을 재현한다', draftAgeH * H < ELIGIBILITY_WINDOW_MS)
+  check('🔴 경계 — 게시 2.99h eligible · 3h SOURCE_TOO_OLD_AT_SLOT (시간 단위 · floor 없음 · 끝 열림)',
+    judge(ev({ posted: hoursAgo(2.99) })).verdict === 'eligible' && judge(ev({ posted: hoursAgo(3) })).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${judge(ev({ posted: hoursAgo(2.99) })).verdict} · ${judge(ev({ posted: hoursAgo(3) })).reasons.join()}`)
 }
 
 // ─────────────────────────────────────────────────────────
@@ -180,8 +180,8 @@ console.log('\n④ 한 번 관측을 velocity 로 해석 시도')
 // ─────────────────────────────────────────────────────────
 console.log('\n⑤ 선택 때 유효했지만 슬롯 전 가치 소멸')
 {
-  // 🔴 목록에서는 게시 1시간 뒤에 봤다(<3h 구간) — 수집은 나중이다. 게시 4h 전 → 지금 eligible · 3시간 뒤(7h) 밖
-  const e = ev({ posted: hoursAgo(4), listed: hoursAgo(3) })
+  // 🔴 목록에서는 게시 1시간 뒤에 봤다(<3h 구간) — 수집은 나중이다. 게시 2h 전 → 지금 eligible · 3시간 뒤(5h) 밖
+  const e = ev({ posted: hoursAgo(2), listed: hoursAgo(1) })
   const planned = judge(e, NOW)
   const atSlot = judge(e, new Date(NOW.getTime() + 3 * H))
   check('🔴 🔴 **지금(계획) eligible → 3시간 뒤 슬롯에서는 SOURCE_TOO_OLD_AT_SLOT · 만료 사유** (교체 대상)',
@@ -198,29 +198,29 @@ console.log('\n⑤ 선택 때 유효했지만 슬롯 전 가치 소멸')
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑤-b 🔴 게시 뒤 N(6h) 만료 — 고르는 한 줄 (2026-12-12 A · 수집 시각은 자격 · 순서에 안 들어간다)')
+console.log('\n⑤-b 🔴 게시 뒤 N(3h) 만료 — 고르는 한 줄 (2026-12-12 A · 수집 시각은 자격 · 순서에 안 들어간다)')
 {
-  // 🔴 정책 값 6h 를 숫자로 고정한다 — 상수를 바꾸면 이 줄과 아래 경계가 함께 빨개진다
-  check('🔴 정책 값 — N = 6시간', ELIGIBILITY_WINDOW_MS === 6 * H, String(ELIGIBILITY_WINDOW_MS))
+  // 🔴 정책 값 3h 를 숫자로 고정한다 — 상수를 바꾸면 이 줄과 아래 경계가 함께 빨개진다
+  check('🔴 정책 값 — N = 3시간', ELIGIBILITY_WINDOW_MS === 3 * H, String(ELIGIBILITY_WINDOW_MS))
   const posted = hoursAgo(2)
   const e = ev({ posted, captured: hoursAgo(0.9) })
   const at = (h: number): Date => new Date(posted.getTime() + h * H)
-  const edge = judge(e, at(6))
-  check('🔴 🔴 **경계 — 게시 뒤 5.99h 슬롯은 eligible · 정확히 6h 슬롯은 SOURCE_TOO_OLD_AT_SLOT · ineligible · 만료 사유**',
-    judge(e, at(5.99)).verdict === 'eligible'
+  const edge = judge(e, at(3))
+  check('🔴 🔴 **경계 — 게시 뒤 2.99h 슬롯은 eligible · 정확히 3h 슬롯은 SOURCE_TOO_OLD_AT_SLOT · ineligible · 만료 사유**',
+    judge(e, at(2.99)).verdict === 'eligible'
     && edge.verdict === 'ineligible' && edge.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT' && edge.expires,
-    `${judge(e, at(5.99)).verdict} · ${edge.verdict} ${edge.reasons.join()}`)
+    `${judge(e, at(2.99)).verdict} · ${edge.verdict} ${edge.reasons.join()}`)
   check('🔴 N 사유는 닫힌 만료 사유 목록에 있다', EXPIRING_REASONS.includes('SOURCE_TOO_OLD_AT_SLOT'))
-  // 🔴 수집 시각은 자격 시계가 아니다 — 게시가 같고 수집만 다른 두 기록은 같은 경계(게시 + 6h)에서 갈린다
-  const p5 = hoursAgo(5)
-  const lateCap = ev({ posted: p5, listed: hoursAgo(0.2), captured: hoursAgo(0.1), drafted: hoursAgo(0.05) })
-  const earlyCap = ev({ posted: p5, listed: hoursAgo(4.95), captured: hoursAgo(4.9), drafted: hoursAgo(0.05) })
-  const atP = (h: number): Date => new Date(p5.getTime() + h * H)
-  check('🔴 🔴 **수집이 방금이어도(게시 5h · 수집 0.1h 전) 게시 뒤 6h 슬롯 → SOURCE_TOO_OLD_AT_SLOT** (수집 뒤로는 5.1h)',
-    judge(lateCap, atP(5.99)).verdict === 'eligible' && judge(lateCap, atP(6)).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
-    `${judge(lateCap, atP(5.99)).verdict} · ${judge(lateCap, atP(6)).reasons.join()}`)
+  // 🔴 수집 시각은 자격 시계가 아니다 — 게시가 같고 수집만 다른 두 기록은 같은 경계(게시 + 3h)에서 갈린다
+  const p25 = hoursAgo(2.5)
+  const lateCap = ev({ posted: p25, listed: hoursAgo(0.2), captured: hoursAgo(0.1), drafted: hoursAgo(0.05) })
+  const earlyCap = ev({ posted: p25, listed: hoursAgo(2.45), captured: hoursAgo(2.4), drafted: hoursAgo(0.05) })
+  const atP = (h: number): Date => new Date(p25.getTime() + h * H)
+  check('🔴 🔴 **수집이 방금이어도(게시 2.5h · 수집 0.1h 전) 게시 뒤 3h 슬롯 → SOURCE_TOO_OLD_AT_SLOT** (수집 뒤로는 0.6h)',
+    judge(lateCap, atP(2.99)).verdict === 'eligible' && judge(lateCap, atP(3)).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${judge(lateCap, atP(2.99)).verdict} · ${judge(lateCap, atP(3)).reasons.join()}`)
   check('🔴 수집이 이르든 늦든 같은 판정 — 경계 앞뒤 결과가 같다',
-    judge(earlyCap, atP(5.99)).verdict === 'eligible' && judge(earlyCap, atP(6)).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT')
+    judge(earlyCap, atP(2.99)).verdict === 'eligible' && judge(earlyCap, atP(3)).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT')
   // 🔴 날짜만 아는 원문 — 자격은 어린 끝(min(그날 끝, 수집 시각))으로 잰다
   const day = '2026-10-01' // KST — 00:00 KST = 2026-09-30T15:00Z · 다음 날 00:00 KST = 2026-10-01T15:00Z
   const w = postedWindowOfKstDay(day)!
@@ -234,18 +234,18 @@ console.log('\n⑤-b 🔴 게시 뒤 N(6h) 만료 — 고르는 한 줄 (2026-12
   const jd = (e2: SourceEvidenceRecord, slot: Date, now: Date) => judgeSlotRelease({
     evidence: e2, slotAt: slot, now, hardGates: { ok: true, codes: [] }, assignment: { ok: true }, tieBreak: 'x' })
   const inDay = dayEv(capInDay)
-  check('🔴 🔴 **날짜만 · 그날 안 수집 — 수집 뒤 5.99h 슬롯 eligible · 6h SOURCE_TOO_OLD** (늙은 끝 00:00 은 이미 9h 전이어도 막지 않는다)',
-    jd(inDay, new Date(capInDay.getTime() + 5.99 * H), NOW).verdict === 'eligible'
-    && jd(inDay, new Date(capInDay.getTime() + 6 * H), NOW).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
-    `${jd(inDay, new Date(capInDay.getTime() + 5.99 * H), NOW).reasons.join()} · ${jd(inDay, new Date(capInDay.getTime() + 6 * H), NOW).reasons.join()}`)
+  check('🔴 🔴 **날짜만 · 그날 안 수집 — 수집 뒤 2.99h 슬롯 eligible · 3h SOURCE_TOO_OLD** (늙은 끝 00:00 은 이미 9h 전이어도 막지 않는다)',
+    jd(inDay, new Date(capInDay.getTime() + 2.99 * H), NOW).verdict === 'eligible'
+    && jd(inDay, new Date(capInDay.getTime() + 3 * H), NOW).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${jd(inDay, new Date(capInDay.getTime() + 2.99 * H), NOW).reasons.join()} · ${jd(inDay, new Date(capInDay.getTime() + 3 * H), NOW).reasons.join()}`)
   // 다음 날 수집 — 어린 끝 = 그날 끝(15:00Z) · 수집 시각이 아니다
-  const nextNow = new Date('2026-10-01T18:00:00.000Z')
+  const nextNow = new Date('2026-10-01T17:30:00.000Z')
   const afterDay = dayEv(new Date('2026-10-01T17:00:00.000Z'))
   const dayEnd = Date.parse(w.to)
-  check('🔴 🔴 **날짜만 · 다음 날 수집 — 어린 끝은 그날 끝: 그날 끝 + 5.99h eligible · + 6h SOURCE_TOO_OLD** (수집 시각으로 늘리지 않는다)',
-    jd(afterDay, new Date(dayEnd + 5.99 * H), nextNow).verdict === 'eligible'
-    && jd(afterDay, new Date(dayEnd + 6 * H), nextNow).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
-    `${jd(afterDay, new Date(dayEnd + 5.99 * H), nextNow).reasons.join()} · ${jd(afterDay, new Date(dayEnd + 6 * H), nextNow).reasons.join()}`)
+  check('🔴 🔴 **날짜만 · 다음 날 수집 — 어린 끝은 그날 끝: 그날 끝 + 2.99h eligible · + 3h SOURCE_TOO_OLD** (수집 시각으로 늘리지 않는다)',
+    jd(afterDay, new Date(dayEnd + 2.99 * H), nextNow).verdict === 'eligible'
+    && jd(afterDay, new Date(dayEnd + 3 * H), nextNow).reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
+    `${jd(afterDay, new Date(dayEnd + 2.99 * H), nextNow).reasons.join()} · ${jd(afterDay, new Date(dayEnd + 3 * H), nextNow).reasons.join()}`)
   check('🔴 날짜만 — 순서 점은 구간 가운데(그날 00:00 과 어린 끝의 가운데) · 기록 나이는 늙은 끝',
     jd(inDay, NOW, NOW).rank.postedAtMs === (Date.parse(w.from) + capInDay.getTime()) / 2
     && jd(afterDay, nextNow, nextNow).rank.postedAtMs === (Date.parse(w.from) + dayEnd) / 2
@@ -256,8 +256,8 @@ console.log('\n⑤-b 🔴 게시 뒤 N(6h) 만료 — 고르는 한 줄 (2026-12
     queueId: 'h6', title: 't', body: 'b', gateVerdict: 'PASS', createdAt: 0, assignedPersonaCode: null,
     gateResults: { [SOURCE_EVIDENCE_KEY]: e }, voice: null, profile: 'human',
   }
-  const h1 = prepareCandidates({ candidates: [human], personas: [], at: at(5) })
-  const h2 = prepareCandidates({ candidates: [human], personas: [], at: at(6.5) })
+  const h1 = prepareCandidates({ candidates: [human], personas: [], at: at(2.5) })
+  const h2 = prepareCandidates({ candidates: [human], personas: [], at: at(3.5) })
   check('🔴 🔴 **사람 승인 후보도 게시 뒤 N 넘은 슬롯에서 held(SOURCE_TOO_OLD_AT_SLOT · expires)**',
     h1.held.length === 0 && h2.held[0]?.hold === 'SOURCE_TOO_OLD_AT_SLOT' && h2.held[0]?.expires === true,
     JSON.stringify(h2.held))
@@ -266,9 +266,9 @@ console.log('\n⑤-b 🔴 게시 뒤 N(6h) 만료 — 고르는 한 줄 (2026-12
 // ─────────────────────────────────────────────────────────
 console.log('\n⑥ 이미 비용 쓴 draft vs 더 좋은 현재 후보')
 {
-  const drafted = judge(ev({ id: 'd', views: 150, comments: 3, drafted: hoursAgo(0.8), posted: hoursAgo(4) }))
+  const drafted = judge(ev({ id: 'd', views: 150, comments: 3, drafted: hoursAgo(0.8), posted: hoursAgo(2.5) }))
   const fresh = judge(ev({ id: 'f', views: 900, comments: 18, drafted: null, posted: hoursAgo(2) }))
-  const undrafted = judge(ev({ id: 'd', views: 150, comments: 3, drafted: null, posted: hoursAgo(4) }))
+  const undrafted = judge(ev({ id: 'd', views: 150, comments: 3, drafted: null, posted: hoursAgo(2.5) }))
   check('🔴 🔴 **초안이 이미 있다는 사실은 순서에 들어가지 않는다 — 초안 유무만 다른 두 판정의 순위가 같다**',
     drafted.verdict === 'eligible' && compareReleaseRank(drafted.rank, undrafted.rank) === 0 && fresh.verdict === 'eligible')
   check('🔴 반응 자리가 더 높고 최신인 후보가 먼저다(비용 쓴 초안보다)', compareReleaseRank(fresh.rank, drafted.rank) < 0)
@@ -298,11 +298,11 @@ console.log('\n⑦ 원문 시각 없음 · 손상 · 미래 · capture 이후')
 console.log('\n⑧ deferred 가 증명일 안에 안 풀림 · ⑨ Persona voice/cadence 슬롯 부족')
 {
   /**
-   * 🔴 (2026-12-12 A) 원천 하나는 게시 뒤 N(6h) 안의 자리에만 걸린다 — d3 증명일 세 자리(09:30 · 13:30 · 19:00)를
+   * 🔴 (2026-12-12 A) 원천 하나는 게시 뒤 N(3h) 안의 자리에만 걸린다 — d3 증명일 세 자리(09:30 · 13:30 · 19:00)를
    *    한 증거로 덮을 수 없다. 이 반례는 배정 유예 · 같은 날 Persona 짝짓기를 재므로 **게시 뒤 N 안의 세 자리**로 잰다.
    */
   const e = ev({ posted: hoursAgo(1) })
-  const slots = [0, 2, 4].map((h) => new Date(NOW.getTime() + h * H))
+  const slots = [0, 0.75, 1.5].map((h) => new Date(NOW.getTime() + h * H))
   const readyOpp = (key: string, personaCode: string | null, freeFrom: Date | null): SlotOpportunity => ({
     key, personaCode,
     validAt: (slotAt) => judgeSlotRelease({

@@ -55,9 +55,10 @@ const HOUR_MS = 3_600_000
  *    수집(목록 후보 · `micro-seed-collect-navercafe`) · 슬롯 판정(`judgeSlotRelease`) · 이월 셈(`carryLoadableAt`) ·
  *    이월 기한(`CARRY_OVER_LOOKBACK_MS`) · 큐 읽기 범위(`queueReadFromOf`)가 이 값 하나를 `withinEligibilityWindow` 로 읽는다.
  *    시계 시각은 게시 시각의 어린 끝이다(`postedSpanOf`). 🔴 한도를 바꾸는 일은 이 한 자리다 — 부르는 쪽이 숫자를 다시 적지 않는다.
- *    N = 6h — 2026-12-06~12 공개 295편의 게시→공개 p95 6.18h(중앙 2.85h · 6h 안 95%) · 2026-12-15 운영 DB 읽기 전용 측정.
+ *    N = 3h — 글은 쓰인 시간대에 나간다(2026-12-28 창업자). 2026-12-15~28 공개 644편 가운데 578편(90%)이 게시 뒤 3h 안에 나갔다
+ *    (2026-12-28 운영 DB 읽기 전용 측정). 옛 6h 는 p95 에 맞춘 값이었고, 3h 는 늦은 꼬리를 끊으려고 일부러 그보다 좁게 둔 값이다.
  */
-export const ELIGIBILITY_WINDOW_MS = 6 * HOUR_MS
+export const ELIGIBILITY_WINDOW_MS = 3 * HOUR_MS
 
 /** 🔴 시계 시각 `clockMs`(게시 시각의 어린 끝)의 원천이 `atMs` 에 아직 N 안인가 — 끝은 열려 있다(한도 정각은 밖) */
 export function withinEligibilityWindow(clockMs: number, atMs: number): boolean {

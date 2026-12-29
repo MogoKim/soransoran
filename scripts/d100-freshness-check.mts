@@ -6,7 +6,7 @@
  *
  * 정본: `docs/operations/2026-09-21-d100-goal-canon.md` §2.1(날짜 정밀도) · §2.3(원천 순위 하나).
  *   ① 날짜만 보이는 라벨을 00:00 으로 만들지 않는다 — 수집 행 · 목록 관측 · 증거 기록 모두
- *   ② 자격은 하루 구간의 **어린 끝**(min(그날 끝, 수집 시각))이 N(6h) 안인가로 본다(2026-12-12 A) — 기록 나이는 늙은 끝
+ *   ② 자격은 하루 구간의 **어린 끝**(min(그날 끝, 수집 시각))이 N(3h) 안인가로 본다(2026-12-12 A) — 기록 나이는 늙은 끝
  *   ③ 원천 상대 반응 — 정확 시각은 관측 나이 구간 판(기존) · 날짜만 알면 **같은 원천 · 같은 날짜 · 같은 목록 회차** 판
  *      (별도 method). 날짜 · 회차 · 원천 · 정밀도가 다르면 섞지 않는다 · 한 점 표본은 모름
  *   ④ 정확한 게시 시각의 판정 · 스냅샷은 앞판과 **같다**(무작위 대조)
@@ -120,27 +120,27 @@ console.log('\n② 판정은 하루 구간 전체로 — fail-closed')
   const seen = judge(ev, captured, captured)
   check('🔴 🔴 **어제 날짜 라벨을 07:30 에 봤다 → 어린 끝(오늘 00:00)에서 7.5h → SOURCE_TOO_OLD_AT_SLOT** (수집 시각으로 늘리지 않는다)',
     seen.verdict === 'ineligible' && seen.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT' && seen.expires, `${seen.verdict} ${seen.reasons.join()}`)
-  // 같은 라벨을 05:00 KST 회차에 봤다 — 어린 끝은 여전히 그날 끝(수집이 그날 뒤라)
-  const dawnCap = new Date('2026-10-12T20:00:00.000Z') // KST 10-13 05:00
+  // 같은 라벨을 02:00 KST 회차에 봤다 — 어린 끝은 여전히 그날 끝(수집이 그날 뒤라)
+  const dawnCap = new Date('2026-10-12T17:00:00.000Z') // KST 10-13 02:00
   const dawn = dayEvidence('2026-10-12', new Date(dawnCap.getTime() - 60_000), dawnCap)
   const dayEnd = Date.parse('2026-10-12T15:00:00.000Z')
-  const inWin = judge(dawn, new Date(dayEnd + 5.99 * H), dawnCap)
-  const atWin = judge(dawn, new Date(dayEnd + 6 * H), dawnCap)
-  check('🔴 🔴 **경계 — 그날 끝 + 5.99h 슬롯 eligible · + 6h SOURCE_TOO_OLD** (늙은 끝은 이미 29h 전이어도 막지 않는다 · unknown 아님)',
+  const inWin = judge(dawn, new Date(dayEnd + 2.99 * H), dawnCap)
+  const atWin = judge(dawn, new Date(dayEnd + 3 * H), dawnCap)
+  check('🔴 🔴 **경계 — 그날 끝 + 2.99h 슬롯 eligible · + 3h SOURCE_TOO_OLD** (늙은 끝은 이미 26h 전이어도 막지 않는다 · unknown 아님)',
     inWin.verdict === 'eligible' && inWin.reasons.length === 0 && atWin.verdict === 'ineligible' && atWin.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
     `${inWin.verdict} ${inWin.reasons.join()} · ${atWin.verdict} ${atWin.reasons.join()}`)
-  check('🔴 rank 나이는 늙은 끝(그날 00:00 기준) — 신선도를 부풀리지 않는다', inWin.rank.ageAtSlotH === 29.99,
+  check('🔴 rank 나이는 늙은 끝(그날 00:00 기준) — 신선도를 부풀리지 않는다', inWin.rank.ageAtSlotH === 26.99,
     String(inWin.rank.ageAtSlotH))
   check('🔴 구간 걸침 unknown 사유가 없어졌다 — 날짜만 아는 글도 eligible · ineligible 둘 중 하나로 닫힌다',
     !(RELEASE_REASONS as readonly string[]).includes('POSTED_WITHIN_DAY_AT_SLOT') && !(EXPIRING_REASONS as readonly string[]).includes('POSTED_WITHIN_DAY_AT_SLOT'))
-  check('정책 값 — N = 6h', ELIGIBILITY_WINDOW_MS === 6 * H)
+  check('정책 값 — N = 3h', ELIGIBILITY_WINDOW_MS === 3 * H)
 
   // 🔴 어린 끝은 수집 시각에서 닫는다 — 오늘 날짜 라벨을 아침에 봤으면 구간은 [00:00, 수집]
   const todayCap = new Date('2026-10-12T21:00:00.000Z') // KST 10-13 06:00
   const today = dayEvidence('2026-10-13', new Date('2026-10-12T20:59:00.000Z'), todayCap)
-  const beforeEdge = judge(today, new Date(todayCap.getTime() + 5.99 * H), todayCap)
-  const atEdge = judge(today, new Date(todayCap.getTime() + 6 * H), todayCap)
-  check('🔴 🔴 **어린 끝 = min(다음 날 00:00, 수집 시각) — 오늘 라벨: 수집 뒤 5.99h eligible · 6h 만료** (그날 끝 15:00Z 까지 늘리지 않는다)',
+  const beforeEdge = judge(today, new Date(todayCap.getTime() + 2.99 * H), todayCap)
+  const atEdge = judge(today, new Date(todayCap.getTime() + 3 * H), todayCap)
+  check('🔴 🔴 **어린 끝 = min(다음 날 00:00, 수집 시각) — 오늘 라벨: 수집 뒤 2.99h eligible · 3h 만료** (그날 끝 15:00Z 까지 늘리지 않는다)',
     beforeEdge.verdict === 'eligible' && atEdge.verdict === 'ineligible' && atEdge.reasons[0] === 'SOURCE_TOO_OLD_AT_SLOT',
     `${beforeEdge.verdict} ${beforeEdge.reasons.join()} · ${atEdge.verdict} ${atEdge.reasons.join()}`)
   check('🔴 날짜만 — 순서 점은 [00:00, 어린 끝] 가운데',
@@ -317,8 +317,8 @@ console.log('\n④ 정확한 게시 시각의 판정은 앞판과 같다')
     const now = new Date(Date.UTC(2026, 9, 12, Math.floor(r() * 24)))
     // 🔴 목록 · 수집은 판정 시각보다 앞이다(fixture 가 실제보다 강하지 않게 — 미래 관측은 따로 막힌다)
     //    수집은 목록 뒤 지금까지 아무 때나 — 수집 시각이 판정에 들어가면 대조가 갈린다
-    const posted = new Date(now.getTime() - (2 + r() * 6) * H)
-    const listed = new Date(posted.getTime() + r() * 2 * H)
+    const posted = new Date(now.getTime() - (1 + r() * 3) * H)
+    const listed = new Date(posted.getTime() + r() * H)
     const captured = new Date(listed.getTime() + 60_000 + r() * (now.getTime() - listed.getTime() - 60_000))
     const ev = buildSourceEvidence({
       postedAt: posted.toISOString(), listedAt: listed.toISOString(), capturedAt: captured.toISOString(),
@@ -329,18 +329,18 @@ console.log('\n④ 정확한 게시 시각의 판정은 앞판과 같다')
       },
       participationDriver: 'x',
     })
-    const slot = new Date(now.getTime() + r() * 6 * H)
+    const slot = new Date(now.getTime() + r() * 3 * H)
     const v = judge(ev, slot, now)
-    // 🔴 (2026-12-12 A) 식: age = max(0, slot − posted) · `age < 6` 면 eligible, 아니면 SOURCE_TOO_OLD_AT_SLOT. 수집 시각은 식에 없다
+    // 🔴 (2026-12-12 A) 식: age = max(0, slot − posted) · `age < 3` 면 eligible, 아니면 SOURCE_TOO_OLD_AT_SLOT. 수집 시각은 식에 없다
     const age = Math.max(0, slot.getTime() - posted.getTime()) / H
-    const expect = age >= 6 ? 'SOURCE_TOO_OLD_AT_SLOT' : 'eligible'
+    const expect = age >= 3 ? 'SOURCE_TOO_OLD_AT_SLOT' : 'eligible'
     seen[expect] += 1
     // 수집 시각으로 쟀다면 결과가 달랐을 벌 — 이 표본이 수집 시계를 실제로 가르는지
-    if ((((slot.getTime() - captured.getTime()) / H) < 6) !== (age < 6)) captureWouldFlip += 1
+    if ((((slot.getTime() - captured.getTime()) / H) < 3) !== (age < 3)) captureWouldFlip += 1
     if (v.rank.ageAtSlotH === Math.round(age * 1000) / 1000 && v.rank.postedAtMs === posted.getTime()
       && (expect === 'eligible' ? v.verdict === 'eligible' : v.verdict === 'ineligible' && v.reasons[0] === expect)) ok += 1
   }
-  check(`🔴 정확한 시각 — 판정 · 나이 · 순서 점 · 사유가 게시 뒤 N(6h) 식과 같다 (무작위 ${N}벌)`, ok === N, `${ok}/${N}`)
+  check(`🔴 정확한 시각 — 판정 · 나이 · 순서 점 · 사유가 게시 뒤 N(3h) 식과 같다 (무작위 ${N}벌)`, ok === N, `${ok}/${N}`)
   check('🔴 무작위 표본이 두 갈래(eligible · N 밖)를 모두 지나고, 수집 시각으로 쟀다면 갈렸을 벌도 있다 — 빈 검사가 아니다',
     seen.eligible > 0 && seen.SOURCE_TOO_OLD_AT_SLOT > 0 && captureWouldFlip > 0, `${JSON.stringify(seen)} flip=${captureWouldFlip}`)
 }

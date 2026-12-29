@@ -1645,10 +1645,10 @@ console.log('\n⓪ 🔴 하나의 루프 깔때기 — 관측 전용 · 원문 �
   const FROM = new Date(NOW_F.getTime() - 7 * 864e5).toISOString()
   const pubAt = new Date(NOW_F.getTime() - 5 * H)
   /** 🔴 도장은 발행 트랜잭션과 같은 길(`judgeSlotRelease` → `releaseStampOf`)로 만든다 — 손으로 적은 `slotAt:'x'` 도장을 쓰지 않는다 */
-  const stamp = fakeReleaseStampGate(fakeEvidenceGate(pubAt, { ageH: 4 }), pubAt)
-  /** 🔴 게시 · 수집 · 초안 시각이 서로 다른 기록 — 게시는 공개 4h 전 */
+  const stamp = fakeReleaseStampGate(fakeEvidenceGate(pubAt, { ageH: 2 }), pubAt)
+  /** 🔴 게시 · 수집 · 초안 시각이 서로 다른 기록 — 게시는 공개 2h 전 */
   const good: LoopRow = {
-    gateResults: { ...fakeEvidenceGate(pubAt, { ageH: 4 }), ...stamp },
+    gateResults: { ...fakeEvidenceGate(pubAt, { ageH: 2 }), ...stamp },
     generatedAt: new Date(pubAt.getTime() - 2 * H).toISOString(),
     readyAt: new Date(pubAt.getTime() - 1 * H).toISOString(), decidedBy: AUTO_DECIDER,
     publicAt: pubAt.toISOString(), publishEventAt: pubAt.toISOString(),
@@ -1666,8 +1666,8 @@ console.log('\n⓪ 🔴 하나의 루프 깔때기 — 관측 전용 · 원문 �
     slotDays: [], costs: { supplyUsd: null, commentUsd: null, auditUsd: null }, contractValidPersonas: null,
   }
   const f1 = buildLoopFunnel({ ...base, rows: [good] })
-  check('🟢 계약 도장 · 게시 시각이 있는 글은 원문 게시 → 공개 지연을 잰다 (4h)',
-    f1.latency.sourceToPublic.n === 1 && f1.latency.sourceToPublic.p50H === 4 && f1.sameDayPublicShare.share === 1)
+  check('🟢 계약 도장 · 게시 시각이 있는 글은 원문 게시 → 공개 지연을 잰다 (2h)',
+    f1.latency.sourceToPublic.n === 1 && f1.latency.sourceToPublic.p50H === 2 && f1.sameDayPublicShare.share === 1)
   const f2 = buildLoopFunnel({ ...base, rows: [noEvidence, capturedOnly] })
   check('🔴 🔴 **원문 증거가 없으면 게시 시각 미관측 — 큐 생성 · READY · 공개 시각으로 대신하지 않는다**',
     f2.latency.sourceToPublic.n === 0 && f2.latency.sourceToPublic.p50H === null

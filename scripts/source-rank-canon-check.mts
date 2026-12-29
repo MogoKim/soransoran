@@ -236,8 +236,8 @@ console.log('\n⑤ 발행 후보 줄 — 정본 정렬 · 엄격 판독')
     ({ basis: 'list-artifacts' as const, method: SOURCE_STATS_METHOD, sourceKey: site, bucket: '<3h', n: 10, commentsPct, viewsPct, ...win })
   const rx: { id: string; posted: Record<string, unknown> }[] = [
     { id: 'rNew', posted: { postedAt: '2026-11-05T10:00:00.000Z', sourceStats: stats(0.4, 0.3) } },
-    { id: 'rPlain', posted: { postedAt: '2026-11-05T09:00:00.000Z' } },
-    { id: 'rHot', posted: { postedAt: '2026-11-05T07:00:00.000Z', sourceStats: stats(0.2, 0.9) } },
+    { id: 'rPlain', posted: { postedAt: '2026-11-05T09:30:00.000Z' } },
+    { id: 'rHot', posted: { postedAt: '2026-11-05T09:10:00.000Z', sourceStats: stats(0.2, 0.9) } },
     { id: 'rDay', posted: { postedAt: null, postedWindow: postedWindowOfKstDay('2026-11-05'), sourceStats: {
       ...stats(1, 1), method: SOURCE_STATS_METHOD_DAY, bucket: SAME_DAY_RUN_BUCKET, postedDay: '2026-11-05', observedAt: '2026-11-05T10:50:00.000Z' } } },
   ]

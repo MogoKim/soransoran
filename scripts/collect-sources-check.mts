@@ -262,8 +262,8 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
       && pickCandidateOf({ ...exactAt('11', edge), commentCount: 50 }, listed) === null)
   const page = (isos: string[]) => isos.map((t, i) => exactAt(String(100 + i), t))
   const at = (h: number): string => new Date(listed - h * H).toISOString()
-  check('🔴 쪽의 일반 글이 전부 창 안이면 다음 쪽을 읽는다', readNextPage({ pageRows: page([at(0.5), at(5.9)]), page: 1, maxPages: 3, listedAtMs: listed }))
-  check('🔴 한 줄이라도 창 밖이면 멈춘다(앞 줄이 창 안이어도)', !readNextPage({ pageRows: page([at(0.5), at(6.1), at(1)]), page: 1, maxPages: 3, listedAtMs: listed }))
+  check('🔴 쪽의 일반 글이 전부 창 안이면 다음 쪽을 읽는다', readNextPage({ pageRows: page([at(0.5), at(2.9)]), page: 1, maxPages: 3, listedAtMs: listed }))
+  check('🔴 한 줄이라도 창 밖이면 멈춘다(앞 줄이 창 안이어도)', !readNextPage({ pageRows: page([at(0.5), at(3.1), at(1)]), page: 1, maxPages: 3, listedAtMs: listed }))
   check('최대 쪽이면 멈춘다', !readNextPage({ pageRows: page([at(0.5)]), page: 3, maxPages: 3, listedAtMs: listed }))
   check('빈 쪽이면 멈춘다', !readNextPage({ pageRows: [], page: 1, maxPages: 3, listedAtMs: listed }))
   check('막힌 회차의 대체 길은 1쪽이라 다음 쪽을 읽지 않는다',

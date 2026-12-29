@@ -17,6 +17,7 @@
  *
  * 🔴 이 파일은 쿠키 값을 다루지 않는다. 이름과 만료 시각만 본다.
  */
+import { ELIGIBILITY_WINDOW_MS } from './source-slot-release'
 
 /** 🔴 서로 다른 조치를 요구하는 것은 서로 다른 코드다 */
 export type CollectFailureCode =
@@ -249,7 +250,8 @@ export const DEPENDENCY_DOWN_ALERT = {
   key: 'RUNTIME_DEPENDENCY',
   severity: 'BLOCKED',
   title: '네이버 카페 수집 멈춤 — Safari 가 열리지 않는다',
-  reason: '한 바퀴에서 모든 카페가 Safari 자동화 세션을 못 열었다. 이어지면 약 6시간 뒤 새 글 발행이 멈춘다',
+  // 🔴 멈추는 때는 고르는 창 N 이다 — 숫자를 다시 적지 않는다(큐의 글이 게시 뒤 N 에 모두 만료된다)
+  reason: `한 바퀴에서 모든 카페가 Safari 자동화 세션을 못 열었다. 이어지면 약 ${ELIGIBILITY_WINDOW_MS / 3_600_000}시간 뒤 새 글 발행이 멈춘다`,
   next: '창업자: 보조 Mac 화면에서 Safari 를 완전히 종료(⌘Q)하고, 떠 있는 안내 창이 있으면 닫는다. 다음 바퀴가 저절로 다시 연다 — 또 실패하면 Safari 설정의 「원격 자동화 허용」이 켜져 있는지 본다',
 } as const
 

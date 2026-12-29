@@ -1773,8 +1773,8 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
    *      · 대기 시간 · 단계는 각 자리 안의 순위를 바꾸지 않는다
    */
   const NOW = new Date('2026-09-23T05:00:00Z')
-  // 🔴 순서는 정본 rank — 반응 자리 → 게시 최신이다. 댓글 60 까지는 조회 백분위(0.6)에 묻혀 자리가 같다 · 자격은 게시 뒤 N(6h) 안.
-  //    그래서 각 행의 게시 나이를 따로 준다 — 신규는 4.0~4.4h · 재시도는 4.8h~(신규보다 오래된 원문)
+  // 🔴 순서는 정본 rank — 반응 자리 → 게시 최신이다. 댓글 60 까지는 조회 백분위(0.6)에 묻혀 자리가 같다 · 자격은 게시 뒤 N(3h) 안.
+  //    그래서 각 행의 게시 나이를 따로 준다 — 신규는 2.0~2.2h · 재시도는 2.4h~(신규보다 오래된 원문)
   const row = (id: string, comments: number, ageH: number) => ({
     sourceArticleId: id, sourceSite: 'navercafe:remonterrace',
     commentCount: comments, sourcePostedAt: new Date(NOW.getTime() - ageH * 3600e3).toISOString(), sourceListedAt: '',
@@ -1788,7 +1788,7 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
   const ago = (h: number) => NOW.getTime() - h * 3600e3
   const plan = (limit: number, attempted: Map<string, { atMs: number }>, fresh: string[]) =>
     selectWorkset({
-      rows: [...fresh.map((f, i) => row(f, 50 - i, 4 + i / 10)), ...[...attempted.keys()].map((k, i) => row(k, 40 - i, 4.8 + i / 10))],
+      rows: [...fresh.map((f, i) => row(f, 50 - i, 2 + i / 20)), ...[...attempted.keys()].map((k, i) => row(k, 40 - i, 2.4 + i / 20))],
       humanDecided: EMPTY_HUMAN_DECISIONS, queuePending: new Set<string>(), queuedSources: EMPTY_SOURCE_KEYS, carriedOver: EMPTY_SOURCE_KEYS,
       concluded: new Set<string>(), attempted: new Map([...attempted].map(([k, v]) => [sourceKeyOf(RT_SITE, k), v])) as never,
       releaseOf, limit, runId: 'r1', takenAt: NOW,
@@ -1815,19 +1815,19 @@ console.log('\n🔴 🔴 **재시도 자격 — `selectWorkset` 실행으로 확
     return one.workset.sources.map((s) => s.sourceArticleId)[0] === 'new-1'
   })())
   check('🔴 신규/재시도 신분과 무관하게 반응 자리가 높은 원문이 · 자리가 같으면 더 신선한 원문이 자리 하나를 가져간다', (() => {
-    const retryNew = row('old-new', 1, 4)
+    const retryNew = row('old-new', 1, 1.8)
     const one = (freshOld: ReturnType<typeof row>) => selectWorkset({
       rows: [freshOld, retryNew], humanDecided: EMPTY_HUMAN_DECISIONS,
       queuePending: new Set<string>(), queuedSources: EMPTY_SOURCE_KEYS, carriedOver: EMPTY_SOURCE_KEYS,
       concluded: new Set<string>(), attempted: new Map([[sourceKeyOf(RT_SITE, 'old-new'), { atMs: ago(72) }]]) as never,
       releaseOf, limit: 1, runId: 'r1', takenAt: NOW,
     })
-    return one(row('new-old', 99, 5.5)).workset.sources.map((s) => s.sourceArticleId).join() === 'new-old'
-      && one(row('new-old', 2, 5.5)).workset.sources.map((s) => s.sourceArticleId).join() === 'old-new'
+    return one(row('new-old', 99, 2.5)).workset.sources.map((s) => s.sourceArticleId).join() === 'new-old'
+      && one(row('new-old', 2, 2.5)).workset.sources.map((s) => s.sourceArticleId).join() === 'old-new'
   })())
   check('🔴 `concluded` 에 들어간 원천은 다시 뽑히지 않는다', (() => {
     const p2 = selectWorkset({
-      rows: [row('done-1', 99, 4), row('new-1', 10, 5)],
+      rows: [row('done-1', 99, 1.8), row('new-1', 10, 2.2)],
       humanDecided: EMPTY_HUMAN_DECISIONS, queuePending: new Set<string>(), queuedSources: EMPTY_SOURCE_KEYS, carriedOver: EMPTY_SOURCE_KEYS,
       concluded: new Set([sourceKeyOf(RT_SITE, 'done-1')]), attempted: new Map() as never,
       releaseOf, limit: 5, runId: 'r1', takenAt: NOW,
