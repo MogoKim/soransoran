@@ -914,7 +914,7 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
   // ⑥ 반응 자리가 게시 최신보다 앞이다(2026-12-29) — 재료는 큐 행이 싣는 것과 같은 목록 관측이다
   const matOf = (comments: number | null, postedAt: string): EvidenceMaterial => ({
     response: null, observations: [], sourceStats: comments === null ? null : {
-      basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: 'navercafe:remonterrace', bucket: '<3h', n: 9,
+      basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: sv(eC.sourceSite), bucket: '<3h', n: 9,
       commentsPct: comments, viewsPct: 0.1, windowFrom: new Date(Date.parse(postedAt) - 72 * 3_600_000).toISOString(), windowTo: postedAt,
     },
   })
