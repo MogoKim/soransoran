@@ -1,20 +1,16 @@
 import Link from 'next/link'
 import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from 'react'
-import { Chevron } from '@/components/ui/chevron'
 import { TOUCH_MIN } from '@/lib/spacing'
 import { cn } from '@/lib/utils'
 
 /**
  * 🔴 실제 입력칸의 경계는 `border-interactive` 다(흰색 위 3.72:1). 옅은 선(1.31:1)이면 칸이 안 보인다.
  * 초점은 여기서 정하지 않는다 — `globals.css` 의 `:focus-visible` 테두리를 그대로 탄다(outline-none 금지).
- * 막힌 칸은 `aria-invalid` 하나로 말한다 — 빨간 선은 그 값을 따라오고, 화면이 색을 따로 정하지 않는다.
  * 52px 을 `TOUCH_MIN` 으로 쓰지 않는 이유는 그 상수의 주석에 있다(누르는 것이 아니라 쓰는 곳).
  */
-const INPUT_CLASS =
-  'min-h-[52px] w-full border-interactive text-content-primary placeholder:text-content-muted aria-[invalid=true]:border-state-danger'
-const BOX_CLASS = `${INPUT_CLASS} rounded-lg border bg-surface-card px-4 text-sm`
-/** 글쓰기 제목 — 쓰는 동안에도 글 상세의 제목처럼 크고 굵다. 안내 글자만 보통 굵기다. */
-const UNDERLINE_CLASS = `${INPUT_CLASS} rounded-none border-b bg-transparent text-lg font-bold placeholder:font-normal`
+const INPUT_CLASS = 'min-h-[52px] w-full text-sm text-content-primary placeholder:text-content-muted'
+const BOX_CLASS = `${INPUT_CLASS} rounded-lg border border-interactive bg-surface-card px-4`
+const UNDERLINE_CLASS = `${INPUT_CLASS} border-b border-interactive bg-transparent`
 
 type FieldProps = {
   label?: string
@@ -74,21 +70,9 @@ export const FieldTextarea = forwardRef<HTMLTextAreaElement, ComponentPropsWitho
   },
 )
 
-/** 브라우저 기본 화살표는 칸 끝에 붙어 다른 꺾쇠와 어긋난다 — 우리 꺾쇠를 얹는다. 아직 안 고른 값(`''`)은 안내 글자처럼 흐리다. */
 export const FieldSelect = forwardRef<HTMLSelectElement, ComponentPropsWithoutRef<'select'>>(
   function FieldSelect({ className, ...select }, ref) {
-    return (
-      <span className={cn(className, 'relative block')}>
-        <select
-          ref={ref}
-          {...select}
-          className={cn(BOX_CLASS, 'appearance-none pr-11', select.value === '' && 'text-content-muted')}
-        />
-        <span aria-hidden className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 rotate-90 text-content-muted">
-          <Chevron />
-        </span>
-      </span>
-    )
+    return <select ref={ref} {...select} className={cn(className, BOX_CLASS)} />
   },
 )
 

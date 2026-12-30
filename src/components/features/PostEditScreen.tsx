@@ -57,7 +57,7 @@ export default async function PostEditScreen({ detail, board }: { detail: PostDe
    *    제목·나가기·수정 버튼은 PostEditForm 의 상단바가 진다.
    */
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-5 pb-12 pt-[72px]">
+    <main className="mx-auto min-h-screen max-w-3xl px-4 pb-12 pt-[72px]">
       {/*
           🔴 평문을 그대로 에디터에 넣지 않는다.
              Tiptap 은 HTML 을 파싱하므로 문자열 안의 \n 은 공백처럼 취급되어

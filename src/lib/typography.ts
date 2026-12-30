@@ -41,7 +41,8 @@ export const TITLE_CARD = 'font-semibold leading-[1.5]'
 
 /**
  * 부품 층의 제목 역할 두 개 — 목록 한 줄(`ui/list.tsx`) · 구역 제목(`ui/section-header.tsx`)
- * 홈 · 목록은 순번과 색 배지를 가진 자기 줄을 쓰므로 TITLE_RANKED · TITLE_CARD 를 따로 둔다(창업자 결정 2026-12-28).
+ *
+ * 개발 B 에서 TITLE_RANKED · TITLE_CARD 를 TITLE_ROW 로 합친다(docs/operations/design-system.md).
  */
 export const TITLE_ROW = 'font-semibold leading-[1.5]'
 export const TITLE_SECTION = 'font-bold'

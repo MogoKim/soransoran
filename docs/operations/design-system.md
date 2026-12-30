@@ -1,6 +1,6 @@
 # 디자인 시스템 — 부품과 조립법
 
-> **as-of 2026-12-28 (B)**: 글 상세 · 댓글 · 글쓰기 · 마이 · 로그인 · 온보딩 · 안내와 약관 · 오류 화면이 부품으로 조립돼 있다. **홈과 목록은 창업자 결정으로 색이 있는 자기 모양을 지킨다** — 아래 「남은 자리」.
+> **as-of 2026-12-28 (A2)**: 사이트 바탕(흰색)과 글 상세 두 종류(커뮤니티 · 매거진) · 댓글이 부품으로 조립돼 있다. 홈 · 목록 · 마이 · 글쓰기 · 로그인은 B 에서 갈아 끼운다.
 
 이 문서는 **모양 층**의 정본이다 — 「이 자리는 어떤 부품인가」를 정한다.
 색 · 글자 크기의 **값**은 [`soransoran-brand-design-spec.md`](./soransoran-brand-design-spec.md) 가 정하고, 값이 어긋나면 그쪽이 맞다.
@@ -10,9 +10,9 @@
 
 1. **바탕은 흰색 하나.** 테두리 카드를 쓰지 않는다.
 2. **선은 한 종류.** 옅은 선 1px 을 **사이**에만 긋는다. 둘레에 두르는 것은 실제 입력칸 · 떠 있는 것 · 위험 버튼뿐이다.
-3. **면은 조용한 회색 하나**(`surface-page`). 옅은 주황 면(`surface-soft`)은 켜진 상태와 되돌릴 수 없는 일의 확인에 쓴다(홈 · 목록의 배지 · 인사 · 가입 카드는 4 의 결정대로).
-4. **주황은 행동에 먼저.** 대표 버튼 · 눌린 공감 · 문장 속 링크 · 로고. **홈 · 목록은 색을 쓴다** — 주황 순번 · 게시판 색 배지 · 구역 색 아이콘(창업자 결정 2026-12-28: 색을 빼면 밋밋하다). 차분함은 색을 빼서가 아니라 면 · 버튼 · 선을 줄여서 만든다.
-5. **위계는 굵기와 크기로 먼저.** 읽고 쓰는 화면에서는 아이콘 · 배지 · 기울임으로 만들지 않는다. 홈 · 목록의 순번 · 배지 · 아이콘은 4 의 결정대로 둔다.
+3. **면은 조용한 회색 하나**(`surface-page`). 옅은 주황 면(`surface-soft`)은 켜진 상태와 되돌릴 수 없는 일의 확인에만 쓴다.
+4. **주황은 행동에만.** 대표 버튼 · 눌린 공감 · 문장 속 링크 · 로고. 순번 · 배지 · 이름 · 장식에는 쓰지 않는다.
+5. **위계는 굵기와 크기로만.** 아이콘 · 배지 · 기울임으로 만들지 않는다.
 6. **반경은 셋 중 하나.** 누르는 것과 면 `rounded-lg`(12) · 알약 `rounded-full` · 떠 있는 것 `rounded-2xl`. 칩만 작아서 `rounded-sm`(8)이다.
 
 ## 부품 10 — `src/components/ui/`
@@ -23,16 +23,16 @@
 | `text-link.tsx` | `TextLink` | `inline` · `standalone` | 문장 속 링크. 혼자 서면 `standalone`(52px) |
 | `nav-row.tsx` | `NavRow` | `plain` · `twoLine` · `back` | 다른 곳으로 가는 한 줄 · 돌아가기 |
 | `section-header.tsx` | `SectionHeader` | `count` · `sub` · `more` · `action` | 구역 제목 `<h2>`. `more` 는 목록이 한 화면보다 길 때만. `action` 은 그 구역을 보는 방식(정렬) — `Button text` 를 오른쪽 끝에 |
-| `list.tsx` | `List` · `ListRow` | `excerpt` · `thumb` · `note` · `titleAs` | 이어읽기 · 연관 매거진 · 내 글 목록. 홈 · 게시판 목록은 자기 줄(`PostListItem` · `PostCard` · `MagazineCard`)을 쓴다 |
+| `list.tsx` | `List` · `ListRow` | `excerpt` · `thumb` · `note` · `titleAs` | 글 · 매거진 · 내 글 목록 |
 | `meta-line.tsx` | `MetaLine` | `lead` | 「40대 · 댓글 17 · 조회 357」. 숫자 계산과 0 을 뺄지는 호출부 몫 |
 | `quiet-box.tsx` | `QuietBox` | `flag` · `media` · `notice` · `empty` · `confirm` | 따로 떼어 보일 묶음. `confirm` 은 삭제 · 신고 확인만 |
-| `chip.tsx` | `Chip` | `static` · `link` · `selectable` | 태그 · 고르는 칩. 더 고를 수 없으면 `disabled` |
-| `field.tsx` | `Field` · `FieldInput` · `FieldTextarea` · `FieldSelect` · `FieldPrompt` | `box` · `underline` | 입력. `underline` 은 글 제목(쓰기 · 고치기). 오류는 `aria-invalid` 만 주면 선이 붉어진다. `FieldPrompt` 는 입력처럼 생긴 **누르는 것** |
+| `chip.tsx` | `Chip` | `static` · `link` · `selectable` | 태그 · 고르는 칩 |
+| `field.tsx` | `Field` · `FieldInput` · `FieldTextarea` · `FieldSelect` · `FieldPrompt` | `box` · `underline` | 입력. `FieldPrompt` 는 입력처럼 생긴 **누르는 것** |
 | `choice.tsx` | `ChoiceCheck` · `ChoiceSwitch` | — | 동의 체크 · 바로 바뀌는 설정 |
 
 - 모양은 부품이 정한다. `className` 은 **바깥 여백(`mt-*`)** 에만 쓴다 — 겹치는 클래스를 넘겨도 부품 쪽이 이긴다.
 - 이 층보다 먼저 있던 공용 부품 둘도 같은 대우다: `ActionButton.tsx`(폼 제출) · `list-header.tsx`(목록 화면 `<h1>`).
-- 꺾쇠는 `chevron.tsx` 하나를 쓴다. 제목 역할 상수는 `src/lib/typography.ts` 의 `TITLE_ROW` · `TITLE_SECTION` 이다(홈 · 목록 줄은 `TITLE_RANKED` · `TITLE_CARD`).
+- 꺾쇠는 `chevron.tsx` 하나를 쓴다. 제목 역할 상수는 `src/lib/typography.ts` 의 `TITLE_ROW` · `TITLE_SECTION` 이다.
 
 ## 조립법 8
 
@@ -43,21 +43,9 @@
 | C | 글 상세 | `NavRow back` → `<h1>` → `MetaLine lead` → 본문 → `Chip` 줄 → 행동 줄(왼쪽 공감만 `quiet`/`selected`, 오른쪽 끝 공유 · 더보기는 `text`) → 댓글(D) → 이어읽기(B) → 끝맺음(E) |
 | D | 댓글 | `SectionHeader count` + `action`(등록순 · 공감순) → `QuietBox flag` → 댓글(`MetaLine lead` + 본문 + `Button text` 한 줄: 왼쪽 공감 · 답글, 오른쪽 끝 수정 · 삭제 · 신고) → `FieldPrompt` → `FieldTextarea` + `ActionButton`. 삭제 · 신고 확인은 `QuietBox confirm` |
 | E | 끝맺음 · 빈 상태 | 끝맺음은 캡션 한 줄 + `Button primary block`. 빈 상태는 `QuietBox empty` 안에 제목 · 한 줄 · `Button`. 내 화면은 `QuietBox notice` + `TextLink`. 대표 버튼은 되도록 한 화면에 하나 |
-| F | 목록 화면 | 부품 조립 대상이 아니다. `BoardListScreen` · `MagazineList` · `Pagination` 이 정한 지금 모양을 지킨다. 비었을 때만 `EmptyState`(E) |
+| F | 목록 화면 | `ListHeader` → 정렬(`Button selected/quiet`) · 태그 필터(`Chip selectable`) → `List` → 쪽 번호 |
 | G | 폼 | `Field`(라벨 · 입력 · 오류) → `Choice*` → 맨 아래 `ActionButton` |
 | H | 읽는 문서 | `<h1>` → `SectionHeader` → 문단 → `TextLink` |
-
-## 남은 자리 45
-
-숫자의 단일 원천은 `scripts/design-system-baseline.json` 이다.
-
-| 묶음 | 자리 | 왜 |
-|---|---|---|
-| 홈 · 목록 · 매거진 목록 · 새 이웃 · 쪽 번호 (13파일) | 41 | 창업자 결정(2026-12-28) — 순번 · 색 배지 · 아이콘 · 매거진 레일이 있는 지금 모양을 지킨다. 부품으로 바꾸려면 화면을 먼저 보이고 확인받는다 |
-| `magazine/[slug]/page.tsx` | 1 | 대표 이미지의 모서리 |
-| `CommentItem.tsx` | 1 | 이동해 온 댓글을 잠시 켜는 면 |
-| `PostActionBar.tsx` | 1 | 글과 댓글 사이를 가르는 행동 줄의 위아래 선 |
-| `ReplyTargetLink.tsx` | 1 | 폭을 재어 이름을 줄이는 답글 대상 버튼 |
 
 ## 예외 — 부품으로 만들지 않는 것
 

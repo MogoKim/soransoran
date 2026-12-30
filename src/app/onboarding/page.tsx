@@ -90,7 +90,7 @@ export default async function OnboardingPage({
   if (member?.isOnboarded) redirect(destination)
 
   return (
-    <div className="sm:flex sm:min-h-dvh sm:items-center sm:justify-center sm:px-4 sm:py-12">
+    <div className="bg-surface-card sm:flex sm:min-h-dvh sm:items-center sm:justify-center sm:bg-surface-page sm:px-4 sm:py-12">
       <OnboardingForm destination={destination} />
     </div>
   )

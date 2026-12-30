@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { prisma } from '@/lib/prisma'
 import { getReactionList, type ReactionRow } from '@/lib/queries/notifications'
 import { BROWSE_HREF } from '@/lib/board-registry'
@@ -6,8 +7,6 @@ import { formatRelativeTime } from '@/lib/date'
 import PageShell from '@/components/layouts/PageShell'
 import { requireMyUserId, BackToMy, EmptyNotice } from '@/components/features/my/shell'
 import MarkNotificationsSeen from '@/components/features/my/MarkNotificationsSeen'
-import { List, ListRow } from '@/components/ui/list'
-import { MetaLine } from '@/components/ui/meta-line'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +35,7 @@ export default async function MyNotificationsPage() {
 
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-5 pb-16 pt-3">
+      <main className="mx-auto max-w-3xl px-4 pb-16 pt-3">
         <MarkNotificationsSeen />
         <BackToMy />
         <h1 className="mt-2 text-xl font-bold text-content-primary">알림</h1>
@@ -48,21 +47,20 @@ export default async function MyNotificationsPage() {
             href={BROWSE_HREF}
           />
         ) : (
-          <List className="mt-2">
+          <ul className="mt-2 flex list-none flex-col p-0 [&>li+li]:border-t [&>li+li]:border-subtle">
             {rows.map((row) => (
-              <ListRow
-                key={row.id}
-                href={row.href}
-                title={sentence(row)}
-                meta={
-                  <MetaLine
-                    items={[formatRelativeTime(row.createdAt), `「${row.postTitle}」`]}
-                    className="line-clamp-1"
-                  />
-                }
-              />
+              <li key={row.id}>
+                <Link href={row.href} className="group block py-3.5 no-underline">
+                  <span className="block break-keep leading-[1.5] text-content-primary transition-colors duration-150 group-hover:text-brand-strong group-active:text-brand-strong">
+                    {sentence(row)}
+                  </span>
+                  <span className="mt-2.5 line-clamp-1 text-meta text-content-muted">
+                    {formatRelativeTime(row.createdAt)} · 「{row.postTitle}」
+                  </span>
+                </Link>
+              </li>
             ))}
-          </List>
+          </ul>
         )}
       </main>
     </PageShell>
