@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2026-12-27",
+  "slug": "mother-in-law-kimjang-together",
+  "branch": "magazine/2026-12-27-mother-in-law-kimjang-together",
+  "hubs": [
+    "in-laws"
+  ],
+  "postIds": [
+    "cmxoh8bpg0001xm0s3ljt47ig"
+  ],
+  "questions": [
+    "보통 시어머니는 며느리랑 김장 같이하려 하나요?"
+  ],
+  "commentIds": [
+    "cmxohifx2001bxmxt6u255mm2",
+    "cmxoi0a8a000bxmj40c7qv4ce",
+    "cmxoit9j8000gxmw9s1yml48r"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 875,
+    "outputTokens": 708,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}
