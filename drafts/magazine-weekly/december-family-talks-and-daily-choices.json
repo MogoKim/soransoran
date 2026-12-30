@@ -1,0 +1,38 @@
+{
+  "kind": "monthly",
+  "date": "2026-12-30",
+  "slug": "december-family-talks-and-daily-choices",
+  "branch": "magazine/2026-12-30-december-family-talks-and-daily-choices",
+  "hubs": [
+    "worry",
+    "recommendation",
+    "question"
+  ],
+  "postIds": [
+    "cmxu6tcvy0001xm9xt6m7qsb5",
+    "cmxpy3qh30001xmwz0gimgdzw",
+    "cmxqitdk80001xmugupeds1yt"
+  ],
+  "questions": [
+    "저도 모임 나가서 자식자랑 해볼까요?",
+    "손맛 좋은 분들 소고기뭇국 맛있게 끓이는 비결 있을까요",
+    "대학교 학과 고민이네요"
+  ],
+  "commentIds": [
+    "cmxu734ui0002xme8uzp1x0f9",
+    "cmxpyf9e80002xmyo8wmem9fh",
+    "cmxqj421r000hxms38fu5g94d"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 939,
+    "outputTokens": 1864,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}
