@@ -6,6 +6,7 @@ import { useFormState } from 'react-dom'
 import PostEditor from '@/components/features/PostEditor'
 import WriteFooter, { WriteFooterSpacer } from '@/components/features/WriteFooter'
 import WriteTopBar from '@/components/features/WriteTopBar'
+import { FieldInput } from '@/components/ui/field'
 import { firstImageUrl } from '@/lib/post-media'
 import { updatePost, type ActionState } from '@/lib/actions/posts'
 import OnboardingNotice from '@/components/features/onboarding/onboarding-notice'
@@ -116,7 +117,8 @@ export default function PostEditForm({
 
       {/* 🔴 새 글 화면과 같은 배치다 — 라벨 없이 쓴 글이 그대로 보인다. */}
       <div className="flex flex-col gap-1">
-        <input
+        <FieldInput
+          variant="underline"
           ref={guard.titleRef}
           name="title"
           type="text"
@@ -126,7 +128,6 @@ export default function PostEditForm({
           maxLength={MAX_POST_TITLE_LENGTH}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="min-h-[52px] border-b border-subtle bg-transparent text-lg font-bold text-content-primary placeholder:font-normal placeholder:text-content-muted aria-[invalid]:border-state-danger"
           placeholder={POST_TITLE_PLACEHOLDER}
         />
         {titleBlocked && guard.error ? (

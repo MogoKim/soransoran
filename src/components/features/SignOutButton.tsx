@@ -1,7 +1,7 @@
 'use client'
 
 import { signOut } from 'next-auth/react'
-import { TOUCH_MIN } from '@/lib/spacing'
+import { Button } from '@/components/ui/button'
 
 /**
  * 로그아웃 버튼
@@ -11,12 +11,8 @@ import { TOUCH_MIN } from '@/lib/spacing'
  */
 export default function SignOutButton() {
   return (
-    <button
-      type="button"
-      onClick={() => signOut({ callbackUrl: '/' })}
-      className={`inline-flex ${TOUCH_MIN} items-center rounded-lg px-3 text-sm text-content-muted transition duration-150 hover:bg-surface-soft active:scale-[0.98]`}
-    >
+    <Button variant="text" onClick={() => signOut({ callbackUrl: '/' })} className="-ml-2">
       로그아웃
-    </button>
+    </Button>
   )
 }
