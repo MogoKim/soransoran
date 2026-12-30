@@ -32,6 +32,7 @@ const read = (p: string) => readFileSync(join(ROOT, p), 'utf8')
 const code = (s: string) => s.replace(/^\s*(\*|\/\/|\/\*\*|\{\/\*).*$/gm, '')
 const BASE = 'de683ec47285161c8f6a93b2223e0213ed162578' // 이 단계 직전
 const DESIGN_A2 = '8b56a46859a2a797c823cb104035d02279475371' // 디자인 시스템 A2 — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
+const DESIGN_B = '44ba5753ec3c9f6316c1058f2889604047e3e486' // 디자인 시스템 B — 모양만 바뀐 커밋. 계측 · 동작 줄은 그대로다
 const gitShow = (p: string, ref = BASE) => execFileSync('git', ['show', `${ref}:${p}`], { encoding: 'utf8' })
 
 let pass = 0
@@ -298,10 +299,12 @@ const unchanged = [
   'src/components/features/KakaoSignInButton.tsx',
   'src/lib/signup-funnel-send.ts', 'src/lib/signup-funnel.ts',
   'src/lib/auth.ts', 'src/lib/auth.config.ts', 'src/lib/callback-url.ts',
-  'src/app/onboarding/page.tsx', 'src/components/ui/toast/toast-context.tsx',
+  'src/components/ui/toast/toast-context.tsx',
 ].filter((p) => read(p) !== gitShow(p))
 if (read('src/components/features/CommentSection.tsx') !== gitShow('src/components/features/CommentSection.tsx', DESIGN_A2))
   unchanged.push('src/components/features/CommentSection.tsx')
+if (read('src/app/onboarding/page.tsx') !== gitShow('src/app/onboarding/page.tsx', DESIGN_B))
+  unchanged.push('src/app/onboarding/page.tsx')
 check('변경 금지 파일(댓글·카카오 버튼·전송·인증·온보딩 화면·Toast) 그대로 — 표식 저장·가입 완료는 ⑤ 검사가 본다', unchanged.length === 0, unchanged.join(', '))
 const imports = (p: string) => [...read(p).matchAll(/^import .*$/gm)].map((m) => m[0])
 check('복귀 상수 import 는 타입 하나', JSON.stringify(imports(P.ret)) === JSON.stringify(["import type { SignupFunnelContentType } from '@/lib/signup-funnel'"]))

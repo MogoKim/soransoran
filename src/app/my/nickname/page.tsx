@@ -22,7 +22,7 @@ export default async function NicknamePage() {
 
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-4 pb-16 pt-3">
+      <main className="mx-auto max-w-3xl px-5 pb-16 pt-3">
         <BackToMy />
         <h1 className="mt-2 text-xl font-bold text-content-primary">닉네임 변경</h1>
         <p className="mt-2 text-sm leading-relaxed text-content-muted">

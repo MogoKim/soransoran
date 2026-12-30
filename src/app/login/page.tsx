@@ -63,14 +63,14 @@ export default function LoginPage({
    */
   if (searchParams.error === SIGNUP_BLOCKED) {
     return (
-      <div className="bg-surface-card sm:flex sm:min-h-dvh sm:items-center sm:justify-center sm:bg-surface-page sm:px-4 sm:py-12">
+      <div className="sm:flex sm:min-h-dvh sm:items-center sm:justify-center sm:px-4 sm:py-12">
         <SignupBlockedNotice />
       </div>
     )
   }
 
   return (
-    <div className="bg-surface-page sm:flex sm:min-h-dvh sm:items-center sm:justify-center sm:px-4 sm:py-12">
+    <div className="sm:flex sm:min-h-dvh sm:items-center sm:justify-center sm:px-4 sm:py-12">
       <h1 className="sr-only">로그인</h1>
       <LoginOnboarding
         callbackUrl={searchParams.callbackUrl ?? '/'}

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
+import { SectionHeader } from '@/components/ui/section-header'
+import { TextLink } from '@/components/ui/text-link'
 import { SITE } from '@/lib/brand'
 import { WRITABLE_BOARDS } from '@/lib/board-registry'
 import { CONTACT_EMAIL } from '@/lib/public-site-info'
@@ -18,9 +19,9 @@ const BOARD_NAMES = WRITABLE_BOARDS.map((b) => b.label).join(', ')
 
 function Article({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-8">
-      <h2 className="text-lg font-bold text-content-primary">{title}</h2>
-      <div className="mt-2 flex flex-col gap-2 text-content-primary">{children}</div>
+    <section className="mt-12">
+      <SectionHeader title={title} />
+      <div className="mt-3.5 flex flex-col gap-2 text-content-primary">{children}</div>
     </section>
   )
 }
@@ -28,7 +29,7 @@ function Article({ title, children }: { title: string; children: React.ReactNode
 export default function TermsPage() {
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-4 pb-16">
+      <main className="mx-auto max-w-3xl px-5 pb-16 [overflow-wrap:anywhere]">
         <h1 className="pt-8 text-xl font-bold text-content-primary">이용약관</h1>
         <p className="mt-2 text-sm text-content-muted">시행일: {EFFECTIVE_DATE}</p>
 
@@ -90,9 +91,9 @@ export default function TermsPage() {
             3. 가입 자격 확인을 위해 카카오 로그인 과정에서 성별과 출생연도를, 본인 확인과 부정
             가입 방지를 위해 전화번호를 제공받습니다. 이 항목에 동의하지 않으시면 회원가입이
             이루어지지 않습니다. 제공받는 항목과 이용 목적은{' '}
-            <Link href="/privacy" className="text-link underline underline-offset-2">
+            <TextLink href="/privacy">
               개인정보처리방침
-            </Link>
+            </TextLink>
             에 적어 두었습니다.
           </p>
           <p>

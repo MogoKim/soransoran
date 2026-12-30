@@ -1,11 +1,12 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { getMyComments } from '@/lib/queries/my'
 import { BROWSE_HREF, getBoardByType } from '@/lib/board-registry'
 import { postHref } from '@/lib/post-href'
 import { formatRelativeTime } from '@/lib/date'
 import PageShell from '@/components/layouts/PageShell'
 import { requireMyUserId, BackToMy, EmptyNotice } from '@/components/features/my/shell'
+import { List, ListRow } from '@/components/ui/list'
+import { MetaLine } from '@/components/ui/meta-line'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,7 @@ export default async function MyCommentsPage() {
 
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-4 pb-16 pt-3">
+      <main className="mx-auto max-w-3xl px-5 pb-16 pt-3">
         <BackToMy />
         <h1 className="mt-2 text-xl font-bold text-content-primary">내가 쓴 댓글</h1>
 
@@ -37,27 +38,25 @@ export default async function MyCommentsPage() {
             href={BROWSE_HREF}
           />
         ) : (
-          <ul className="mt-2 flex list-none flex-col p-0 [&>li+li]:border-t [&>li+li]:border-subtle">
+          <List className="mt-2">
             {comments.map((comment) => {
               const board = getBoardByType(comment.post.boardType)
               if (!board) return null
               return (
-                <li key={comment.id}>
-                  <Link
-                    href={postHref(comment.post)}
-                    className="group block py-3.5 no-underline"
-                  >
-                    <span className="line-clamp-2 break-keep leading-[1.5] text-content-primary transition-colors duration-150 group-hover:text-brand-strong group-active:text-brand-strong">
-                      {comment.content}
-                    </span>
-                    <span className="mt-2.5 block line-clamp-1 text-meta text-content-muted">
-                      {board.label} · {comment.post.title} · {formatRelativeTime(comment.createdAt)}
-                    </span>
-                  </Link>
-                </li>
+                <ListRow
+                  key={comment.id}
+                  href={postHref(comment.post)}
+                  title={comment.content}
+                  meta={
+                    <MetaLine
+                      items={[board.label, comment.post.title, formatRelativeTime(comment.createdAt)]}
+                      className="line-clamp-1"
+                    />
+                  }
+                />
               )
             })}
-          </ul>
+          </List>
         )}
       </main>
     </PageShell>
