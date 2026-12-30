@@ -83,6 +83,7 @@ const EXCEPTIONS = [
   { file: 'src/components/features/PostEditor.tsx', group: ONE_OFF, why: '편집기 툴바 · 본문 상자 · 유튜브 대화상자' },
   { file: 'src/components/features/MagazineBody.tsx', group: ONE_OFF, why: '본문 블록 — 소제목이 글의 일부다' },
   { file: 'src/app/privacy/page.tsx', group: ONE_OFF, why: '방침 표 3개' },
+  { file: 'src/app/global-error.tsx', group: ONE_OFF, why: 'layout 이 실패한 화면 — globals.css 가 없을 수 있어 부품을 못 쓴다' },
 ]
 const EXCEPTION_FILES = EXCEPTIONS.map((e) => e.file)
 

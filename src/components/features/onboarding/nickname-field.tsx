@@ -7,22 +7,16 @@ import {
   NICKNAME_PATTERN,
   NICKNAME_PLACEHOLDER,
 } from '@/lib/nickname'
+import { Field, FieldInput } from '@/components/ui/field'
+import { QuietBox } from '@/components/ui/quiet-box'
 import { cn } from '@/lib/utils'
 
 export type NicknameStatus = 'idle' | 'checking' | 'valid' | 'error'
 
 /**
  * 🔴 색으로만 알리지 않는다.
- *    테두리 색이 바뀌는 것은 지나치기 쉽고, 색을 구분하기 어려운 사람에게는
- *    아무 일도 일어나지 않은 화면이다. 테두리·아이콘·문장을 함께 바꾼다.
+ *    색을 구분하기 어려운 사람에게는 아무 일도 일어나지 않은 화면이다. 아이콘과 문장을 함께 바꾼다.
  */
-const BORDER_CLASS: Record<NicknameStatus, string> = {
-  idle: 'border-interactive',
-  checking: 'border-interactive',
-  valid: 'border-state-success',
-  error: 'border-state-danger',
-}
-
 const ICON: Record<NicknameStatus, string> = {
   idle: '',
   checking: '⏳',
@@ -93,42 +87,26 @@ export default function NicknameField({
 
   return (
     <>
-      <div className="mb-6">
-        <label htmlFor="nickname" className="mb-2 block font-bold text-content-primary">
-          닉네임
-        </label>
+      <Field label="닉네임" htmlFor="nickname" className="mb-6">
+        <FieldInput
+          id="nickname"
+          name="nickname"
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onCompositionStart={onCompositionStart}
+          onCompositionEnd={(e) => onCompositionEnd(e.currentTarget.value)}
+          maxLength={NICKNAME_MAX}
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-invalid={status === 'error'}
+          aria-describedby="nickname-status nickname-rules"
+          placeholder={NICKNAME_PLACEHOLDER}
+        />
 
-        <div className="relative">
-          <input
-            id="nickname"
-            name="nickname"
-            type="text"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            onCompositionStart={onCompositionStart}
-            onCompositionEnd={(e) => onCompositionEnd(e.currentTarget.value)}
-            maxLength={NICKNAME_MAX}
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-invalid={status === 'error'}
-            aria-describedby="nickname-status nickname-rules"
-            placeholder={NICKNAME_PLACEHOLDER}
-            className={cn(
-              'min-h-[52px] w-full rounded-xl border-2 bg-surface-card px-4 pr-12 font-medium text-content-primary outline-none transition-colors placeholder:font-normal placeholder:text-content-muted',
-              BORDER_CLASS[status],
-            )}
-          />
-          <span
-            className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xl"
-            aria-hidden
-          >
-            {ICON[status]}
-          </span>
-        </div>
-
-        <p className="mt-1 text-right text-content-muted" aria-hidden>
+        <p className="mt-1 text-right text-meta text-content-muted" aria-hidden>
           {value.length}/{NICKNAME_MAX}
         </p>
 
@@ -137,20 +115,21 @@ export default function NicknameField({
           id="nickname-status"
           role="status"
           aria-live="polite"
-          className={cn('mt-2 min-h-6 break-keep leading-snug', MESSAGE_CLASS[status])}
+          className={cn('mt-1.5 min-h-7 break-keep text-sm', MESSAGE_CLASS[status])}
         >
+          {ICON[status] ? <span aria-hidden>{ICON[status]} </span> : null}
           {status === 'checking' ? '중복 확인 중...' : message}
         </p>
-      </div>
+      </Field>
 
-      <div id="nickname-rules" className="mb-8 rounded-xl bg-surface-page p-4">
-        <p className="mb-2 font-bold text-content-muted">닉네임 규칙</p>
+      <QuietBox variant="notice" id="nickname-rules" className="mb-8">
+        <p className="mb-1.5 font-bold">닉네임 규칙</p>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {RULE_ORDER.map((key) => (
             <li
               key={key}
               className={cn(
-                'flex items-start gap-1.5 break-keep leading-snug',
+                'flex items-start gap-1.5 break-keep',
                 rules[key] ? 'text-state-success' : 'text-content-muted',
               )}
             >
@@ -159,7 +138,7 @@ export default function NicknameField({
             </li>
           ))}
         </ul>
-      </div>
+      </QuietBox>
     </>
   )
 }

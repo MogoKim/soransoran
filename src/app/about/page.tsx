@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
+import { NavRow } from '@/components/ui/nav-row'
+import { SectionHeader } from '@/components/ui/section-header'
+import { TextLink } from '@/components/ui/text-link'
 import { HUBS } from '@/content/hubs'
 import { SITE } from '@/lib/brand'
 import { SHOW_TAGS, WRITABLE_BOARDS } from '@/lib/board-registry'
@@ -8,7 +10,6 @@ import { GUEST_PASSWORD_LENGTH } from '@/lib/guest-comment-policy'
 import { tagHref } from '@/lib/list-query'
 import { getAllMagazineArticles } from '@/lib/magazine'
 import { serializeJsonLd } from '@/lib/post-structured-data'
-import { TOUCH_MIN } from '@/lib/spacing'
 
 /**
  * 소개 — 「소란소란은 어떤 곳인가요」 상시 한 쪽(검색 성장 설계 §3-5 ①).
@@ -36,11 +37,6 @@ const ABOUT_HUB_TAKE = 12
 /** 소개에 거는 매거진 수 — 최신 순 */
 const ABOUT_MAGAZINE_TAKE = 3
 
-/** 목록 한 줄 링크 — 누름 자리 52px */
-const LINK = `inline-flex ${TOUCH_MIN} items-center break-keep text-link underline underline-offset-2`
-/** 문장 안 링크 — 줄 높이를 바꾸지 않는다(자주 묻는 질문 화면과 같다) */
-const INLINE_LINK = 'text-link underline underline-offset-2'
-
 /** 글을 올릴 수 있는 게시판 이름 — 게시판 표에서 읽는다(게시판이 바뀌어도 옛 이름을 안내하지 않는다) */
 const BOARD_NAMES = WRITABLE_BOARDS.map((b) => b.label).join(' · ')
 
@@ -54,10 +50,22 @@ const organizationLd = {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-10">
-      <h2 className="text-lg font-bold leading-relaxed text-content-primary">{title}</h2>
-      <div className="mt-3 flex flex-col gap-3 leading-relaxed text-content-primary">{children}</div>
+    <section className="mt-12">
+      <SectionHeader title={title} />
+      <div className="mt-3.5 flex flex-col gap-3 leading-relaxed text-content-primary">{children}</div>
     </section>
+  )
+}
+
+function LinkRows({ rows }: { rows: { href: string; label: string }[] }) {
+  return (
+    <ul className="m-0 list-none p-0">
+      {rows.map((row) => (
+        <li key={row.href}>
+          <NavRow href={row.href} label={row.label} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -68,7 +76,7 @@ export default function AboutPage() {
   return (
     <PageShell>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(organizationLd) }} />
-      <main className="mx-auto max-w-3xl px-4 pb-16">
+      <main className="mx-auto max-w-3xl px-5 pb-16">
         <h1 className="pt-8 text-xl font-bold text-content-primary">{SITE.name}은 어떤 곳인가요</h1>
 
         <p className="mt-4 leading-relaxed text-content-primary">{SITE.description}</p>
@@ -84,15 +92,7 @@ export default function AboutPage() {
         {hubs.length > 0 ? (
           <Section title="무엇을 이야기하나요">
             <p>요즘 이야기가 많이 오가는 주제예요. 누르면 같은 고민을 나눈 글이 모여 있어요.</p>
-            <ul className="m-0 flex list-none flex-col p-0">
-              {hubs.map((hub) => (
-                <li key={hub.tagSlug}>
-                  <Link href={tagHref(hub.tagSlug)} className={LINK}>
-                    {hub.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <LinkRows rows={hubs.map((hub) => ({ href: tagHref(hub.tagSlug), label: hub.title }))} />
           </Section>
         ) : null}
 
@@ -112,35 +112,25 @@ export default function AboutPage() {
           </ol>
           <p>
             함께 지키는 약속은{' '}
-            <Link href="/rules" className={INLINE_LINK}>
+            <TextLink href="/rules">
               커뮤니티 규칙
-            </Link>
+            </TextLink>
             에, 처음 오신 분들이 많이 묻는 것은{' '}
-            <Link href="/faq" className={INLINE_LINK}>
+            <TextLink href="/faq">
               자주 묻는 질문
-            </Link>
+            </TextLink>
             에 적어 두었어요.
           </p>
         </Section>
 
         <Section title="매거진">
           <p>질문 하나에 차근차근 답하는 글을 {SITE.name} 편집팀이 씁니다.</p>
-          {magazines.length > 0 ? (
-            <ul className="m-0 flex list-none flex-col p-0">
-              {magazines.map((article) => (
-                <li key={article.slug}>
-                  <Link href={`/magazine/${article.slug}`} className={LINK}>
-                    {article.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <p>
-            <Link href="/magazine" className={LINK}>
-              매거진 전체 보기 →
-            </Link>
-          </p>
+          <LinkRows
+            rows={[
+              ...magazines.map((article) => ({ href: `/magazine/${article.slug}`, label: article.title })),
+              { href: '/magazine', label: '매거진 전체 보기' },
+            ]}
+          />
         </Section>
       </main>
     </PageShell>
