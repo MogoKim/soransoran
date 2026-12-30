@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2026-12-28",
+  "slug": "touched-by-mother-in-law-words",
+  "branch": "magazine/2026-12-28-touched-by-mother-in-law-words",
+  "hubs": [
+    "parents"
+  ],
+  "postIds": [
+    "cmy331t2d0001xmn57gtn5c9u"
+  ],
+  "questions": [
+    "시어머니 말씀 한마디에 눈물이 핑 돌았어요"
+  ],
+  "commentIds": [
+    "cmy3391qv0002xmoklxd87v9r",
+    "cmy33wfco000axmujaujx8axi",
+    "cmy346wpy000axm13ch4e8ylr"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 847,
+    "outputTokens": 689,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2026-12-29",
+  "slug": "child-bragging-at-gatherings",
+  "branch": "magazine/2026-12-29-child-bragging-at-gatherings",
+  "hubs": [
+    "relationships"
+  ],
+  "postIds": [
+    "cmxu6tcvy0001xm9xt6m7qsb5"
+  ],
+  "questions": [
+    "저도 모임 나가서 자식자랑 해볼까요?"
+  ],
+  "commentIds": [
+    "cmxu734ui0002xme8uzp1x0f9",
+    "cmxu7r6500002xmz2c0ymtfy8",
+    "cmxu8faq80008xma64jz1ardk"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 849,
+    "outputTokens": 823,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2026-12-26",
+  "slug": "wanting-romance-in-marriage",
+  "branch": "magazine/2026-12-26-wanting-romance-in-marriage",
+  "hubs": [
+    "husband"
+  ],
+  "postIds": [
+    "cmxpjgc2l0001xmrp1ve07olt"
+  ],
+  "questions": [
+    "부부는 남과여로 사랑해야된다 생각하면 철없는 건지"
+  ],
+  "commentIds": [
+    "cmxpjrnvj0007xmsmjnfh2mh5",
+    "cmxpkko100003xmhn3y65i7kt",
+    "cmxpl6obs000cxmvd2ogo3f15"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 860,
+    "outputTokens": 814,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}
