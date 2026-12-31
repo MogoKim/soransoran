@@ -15,8 +15,14 @@
  *     「날짜만 아는 시각을 지어냈다」로 막는다). 이 목록이 날짜만 보였다는 사실은 원문 라벨(`sourcePostedLabel`)에 그대로 남는다.
  *   · 앞 목록이 없거나 · 다른 게시판 줄이거나 · 깨졌거나 · 날짜가 어긋나면 이어 받기 0 — 옛 동작 그대로다. 막는 규칙이 아니다.
  *
- * 🔴 파일 · 네트워크 · DB 를 하지 않는다 — 파일은 수집기(`readPreviousList`)가 읽어 줄을 넘긴다.
+ * 🔴 **앞 목록의 쓰임은 둘이고 함수도 둘이다**(2026-12-29):
+ *   · 시각 이어 받기(`previousListOf`) — 가장 최근 목록 파일이면 된다. 멈춘 회차의 목록도 본 시각은 맞다.
+ *   · 후보의 시작점(`candidateMarkOf`) — 본문 단계를 정상으로 끝낸 정기 회차의 목록만. 멈춘 회차를 쓰면 못 연 글이 사라진다.
+ *
+ * 🔴 파일 · 네트워크 · DB 를 하지 않는다 — 파일은 수집기(`readListRows`)가 읽어 줄을 넘긴다.
  */
+import { collapseByRunId, type CollectRunRecord } from '../../src/lib/collect-run-record'
+import { ELIGIBILITY_WINDOW_MS } from '../../src/lib/source-slot-release'
 import { postedDayOfLabel } from './micro-seed-navercafe.mjs'
 
 const KST_OFFSET_MS = 9 * 3_600_000
@@ -96,4 +102,38 @@ export function withCarriedTime<T extends TimedRow>(row: T, prev: PreviousList |
   const t = carriedTimeOf(row, prev)
   if (t === null) return { ...row, sourcePostedAtCarriedFrom: null }
   return { ...row, sourcePostedAt: t.postedAt, sourcePostedDay: null, sourcePostedAtCarriedFrom: t.from }
+}
+
+/**
+ * 🔴 **본문 단계를 정상으로 끝낸 정기 회차인가** — 회차 기록만 읽는다(새 칸 0). 아래 하나라도 어긋나면 고르기를 마치지 못한 회차다:
+ *    · `ok` 가 아님 — 403 · 429 · 로그인 화면 · 가입 안내 · 마감에 본문 0편(전부 `failed`) · 도는 중(`started`)
+ *    · 손 실행(`manual`) · 목록만 본 회차(`scout`) — 정기 고르기가 아니다
+ *    · 로그인 없는 목록이 막혀 계정 창 1쪽만 본 회차(`listFallback`) — 그 쪽 밖의 글을 못 봤다
+ *    · 바퀴 마감으로 고른 글을 남긴 회차(`deadlineLeft` > 0)
+ *    · 본문이 연달아 비어 멈췄을 수 있는 회차 — 멈춤 칸은 없지만, 못 읽은 수가 멈춤 선(`emptyBodyStop`)보다 적으면 멈췄을 수 없다
+ *    몫이 0 이었거나 몫 밖 글이 남은 회차는 정상 종료다 — 고르기의 결과다.
+ */
+export function finishedPicking(r: CollectRunRecord, emptyBodyStop: number): boolean {
+  return r.status === 'ok' && r.trigger === 'schedule' && r.mode === 'detail'
+    && (r.listFallback ?? null) === null && !((r.deadlineLeft ?? 0) > 0)
+    && r.detailRequests - r.bodyRows < emptyBodyStop
+}
+
+/**
+ * 🔴 **후보의 앞 목록 시각**(ms) — 본문 단계를 정상으로 끝낸 가장 최근 정기 회차(`finishedPicking`)가 이 게시판 목록을 본 시각.
+ *    그런 회차가 N 안에 없으면 null — 후보는 N 만 본다. 목록 파일이 없거나 깨진 회차는 건너뛰고 그 앞 회차를 본다.
+ *    `readRows` 는 그 회차의 목록 파일 줄(없으면 null)이다. 정기 회차와 `--list-probe` 가 같은 함수를 부른다.
+ */
+export function candidateMarkOf(i: {
+  runs: readonly CollectRunRecord[]; menuId: string; nowMs: number; emptyBodyStop: number
+  readRows: (runId: string) => readonly Record<string, unknown>[] | null
+}): number | null {
+  for (const r of collapseByRunId(i.runs).reverse()) {
+    if (!(i.nowMs - Date.parse(r.startedAt) < ELIGIBILITY_WINDOW_MS)) return null
+    if (!finishedPicking(r, i.emptyBodyStop)) continue
+    const rows = i.readRows(r.runId)
+    const list = rows === null ? null : previousListOf(rows, i.menuId)
+    if (list !== null) return Date.parse(list.listedAt)
+  }
+  return null
 }

@@ -478,8 +478,8 @@ if (replaced.length > 0) console.log(`   🔁 같은 회차 교체 ${replaced.le
 console.log(`   ✅ Post ${res.postId} · ${res.personaCode} · ${res.boardType} · 태그 ${res.tags?.length ? res.tags.join(',') : '없음'}`)
 if (res.displayNote) console.log(`   🟡 진열 정보 기본값 — ${res.displayNote}`)
 {
-  const lag = postLagOf(target, targets, RUN_AT)
-  console.log(`   게시 뒤 ${lag.hoursSincePosted === null ? '모름' : `${lag.hoursSincePosted}시간`} · 더 최근에 게시된 채택 글 대기 ${lag.newerWaiting}건`)
+  const lag = postLagOf(target, RUN_AT)
+  console.log(`   게시 뒤 ${lag.hoursSincePosted === null ? '모름' : `${lag.hoursSincePosted}시간`}`)
 }
 console.log(`   https://soransoran.com/community/free/${res.postId}`)
 console.log('   🔴 이 글은 검색에 노출됩니다 — sitemap 에 실립니다')

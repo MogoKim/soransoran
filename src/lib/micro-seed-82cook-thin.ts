@@ -16,7 +16,6 @@
  * 🔴 **이 파일은 무엇을 열지만 정한다.** 여는 것도 저장도 러너의 일이다.
  */
 import { HANJA_LANGUAGE_FIT } from './cjk-ideograph'
-import { pickLaneField, type PickLane } from './pick-lane'
 
 /**
  * 🔴 이 레인이 저장할 수 있는 것 — 여기 없는 키는 파일에 나가지 않는다
@@ -42,11 +41,6 @@ export const THIN_COLUMNS: readonly string[] = [
    *    (quality-v36 에서 초안 게이트 `mediaDependentDraft` 는 지웠다). 앞판은 이 칸이 없어 하류가 늘 "미상" 이었다.
    */
   'imageCount',
-  /**
-   * 🔴 (2026-12-24 · HOT-LANE PR-B) 고른 자리 표식 — 'hot' | 'fresh'. 화제 레인 on 인 회차의 운영 수집기만 싣고, 그 밖에는 칸이 없다.
-   *    순위 · 판정에 쓰지 않는 표식이다(`pick-lane.ts`). 이 목록에 없으면 저장 계약 위반으로 수집이 멈춘다(`violatesStorage`).
-   */
-  'pickLane',
 ] as const
 
 /**
@@ -232,8 +226,6 @@ export type ThinRow = {
   fetchedAt: string
   /** 본문 칸의 사진 수 — 세지 않은 소스(82cook 얇은 변환)는 null(모른다) */
   imageCount: number | null
-  /** 🔴 고른 자리 표식(홉 ② · `pick-lane.ts`) — 화제 레인 on 인 회차만 있다. 없으면 모른다 */
-  pickLane?: PickLane
 } & SourceTimes
 
 /**
@@ -263,8 +255,6 @@ export function toThinRow(input: {
   times?: Partial<SourceTimes>
   /** 🔴 수집기가 본문 칸에서 센 사진 수. 안 넘기면 null(모른다) — 0 으로 메우지 않는다 */
   imageCount?: number | null
-  /** 🔴 고른 자리 표식 — 아는 값만 옮긴다(모르면 칸을 만들지 않는다 · 이 레인이 없는 원천은 늘 없음) */
-  pickLane?: unknown
 }): ThinRow {
   const t = input.times ?? {}
   return {
@@ -287,7 +277,6 @@ export function toThinRow(input: {
     fetchedAt: input.fetchedAt,
     imageCount: typeof input.imageCount === 'number' && Number.isInteger(input.imageCount) && input.imageCount >= 0
       ? input.imageCount : null,
-    ...pickLaneField(input.pickLane),
   }
 }
 

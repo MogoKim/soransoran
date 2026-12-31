@@ -269,7 +269,7 @@ check('정기 회차의 45분 창이 끝난 시각은 가까운 회차로 추정
     const budgetSlot = supplyRunSlotMinuteOf(minute)
     const budgetWindow = budgetSlot === null ? `${date} 00:00` : `${date} ${hhmm(budgetSlot)}`
     const evidence = ids.map((id) => fakeSourceEvidence(evidenceAt ?? new Date(takenAt), {
-      site: 'navercafe:fixture', id, ageH: 3,
+      site: 'navercafe:fixture', id, ageH: 0.5,
     }))
     const snapshot = {
       kind: OPPORTUNITY_KIND, version: OPPORTUNITY_VERSION, runId, takenAt,

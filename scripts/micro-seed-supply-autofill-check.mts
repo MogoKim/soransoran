@@ -19,9 +19,9 @@ import {
   machineProfileMismatch, impersonatesHuman, buildQueuePayload, queueProfileOf, semanticSummaryOf,
   AUTOFILL_PROMPT_VERSION, AUTOFILL_MODEL, AUTOFILL_SITE_PREFIX,
   type Envelope, type QueueProfileRow,
-  sourceEvidenceOf,
+  sourceEvidenceOf, type EvidenceMaterial,
 } from '../src/lib/micro-seed-supply-autofill'
-import { SOURCE_EVIDENCE_KEY, articleIdHashOf } from '../src/lib/source-slot-release'
+import { SOURCE_EVIDENCE_KEY, SOURCE_STATS_METHOD, articleIdHashOf } from '../src/lib/source-slot-release'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import {
@@ -830,7 +830,7 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
   /**
    * ⑦ 적재 순서 = 원천 순위 정본(2026-11-28 밤 5-a) — 옛 정렬(원문 번호순)은 시각을 보지 않아, 번호가 작은
    *    이월 후보가 앞에 서면 더 최근 후보가 `--up-to` 에 잘렸다.
-   *    🔴 (2026-12-12 A · 고르는 한 줄) 순서 열쇠는 게시 시각이다 — `timed()` 는 게시 = 수집 − 1h 로 둔다.
+   *    🔴 (2026-12-12 A · 고르는 한 줄) 순서 열쇠에 수집 시각은 없다 — `timed()` 는 게시 = 수집 − 1h 로 둔다.
    *    🔴 후보 행은 생성 봉투(`candidate-envelope`)가 실제로 적는 칸만 쓴다 — 원문 세 시각은 ISO 문자열 · 모르면 빈 문자열,
    *       사람 후보(`publish-candidates`)는 세 칸이 아예 없다(`ok()`).
    */
@@ -843,11 +843,13 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
   const human = (id: string): Candidate => { const c = ok({ sourceArticleId: id, title: `사람 ${id}` }); HUMAN.add(c); return c }
   const sv = (v: unknown): string => (typeof v === 'string' ? v : '')
   const idsOf = (xs: readonly Candidate[]): string => xs.map((c) => sv(c.sourceArticleId)).join(',')
+  /** 목록 관측이 없는 회차 — 반응 자리가 전부 모름(0.5)이라 게시 최신 순이다. 자리가 있는 순서는 ⑥ 이 본다 */
+  const orderOf = (rows: readonly Candidate[]): Candidate[] => fillOrderOf(rows, () => null)
   /** 러너 ③-b · ④ 그대로 — 정본 순서 → 자동 READY 우선 / 후순위 → `--up-to` 컷 */
   const planFill = (rows: readonly Candidate[], upTo: number): { targets: Candidate[]; take: readonly Candidate[]; cut: Candidate[] } => {
     const pri: Candidate[] = []
     const def: Candidate[] = []
-    for (const c of fillOrderOf(rows)) {
+    for (const c of orderOf(rows)) {
       const payload = buildQueuePayload({
         envelope: HUMAN.has(c) ? {} : eEnv, candidate: c, autoJudge: HUMAN.has(c) ? {} : eAj, review: cleanRev, now: NOW,
       })
@@ -865,8 +867,8 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
   const b1 = timed('34000001', '2026-11-27T12:00:00.000Z')
   const c1 = timed('36000001', '2026-11-27T14:00:00.000Z')
   check('🔴 ⑦-① 늦게 게시된 후보가 먼저 선다 — 번호가 더 작아도(34…) · 더 커도(36…)',
-    idsOf(fillOrderOf([a1, b1, c1])) === '36000001,34000001,35000001'
-    && idsOf(fillOrderOf([c1, a1, b1])) === '36000001,34000001,35000001')
+    idsOf(orderOf([a1, b1, c1])) === '36000001,34000001,35000001'
+    && idsOf(orderOf([c1, a1, b1])) === '36000001,34000001,35000001')
 
   // ② --up-to 컷 — 이월(앞 회차 · 먼저 게시 · 작은 번호) 3건 + 이번 회차 새 후보 2건, 자리 2
   const carry = [timed('35010001', '2026-11-27T09:10:00.000Z'), timed('35010002', '2026-11-27T09:12:00.000Z'),
@@ -882,10 +884,10 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
   const broken = timed('30000002', '2026-11-27T23:00:00.000Z', { sourcePostedAt: '2026-11-27 22:00' })
   const noKey = human('30000003')
   const known = timed('39000001', '2026-11-26T01:00:00.000Z')
-  const unk = fillOrderOf([blank, noKey, broken, known])
+  const unk = orderOf([blank, noKey, broken, known])
   check('🔴 ⑦-③ 게시 시각을 아는 후보(하루 넘게 오래됐어도)가 먼저 · 모르는 셋은 뒤 · 그 셋도 열쇠로 결정적',
     idsOf(unk) === '39000001,30000001,30000002,30000003'
-    && idsOf(fillOrderOf([broken, known, noKey, blank])) === idsOf(unk))
+    && idsOf(orderOf([broken, known, noKey, blank])) === idsOf(unk))
 
   // ④ 게시 시각이 같으면(같은 분에 올라온 글) 파일 순서와 무관하게 같은 순서
   const T = '2026-11-27T11:00:00.000Z'
@@ -893,7 +895,7 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
     timed('20000001', T, { title: '이야기 20000001 둘째' })]
   const perms = (xs: readonly Candidate[]): Candidate[][] => xs.length <= 1 ? [[...xs]]
     : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]))
-  const orders = new Set(perms(same).map((p) => fillOrderOf(p).map((c) => `${sv(c.sourceSite)}/${sv(c.sourceArticleId)}/${sv(c.title)}`).join('|')))
+  const orders = new Set(perms(same).map((p) => orderOf(p).map((c) => `${sv(c.sourceSite)}/${sv(c.sourceArticleId)}/${sv(c.title)}`).join('|')))
   check('🔴 ⑦-④ 게시 시각이 같으면 24가지 파일 순서가 전부 같은 결과 — 사이트 · 원문 id · 제목 코드 포인트 순',
     orders.size === 1 && [...orders][0] === [
       'navercafe:remonterrace/20000001/이야기 20000001', 'navercafe:remonterrace/20000001/이야기 20000001 둘째',
@@ -909,14 +911,32 @@ console.log('\n⑳ 🔴 🔴 **의미 검수 경고가 적재까지 온다 — �
   const split = planFill([hum, defOld, priOld, defNew, priNew], 1)
   check('🔴 ⑦-⑤ 자동 READY 우선 묶음이 앞(더 늦게 게시된 후순위보다도) · 묶음 안은 최신 먼저 · 사람 후보는 맨 뒤 · 컷은 앞에서',
     idsOf(split.targets) === '35030002,35030001,35030003,35030004,35030005' && idsOf(split.take) === '35030002')
+  // ⑥ 반응 자리가 게시 최신보다 앞이다(2026-12-29) — 재료는 큐 행이 싣는 것과 같은 목록 관측이다
+  const matOf = (comments: number | null, postedAt: string): EvidenceMaterial => ({
+    response: null, observations: [], sourceStats: comments === null ? null : {
+      basis: 'list-artifacts', method: SOURCE_STATS_METHOD, sourceKey: sv(eC.sourceSite), bucket: '<3h', n: 9,
+      commentsPct: comments, viewsPct: 0.1, windowFrom: new Date(Date.parse(postedAt) - 72 * 3_600_000).toISOString(), windowTo: postedAt,
+    },
+  })
+  const hotOld = timed('35040001', '2026-11-27T10:00:00.000Z')
+  const coldNew = timed('35040002', '2026-11-27T12:00:00.000Z')
+  const unseen = timed('35040003', '2026-11-27T11:00:00.000Z')
+  const pct: Readonly<Record<string, number | null>> = { '35040001': 0.95, '35040002': 0.2, '35040003': null }
+  const byReaction = (xs: readonly Candidate[]): string =>
+    idsOf(fillOrderOf(xs, (c) => matOf(pct[sv(c.sourceArticleId)] ?? null, sv(c.sourceCapturedAt))))
+  check('🔴 ⑦-⑥ 먼저 게시됐어도 반응 자리가 큰 후보가 먼저 · 관측이 없으면 0.5 라 그 사이 · 재료가 없으면 전부 게시 최신',
+    byReaction([coldNew, unseen, hotOld]) === '35040001,35040003,35040002'
+    && byReaction([hotOld, coldNew, unseen]) === '35040001,35040003,35040002'
+    && idsOf(orderOf([hotOld, coldNew, unseen])) === '35040002,35040003,35040001')
   const runnerCode = readFileSync('scripts/micro-seed-supply-autofill.mts', 'utf-8')
     .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/[^\n]*$/gm, '')
   const fillFn = runnerCode.slice(runnerCode.indexOf('export function fillOrderOf('), runnerCode.indexOf('export function autoReadyPriority('))
   check('🔴 ⑦ 배선 — 러너가 파일을 합친 뒤 `fillOrderOf` 로 세우고 그 순서로 선별한다 · 옛 문자열 정렬이 없다',
-    /const candidates = fillOrderOf\(fileRows\)/.test(runnerCode)
-    && runnerCode.indexOf('const candidates = fillOrderOf(fileRows)') < runnerCode.indexOf('for (const c of candidates) {')
+    /const candidates = fillOrderOf\(fileRows, materialOf\)/.test(runnerCode)
+    && runnerCode.indexOf('const candidates = fillOrderOf(fileRows, materialOf)') < runnerCode.indexOf('for (const c of candidates) {')
     && !/candidates\.sort\(/.test(runnerCode)
-    && fillFn.includes('sortBySourceRank(') && fillFn.includes('sourceRankSignalOf(') && !fillFn.includes('localeCompare'))
+    && fillFn.includes('sortBySourceRank(') && fillFn.includes('sourceRankSignalOf(')
+    && fillFn.includes('sourceEvidenceOf(c, materialOf(c))') && runnerCode.split('evidence: materialOf(c)').length === 2 && !fillFn.includes('localeCompare'))
   check('🔴 ⑦ 배선 — 「자동 READY 우선」 나눔과 컷은 그 순서를 그대로 쓴다',
     /for \(const c of targets\) \{\s*const payload = buildQueuePayload\(/.test(runnerCode)
     && runnerCode.includes('const orderedTargets = [...priorityTargets, ...deferredTargets.map((x) => x.c)]')

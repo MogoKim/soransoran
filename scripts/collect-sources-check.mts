@@ -197,19 +197,15 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
     ]
     check('🔴 실행기 차감 — 이 바퀴 시작 뒤 연 본문(실패 회차 포함) · 앞 바퀴는 빼지 않는다',
       detailRequestsSince(runs, Date.parse('2026-12-15T13:20:00.000Z')) === 8)
-    /*
-     * 🔴 (2026-12-24 · HOT-LANE PR-B) 회차 기록에 선택 칸 `hotDetailRequests` 가 더해졌다 — 그 칸이 없는 옛 기록 줄이
-     *    판독(`collapseByRunId` · `isDetailSuccess`)을 그대로 지나고, 화제 차감에서는 0 으로 센다(남은 화제 몫을 줄이지 않는다).
-     */
-    const oldLine = JSON.parse(JSON.stringify({
-      runId: 'r-old', source: 'navercafe:fixture', trigger: 'schedule', mode: 'detail', status: 'ok',
+    // 🔴 회차 기록 한 줄이 판독(`collapseByRunId` · `isDetailSuccess`)을 지나 읽는 수 차감에 그대로 들어간다
+    const line = JSON.parse(JSON.stringify({
+      runId: 'r-1', source: 'navercafe:fixture', trigger: 'schedule', mode: 'detail', status: 'ok',
       startedAt: '2026-12-15T13:21:00.000Z', endedAt: '2026-12-15T13:30:00.000Z', code: null,
       listRows: 50, detailRequests: 3, bodyRows: 3, thinRows: 3, skippedSeen: 0, repeatedRows: 0, newUniqueThinRows: 3,
     })) as CollectRunRecord
-    const read = collapseByRunId([oldLine])
-    check('🔴 hotDetailRequests 없는 옛 회차 기록 — 판독 통과 · 상세 성공 그대로 · 화제 차감 0 · 읽는 수 차감 그대로',
-      read.length === 1 && isDetailSuccess(read[0]!) && !('hotDetailRequests' in read[0]!)
-        && detailRequestsSince(read, Date.parse('2026-12-15T13:20:00.000Z'), 'hotDetailRequests') === 0
+    const read = collapseByRunId([line])
+    check('🔴 회차 기록 — 판독 통과 · 상세 성공 · 읽는 수 차감',
+      read.length === 1 && isDetailSuccess(read[0]!)
         && detailRequestsSince(read, Date.parse('2026-12-15T13:20:00.000Z')) === 3)
   }
   // 🔴 (2026-12-07 Fable 판정 3 조건 6) 23:55 에 오늘 남은 수집 바퀴는 0 · 23:49 에는 23:50 하나
@@ -260,14 +256,14 @@ for (const s of COLLECT_SOURCES as readonly CollectSourceRow[]) {
   check('🔴 후보 창 끝은 열려 있다 — 쓴 지 정확히 N 은 밖 · 1분 젊으면 안', !inCandidateWindow(exactAt('7', edge), listed) && inCandidateWindow(exactAt('8', inside), listed))
   check('고정 글은 창 안 시각이어도 후보 창 밖이다', !inCandidateWindow(exactAt('9', inside, { sourcePinned: true }), listed))
   check('🔴 고르는 한 줄 — 창 안이어도 댓글 0 · 못 읽음은 후보 아님 · 댓글 1 이면 순서 점',
-    pickCandidateOf({ ...exactAt('10', inside), commentCount: 0 }, listed) === null
-      && pickCandidateOf({ ...exactAt('10', inside), commentCount: null }, listed) === null
-      && pickCandidateOf({ ...exactAt('10', inside), commentCount: 1 }, listed) === Date.parse(inside)
-      && pickCandidateOf({ ...exactAt('11', edge), commentCount: 50 }, listed) === null)
+    pickCandidateOf({ ...exactAt('10', inside), commentCount: 0 }, listed, null) === null
+      && pickCandidateOf({ ...exactAt('10', inside), commentCount: null }, listed, null) === null
+      && pickCandidateOf({ ...exactAt('10', inside), commentCount: 1 }, listed, null) === Date.parse(inside)
+      && pickCandidateOf({ ...exactAt('11', edge), commentCount: 50 }, listed, null) === null)
   const page = (isos: string[]) => isos.map((t, i) => exactAt(String(100 + i), t))
   const at = (h: number): string => new Date(listed - h * H).toISOString()
-  check('🔴 쪽의 일반 글이 전부 창 안이면 다음 쪽을 읽는다', readNextPage({ pageRows: page([at(0.5), at(5.9)]), page: 1, maxPages: 3, listedAtMs: listed }))
-  check('🔴 한 줄이라도 창 밖이면 멈춘다(앞 줄이 창 안이어도)', !readNextPage({ pageRows: page([at(0.5), at(6.1), at(1)]), page: 1, maxPages: 3, listedAtMs: listed }))
+  check('🔴 쪽의 일반 글이 전부 창 안이면 다음 쪽을 읽는다', readNextPage({ pageRows: page([at(0.5), at(2.9)]), page: 1, maxPages: 3, listedAtMs: listed }))
+  check('🔴 한 줄이라도 창 밖이면 멈춘다(앞 줄이 창 안이어도)', !readNextPage({ pageRows: page([at(0.5), at(3.1), at(1)]), page: 1, maxPages: 3, listedAtMs: listed }))
   check('최대 쪽이면 멈춘다', !readNextPage({ pageRows: page([at(0.5)]), page: 3, maxPages: 3, listedAtMs: listed }))
   check('빈 쪽이면 멈춘다', !readNextPage({ pageRows: [], page: 1, maxPages: 3, listedAtMs: listed }))
   check('막힌 회차의 대체 길은 1쪽이라 다음 쪽을 읽지 않는다',

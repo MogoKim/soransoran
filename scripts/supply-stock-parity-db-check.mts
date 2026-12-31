@@ -290,8 +290,8 @@ async function main(): Promise<void> {
 
   console.log('\n③ 🔴 새 사람 글 — 발행 러너가 d1 로 못 내면 공급도 발행 가능으로 세지 않는다')
   {
-    // 🔴 (2026-11-25 밤 4) 새 글 = 게시 3시간 전 · 수집 1.9시간 전 — 옛 값(게시 하루 전)은 수집 뒤 6시간이 지나 만료다
-    const freshId = await humanRow(new Date(NOW.getTime() - 3 * 3_600_000), '가을 옷장 정리', '가을 옷을 꺼내다가 작년에 산 니트를 찾았어요. 다들 옷장 정리 하셨어요?')
+    // 🔴 (2026-11-25 밤 4) 새 글 = 게시 2시간 전 — 게시 뒤 N(3h) 안이다
+    const freshId = await humanRow(new Date(NOW.getTime() - 2 * 3_600_000), '가을 옷장 정리', '가을 옷을 꺼내다가 작년에 산 니트를 찾았어요. 다들 옷장 정리 하셨어요?')
     const pub = await publisherView(prisma, envOf('d1', 'd5'))
     const sup = (await snapshot(prisma, { env: envOf('d1', 'd5'), now: NOW })).classification!
     check('🔴 d1(최소 5일) — 이틀 전에 쓴 Persona 뿐이라 배정 유예(시간성) → 러너 0 · 공급 0',
@@ -396,7 +396,7 @@ async function main(): Promise<void> {
   {
     const H = 3_600_000
     const from = queueReadFromOf(NOW)
-    check('🔴 큐 읽기 범위 = 지금 − 6h − 시계 오차 10분', NOW.getTime() - from.getTime() === 6 * H + 10 * 60_000,
+    check('🔴 큐 읽기 범위 = 지금 − 3h − 시계 오차 10분', NOW.getTime() - from.getTime() === 3 * H + 10 * 60_000,
       String(NOW.getTime() - from.getTime()))
     const queued = async (tag: string, createdAt: Date): Promise<string> => {
       const r = await raw(`${AUTOFILL_SITE_PREFIX}fixture`, createdAt)
@@ -417,12 +417,12 @@ async function main(): Promise<void> {
     check('🔴 🔴 **경계 1분 밖에 생긴 APPROVED 행은 읽지 않는다(죽은 행 재조회 0)**', !read.has(outsideId))
     check('🔴 🔴 **경계 1분 안에 생긴 행은 읽는다 — 시계 오차만큼 넉넉히 읽는다**', read.has(insideId))
     check('대기열 수 = 읽은 행 수 — 읽기 범위가 셈에도 같다', loaded.queueTotal === loaded.allRows.length)
-    // 🔴 범위 안에 생겼어도 게시 뒤 N(6h)을 넘겼으면 만료다 — 수집이 최근이어도 · 사람 승인 행에도 같다(창업자 결정 11-24 ② · 2026-12-12 A)
-    const lateHumanId = await humanRow(new Date(NOW.getTime() - 6.5 * H), '늦게 고른 사람 글', '새벽 이야기를 아침에 골랐어요. 다들 어떠세요?',
+    // 🔴 범위 안에 생겼어도 게시 뒤 N(3h)을 넘겼으면 만료다 — 수집이 최근이어도 · 사람 승인 행에도 같다(창업자 결정 11-24 ② · 2026-12-12 A)
+    const lateHumanId = await humanRow(new Date(NOW.getTime() - 3.5 * H), '늦게 고른 사람 글', '새벽 이야기를 아침에 골랐어요. 다들 어떠세요?',
       new Date(NOW.getTime() - 1 * H))  // 🔴 수집 1h 전 — 초안(수집 + 0.9h)이 판정 시각보다 미래가 아니다
     const pub = await publisherView(prisma, envOf('d1', 'd5'))
     const held = pub.plan.prepared.held.find((h) => h.queueId === lateHumanId)
-    check('🔴 🔴 **사람 승인 행 · 게시 6.5시간 · 수집 1시간 전 → 읽히지만 held(SOURCE_TOO_OLD_AT_SLOT) · releaseIneligible · WIP 아님**',
+    check('🔴 🔴 **사람 승인 행 · 게시 3.5시간 · 수집 1시간 전 → 읽히지만 held(SOURCE_TOO_OLD_AT_SLOT) · releaseIneligible · WIP 아님**',
       held?.hold === 'SOURCE_TOO_OLD_AT_SLOT' && pub.classification.ids.releaseIneligible.includes(lateHumanId)
       && !pub.classification.personaWipIds.includes(lateHumanId), JSON.stringify(held))
     // 발행 이력 — 8일 경계

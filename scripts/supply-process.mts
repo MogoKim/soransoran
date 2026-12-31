@@ -70,7 +70,7 @@ import {
 } from '../src/lib/supply-selection-trace'
 /** 🔴 원천 기회 판정 정본 — 유료 생성 전 · 예정 슬롯 기준 */
 import {
-  buildSourceEvidence, judgeSlotRelease,
+  buildSourceEvidence, ELIGIBILITY_WINDOW_MS, judgeSlotRelease,
   type SlotReleaseVerdict, type SourceEvidenceRecord,
 } from '../src/lib/source-slot-release'
 import { evidenceMaterialFor, readListObservations, type ListObservationIndex } from './lib/source-list-observations.mjs'
@@ -223,8 +223,6 @@ export function worksetRows(
       observations: material?.observations ?? [],
       sourceStats: material?.sourceStats ?? null,
       participationDriver: null,
-      // 🔴 고른 자리 표식(홉 ⑤) — 판정 입력이 상세 행에서 옮겨 온 값 그대로
-      pickLane: input.pickLane,
     })
     return {
       sourceArticleId: id, sourceSite: site,
@@ -872,7 +870,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
   }
   console.log(`   수요 ${policy.reason}`)
   console.log(`   이월 얹힘 ${policy.upTo - policy.buy}건 · 새로 산 수 ${policy.buy}건 (적재 상한 ${policy.upTo})`
-    + ` — 이월은 마지막 빈 자리 ${new Date(carryAt.atMs).toISOString()} 에 수집 뒤 6h 안인 것만 센다`
+    + ` — 이월은 마지막 빈 자리 ${new Date(carryAt.atMs).toISOString()} 에 게시 뒤 ${ELIGIBILITY_WINDOW_MS / 3_600_000}h 안인 것만 센다`
     + ` (지금 기준 ${carry.picked.reduce((n, x) => n + x.loadable, 0)}건 → 그 자리 기준 ${carried}건)`)
   if (policy.llm) {
     console.log(`   유료 원천 ${paid.sources}건 / 묶음 상한 ${WORKSET_LIMIT} — 근거 ${paid.basis}`
@@ -1219,7 +1217,7 @@ async function main(proof: LeaseProof | null): Promise<number> {
     const recorder = createSelectionRecorder()
     if (policy.llm) {
     /**
-     * 🔴 **JIT 선택 하나** (2026-10-19) — raw 제외 → 부족 슬롯 연결 → 신선도 우선 단일 순위 →
+     * 🔴 **JIT 선택 하나** (2026-10-19) — raw 제외 → 부족 슬롯 연결 → 정본 순위(반응 자리 → 게시 최신) →
      *    고른 집합에만 EDF 배정. 고른 원천은 **배정 슬롯**에서 다시 판정해 묶음에 나이를 적는다.
      */
     // 🔴 재선정 몫 · 축소 운영은 단일 권위가 정한다 — 수율을 모르는 회복 canary 는 신규만(`freshOnly`) (2026-11-10)

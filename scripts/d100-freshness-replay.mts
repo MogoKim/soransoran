@@ -13,9 +13,8 @@
  *      모집단은 그 회차 trace 에서 **DB 상태로 빠진 원천(큐 · 형제 · 사람 판정 · 끝남 · 이월)을 뺀** 원천이다.
  *      재시도 상태(attempted)는 재현하지 않는다 — 두 모드 모두 비운다(선택 순위를 바꾸지 않는 관측값이다).
  *   B. (지웠다 · 2026-12-23) 수집 상세 선별의 전(점수 1순위) · 후 대조 — 수집기가 점수를 더 이상 계산하지 않아
- *      「전」 을 재현할 수 없다. 그 대조의 결론(신선도 1순위 전환)은 2026-10-13 replay 결과가 기록이다.
- *   C. **참고(운영 미적용)** — 공급 순위에서 품질 성분이 정확히 같아 나이가 순서를 정한 이웃 쌍 수.
- *      품질 경계(창업자 결정 대기)를 정하는 재료일 뿐 · 이 replay 는 어떤 경계도 운영에 넣지 않는다.
+ *      「전」 을 재현할 수 없다. 그 대조의 결론은 2026-10-13 replay 결과가 기록이다.
+ *   C. **참고** — 공급 순위에서 반응 자리가 같아 게시 시각이 순서를 정한 이웃 쌍 수.
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -83,6 +82,7 @@ type ModeOut = {
   pickedDayOnly: number; pickedAgeH: number[]
   /** 날짜만 아는 원천의 첫 부족 슬롯 판정 */
   dayVerdicts: Record<string, number>
+  /** 반응 자리가 같아 게시 시각이 가른 이웃 쌍 */
   freshnessDecidedPairs: number; poolPairs: number
   pickedHashes: string[]
 }
@@ -160,7 +160,7 @@ for (const name of names.filter((n) => /^supply-selection-trace-\d{8}-\d{6}\.jso
         }
       } else if (st !== null && st.method !== SOURCE_STATS_METHOD) audit.exactWrongMethod += 1
     }
-    // C. 참고 — 같은 기준 슬롯(첫 부족 슬롯)에서 eligible 인 seed 원천을 정본 순위로 세우고, 품질 성분이 정확히 같은 이웃 쌍
+    // C. 참고 — 같은 기준 슬롯(첫 부족 슬롯)에서 eligible 인 seed 원천을 정본 순위로 세우고, 반응 자리가 같은 이웃 쌍
     const ranked = slots.length === 0 ? [] : sortBySourceRank(rows
       .map((r) => preGenerationRelease(r, slots[0]!, at))
       .filter((v) => v.verdict === 'eligible')
@@ -169,7 +169,7 @@ for (const name of names.filter((n) => /^supply-selection-trace-\d{8}-\d{6}\.jso
     for (let i = 1; i < ranked.length; i += 1) {
       const a = ranked[i - 1]!
       const b = ranked[i]!
-      if (a.commentsPct === b.commentsPct && a.viewsPct === b.viewsPct && a.ageAtSlotH !== b.ageAtSlotH) tied += 1
+      if (rankSignalOf(a).reaction === rankSignalOf(b).reaction && a.ageAtSlotH !== b.ageAtSlotH) tied += 1
     }
     byMode[mode] = {
       linkable: plan.jit?.linkable ?? 0, picked: picked.length, coveredSlots: plan.jit?.coveredSlots ?? 0,

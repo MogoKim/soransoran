@@ -148,7 +148,7 @@ check('🔴 마지막 카페 몫의 끝 = 바퀴 마감(두 시계가 어긋나�
       && /if \(deadlineStopFailed\(\{ deadlineLeft, bodyRows: runRecord\?\.bodyRows \?\? 0 \}\)\) \{\n\s*throw new CycleDeadlineStop\(`실행 timeout — 바퀴 마감/.test(collector))
   check('마감에 안 걸렸으면 마감 실패가 아니다', deadlineStopFailed({ deadlineLeft: null, bodyRows: 0 }) === false)
   // 🔴 (12-16 판정 결함 4) 본문 0편 마감은 NETWORK(연결 · 응답 실패)와 다른 코드로 적는다
-  const deadlineMsg = new CycleDeadlineStop('실행 timeout — 바퀴 마감을 넘겼다(본문 0편 · 남은 3편은 다음 바퀴)').message
+  const deadlineMsg = new CycleDeadlineStop('실행 timeout — 바퀴 마감을 넘겼다(본문 0편 · 남은 3편은 다음 바퀴에 N 안이면 다시 후보)').message
   check('🔴 (f) 본문 0편 마감은 OTHER 로 적는다 — 같은 글자라도 마감 표시가 없으면 NETWORK(둘이 섞이지 않는다)',
     failureCodeOf({ message: deadlineMsg, cycleDeadline: true }) === 'OTHER' && failureCodeOf({ message: deadlineMsg }) === 'NETWORK'
     && failureCodeOf({ message: 'x', cycleDeadline: true, loginWall: true }) === 'LOGIN_WALL'

@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 /**
- * 🔴 **수집 재설계 검사**(12-05 · 지시서 2판 §3 · 2026-12-12 A 「고르는 한 줄」) — 목록(로그인 없는 창 · 쪽 규칙 · 장부 분리) ·
- *    고르는 한 줄(댓글 ≥1 · 쓴 지 N 안 · 게시 최신 → 글 번호 · 본문은 고른 순서로) · 막힌 회차의 계정 창 1쪽 대체 ·
+ * 🔴 **수집 재설계 검사**(12-05 · 지시서 2판 §3 · 「고르는 한 줄」) — 목록(로그인 없는 창 · 쪽 규칙 · 장부 분리) ·
+ *    고르는 한 줄(댓글 ≥1 · 쓴 지 N 안 · 앞 목록 뒤 · 반응 자리 → 게시 최신 → 글 번호 · 본문은 고른 순서로) · 막힌 회차의 계정 창 1쪽 대체 ·
  *    A(사진 글은 수로만 · 12-06 판정 v6 뒤) · 공지 줄 해시.
  *    네트워크 0 · DB 0 · 운영 HOME 0 — 보호장치 장부는 임시 디렉터리(`setGuardRoot`)에만 쓴다. 가짜 browser · 가짜 page.
  *    변이 하네스: `scripts/crawl2-mutation.mts`.
@@ -62,17 +62,17 @@ const unknownRow = (id: string): ListRowTiming => ({ sourceArticleId: id, source
 console.log('\n① 쪽 규칙 — 쪽의 일반 글이 전부 후보 창(지금 − N) 안이면 다음 쪽 · 한 줄이라도 밖이면 멈춤')
 // ─────────────────────────────────────────────────────────
 {
-  check('전제 — N = 6h(공개 쪽과 같은 상수 `ELIGIBILITY_WINDOW_MS`)', ELIGIBILITY_WINDOW_MS === 6 * H, String(ELIGIBILITY_WINDOW_MS / H))
+  check('전제 — N = 3h(공개 쪽과 같은 상수 `ELIGIBILITY_WINDOW_MS`)', ELIGIBILITY_WINDOW_MS === 3 * H, String(ELIGIBILITY_WINDOW_MS / H))
   const day = '2026-12-05'
   const now = kst(day, '13:20')
   const nextOf = (rows: ListRowTiming[], page = 1, max = 6, at: Date = now) =>
     readNextPage({ pageRows: rows, page, maxPages: max, listedAtMs: at.getTime() })
-  check('🔴 전부 창 안(가장 오래된 글 07:30 · 5h50m) → 다음 쪽',
-    nextOf([row('1050', '13:10', now), row('1040', '10:00', now), row('1030', '07:30', now)]))
-  check('🔴 한 줄이라도 창 밖(가운데 07:00 · 6h20m) → 멈춤',
-    !nextOf([row('1050', '13:10', now), row('1030', '07:00', now), row('1060', '13:15', now)]))
-  check('🔴 쓴 지 정확히 N(07:20)은 창 밖 → 멈춤 · 1분 젊으면(07:21) 창 안 → 다음 쪽',
-    !nextOf([row('1030', '07:20', now)]) && nextOf([row('1031', '07:21', now)]))
+  check('🔴 전부 창 안(가장 오래된 글 10:30 · 2h50m) → 다음 쪽',
+    nextOf([row('1050', '13:10', now), row('1040', '11:40', now), row('1030', '10:30', now)]))
+  check('🔴 한 줄이라도 창 밖(가운데 10:00 · 3h20m) → 멈춤',
+    !nextOf([row('1050', '13:10', now), row('1030', '10:00', now), row('1060', '13:15', now)]))
+  check('🔴 쓴 지 정확히 N(10:20)은 창 밖 → 멈춤 · 1분 젊으면(10:21) 창 안 → 다음 쪽',
+    !nextOf([row('1030', '10:20', now)]) && nextOf([row('1031', '10:21', now)]))
   check('고정 글은 쪽 판정에서 뺀다(오래된 공지가 있어도 다음 쪽)',
     nextOf([row('9', '2020.01.01.', now, { sourcePinned: true }), row('1030', '11:30', now)]))
   check('쪽 상한에 닿으면 멈춤 · 그 앞 쪽은 다음 쪽', !nextOf([row('1050', '13:10', now)], 6, 6) && nextOf([row('1050', '13:10', now)], 5, 6))
@@ -81,10 +81,10 @@ console.log('\n① 쪽 규칙 — 쪽의 일반 글이 전부 후보 창(지금 
   // 날짜만 아는 줄 — 어린 끝 = min(그날 끝, 목록 시각)
   const at01 = kst(day, '01:00')
   check('🔴 01:00 — 어제 날짜만 줄은 어린 끝(오늘 00:00)에서 1h → 창 안 → 다음 쪽', nextOf([row('5001', '2026.12.04.', at01)], 1, 6, at01))
-  const at0559 = kst(day, '05:59')
-  const at06 = kst(day, '06:00')
-  check('🔴 날짜만 줄의 경계 — 05:59 는 창 안 · 06:00(어린 끝에서 정확히 N)은 창 밖',
-    nextOf([row('5001', '2026.12.04.', at0559)], 1, 6, at0559) && !nextOf([row('5001', '2026.12.04.', at06)], 1, 6, at06))
+  const at0259 = kst(day, '02:59')
+  const at03 = kst(day, '03:00')
+  check('🔴 날짜만 줄의 경계 — 02:59 는 창 안 · 03:00(어린 끝에서 정확히 N)은 창 밖',
+    nextOf([row('5001', '2026.12.04.', at0259)], 1, 6, at0259) && !nextOf([row('5001', '2026.12.04.', at03)], 1, 6, at03))
   check('후보 창은 공개 쪽 구간 함수(`postedSpanOf`)를 지난다 — 날짜만 줄의 구간이 같다',
     JSON.stringify(listRowSpanOf(row('5001', '2026.12.04.', at01), at01.getTime()))
       === JSON.stringify(postedSpanOf({ exactMs: null, window: postedWindowOfKstDay('2026-12-04'), seenAtMs: at01.getTime() })))
@@ -93,19 +93,19 @@ console.log('\n① 쪽 규칙 — 쪽의 일반 글이 전부 후보 창(지금 
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 글 아님 · 게시 최신 → 글 번호 · 본문은 고른 순서로')
+console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 글 아님 · 반응 자리 → 게시 최신 → 글 번호 · 본문은 고른 순서로')
 // ─────────────────────────────────────────────────────────
 {
   const day = '2026-12-05'
   const now = kst(day, '13:20')
-  const pick = (r: ListRowTiming, commentCount: number | null, at: Date = now): number | null =>
-    pickCandidateOf({ ...r, commentCount }, at.getTime())
+  const pick = (r: ListRowTiming, commentCount: number | null, at: Date = now, prev: Date | null = null): number | null =>
+    pickCandidateOf({ ...r, commentCount }, at.getTime(), prev === null ? null : prev.getTime())
   check('🔴 댓글 0 은 후보가 아니다(창 안이어도)', pick(row('1100', '12:50', now), 0) === null)
   check('🔴 댓글 수를 못 읽음(null)은 후보가 아니다', pick(row('1100', '12:50', now), null) === null)
   check('🔴 댓글 1 · 쓴 지 30분 → 후보(최소 나이 없음) · 순서 점 = 게시 시각',
     pick(row('1100', '12:50', now), 1) === kst(day, '12:50').getTime(), iso(pick(row('1100', '12:50', now), 1)))
-  check('🔴 쓴 지 정확히 N(07:20)은 후보가 아니다 · 1분 젊으면(07:21) 후보',
-    pick(row('900', '07:20', now), 5) === null && pick(row('901', '07:21', now), 5) === kst(day, '07:21').getTime())
+  check('🔴 쓴 지 정확히 N(10:20)은 후보가 아니다 · 1분 젊으면(10:21) 후보',
+    pick(row('900', '10:20', now), 5) === null && pick(row('901', '10:21', now), 5) === kst(day, '10:21').getTime())
   check('🔴 고정 글은 후보가 아니다(댓글이 많아도) · 창 판정에서도 빠진다',
     pick(row('1011', '11:50', now, { sourcePinned: true }), 30) === null && !inCandidateWindow(row('1011', '11:50', now, { sourcePinned: true }), now.getTime()))
   check('시각을 못 읽은 줄은 후보가 아니다', pick(unknownRow('1012'), 9) === null)
@@ -113,10 +113,28 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
   const at01 = kst(day, '01:00')
   const d01 = pick(row('5001', '2026.12.04.', at01), 2, at01)
   check('🔴 01:00 — 어제 날짜만 줄(댓글 2)은 후보 · 순서 점은 그날 구간 가운데(어제 12:00)', d01 === kst('2026-12-04', '12:00').getTime(), iso(d01))
-  const at0630 = kst(day, '06:30')
-  check('🔴 06:30 — 같은 줄은 어린 끝(00:00)에서 6.5h → 후보 아님', pick(row('5001', '2026.12.04.', at0630), 2, at0630) === null)
+  const at0330 = kst(day, '03:30')
+  check('🔴 03:30 — 같은 줄은 어린 끝(00:00)에서 3.5h → 후보 아님', pick(row('5001', '2026.12.04.', at0330), 2, at0330) === null)
   const sameDay = pick({ sourceArticleId: '5002', sourcePinned: false, sourcePostedAt: null, sourcePostedDay: day }, 1, at01)
   check('🔴 어린 끝은 min(그날 끝, 목록 시각) — 오늘 날짜만 줄을 01:00 에 보면 순서 점은 00:30', sameDay === kst(day, '00:30').getTime(), iso(sameDay))
+  // 후보의 시작점 = max(지금 − N, 앞 목록 시각) — 2026-12-29. 앞 목록은 11:50:40 에 봤다(분으로 내리면 11:50)
+  const prevAt = new Date(kst(day, '11:50').getTime() + 40_000)
+  check('🔴 반례 ① 앞 목록 전 글은 댓글이 있어도 후보가 아니다 · 뒤 글은 후보다',
+    pick(row('1101', '11:49', now), 9, now, prevAt) === null && pick(row('1102', '11:51', now), 1, now, prevAt) === kst(day, '11:51').getTime())
+  check('🔴 반례 ② 앞 목록이 없으면 N 이다 — 10:21 글이 후보', pick(row('1101', '10:21', now), 1, now, null) === kst(day, '10:21').getTime())
+  check('🔴 반례 ③ 앞 목록이 N 보다 오래되면 N 이다 — 창을 넓히지 않는다(10:20 밖 · 10:21 안)',
+    pick(row('1101', '10:20', now), 9, now, kst(day, '08:00')) === null && pick(row('1102', '10:21', now), 9, now, kst(day, '08:00')) !== null)
+  check('🔴 반례 ④ 쪽 넘김 · 후보의 바깥 창은 앞 목록과 무관하다 — 앞 목록 전 글뿐인 쪽도 N 안이면 다음 쪽을 읽는다',
+    pick(row('1101', '11:30', now), 9, now, prevAt) === null && inCandidateWindow(row('1101', '11:30', now), now.getTime())
+      && readNextPage({ pageRows: [row('1101', '11:30', now), row('1100', '10:40', now)], page: 1, maxPages: 6, listedAtMs: now.getTime() }))
+  check('🔴 반례 ⑤ 게시 분이 앞 목록 분과 같으면 후보다(11:50 글 · 11:50:40 목록)',
+    pick(row('1101', '11:50', now), 1, now, prevAt) === kst(day, '11:50').getTime())
+  check('🔴 반례 ⑧ 앞 목록 때 댓글 0 이던 글은 지금 5여도 후보가 아니다',
+    pick(row('1101', '11:40', now), 0, prevAt) === null && pick(row('1101', '11:40', now), 5, now, prevAt) === null)
+  check('🔴 반례 ⑨ 날짜만 줄은 어린 끝으로 견준다 — 01:00 에 어제 줄: 앞 목록 23:50 이면 후보 · 00:20 이면 아니다 · 오늘 줄은 늘 뒤다',
+    pick(row('5001', '2026.12.04.', at01), 2, at01, kst('2026-12-04', '23:50')) === d01
+      && pick(row('5001', '2026.12.04.', at01), 2, at01, kst(day, '00:20')) === null
+      && pick({ sourceArticleId: '5002', sourcePinned: false, sourcePostedAt: null, sourcePostedDay: day }, 1, at01, kst(day, '00:20')) !== null)
   const exact = (id: string, d: string, hm: string): ListRowTiming =>
     ({ sourceArticleId: id, sourcePinned: false, sourcePostedAt: kst(d, hm).toISOString(), sourcePostedDay: null })
   const between = planAutoFetch([
@@ -132,7 +150,7 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
     { r: row('1190', '12:40', now), c: null }, // 못 읽음 → 빠짐
     { r: row('1180', '12:30', now), c: 1 },
     { r: row('1170', '12:30', now), c: 7 }, // 같은 시각 → 글 번호
-    { r: row('1160', '09:00', now), c: 40 }, // 댓글이 많아도 시각 순서
+    { r: row('1160', '11:00', now), c: 40 }, // 댓글 수 그대로는 순서에 없다(자리를 모르면 시각 순서)
     { r: row('1150', '07:00', now), c: 99 }, // 창 밖
     { r: row('1140', '12:10', now, { sourcePinned: true }), c: 9 }, // 고정 글
   ]
@@ -141,9 +159,18 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
     return at === null ? [] : [{ sourceArticleId: r.sourceArticleId, flags: [], postedOrderAt: iso(at) }]
   })
   const plan = planAutoFetch(inputs, { max: 10 })
-  check('🔴 후보 = 댓글 ≥1 · N 안 · 고정 아님 · 순서 = 게시 최신 → 글 번호(댓글 수는 순서에 없다)', plan.picked.join() === '1170,1180,1160', plan.picked.join())
+  check('🔴 후보 = 댓글 ≥1 · N 안 · 고정 아님 · 자리를 모르면 순서 = 게시 최신 → 글 번호(댓글 수 그대로는 순서에 없다)', plan.picked.join() === '1170,1180,1160', plan.picked.join())
   check('🔴 몫이 순위의 앞을 자른다', planAutoFetch(inputs, { max: 2 }).picked.join() === '1170,1180')
-  check('🔴 더 늦게 게시된 글이 먼저다(글 번호가 작아도)',
+  check('🔴 반응 자리가 큰 글을 먼저 연다 — 더 먼저 게시됐어도 · 자리를 모르면 0.5 · 몫은 그 순서의 앞을 자른다', (() => {
+    const rs: AutoFetchInput[] = [
+      { sourceArticleId: '4001', flags: [], reaction: 0.4, postedOrderAt: kst(day, '12:50').toISOString() },
+      { sourceArticleId: '4002', flags: [], postedOrderAt: kst(day, '12:00').toISOString() },
+      { sourceArticleId: '4003', flags: [], reaction: 0.95, postedOrderAt: kst(day, '09:00').toISOString() },
+      { sourceArticleId: '4004', flags: [], reaction: 1, postedOrderAt: null },
+    ]
+    return planAutoFetch(rs, { max: 10 }).picked.join() === '4003,4002,4001,4004' && planAutoFetch(rs, { max: 1 }).picked.join() === '4003'
+  })())
+  check('🔴 자리가 같으면 더 늦게 게시된 글이 먼저다(글 번호가 작아도)',
     planAutoFetch([
       { sourceArticleId: '2001', flags: [], postedOrderAt: kst(day, '10:00').toISOString() },
       { sourceArticleId: '2002', flags: [], postedOrderAt: kst(day, '11:00').toISOString() },
@@ -154,8 +181,8 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
       { sourceArticleId: '3002', flags: [], postedOrderAt: kst(day, '08:00').toISOString() },
     ], { max: 10 }).picked.join() === '3002,3001')
   check('🔴 계획에 따로 여는 순서가 없다 — 본문은 picked 순서로 연다', Object.keys(plan).sort().join() === 'picked,skipped', Object.keys(plan).join())
-  check('🔴 순위는 공개 쪽과 같은 정렬 하나(`sortBySourceRank` · 게시 순서 점 → 글 번호) — 따로 비교 함수가 없다',
-    /const ordered = sortBySourceRank\(rows, \(r\) => \(\{ latestAtMs: postedMsOf\(r\), tieBreak: r\.sourceArticleId \}\)\)/.test(SUPPLY)
+  check('🔴 순위는 공개 쪽과 같은 정렬 하나(`sortBySourceRank` · 반응 자리 → 게시 순서 점 → 글 번호) — 따로 비교 함수가 없다',
+    /const ordered = sortBySourceRank\(rows, \(r\) => \(\{ reaction: r\.reaction, latestAtMs: postedMsOf\(r\), tieBreak: r\.sourceArticleId \}\)\)/.test(SUPPLY)
       && !/\.sort\(/.test(SUPPLY) && !/compareEarlyComments|perHour|openOrder/.test(SUPPLY))
   check('🔴 수집기가 본문을 고른 순서(plan.picked)로 연다 · 뒤집지 않는다',
     /for \(const \[idx, id\] of plan\.picked\.entries\(\)\)/.test(COLLECTOR) && !/openOrder/.test(COLLECTOR)
@@ -166,11 +193,15 @@ console.log('\n② 고르는 한 줄 — 댓글 ≥1 · 쓴 지 N 안 · 고정 
       })())
   check('🔴 수집기가 후보를 고르는 한 줄로 정한다 — 댓글을 못 읽은 줄은 null 로 넘긴다',
     /const at = pickCandidateOf\(\{/.test(COLLECTOR)
-      && /commentCount: r\.sourceCommentCountRead \? r\.sourceCommentCount : null,\s*\}, listedAtMs\)/.test(COLLECTOR)
+      && /commentCount: r\.sourceCommentCountRead \? r\.sourceCommentCount : null,\s*\}, listedAtMs, previousListedAtMs\)/.test(COLLECTOR)
       && /const listedAtMs = Date\.parse\(listedAtIso\)/.test(COLLECTOR)
       && /const pool = eligible\.filter\(\(r\) => orderAt\.has\(r\.sourceArticleId\)\)/.test(COLLECTOR))
+  check('🔴 수집기가 반응 자리를 공급과 같은 길(목록 관측 → `evidenceMaterialFor` → `reactionPlaceOf`)로 내 planAutoFetch 에 넘긴다',
+    /observed = readListObservations\(DATA_DIR, new Date\(listedAtMs\)\)/.test(COLLECTOR)
+      && /const m = evidenceMaterialFor\(observed, \{/.test(COLLECTOR) && /return reactionPlaceOf\(ev\)/.test(COLLECTOR)
+      && /reaction: reactionOf\(r\),/.test(COLLECTOR) && !/commentsPct|viewsPct/.test(COLLECTOR))
   check('🔴 수집기가 순서 점을 planAutoFetch 에 넘기고 몫만 준다',
-    /postedOrderAt: new Date\(orderAt\.get\(r\.sourceArticleId\)!\)\.toISOString\(\)/.test(COLLECTOR) && /\{ max: q\.quota(, hot)? \}/.test(COLLECTOR)
+    /postedOrderAt: new Date\(orderAt\.get\(r\.sourceArticleId\)!\)\.toISOString\(\)/.test(COLLECTOR) && /\{ max: q\.quota \}/.test(COLLECTOR)
       && !/postedFrom|earlyCandidateOf|candidateWindowOf|isNewSince|postedAfterOf/.test(COLLECTOR))
 }
 
@@ -438,7 +469,7 @@ console.log('\n⑦ 공지 줄 — 공백 종류 맞추기 · 두 회차에서 �
 
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 길과 막힌 회차의 계정 창 1쪽 둘뿐 · 순위는 옛 최신순 결과 그대로')
+console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 길과 막힌 회차의 계정 창 1쪽 둘뿐 · 자리를 모르면 순위는 게시 최신순 그대로')
 // ─────────────────────────────────────────────────────────
 {
   check('🔴 카페 표에 고르는 방식(selection) · 되돌림(newest) 칸이 없다',
@@ -454,7 +485,7 @@ console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 �
     return f.menuId === s.menuId && f.boardLabel === s.boardLabel && f.pageSize === LIST_PAGE_SIZE
       && f.maxListPages === 1 && f.listContext === 'account' && f.listOnAccount
   }))
-  // origin/main 120fec32 의 planAutoFetch(newest)가 같은 입력에 낸 결과 — 고르는 한 줄의 순위(게시 최신 → 글 번호)와 같다
+  // origin/main 120fec32 의 planAutoFetch(newest)가 같은 입력에 낸 결과 — 반응 자리를 하나도 모르는 회차(관측 판독 실패)는 이 줄과 같다
   const rows: AutoFetchInput[] = [
     { sourceArticleId: '5101', flags: [], postedOrderAt: '2026-12-05T04:10:00.000Z' },
     { sourceArticleId: '5100', flags: [], postedOrderAt: '2026-12-05T03:40:00.000Z' },
@@ -469,7 +500,7 @@ console.log('\n⑧ 한 줄 — 고르는 방식 칸이 없다 · 길은 표의 �
     3: { picked: '5101,5100,5090', skipped: '5080:SKIP_FLAG,5050:OVER_MAX,5070:ALREADY_IN_VAULT,5060:OVER_MAX' },
     10: { picked: '5101,5100,5090,5050,5060', skipped: '5080:SKIP_FLAG,5070:ALREADY_IN_VAULT' },
   }
-  check('🔴 고르기 · 건너뛰기 = origin/main 최신순 결과(몫 1 · 3 · 10)', [1, 3, 10].every((max) => {
+  check('🔴 자리를 모르는 회차의 고르기 · 건너뛰기 = 게시 최신순 고정값(몫 1 · 3 · 10)', [1, 3, 10].every((max) => {
     const p = planAutoFetch(rows, { max })
     return p.picked.join() === golden[max]!.picked && p.skipped.map((x) => `${x.sourceArticleId}:${x.reason}`).join() === golden[max]!.skipped
   }), [1, 3, 10].map((max) => planAutoFetch(rows, { max }).picked.join()).join(' / '))
