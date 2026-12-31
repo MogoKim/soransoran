@@ -42,16 +42,16 @@ const NOW = new Date('2026-10-08T00:00:00Z')
 const RUN = '20261008-000000'
 const RT = 'navercafe:remonterrace'
 const WG = WGANG_SOURCE_SITE
-const S1 = new Date(NOW.getTime() + 0.5 * H)
-// 🔴 (2026-11-25 밤 4) 둘째 자리는 +1.5h — (2026-12-12 A) 게시 1.5h 미만 원문만 덮는다(게시 뒤 N(3h))
-const S2 = new Date(NOW.getTime() + 1.5 * H)
+const S1 = new Date(NOW.getTime() + 1 * H)
+// 🔴 (2026-11-25 밤 4) 둘째 자리는 +3h — (2026-12-12 A) 게시 3h 미만 원문만 덮는다(게시 뒤 N(6h))
+const S2 = new Date(NOW.getTime() + 3 * H)
 const S3 = new Date(NOW.getTime() + 30 * H)
 
 const ROW = (o: {
   id: string; site?: string; ageH?: number; posted?: Date | null; cp: number; vp?: number; axis?: 'seed' | 'raw'; title?: string; body?: string
   /**
    * 🔴 (2026-11-25 밤 4) 수집 시각을 직접 준다.
-   *    🔴 (2026-12-12 A) 주지 않으면 수집 = min(게시 + 0.55h, 판정 시각 − 0.45h) — 초안(수집 + 0.3h)이 판정 시각보다 미래가 아니게.
+   *    🔴 (2026-12-12 A) 주지 않으면 수집 = min(게시 + 1.1h, 판정 시각 − 0.9h) — 초안(수집 + 0.9h)이 판정 시각보다 미래가 아니게.
    */
   capturedAt?: Date
 }): WorksetRow => {
@@ -65,9 +65,9 @@ const ROW = (o: {
       lane: PROVEN_LANES[0] ?? '', assetAxes: '', safetyReasons: '', bodyLength: 300, qualityFlags: [],
     },
   }])
-  const posted = o.posted === null ? null : o.posted ?? new Date(NOW.getTime() - (o.ageH ?? 2) * H)
+  const posted = o.posted === null ? null : o.posted ?? new Date(NOW.getTime() - (o.ageH ?? 4) * H)
   const capturedAt = o.capturedAt
-    ?? (posted === null ? undefined : new Date(Math.min(posted.getTime() + 0.55 * H, NOW.getTime() - 0.45 * H)))
+    ?? (posted === null ? undefined : new Date(Math.min(posted.getTime() + 1.1 * H, NOW.getTime() - 0.9 * H)))
   if (posted !== null && capturedAt !== undefined && capturedAt.getTime() < posted.getTime()) throw new Error(`fixture ${o.id} — 수집이 게시보다 앞선다`)
   let ev = fakeSourceEvidence(NOW, {
     site, id: o.id, commentsPct: o.cp, postedAt: posted,
@@ -118,8 +118,8 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 {
   let seed = 7
   const rnd = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
-  // 🔴 (2026-12-12 A) 자리 +0.25h ~ +2h · 원문 게시 0.5h ~ 3.2h — 게시 뒤 N(3h) 안팎이 행 · 자리마다 섞인다
-  const allSlots = [0.25, 0.5, 0.75, 1, 1.5, 2].map((h) => new Date(NOW.getTime() + h * H))
+  // 🔴 (2026-12-12 A) 자리 +0.5h ~ +4h · 원문 게시 1.0h ~ 6.4h — 게시 뒤 N(6h) 안팎이 행 · 자리마다 섞인다
+  const allSlots = [0.5, 1, 1.5, 2, 3, 4].map((h) => new Date(NOW.getTime() + h * H))
   let same = 0, consistent = 0, inversions = 0
   /**
    * 🔴 **알려진 불일치 한 벌(#21) — v3 판 결정 대기 · BACKLOG 1묶음(관측)** (2026-11-25 밤 4 · 메인 결정 (나))
@@ -132,7 +132,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
    *    🔴 표본(씨앗 · 50벌)은 바꾸지 않는다. 알려진 벌은 정확히 이 모양이어야 하고(FACTS_MISMATCH 하나 · maxFillableSlots 만
    *       trace = 선택기 + 1 · 나머지 사실 일치 · 그 벌에 상한 밖 재선정(CAP_REACHED · retry) 이 있다), 나머지는 전부 일치해야 한다.
    *       v3 가 이 불일치를 고치면 이 단정이 빨개진다 — 그때 지운다.
-   *    🔴 (2026-12-12 A) 게시 뒤 N 으로 자리 · 원문 나이 분포를 옮겼다(옛 분포는 N 에서 아무도 유효하지 않다) — 씨앗은 그대로이고,
+   *    🔴 (2026-12-12 A) 게시 뒤 N(6h)으로 자리 · 원문 나이 분포를 옮겼다(옛 분포는 N 에서 아무도 유효하지 않다) — 씨앗은 그대로이고,
    *       같은 원인의 불일치가 #26 · #40 두 벌에서 난다(옛 #21 은 이제 일치한다). #26 은 상한 9 라 덮을 목표(coverTarget)도
    *       각자의 최대 슬롯을 따라 갈린다 — 그것도 같은 원인의 결과다(상한 ≥ 최대 슬롯이면 목표 = 최대 슬롯).
    */
@@ -143,7 +143,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
   const N = 50
   for (let n = 0; n < N; n += 1) {
     const rows = Array.from({ length: 30 }, (_, i) => ROW({
-      id: `rnd-${n}-${i}`, site: rnd() < 0.45 ? WG : RT, ageH: 0.5 + Math.floor(rnd() * 55) / 20, cp: Math.round(rnd() * 100) / 100,
+      id: `rnd-${n}-${i}`, site: rnd() < 0.45 ? WG : RT, ageH: 1 + Math.floor(rnd() * 55) / 10, cp: Math.round(rnd() * 100) / 100,
       axis: rnd() < 0.25 ? 'raw' : 'seed', title: rnd() < 0.15 ? '갱년기 열감 때문에 잠을 못 자요' : '오늘 있었던 우리 집 이야기',
     }))
     const attempted = retryOf(rows.filter(() => rnd() < 0.3), 2 + Math.floor(rnd() * 20))
@@ -185,15 +185,15 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 
 // ── ② 단계 사유 · 재시도 관측 표시 ──
 {
-  // 🔴 (2026-12-12 A) 게시 뒤 N(3h) — 신규 a · b · c 는 게시 1.0~1.1h(두 자리 모두 N 안) · old 는 3.25h(어느 자리에서도 N 밖)
-  const done = ROW({ id: 'st-done', ageH: 1, cp: 0.9, title: '갱년기 열감 이야기' })
-  const raw = ROW({ id: 'st-raw', ageH: 1, cp: 0.99, axis: 'raw', site: WG })
-  const old = ROW({ id: 'st-old', ageH: 3.25, cp: 0.9 })
-  const a = ROW({ id: 'st-a', ageH: 1, cp: 0.8, site: WG })
-  const b = ROW({ id: 'st-b', ageH: 1.05, cp: 0.7 })
-  const c = ROW({ id: 'st-c', ageH: 1.1, cp: 0.6 })
-  // 🔴 재시도는 게시 1.25h — 두 자리 모두 N 안이다(만료가 아니라 상한으로 빠지는 것을 잰다)
-  const r = ROW({ id: 'st-r', ageH: 1.25, cp: 0.1 })
+  // 🔴 (2026-12-12 A) 게시 뒤 N(6h) — 신규 a · b · c 는 게시 2.0~2.2h(두 자리 모두 N 안) · old 는 6.5h(어느 자리에서도 N 밖)
+  const done = ROW({ id: 'st-done', ageH: 2, cp: 0.9, title: '갱년기 열감 이야기' })
+  const raw = ROW({ id: 'st-raw', ageH: 2, cp: 0.99, axis: 'raw', site: WG })
+  const old = ROW({ id: 'st-old', ageH: 6.5, cp: 0.9 })
+  const a = ROW({ id: 'st-a', ageH: 2, cp: 0.8, site: WG })
+  const b = ROW({ id: 'st-b', ageH: 2.1, cp: 0.7 })
+  const c = ROW({ id: 'st-c', ageH: 2.2, cp: 0.6 })
+  // 🔴 재시도는 게시 2.5h — 두 자리 모두 N 안이다(만료가 아니라 상한으로 빠지는 것을 잰다)
+  const r = ROW({ id: 'st-r', ageH: 2.5, cp: 0.1 })
   const { off, on } = sameRun({ rows: [done, raw, old, a, b, c, r], slots: [S1, S2], cap: 3, attempted: retryOf([r], 9), concluded: new Set([KEY(done)]) })
   const t = on.trace!
   const rs = (id: string, site = RT): string => byId(t, site, id)!.reason
@@ -206,7 +206,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
   check('② 갱년기 · wgang 단계별 집계 — 갱년기 끝난 원천 TERMINAL 1 · wgang raw 제외 1 · wgang 선택 1',
     t.summary.menopauseByReason.TERMINAL === 1 && t.summary.wgangByReason.RAW_NOT_AUTO_CONSUMED === 1 && t.summary.wgang.selected === 1)
   check('② trace on/off — 이 사례도 동일', selectionOf(off) === selectionOf(on))
-  const p5 = new Date(NOW.getTime() - 2 * H) // 🔴 (2026-12-12 A) 게시 2h — +0.5h 자리에 N 안
+  const p5 = new Date(NOW.getTime() - 4 * H) // 🔴 (2026-12-12 A) 게시 4h — +1h 자리에 N 안
   const tie = [ROW({ id: 'pf-plain', posted: p5, cp: 0.7 }), ROW({ id: 'pf-meno', posted: p5, cp: 0.7, title: '갱년기 이야기' }), ROW({ id: 'pf-wg', posted: p5, cp: 0.7, site: WG })]
   const pt = pipeline({ rows: tie, slots: [S1], cap: 1, traced: true }).trace!
   // 🔴 2026-10-19 창업자 결정: 공급 순위에서 주제·출처 선호 제거. 선택은 결정적 열쇠(sk.key) 로만 간다 —
@@ -218,7 +218,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
   check('② preferenceDecided 는 shadow 로 남아 rank-tied 쌍의 주제·출처 차이를 센다 — 적어도 한 쌍 관측',
     pt.summary.preferenceDecided.menopause + pt.summary.preferenceDecided.wgang >= 1,
     JSON.stringify(pt.summary.preferenceDecided))
-  const nt = pipeline({ rows: [ROW({ id: 'nt-hi', ageH: 1.5, cp: 0.9 }), ROW({ id: 'nt-lo', ageH: 2, cp: 0.9, title: '갱년기 이야기', site: WG })], slots: [S1], cap: 1, traced: true }).trace!
+  const nt = pipeline({ rows: [ROW({ id: 'nt-hi', ageH: 3, cp: 0.9 }), ROW({ id: 'nt-lo', ageH: 4, cp: 0.9, title: '갱년기 이야기', site: WG })], slots: [S1], cap: 1, traced: true }).trace!
   check('② 게시 시각이 다르면 rank 동률이 아니라 선호 쌍 0 — 그대로 0 으로 적는다',
     nt.summary.preferenceDecided.menopause === 0 && nt.summary.preferenceDecided.wgang === 0)
 }
@@ -230,7 +230,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
   const y = byId(t, RT, 'rd-y')!, o = byId(t, RT, 'rd-o')!
   check('③ 나이 2.9996h → <3h · 3.0004h → 3-6h(원래 나이) — 정본 rank 는 둘 다 3.000 으로 반올림돼 있다',
     y.freshnessBand === '<3h' && o.freshnessBand === '3-6h' && y.rank!.ageAtSlotH === 3 && Math.abs(y.sourceAgeH! - 2.9996) < 1e-9)
-  const v = pipeline({ rows: [ROW({ id: 'rv-a', ageH: 2, cp: 0.8001 }), ROW({ id: 'rv-b', ageH: 2, cp: 0.8004 })], slots: [S1], cap: 2, traced: true }).trace!
+  const v = pipeline({ rows: [ROW({ id: 'rv-a', ageH: 4, cp: 0.8001 }), ROW({ id: 'rv-b', ageH: 4, cp: 0.8004 })], slots: [S1], cap: 2, traced: true }).trace!
   check('③ commentsPct 0.8001 · 0.8004 는 반올림 없이 그대로 남는다', byId(v, RT, 'rv-a')!.rank!.commentsPct === 0.8001 && byId(v, RT, 'rv-b')!.rank!.commentsPct === 0.8004)
 }
 
@@ -238,8 +238,8 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 {
   const SECRET = 'PRIVATEARTICLE998877'
   const rows = [
-    ROW({ id: SECRET, title: '비밀제목가나다 갱년기 https://cafe.naver.com/x', body: '비밀본문라마바 연락 me@example.com', ageH: 1.5, cp: 0.7 }),
-    ROW({ id: 'privacy-2', site: WG, ageH: 2, cp: 0.6, title: '작성자닉네임테스트 이야기' }),
+    ROW({ id: SECRET, title: '비밀제목가나다 갱년기 https://cafe.naver.com/x', body: '비밀본문라마바 연락 me@example.com', ageH: 3, cp: 0.7 }),
+    ROW({ id: 'privacy-2', site: WG, ageH: 4, cp: 0.6, title: '작성자닉네임테스트 이야기' }),
   ]
   const t = pipeline({ rows, slots: [S1], cap: 2, attempted: retryOf([rows[1]!]), traced: true }).trace!
   const body = serializeSelectionTrace(t)
@@ -252,8 +252,8 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 
 // ── ③ 손상 trace ──
 {
-  // 🔴 (2026-12-12 A) cr-1 은 게시 1.5h(+0.5h 자리에 N 안 · 선택) · cr-2 는 2.75h(두 자리 모두 N 밖)
-  const t = pipeline({ rows: [ROW({ id: 'cr-1', ageH: 1.5, cp: 0.7 }), ROW({ id: 'cr-2', ageH: 2.75, cp: 0.5 })], slots: [S1, S3], cap: 1, traced: true }).trace!
+  // 🔴 (2026-12-12 A) cr-1 은 게시 3h(+1h 자리에 N 안 · 선택) · cr-2 는 5.5h(두 자리 모두 N 밖)
+  const t = pipeline({ rows: [ROW({ id: 'cr-1', ageH: 3, cp: 0.7 }), ROW({ id: 'cr-2', ageH: 5.5, cp: 0.5 })], slots: [S1, S3], cap: 1, traced: true }).trace!
   const fresh = (): Record<string, unknown> => JSON.parse(serializeSelectionTrace(t)) as Record<string, unknown>
   const cases: [string, (o: Record<string, unknown>) => void, string][] = [
     ['요약 수 변조', (o) => { (o.summary as Record<string, number>).selected += 1 }, 'SUMMARY_MISMATCH'],
@@ -288,7 +288,7 @@ console.log('\n══ 공급 선택 관측 trace v2 — 선택 불변 · 단계 
 
 // ── ④ 실패가 되풀이 호출 · 중복 write 를 만들지 않는다 ──
 {
-  const t = pipeline({ rows: [ROW({ id: 'fx-1', ageH: 1.5, cp: 0.7 })], slots: [S1], cap: 1, traced: true }).trace!
+  const t = pipeline({ rows: [ROW({ id: 'fx-1', ageH: 3, cp: 0.7 })], slots: [S1], cap: 1, traced: true }).trace!
   let builds = 0, writes = 0
   const r1 = recordSelectionTraceSafely({ build: () => { builds += 1; throw new Error('boom 원문') }, write: () => { writes += 1 } })
   check('④ 조립 실패 — 던지지 않고 build 1 · write 0 · 오류 문구에 원문 없음', !r1.ok && r1.stage === 'build' && builds === 1 && writes === 0 && !r1.error.includes('원문'))

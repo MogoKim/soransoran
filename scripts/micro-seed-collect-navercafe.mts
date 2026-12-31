@@ -20,15 +20,17 @@
  *
  * 🔴 **사람 속도로 읽는다**(12-14) — 글을 연 뒤 글 길이만큼 머문다(초당 10자 · 20~90초). 바퀴 예산(공급 +15분 앞) 안에서만
  *    늘리고, 모자라면 머묾을 줄인다 — 글을 버리지 않는다(`lib/navercafe-pacing.mts`). 바퀴 마감(시작 + 예산 · 실행 시계 하나)이
- *    지나면 새 글을 열지 않는다 — 읽은 글은 남기고(한 편이라도 읽었으면 정상 종료), 마감에 걸린 회차는 후보의 앞 목록이 되지 않아 남은 고른 글이 다음 바퀴에 다시 후보다. 카페 순서 · 시작 지연은 실행기가 날짜 씨앗으로 정한다.
+ *    지나면 새 글을 열지 않는다 — 읽은 글은 남기고(한 편이라도 읽었으면 정상 종료), 남은 고른 글은 다음 바퀴가 다시 본다. 카페 순서 · 시작 지연은 실행기가 날짜 씨앗으로 정한다.
  *    이것은 자연화이지 우회가 아니다. UA 위장 · 자동화 표시 숨기기 · IP/계정 바꾸기 · robots 무시는 하지 않는다.
  *
  * 🔴 **원천 한 줄을 돈다.** 카페 · 게시판 · 하루 요청 수는 `src/lib/collect-sources.ts` 의 그 줄이고,
  *    이 바퀴에서 열 본문 수는 실행 때 정한다(`cycleDetailQuota` — 이 바퀴 공개 자리 × k 가운데 이 카페 몫 · 고를 수 있는 글 · 하루 상한).
  * 🔴 **고르는 한 줄(2026-12-12 A)**: 목록은 로그인 없는 창(`navercafe-list:<cafe>` 장부 · 50줄 쪽 · 후보 창이 덮일 때까지) →
- *    회원 확인 → 댓글 ≥1 · 쓴 지 N 안 · 앞 수집 뒤에 올라온 글을 반응 자리 → 게시 최신 순으로 골라 그 순서로 본문을 연다(계정 창 · `pickCandidateOf` · 2026-12-28).
- *    반응 자리는 방금 쓴 목록까지 포함한 목록 관측으로 공급과 같은 길(`evidenceMaterialFor` → `reactionPlaceOf`)에서 낸다.
- *    목록 단계는 `lib/navercafe-list-lane.mts`.
+ *    회원 확인 → 댓글 ≥1 · 쓴 지 N 안인 글을 게시 최신순으로 골라 그 순서로 본문을 연다(계정 창 · `pickCandidateOf`).
+ *    목록 단계는 `lib/navercafe-list-lane.mts`. 화제 레인(`SORAN_HOT_LANE` · 기본 shadow · `lib/hot-lane-pick.ts`):
+ *    · shadow — 고른 **뒤** 「화제 자리라면 골랐을 글」 을 `hot-lane-shadow-<KST 날짜>.jsonl` 에 한 줄 남긴다(고른 글 · 요청 수 · 회차 기록 그대로)
+ *    · on — 바퀴가 넘긴 남은 화제 몫(`SORAN_COLLECT_HOT_LEFT`) 안에서 댓글 많은 글을 이 카페 몫 **안의** 앞자리로 먼저 연다(요청 수 그대로).
+ *      연 글에는 `pickLane`('hot' | 'fresh')을 얇은 행에 싣고, 화제로 연 수를 회차 기록 `hotDetailRequests` 에 남긴다. 그림자 줄도 같이 남긴다.
  *    바퀴 시각은 `cycle-schedule.ts` 가 정하고, 원천을 차례로 부르는 것은 `micro-seed-navercafe-run.mts` 다.
  *
  * ⚠️ **브라우저는 `--live` 일 때만 뜬다.**
@@ -52,7 +54,7 @@
  *          배포 전 호스트에서 목록 화면(size=50 · 시각 라벨 · 조회 칸 · 고정 글)을 확인하는 자리다
  */
 import {
-  chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
+  appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync,
 } from 'node:fs'
 
 import { classifyDetail } from './lib/micro-seed-detail-classify.mjs'
@@ -87,14 +89,14 @@ import {
   BODY_RETRY_MAX,
 } from './lib/collect-run-store.mjs'
 import {
-  ACCOUNT_DAILY_REQUESTS, beforePreviousList, cafeReadShare, COLLECT_SOURCES, cycleDetailQuota, cycleReadTarget, cyclesAfterMinute, findSource,
+  ACCOUNT_DAILY_REQUESTS, cafeReadShare, COLLECT_SOURCES, cycleDetailQuota, cycleReadTarget, cyclesAfterMinute, findSource,
   inCandidateWindow, kstMinuteOf, laneOf, listSourceIdOf, MEMBER_CHECK_REQUESTS, overheadPerCycle, pickCandidateOf, sourceIdOf,
   type CollectLane, type GuardSourceId, type ListRowTiming,
 } from '../src/lib/collect-sources'
-import { articleIdHashOf, ELIGIBILITY_WINDOW_MS, reactionPlaceKnownOf, reactionPlaceOf } from '../src/lib/source-slot-release'
+import { ELIGIBILITY_WINDOW_MS } from '../src/lib/source-slot-release'
 import { cycleIndexAt } from '../src/lib/cycle-schedule'
 import { LoginWallStop, openAnonymousPage, openLanePages, runListPhase } from './lib/navercafe-list-lane.mjs'
-import { candidateMarkOf, previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
+import { previousListOf, withCarriedTime, type PreviousList } from './lib/navercafe-list-carry.mjs'
 import {
   isMemberGateText, judgeSessionExpiry, SESSION_EXPIRY_WARN_DAYS, SESSION_REISSUE_COMMAND,
   CAFE_HOME_URL, SESSION_ALERT, concludeFailedRun, judgeCafeMembership, judgeCollectTerminal, membershipFailureCode, needsMemberCheck,
@@ -109,7 +111,9 @@ import {
   type CapturedComment, type VoiceEvidenceRow,
 } from './lib/voice-evidence-capture.mjs'
 import { planAutoFetch, AUTO_SKIP_LIST_FLAGS } from './lib/micro-seed-supply.mjs'
-import { evidenceMaterialFor, readListObservations, type ListObservationIndex } from './lib/source-list-observations.mjs'
+import { hotLaneModeOf, hotLanePlan, hotLaneQuota, hotLaneShadowFileName, hotLaneShadowLine, hotLeftOf } from './lib/hot-lane-pick'
+import type { PickLane } from '../src/lib/pick-lane'
+import { articleIdHashOf } from '../src/lib/source-slot-release'
 import { loadEnvLocal, kstString } from './lib/micro-seed-time.mjs'
 import {
   accountUsedToday, guardedNavigate, GuardedNavigationError, readGuard, settleRequest,
@@ -309,7 +313,7 @@ async function main() {
 
   console.log('\n네이버 카페 Raw 수집 — 🔴 로컬 전용')
   console.log(`  원천   ${CAFE_ID} (${cafe!.label}) · ${PLANNED_LANE.boardLabel} (menuId=${PLANNED_LANE.menuId}) · ${GUARD_SOURCE}`)
-  console.log(`  고르기 — 목록은 로그인 없는 창(${LIST_GUARD_SOURCE} · 계정 300 밖) · 댓글 ≥1 · 쓴 지 ${ELIGIBILITY_WINDOW_MS / 3_600_000}h 안 · 앞 목록 뒤 · 반응 자리 → 게시 최신순`)
+  console.log(`  고르기 — 목록은 로그인 없는 창(${LIST_GUARD_SOURCE} · 계정 300 밖) · 댓글 ≥1 · 쓴 지 ${ELIGIBILITY_WINDOW_MS / 3_600_000}h 안 · 게시 최신순`)
   // 🔴 보호장치 상태를 **먼저** 말한다 — 막혀 있으면 계획을 읽기 전에 알아야 한다
   {
     const g = readGuard(GUARD_SOURCE, new Date())
@@ -561,6 +565,8 @@ async function main() {
   console.log(`  🔴 실제 수집 · run ${RUN_ID}`)
   console.log(`     목록 ${OUT_LIST}\n`)
   const collected: CollectedCandidate[] = []
+  /** 🔴 연 글의 고른 자리 표식(화제 레인 on 일 때만 채운다 · `src/lib/pick-lane.ts`) — 얇은 행에 그대로 싣는다 */
+  const pickLaneById = new Map<string, PickLane>()
   /** 🔴 본문 칸의 사진 수 — 글 id 별(모르면 null). 분류 · 얇은 행이 같은 값을 받는다 */
   const imagesById = new Map<string, number | null>()
   const evidenceSalt = readEvidenceSalt(process.env)
@@ -576,7 +582,7 @@ async function main() {
   let detailStop: unknown = null
   /**
    * 🔴 **바퀴 마감으로 멈춘 회차**(S2 ⑤) — 열지 못한 고른 글 수. 막힘(`detailStop`)과 다른 변수다: 마감은 카페 넷이 나눠 쓰는
-   *    정상 경로라 본문을 한 편이라도 읽었으면 정상 종료다(`deadlineStopFailed`). 남은 고른 글은 다음 바퀴에 다시 후보다(이 회차는 후보의 앞 목록이 아니다).
+   *    정상 경로라 본문을 한 편이라도 읽었으면 정상 종료다(`deadlineStopFailed`). 남은 고른 글은 다음 바퀴가 다시 본다.
    */
   let deadlineLeft: number | null = null
   /** 🔴 세션 되쓰기 재료 — 브라우저를 닫기 전 계정 단계 쿠키(`accountCookies`). 쓰는 것은 회차가 정상으로 끝난 뒤 한 번(main 끝) */
@@ -667,23 +673,21 @@ async function main() {
     const eligible = listRows.filter((r) => r.sourceExcludeReason === null)
     const pinned = listRows.length - eligible.length
     /**
-     * 🔴 **고르는 한 줄**(2026-12-12 A · `pickCandidateOf`) — 댓글 ≥1 · 쓴 지 N 안 · 앞 수집 뒤에 올라옴 · 고정 글 아님. 길(대체 포함)과 무관하게 하나다.
-     *    후보 가운데 아직 안 연 글 수가 이 바퀴 몫의 상한이다. 앞 수집 때 댓글 0 이던 글은 다시 후보가 되지 않는다(`beforePreviousList`).
+     * 🔴 **고르는 한 줄**(2026-12-12 A · `pickCandidateOf`) — 댓글 ≥1 · 쓴 지 N 안 · 고정 글 아님. 길(대체 포함)과 무관하게 하나다.
+     *    후보 가운데 아직 안 연 글 수가 이 바퀴 몫의 상한이자 비율의 근거다. 댓글 0 인 글은 다음 바퀴에도 N 안이면 다시 본다.
      */
     const listedAtMs = Date.parse(listedAtIso)
-    const previousListedAtMs = candidateMarkFor(lane.menuId, listedAtMs)
     const orderAt = new Map<string, number>()
     for (const r of eligible) {
       const at = pickCandidateOf({
         sourceArticleId: r.sourceArticleId, sourcePinned: r.sourcePinned,
         sourcePostedAt: r.sourcePostedAt, sourcePostedDay: r.sourcePostedDay,
         commentCount: r.sourceCommentCountRead ? r.sourceCommentCount : null,
-      }, listedAtMs, previousListedAtMs)
+      }, listedAtMs)
       if (at !== null) orderAt.set(r.sourceArticleId, at)
     }
     const pool = eligible.filter((r) => orderAt.has(r.sourceArticleId))
     const outOfWindow = eligible.filter((r) => !inCandidateWindow(r, listedAtMs)).length
-    const beforeMark = eligible.filter((r) => inCandidateWindow(r, listedAtMs) && beforePreviousList(r, listedAtMs, previousListedAtMs)).length
     const newCount = pool.filter((r) => !doneIds.has(r.sourceArticleId)).length
     const nowAt = new Date()
     const nowMinute = kstMinuteOf(nowAt)
@@ -709,47 +713,38 @@ async function main() {
 
     const skippedSeen = eligible.filter((r) => doneIds.has(r.sourceArticleId)).length
     /**
-     * 🔴 **반응 자리**(2026-12-28) — 위에서 쓴 이 목록까지 포함한 관측으로, 공급 묶음과 같은 재료 · 같은 함수로 낸다.
-     *    관측을 못 읽으면 자리를 모르는 것이다 — 전부 보통 글이라 게시 최신순으로 고른다(수집은 멈추지 않는다).
+     * 🔴 **화제 자리**(2026-12-24 · HOT-LANE PR-B · on 일 때만) — 몫은 바퀴가 정한다(🟣 P-1 · 실행기 env `SORAN_COLLECT_HOT_LEFT`).
+     *    손 실행(env 없음)은 지금 바퀴 R 로 ⌈R × h⌉. 카페 안 몫 = min(남은 화제 몫, 화제 후보 수, 이 카페 몫) — 카페 몫 `q.quota` 안이라
+     *    요청 수는 그대로다. 화제 순서는 `hot-lane-pick` 이 정하고 `planAutoFetch` 는 받은 순서대로 앞자리에 담을 뿐이다.
      */
-    let observed: ListObservationIndex | null = null
-    try {
-      observed = readListObservations(DATA_DIR, new Date(listedAtMs))
-    } catch (e) {
-      console.error(`  ⚠️ 목록 관측을 못 읽었다(게시 최신순으로 고른다) — ${e instanceof Error ? e.message : String(e)}`)
-    }
-    let placeKnown = 0
-    const reactionOf = (r: CollectedCandidate): number | undefined => {
-      if (observed === null) return undefined
-      const m = evidenceMaterialFor(observed, {
-        sourceKey: r.sourceSite, articleId: r.sourceArticleId, postedAt: r.sourcePostedAt, listedAt: listedAtIso, at: new Date(listedAtMs),
-      })
-      const ev = { postedAt: m.postedWindow === null ? r.sourcePostedAt : null, sourceStats: m.sourceStats }
-      if (reactionPlaceKnownOf(ev)) placeKnown += 1
-      return reactionPlaceOf(ev)
-    }
+    const hotMode = hotLaneModeOf(process.env)
+    const hot = hotMode !== 'on' ? undefined : hotLanePlan({
+      rows: pool.filter((r) => !doneIds.has(r.sourceArticleId)), nowMs: listedAtMs,
+      hotLeft: hotLeftOf(process.env) ?? hotLaneQuota(readLeft), quota: q.quota,
+    })
     const plan = planAutoFetch(
       pool.map((r) => ({
         sourceArticleId: r.sourceArticleId,
         flags: r.qualityFlags,
-        reaction: reactionOf(r),
-        // 🔴 자리가 같으면 게시 최신이 먼저 — 날짜만 알면 구간 가운데(`postedSpanOf`)
+        // 🔴 게시 최신이 먼저 — 날짜만 알면 구간 가운데(`postedSpanOf`)
         postedOrderAt: new Date(orderAt.get(r.sourceArticleId)!).toISOString(),
         alreadyInVault: doneIds.has(r.sourceArticleId),
       })),
-      { max: q.quota },
+      { max: q.quota, hot },
     )
     markRun({ listRows: listRows.length, skippedSeen, candidateCount: newCount })
+    if (hot !== undefined) {
+      const hotSet = new Set(plan.hotPicked ?? [])
+      for (const id of plan.picked) pickLaneById.set(id, hotSet.has(id) ? 'hot' : 'fresh')
+      markRun({ hotDetailRequests: 0 })
+      console.log(`  ▸ 화제 자리 ${hotSet.size}편 (몫 ${hot.max} · 화제 후보 ${hot.ids.length})`)
+    }
     const skippedBy = (reason: string): number => plan.skipped.filter((x) => x.reason === reason).length
     console.log(`  ▸ 목록 ${listRows.length}건 → 고정 글 ${pinned} · 후보 창 밖 ${outOfWindow}`
-      + ` · 앞 목록 전 글 ${beforeMark}`
-      + ` · 창 안 댓글 0(못 읽음 포함) ${eligible.length - outOfWindow - beforeMark - pool.length}`
+      + ` · 창 안 댓글 0(못 읽음 포함) ${eligible.length - outOfWindow - pool.length}`
       + ` · 이미 연 글 ${skippedBy('ALREADY_IN_VAULT')}`
       + ` · 한자 제목 ${skippedBy('SKIP_FLAG')} · 몫 밖 ${skippedBy('OVER_MAX')} → 본문 ${plan.picked.length}건`
       + ` (후보 ${newCount}${lane.listOnAccount ? ' · 계정 창 대체 목록' : ''})`)
-    // 이미 연 글까지 센 후보 가운데 반응 자리를 아는 수 — 모르는 글은 보통 글(0.5)로 선다
-    console.log(`  ▸ 후보의 시작점 ${previousListedAtMs === null ? `쓴 지 ${ELIGIBILITY_WINDOW_MS / 3_600_000}h(쓸 앞 목록 없음)` : `앞 목록 ${kstString(new Date(previousListedAtMs))} KST`}`
-      + ` · 자리 아는 글 ${placeKnown} / 후보 ${pool.length}`)
     if (plan.picked.length > 0) {
       const byId = new Map(pool.map((r) => [r.sourceArticleId, r]))
       console.log(`  ▸ 고른 글(순위 순) ${plan.picked.slice(0, 8).map((id) => {
@@ -759,8 +754,30 @@ async function main() {
       }).join(' · ')}${plan.picked.length > 8 ? ' …' : ''}`)
     }
 
+    /**
+     * 🔴 **화제 레인 그림자**(2026-12-23 · 설계 3판 PR-A) — 위 고르기가 끝난 **뒤** 「화제 자리라면 골랐을 글」 을 한 줄 남긴다.
+     *    `plan` 은 읽기만 한다 — 고른 글 · 요청 수 · 회차 기록이 그대로다(`hot-lane-pick-check` 동등성 500벌).
+     *    이미 연 글 · 자동 제외 플래그는 지금 고르기가 뺀 그대로 뺀다. 출처 열쇠는 내부 키(`CAFE_ID`) — 제목 · 본문 조각은 싣지 않는다.
+     *    on 에서도 같은 모양으로 남긴다(`mode: 'on'` · H 는 카페 몫 기준 근사 — 실제로 연 화제 수는 회차 기록 `hotDetailRequests`).
+     *    🔴 쓰기 실패는 수집을 멈추지 않는다(stderr 한 줄).
+     */
+    if (hotMode !== 'off') {
+      try {
+        const blocked = new Set(plan.skipped.filter((x) => x.reason !== 'OVER_MAX').map((x) => x.sourceArticleId))
+        const line = hotLaneShadowLine({
+          sourceKey: CAFE_ID, rows: pool.filter((r) => !blocked.has(r.sourceArticleId)),
+          listedAtMs, R: q.quota, picked: plan.picked, mode: hotMode,
+        })
+        mkdirSync(DATA_DIR, { recursive: true })
+        appendFileSync(join(DATA_DIR, hotLaneShadowFileName(listedAtMs)), `${JSON.stringify(line)}\n`)
+      } catch (e) {
+        console.error(`  ⚠️ 화제 그림자 기록 실패(수집은 계속) — ${e instanceof Error ? e.message : String(e)}`)
+      }
+    }
+
     // ── ③ 상세 ──
     let detailRequests = 0
+    let hotDetailRequests = 0
     /** 🔴 **연 것과 읽은 것은 다르다** — 셀렉터가 터지면 열어도 0 이다 */
     let bodyRows = 0
     const known = new Map(items.map((i) => [i.sourceArticleId, i]))
@@ -778,16 +795,20 @@ async function main() {
     let emptyInRow = 0
     for (const [idx, id] of plan.picked.entries()) {
       if (Date.now() > readUntilMs) {
-        // 🔴 바퀴 마감 — 새 글을 열지 않는다. 읽은 글은 아래에서 남긴다(남은 고른 글은 원장에 없고, 이 회차는 후보의 앞 목록이 아니다 — 다음 바퀴에 N 안이면 다시 후보다)
+        // 🔴 바퀴 마감 — 새 글을 열지 않는다. 읽은 글은 아래에서 남긴다(남은 고른 글은 원장에 없어 다음 바퀴가 다시 본다)
         deadlineLeft = plan.picked.length - idx
         markRun({ deadlineLeft })
-        console.log(`  ⏱ 바퀴 마감 — 상세 요청을 멈춘다(읽은 ${bodyRows}편은 남긴다 · 남은 ${deadlineLeft}편은 다음 바퀴에 N 안이면 다시 후보)`)
+        console.log(`  ⏱ 바퀴 마감 — 상세 요청을 멈춘다(읽은 ${bodyRows}편은 남긴다 · 남은 ${deadlineLeft}편은 다음 바퀴)`)
         break
       }
       await sleep(between(OPEN_GAP_MS, Math.random))
-      // 🔴 상세를 **실제로 연 횟수**를 센다
+      // 🔴 상세를 **실제로 연 횟수**를 센다 — 화제 자리로 연 글은 따로도 센다(실행기가 남은 화제 몫을 줄인다)
       detailRequests += 1
       markRun({ detailRequests })
+      if (pickLaneById.get(id) === 'hot') {
+        hotDetailRequests += 1
+        markRun({ hotDetailRequests })
+      }
       try {
         await open(accountPage, ARTICLE_URL(CAFE_ID, id), GUARD_SOURCE)
       } catch (e) {
@@ -971,6 +992,8 @@ async function main() {
       const row = thinRowFromCollected({
         collected: r,
         maskedBody: masked, bodyHeadChars: BODY_HEAD_CHARS, imageCount,
+        // 🔴 고른 자리 표식 — 화제 레인 on 일 때만 있다(없으면 칸을 만들지 않는다)
+        pickLane: pickLaneById.get(String(r.sourceArticleId ?? '')),
         // 🔴 정본 code 만 — `String(사유 객체)` 는 "[object Object]" 였다(2026-10-10)
         axis, safetyVerdict, safetyReasons: safetyReasonCodes(v.safety.reasons),
         reason: String(v.reason), runId: RUN_ID, fetchedAt: new Date().toISOString(),
@@ -1072,13 +1095,13 @@ async function main() {
    * 🔴 **연 것과 읽은 것은 다르다 — 종료 판정 하나** (`judgeCollectTerminal`).
    *    · 가입 안내를 만났으면 MEMBER_GATE (10/4~10/7 실측 — 3일 넘게 ok 였다)
    *    · 상세를 열었는데 본문 0건이면 BODY_EMPTY (10/7 15:30 실측 — 로그아웃 세션, 상세 16 · 본문 0 이 ok 였다)
-   *    안내 앞에서 읽은 본문은 위에서 그대로 남겼다. 본문 실패 글은 `body_failed` 로 남는다 — 이 회차가 후보의 앞 목록이 아니면 다음 회차가 다시 연다.
+   *    안내 앞에서 읽은 본문은 위에서 그대로 남겼다. 본문 실패 글은 `body_failed` 로 남아 다음 회차가 다시 연다.
    *    🔴 본문 단계에서 막혔으면(403 · 429 · 보호조치 · 로그인 화면) 읽은 글을 남긴 **뒤** 그 사유로 끝낸다 — 빈 본문 판정보다 앞이다.
    */
   if (detailStop !== null) throw detailStop
   // 🔴 마감에 걸렸는데 본문을 한 편도 못 읽었으면 실패다 — 한 편도 못 읽은 바퀴를 조용히 넘기지 않는다
   if (deadlineStopFailed({ deadlineLeft, bodyRows: runRecord?.bodyRows ?? 0 })) {
-    throw new CycleDeadlineStop(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편 · 남은 ${deadlineLeft ?? 0}편은 다음 바퀴에 N 안이면 다시 후보)`)
+    throw new CycleDeadlineStop(`실행 timeout — 바퀴 마감을 넘겼다(본문 0편 · 남은 ${deadlineLeft ?? 0}편은 다음 바퀴)`)
   }
   const terminal = judgeCollectTerminal({
     memberGateId,
@@ -1206,9 +1229,8 @@ async function listProbe(): Promise<void> {
         + ` · 라벨 예 ${[...new Set(labels.map((l) => l.replace(/\d/g, '9')))].slice(0, 4).join(' | ')}`)
       if (read.items.length === 0) for (const line of summarizeProbes(read.probes)) console.log(`     · ${line}`)
     }
-    // 🔴 정기 회차와 같은 앞 목록 둘(이어 받기 · 후보의 시작점)로 센다 — 확인 실행의 후보 수가 정기 회차와 같아야 한다
+    // 🔴 정기 회차와 같은 앞 목록 · 같은 이어 받기로 센다 — 확인 실행의 후보 수가 정기 회차와 같아야 한다
     const prev = previousListFor(lane.menuId)
-    const previousListedAtMs = candidateMarkFor(lane.menuId, listedAt.getTime())
     const timed = items.map((i) => withCarriedTime({
       sourceArticleId: i.sourceArticleId, sourcePinned: i.sourcePinned,
       sourcePostedAt: parsePostedLabel(i.sourcePostedLabel, listedAt), sourcePostedDay: postedDayOfLabel(i.sourcePostedLabel, listedAt),
@@ -1217,9 +1239,9 @@ async function listProbe(): Promise<void> {
     const inWindow = timed.filter((t) => inCandidateWindow(t, listedAt.getTime()))
     const cands = timed.filter((t) => {
       const i = byId.get(t.sourceArticleId)!
-      return pickCandidateOf({ ...t, commentCount: i.sourceCommentCountRead ? i.sourceCommentCount ?? null : null }, listedAt.getTime(), previousListedAtMs) !== null
+      return pickCandidateOf({ ...t, commentCount: i.sourceCommentCountRead ? i.sourceCommentCount ?? null : null }, listedAt.getTime()) !== null
     })
-    console.log(`  ▸ 합 ${items.length}줄 · 후보 창(쓴 지 ${ELIGIBILITY_WINDOW_MS / 3_600_000}h 안) ${inWindow.length} · 앞 목록 전 글 ${inWindow.filter((t) => beforePreviousList(t, listedAt.getTime(), previousListedAtMs)).length} · 댓글 ≥1 후보 ${cands.length}`
+    console.log(`  ▸ 합 ${items.length}줄 · 후보 창(쓴 지 ${ELIGIBILITY_WINDOW_MS / 3_600_000}h 안) ${inWindow.length} · 그 가운데 댓글 ≥1 후보 ${cands.length}`
       + ` · 앞 목록 시각 이어 받음 ${timed.filter((t) => t.sourcePostedAtCarriedFrom !== null).length}`)
     console.log('  🔴 계정 창 0 · 회원 확인 0 · 본문 0 · 목록 파일 · 회차 기록 쓰기 0')
   } catch (e) {
@@ -1233,7 +1255,7 @@ async function listProbe(): Promise<void> {
 }
 
 /**
- * 🔴 **시각을 이어 받을 앞 목록** — 이 카페 · 이 게시판(`menuId` — 그 회차가 도는 길의 게시판)의 가장 최근 목록 파일에서
+ * 🔴 **앞 바퀴 목록** — 이 카페 · 이 게시판(`menuId` — 그 회차가 도는 길의 게시판)의 가장 최근 목록 파일에서
  *    이어 받을 시각(글 번호 → 그 목록이 본 정확한 시각)을 읽는다(`previousListOf`).
  *    파일 이름의 회차 시각이 정렬 순서다. 다른 게시판 줄(옛 유머 게시판 · 미즈넷 옛 전체글)은 세지 않는다. 못 읽으면 다음 파일을 본다.
  */
@@ -1242,9 +1264,12 @@ function readPreviousList(menuId: string): PreviousList | null {
   try { names = readdirSync(DATA_DIR) } catch { return null }
   const re = new RegExp(`^navercafe-${CAFE_ID}-\\d{8}-\\d{6}\\.list\\.jsonl$`)
   for (const name of names.filter((n) => re.test(n)).sort().reverse().slice(0, 20)) {
-    const rows = readListRows(join(DATA_DIR, name))
-    const prev = rows === null ? null : previousListOf(rows, menuId)
-    if (prev !== null) return prev
+    try {
+      const rows = readFileSync(join(DATA_DIR, name), 'utf-8').split('\n').filter((l) => l.trim() !== '')
+        .map((l) => JSON.parse(l) as Record<string, unknown>)
+      const prev = previousListOf(rows, menuId)
+      if (prev !== null) return prev
+    } catch { /* 깨진 파일은 건너뛴다 — 다음 파일을 본다 */ }
   }
   return null
 }
@@ -1258,24 +1283,6 @@ function previousListFor(menuId: string | null | undefined): PreviousList | null
   if (typeof menuId !== 'string' || menuId === '') return null
   if (!previousLists.has(menuId)) previousLists.set(menuId, readPreviousList(menuId))
   return previousLists.get(menuId) ?? null
-}
-
-/** 목록 파일의 줄 — 없거나 깨졌으면 null(부르는 쪽이 앞 회차를 본다) */
-function readListRows(path: string): Record<string, unknown>[] | null {
-  try {
-    return readFileSync(path, 'utf-8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l) as Record<string, unknown>)
-  } catch { return null }
-}
-
-/**
- * 🔴 **후보의 앞 목록 시각** — 정기 회차와 `--list-probe` 가 이것 하나를 부른다. 어느 회차를 쓰는지는 `candidateMarkOf` 가 정한다.
- *    이 회차 자신은 아직 `started` 라 걸리지 않는다. 시각 이어 받기(`previousListFor`)와 섞지 않는다 — 쓰임이 다르다.
- */
-function candidateMarkFor(menuId: string, nowMs: number): number | null {
-  return candidateMarkOf({
-    runs: readRunRecords(GUARD_SOURCE), menuId, nowMs, emptyBodyStop: EMPTY_BODY_STOP,
-    readRows: (runId) => readListRows(runOutputPath(CAFE_ID, runId, 'list')),
-  })
 }
 
 

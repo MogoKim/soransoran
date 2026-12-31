@@ -16,7 +16,7 @@
  *
  * 🔴 운영 DB 에 절대 붙이지 않는다(sentinel · localhost · soran_test). 모델 호출 0 · launchctl 0 · 발행 0.
  *    러너 자식에는 격리 DB 주소 · 단계 키 · 주입 시각만 담은 새 env 를 넘긴다(부모 env 상속 없음 · 임시 HOME).
- * 🔴 회차 시각은 벽시계보다 **이틀 뒤**로 주입한다 — 다른 검사가 남긴 행(생성 = 벽시계)이 러너 읽기 범위(3h10m) 밖이 된다.
+ * 🔴 회차 시각은 벽시계보다 **이틀 뒤**로 주입한다 — 다른 검사가 남긴 행(생성 = 벽시계)이 러너 읽기 범위(6h10m) 밖이 된다.
  *
  *   npm run publish:release-expire-db-check
  */
@@ -139,7 +139,7 @@ async function row(o: {
 /**
  * 🔴 기준 시각 `at` 에서 게시 `postedAgoH` 시간 전의 증거 (2026-12-12 A · 자격은 게시 뒤 N).
  *    수집은 늘 최근(at − min(1h, 게시 나이 − 0.05h) · 게시 뒤) — 옛 「수집 뒤 6시간」 이었다면 eligible 이었을 행이 만료로 닫히는지 본다.
- *    🔴 수집이 0.3h 보다 가까우면 초안(수집 + 0.3h)이 판정 시각보다 미래가 되어 EVIDENCE_INVALID 로 닫힌다 — 그 모양은 실제에 없다.
+ *    🔴 수집이 0.9h 보다 가까우면 초안(수집 + 0.9h)이 판정 시각보다 미래가 되어 EVIDENCE_INVALID 로 닫힌다 — 그 모양은 실제에 없다.
  */
 const ev = (at: Date, postedAgoH: number): Record<string, unknown> => {
   const posted = new Date(at.getTime() - postedAgoH * H)
@@ -355,8 +355,7 @@ async function main(): Promise<void> {
 
   console.log('\n③-b 러너 두 프로세스 동시 · 운영 트리거(local) · 다음 틱에 만료된 행')
   {
-    // 🔴 ① 의 eligible 행 C(T1 에 게시 1h)는 이 틱에도 N 안이다(게시 2h) — 만료는 아래 T4 가 본다
-    const T3 = new Date(RUN_AT.getTime() + 1 * H)
+    const T3 = new Date(RUN_AT.getTime() + 2 * H)
     const c3 = new Date(T3.getTime() - 5 * 60_000)
     const X1 = await row({ gate: ev(T3, 7), createdAt: c3 })
     const X2 = await row({ gate: ev(T3, 6.5), createdAt: c3 })
@@ -371,8 +370,8 @@ async function main(): Promise<void> {
       r1.code === 0 && r2.code === 0 && x1.status === 'EXPIRED' && x2.status === 'EXPIRED' && actual >= 2 && moved === actual,
       `${r1.code}/${r2.code} 실제 ${actual} · 옮김 ${transitionsOf(r1.out)}+${transitionsOf(r2.out)} · 경쟁 ${racedOf(r1.out)}+${racedOf(r2.out)}`)
     console.log(`     (관측: 실제 전이 ${actual} · 옮김 ${transitionsOf(r1.out)}+${transitionsOf(r2.out)} · 경쟁 skip ${racedOf(r1.out)}+${racedOf(r2.out)})`)
-    // 🔴 운영 트리거(local) — 같은 ③-e 를 지난다. ① 의 eligible 행 C 는 게시 뒤 4h(T1 + 3h)에 만료 사유가 된다
-    const T4 = new Date(RUN_AT.getTime() + 3 * H)
+    // 🔴 운영 트리거(local) — 같은 ③-e 를 지난다. ① 의 eligible 행 C 는 게시 뒤 7h(T1 + 6h)에 만료 사유가 된다
+    const T4 = new Date(RUN_AT.getTime() + 6 * H)
     const c4before = await q(C)
     const run4 = runRunner(T4, APPLY_LOCAL)
     const c4 = await q(C)

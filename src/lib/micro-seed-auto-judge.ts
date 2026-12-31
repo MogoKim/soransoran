@@ -23,6 +23,7 @@
 import { sourceIdentityOf } from './source-identity'
 import { HANJA_LANGUAGE_FIT } from './cjk-ideograph'
 import { isMemberGateText } from './naver-member-gate'
+import { pickLaneField, type PickLane } from './pick-lane'
 import { readTags, type TagSlug } from './tags'
 import { RETAINED_SOURCE_CHARS } from './content-core/evidence'
 
@@ -251,6 +252,11 @@ export type JudgeInput = {
    *    센 값(0 이상 정수)이 아니면 `null`(모름) — 0 으로 지어내지 않는다.
    */
   imageCount?: number | null
+  /**
+   * 🔴 고른 자리 표식(홉 ④ · `pick-lane.ts`) — 판정은 읽지 않는다. 공급 행(`WorksetRow.input`)까지 옮기려고 싣는다.
+   *    `lane`(원천 레인)과 섞지 않는다 · 입력 지문(`inputHashOf`)에 넣지 않는다 — 넣으면 같은 글의 판정 캐시가 갈린다.
+   */
+  pickLane?: PickLane
 }
 
 /**
@@ -297,6 +303,7 @@ export function normalizeJudgeRow(
     bodyLength: Number(raw.bodyLength ?? 0),
     qualityFlags: Array.isArray(raw.qualityFlags) ? raw.qualityFlags.map(String) : [],
     imageCount: imageCountOf(raw.imageCount),
+    ...pickLaneField(raw.pickLane),
   }
 }
 

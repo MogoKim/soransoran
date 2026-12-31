@@ -815,7 +815,7 @@ console.log('\n⑧ 🔴 🔴 옛 사본의 raw 축 — 판정을 통과하면 �
 }
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑨ 🔴 🔴 순서는 반응 자리 → 게시 최신 — 재시도 신분은 순서를 바꾸지 않는다 (실제 파일)')
+console.log('\n⑨ 🔴 🔴 최신 원천이 재선정에 밀리지 않는다 — 신규 먼저 (실제 파일)')
 // ─────────────────────────────────────────────────────────
 {
   const w5 = makeWorld()
@@ -831,9 +831,9 @@ console.log('\n⑨ 🔴 🔴 순서는 반응 자리 → 게시 최신 — 재�
   }
   const at = new Date('2026-09-20T12:00:00.000Z')
   writeAdaptPair(w5.dd, [
-    { id: 'old-retry', comments: 99, posted: '2026-09-20T09:30:00.000Z' },
+    { id: 'old-retry', comments: 99, posted: '2026-09-20T07:00:00.000Z' },
     ...Array.from({ length: 5 }, (_, i) => ({
-      id: `fresh-${i}`, comments: 1, posted: `2026-09-20T10:0${i}:00.000Z`,
+      id: `fresh-${i}`, comments: 1, posted: `2026-09-20T08:0${i}:00.000Z`,
     })),
   ])
   const rawRows5 = rowsOf(w5.dd)
@@ -855,8 +855,9 @@ console.log('\n⑨ 🔴 🔴 순서는 반응 자리 → 게시 최신 — 재�
     concluded: concludedSourceKeys(got), attempted: attemptedOutcomes(got),
     limit: 5, runId: 'w5-freshness', takenAt: at,
   })
-  check('🔴 🔴 **반응 자리가 가장 높은 글이 먼저 · 자리가 같은 다섯은 게시 최신순(가장 오래된 fresh-0 이 상한 밖)**',
-    plan.workset.sources.map(sid).join(',') === 'old-retry,fresh-4,fresh-3,fresh-2,fresh-1',
+  check('🔴 🔴 **반응이 높은 재시도보다 실제 게시 시각이 최신인 5건을 먼저 고른다**',
+    !plan.workset.sources.map(sid).includes('old-retry')
+      && plan.workset.sources.map(sid).join(',') === 'fresh-4,fresh-3,fresh-2,fresh-1,fresh-0',
     plan.workset.sources.map(sid).join(','))
 }
 
@@ -1574,7 +1575,7 @@ console.log('\n⑯ 🔴 🔴 (P0-B) 82cook · 네이버 카페 같은 숫자 id 
   const C82 = '82cook'
   const RUN6 = '20260930-230000'
   const w6 = makeWorld({ speakerLoadRunId: RUN6 })
-  const posted = new Date(Date.now() - 2 * 3600e3).toISOString()
+  const posted = new Date(Date.now() - 3 * 3600e3).toISOString()
   writeAdaptPair(w6.dd, [
     { id: '4242', site: C82, comments: 30, posted, title: '팔이칠 시어머니 김장 이야기 4242',
       head: '82cook 원문 머리 4242 — 시어머니 김장 날짜를 두고 형님과 의견이 갈렸어요. 다들 어떻게 정하세요?' },

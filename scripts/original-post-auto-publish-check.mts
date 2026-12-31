@@ -51,7 +51,7 @@ const legacy = (o: Partial<AutoRow> = {}): AutoRow => ok({
 })
 const allPass = (): string => 'pass'
 /**
- * 🔴 발행 줄 순서는 반응 자리 → 게시 최신이다 — 이 fixture 는 자리를 모르므로(0.5) 게시 최신순으로 선다. fixture 는 수집 시각을 받고 게시 시각은 기본 그 10분 전이다.
+ * 🔴 (2026-12-12 A) 발행 줄 순서는 게시 시각 최신순이다 — fixture 는 수집 시각을 받고 게시 시각은 기본 그 10분 전이다.
  *    `postedAt` 을 주면 그 값을 쓴다(늦게 수집한 오래된 글 — 수집 순서와 게시 순서가 갈리는 모양).
  */
 const sourceGate = (id: string, capturedAt: string, postedAt?: string): Record<string, unknown> => ({
@@ -64,16 +64,20 @@ const sourceGate = (id: string, capturedAt: string, postedAt?: string): Record<s
 console.log('\n자동 발행 러너 — 계약 확인')
 console.log('─────────────────────────────────────────────────────────')
 
-console.log('\n⓪ 매일 재는 숫자 — 게시 뒤 몇 시간')
+console.log('\n⓪ 매일 재는 숫자 — 게시 뒤 몇 시간 · 더 최근에 게시된 채택 글 대기 몇 건 (2026-12-12 A)')
 {
   const row = (id: string, capturedAt: string | null, postedAt?: string) =>
     ({ id, gateResults: capturedAt === null ? {} : sourceGate(id, capturedAt, postedAt) })
+  // 🔴 'late' 는 가장 늦게 수집했지만(08:00) 게시는 가장 이르다(01:00) — 수집 시계로 세면 mid 앞에 대기 2건 · 게시 시계면 1건
+  const line = [row('new', '2026-09-05T06:00:00Z'), row('mid', '2026-09-05T03:00:00Z'), row('old', '2026-09-04T21:00:00Z'), row('unknown', null),
+    row('late', '2026-09-05T08:00:00Z', '2026-09-05T01:00:00Z')]
   const now = new Date('2026-09-05T09:00:00Z')
-  // 🔴 'late' 는 가장 늦게 수집했지만(08:00) 게시는 01:00 이다 — 수집 시계로 재면 1시간 · 게시 시계면 8시간
-  check('🔴 게시 뒤 경과 시간을 게시 시각으로 잰다(02:50 게시 → 6.2h · 늦게 수집한 late 는 8h)',
-    postLagOf(row('mid', '2026-09-05T03:00:00Z'), now).hoursSincePosted === 6.2
-    && postLagOf(row('late', '2026-09-05T08:00:00Z', '2026-09-05T01:00:00Z'), now).hoursSincePosted === 8)
-  check('게시 시각을 모르는 글은 모름으로 적는다', postLagOf(row('unknown', null), now).hoursSincePosted === null)
+  const mid = postLagOf(line[1]!, line, now)
+  check('🔴 게시 뒤 경과 시간(02:50 게시 → 6.2h)과, 더 최근에 게시된 채 줄에 남은 글 수(new 1건 · 늦게 수집한 late 는 아니다)를 센다',
+    mid.hoursSincePosted === 6.2 && mid.newerWaiting === 1)
+  const newest = postLagOf(line[0]!, line, now)
+  check('🔴 가장 최근에 게시된 글이 나가면 대기 0건이다 — 더 늦게 수집된 late 가 남아 있어도', newest.hoursSincePosted === 3.2 && newest.newerWaiting === 0)
+  check('게시 시각을 모르는 글은 모름으로 적는다', postLagOf(line[3]!, line, now).hoursSincePosted === null)
 }
 
 console.log('\n① 대상 조건 — 일곱 개를 모두 통과해야 한다')
@@ -179,7 +183,7 @@ console.log('\n② 🔴 legacy APPROVED 5건이 섞이지 않는다')
     r.rejected.every((x) => x.code === 'PROFILE' || x.code === 'GATE'))
 }
 
-console.log('\n③ 줄 세우기 — 반응 자리가 같으면 실제 원문 게시 시각이 최신인 것이 먼저다')
+console.log('\n③ 줄 세우기 — 실제 원문 게시 시각이 최신인 것이 먼저다')
 {
   const D = (iso: string): Date => new Date(iso)
   const fresh = ok({
@@ -191,13 +195,13 @@ console.log('\n③ 줄 세우기 — 반응 자리가 같으면 실제 원문 �
     decidedAt: D('2026-09-05T00:00:00Z'), createdAt: D('2026-09-05T00:00:00Z'),
   })
   const r = selectAutoTargets([stale, fresh], allPass)
-  check('🔴 더 최근에 게시된 글이 앞 — 큐 시각과 id가 반대여도 게시 시각이 이긴다',
+  check('🔴 더 최근에 수집된 글이 앞 — 큐 시각과 id가 반대여도 수집 시각이 이긴다',
     r.targets.map((t) => t.id).join(',') === 'zzz,aaa')
   check('입력 순서를 바꿔도 같다',
     selectAutoTargets([fresh, stale], allPass).targets.map((t) => t.id).join(',') === 'zzz,aaa')
-  // 🔴 후보 2건이면 줄 맨 앞 1건만 나간다
+  // 🔴 후보 2건이면 최신 원문 1건만 나간다
   const g = judgeApply({ targets: r.targets, picked: r.targets[0]!, apply: true, limit: 1, publishedToday: 0, dailyCap: 1, killSwitchEnabled: false, slot: MY_SLOT })
-  check('🔴 후보 2건이면 줄 맨 앞 1건을 고른다', g.ok && g.target.id === 'zzz')
+  check('🔴 후보 2건이면 가장 최근에 수집된 1건을 고른다', g.ok && g.target.id === 'zzz')
   const t2 = selectAutoTargets([fresh, stale], allPass).targets
   const g2 = judgeApply({ targets: t2, picked: t2[0]!, apply: true, limit: 1, publishedToday: 0, dailyCap: 1, killSwitchEnabled: false, slot: MY_SLOT })
   check('🔴 입력 순서가 바뀌어도 같은 1건을 고른다', g2.ok && g2.target.id === 'zzz')
@@ -246,7 +250,7 @@ console.log('\n③-b 🔴 배정 없는 맨 앞 글 때문에 하루를 버리�
     ok({ id: 'second', gateResults: sourceGate('second', '2026-09-02T00:00:00Z'), decidedAt: D('2026-09-02T00:00:00Z'), createdAt: D('2026-09-02T00:00:00Z') }),
     ok({ id: 'third', gateResults: sourceGate('third', '2026-09-01T00:00:00Z'), decidedAt: D('2026-09-03T00:00:00Z'), createdAt: D('2026-09-03T00:00:00Z') }),
   ], allPass).targets
-  check('줄은 정본 순서 그대로다(자리가 같아 게시 최신순)', rows.map((t) => t.id).join(',') === 'first,second,third')
+  check('줄은 원문 최신 순 그대로다', rows.map((t) => t.id).join(',') === 'first,second,third')
 
   // 맨 앞이 생활사로 영구 차단(LIFE_BLOCKED) — 뒤 후보가 나간다
   const lifeBlocked = pickPublishTarget({ ordered: rows, assignedOf: (id) => (id === 'first' ? null : 'PXX') })
@@ -288,7 +292,7 @@ console.log('\n③-b 🔴 배정 없는 맨 앞 글 때문에 하루를 버리�
   check('🔴 러너도 특정 id 를 박지 않는다', !/cm[a-z0-9]{20,}/.test(codeOf('scripts/original-post-auto-publish.mts')))
 }
 
-console.log('\n③-c 🔴 복구는 관측값 — 정본 순서를 뒤집지 않는다 (2026-10-19)')
+console.log('\n③-c 🔴 복구는 관측값 — 원문 최신 순을 뒤집지 않는다 (2026-10-19)')
 {
   const D = (iso: string): Date => new Date(iso)
   const rows = selectAutoTargets([
@@ -305,13 +309,13 @@ console.log('\n③-c 🔴 복구는 관측값 — 정본 순서를 뒤집지 않
   })
   check('🔴 기존 배정 행 뒤에 신규 배정 행이 있어도 기존 행이 먼저다', r1.picked?.id === 'stuck' && r1.recovered)
 
-  // 🔴 복구 행이 뒤에 있어도 정본 순서를 뒤집지 않는다
+  // 🔴 복구 행이 뒤에 있어도 원문 최신 순을 뒤집지 않는다
   const r2 = pickPublishTarget({
     ordered: rows,
     assignedOf: () => 'PXX',
     isRecovery: (id) => id === 'newer2',
   })
-  check('🔴 뒤의 복구 행이 줄 앞의 글을 추월하지 않는다', r2.picked?.id === 'stuck' && !r2.recovered)
+  check('🔴 뒤의 복구 행이 더 최근에 수집된 글을 추월하지 않는다', r2.picked?.id === 'stuck' && !r2.recovered)
   check('복구 신호 때문에 앞줄을 건너뛰지 않는다', r2.skipped.length === 0)
 
   // 🔴 복구 행의 배정이 깨졌으면(assignedOf null) 복구 대상이 아니다 — 다음 배정 행이 나간다
@@ -322,9 +326,9 @@ console.log('\n③-c 🔴 복구는 관측값 — 정본 순서를 뒤집지 않
   })
   check('🔴 배정이 깨진 복구 행은 고르지 않는다', r3.picked?.id === 'newer1' && !r3.recovered)
 
-  // 🔴 복구 행이 없으면 줄의 첫 배정 행
+  // 🔴 복구 행이 없으면 원문 최신 순 첫 배정 행
   const r4 = pickPublishTarget({ ordered: rows, assignedOf: () => 'PXX', isRecovery: () => false })
-  check('복구 행이 없으면 줄의 첫 배정 행이 나간다', r4.picked?.id === 'stuck' && !r4.recovered)
+  check('복구 행이 없으면 가장 최근에 수집된 배정 행이 나간다', r4.picked?.id === 'stuck' && !r4.recovered)
 
   // 🔴 한 회차 1건은 그대로다
   check('🔴 복구여도 한 회차 1건이다', r2.skipped.length + 1 + r2.waiting.length === rows.length)
@@ -623,7 +627,7 @@ console.log('\n⑳ 🔴 기계 후보는 사람이 확인한 것만 자동 발�
     return r.targets.length === 1 && r.targets[0]!.id === 'm-new'
       && r.rejected.some((x) => x.id === 'm-old' && x.code === 'HUMAN_REVIEW_REQUIRED')
   })())
-  check('🟢 검토 완료본이 여럿이면 (자리가 같을 때) 최신 원문이 먼저다', (() => {
+  check('🟢 검토 완료본이 여럿이어도 최신 원문이 먼저다', (() => {
     const a = mach({ id: 'm-a', decidedBy: MACHINE_REVIEWED_BY, decidedAt: new Date('2026-09-02T00:00:00Z'), gateResults: { autoDraft: MACHINE_GATE, ...sourceGate('m-a', '2026-09-05T00:00:00Z') } })
     const b = mach({ id: 'm-b', decidedBy: MACHINE_REVIEWED_BY, decidedAt: new Date('2026-09-05T00:00:00Z'), gateResults: { autoDraft: MACHINE_GATE, ...sourceGate('m-b', '2026-09-01T00:00:00Z') } })
     return sel([b, a]).targets[0]!.id === 'm-a'
@@ -742,7 +746,7 @@ console.log('\n㉑ 🔴 검토 시각 정합 · 스냅샷 보호 (2026-09-14)')
     return JSON.stringify(sourceRankSignalOf(before.gateResults, before.id))
       === JSON.stringify(sourceRankSignalOf(after.gateResults, after.id))
   })())
-  check('🟢 [요구] founder 검토 시각은 순서를 바꾸지 않는다 — 더 최신 원문이 먼저다', (() => {
+  check('🟢 [요구] founder 검토 시각이 늦어도 더 최신 원문이 먼저다', (() => {
     const a = m2({
       id: 'm-a', decidedBy: MACHINE_REVIEWED_BY, decidedAt: new Date('2026-09-14T09:00:00Z'),
       gateResults: { autoDraft: MACHINE_GATE2, ...sourceGate('m-a', '2026-09-15T00:00:00Z') },

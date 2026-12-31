@@ -58,7 +58,7 @@ const envOf = (stage: string): Record<string, string> => markedStageEnv({ SORAN_
 let seq = 0
 /**
  * 🔴 원문 증거 기준 시각 — 그 절의 첫 발행 무렵(보통 그날 08:00). 수집은 1시간 앞 · 게시는 1.2시간 앞이라
- *    기준 −0.7h ~ +1.8h 의 발행에서 eligible 이다(게시 뒤 N(3h)).
+ *    기준 −1h ~ +4.8h 의 발행에서 eligible 이다(게시 뒤 N(6h) · 2026-12-12 A).
  *    🔴 (2026-11-25 밤 4) 옛 기준(그 절의 KST 자정 · 수집 = 게시 + 1.1h)은 아침 발행에서 전부 만료다 —
  *       발행을 재는 절은 그 발행 시각 가까이에 쓰인 원천을 쓴다. 다음 날 발행하는 후보는 그날 기준으로 따로 만든다.
  *    `evidence: 'old'` 는 기준보다 80시간 앞 게시(슬롯에서 N 초과 · 수집은 같은 1시간 앞) ·
@@ -257,7 +257,7 @@ async function main(): Promise<void> {
     await wipe()
     evidenceAt = K('2026-10-13T08:00:00')
     const old = await cand()
-    // 🔴 다음 날 08:10 에 나갈 후보는 그날 기준으로 만든다(게시 뒤 N)
+    // 🔴 다음 날 08:10 에 나갈 후보는 그날 기준으로 만든다(수집 뒤 6시간)
     evidenceAt = K('2026-10-14T08:00:00')
     const other = await cand()
     const y = await scheduled(old, K('2026-10-13T09:30:00'), 'd10', envOf('d10'), 0) // 전날 발행
@@ -479,7 +479,7 @@ async function main(): Promise<void> {
     await wipe()
     evidenceAt = K('2026-10-23T08:00:00')
     const old = await cand()
-    // 🔴 다음 날 08:10 에 나갈 후보는 그날 기준으로 만든다(게시 뒤 N)
+    // 🔴 다음 날 08:10 에 나갈 후보는 그날 기준으로 만든다(수집 뒤 6시간)
     evidenceAt = K('2026-10-24T08:00:00')
     const other = await cand()
     const y = await scheduled(old, K('2026-10-23T09:30:00'), 'd10', envOf('d10'), 0)

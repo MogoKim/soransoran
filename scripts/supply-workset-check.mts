@@ -82,7 +82,7 @@ const ROW = (o: {
   sourceArticleId: string; sourceSite?: string; commentCount?: number
   sourcePostedAt?: string; sourceListedAt?: string
   access?: string; safetyVerdict?: string; axis?: string; title?: string
-  /** 🔴 (2026-11-25 밤 4) 수집 시각을 직접 준다 — 오래된 원문을 최근에 수집한 모양(게시와 수집을 따로 짠다) */
+  /** 🔴 (2026-11-25 밤 4) 수집 시각을 직접 준다 — 오래된 원문을 최근에 수집한 모양(원문 72h · 수집 6h 를 따로 짠다) */
   capturedAt?: Date
 }): WorksetRow => {
   const [input] = mergeJudgeRows([{
@@ -99,8 +99,8 @@ const ROW = (o: {
     },
   }])
   /**
-   * 🔴 원천 증거 — 순서는 정본 rank(반응 자리 → 게시 최신 · 2026-12-28)다. 댓글 수를 댓글 백분위와 게시 시각 둘 다로 옮겨 싣는다
-   *    (댓글 수가 클수록 더 늦게 게시 · 0.5~1.5시간 전 — 기준 시각에 게시 뒤 N(3h) 안). 게시 시각을 주면 그 나이 그대로다(수집 = 게시 + 10분).
+   * 🔴 원천 증거 — 순서는 정본 rank(게시 시각 최신순 · 2026-12-12 A)다. 옛 fixture 의 댓글 수는 게시 시각으로 옮겨 싣는다
+   *    (댓글 수가 클수록 더 늦게 게시 · 4~5시간 전 — 기준 시각에 게시 뒤 N(6h) 안). 게시 시각을 주면 그 나이 그대로다(수집 = 게시 + 1.1h).
    *    게시 뒤 N 을 넘긴 게시 시각이면 예정 슬롯에서 ineligible 이다.
    */
   const posted = o.sourcePostedAt !== undefined && o.sourcePostedAt !== '' ? new Date(o.sourcePostedAt) : undefined
@@ -113,7 +113,7 @@ const ROW = (o: {
       site: o.sourceSite ?? W, id: o.sourceArticleId, commentsPct: Math.min(1, (o.commentCount ?? 0) / 100),
       // 🔴 게시 시각이 없고 목록 시각만 있으면 **게시 시각 모름**이다 — 목록 시각으로 대신하지 않는다
       ...(posted !== undefined ? { postedAt: posted } : o.sourceListedAt !== undefined ? { postedAt: null }
-        : { ageH: 1.5 - Math.min(1, (o.commentCount ?? 0) / 100) }),
+        : { ageH: 5 - Math.min(1, (o.commentCount ?? 0) / 100) }),
       ...(o.capturedAt === undefined ? {} : { capturedAt: o.capturedAt }),
     }),
   }
@@ -244,17 +244,18 @@ console.log('\n③ 🔴 고르기 전에 빼는 것 — AI 호출 전이다')
 console.log('\n④ 🔴 순서 — 지금 있는 신호만 쓴다')
 // ─────────────────────────────────────────────────────────
 {
-  // 🔴 어린 셋은 회차(12:00Z)에 게시 뒤 N(3h) 안이다 — 만료면 순서를 잴 수 없다. 게시 순서는 mid-new > low > mid-old
-  // 🔴 high 는 게시 3.25h 전(08:45Z) — 옛 6h 라면 eligible 이었을 원문이 게시 뒤 N(3h)에 막힌다
+  // 🔴 (2026-11-25 밤 4) 어린 셋은 수집(게시 + 1.1h)이 회차(12:00Z) 6시간 안이다 — 옛 게시 시각(00:00Z · 02:00Z · 전날)은
+  //    수집 뒤 6시간이 지나 전부 만료라 순서를 잴 수 없다. 게시 순서(mid-new > low > mid-old)는 그대로다
+  // 🔴 (2026-12-12 A) high 는 게시 6.5h 전(05:30Z) — 옛 72h 라면 eligible 이었을 원문이 게시 뒤 N(6h)에 막힌다
   const rows = [
-    ROW({ sourceArticleId: 'low', commentCount: 1, sourcePostedAt: '2026-09-20T10:00:00Z' }),
-    ROW({ sourceArticleId: 'high', commentCount: 40, sourcePostedAt: '2026-09-20T08:45:00Z' }),
-    ROW({ sourceArticleId: 'mid-new', commentCount: 10, sourcePostedAt: '2026-09-20T10:30:00Z' }),
-    ROW({ sourceArticleId: 'mid-old', commentCount: 10, sourcePostedAt: '2026-09-20T09:30:00Z' }),
+    ROW({ sourceArticleId: 'low', commentCount: 1, sourcePostedAt: '2026-09-20T08:00:00Z' }),
+    ROW({ sourceArticleId: 'high', commentCount: 40, sourcePostedAt: '2026-09-20T05:30:00Z' }),
+    ROW({ sourceArticleId: 'mid-new', commentCount: 10, sourcePostedAt: '2026-09-20T09:00:00Z' }),
+    ROW({ sourceArticleId: 'mid-old', commentCount: 10, sourcePostedAt: '2026-09-20T07:00:00Z' }),
   ]
   const p4 = sel({ rows, limit: 4 })
   const ids = p4.workset.sources.map(sid)
-  check('🔴 🔴 **(2026-09-30 · 2026-12-12 A) 반응이 커도 예정 슬롯에서 게시 뒤 N(3h)을 넘긴 원문은 유료 생성에 들어가지 않는다**',
+  check('🔴 🔴 **(2026-09-30 · 2026-12-12 A) 반응이 커도 예정 슬롯에서 게시 뒤 N(6h)을 넘긴 원문은 유료 생성에 들어가지 않는다**',
     !ids.includes('high') && p4.dropped.slotIneligible === 1, ids.join(','))
   check('🔴 실제 원문 게시 시각이 먼저다', ids[0] === 'mid-new', ids.join(','))
   check('🔴 반응이 낮아도 더 어린 원문이 먼저다', ids.join(',') === 'mid-new,low,mid-old', ids.join(','))
@@ -262,7 +263,7 @@ console.log('\n④ 🔴 순서 — 지금 있는 신호만 쓴다')
     const two = sel({
       rows: [
         ROW({ sourceArticleId: 'x', commentCount: 5, sourceListedAt: '2026-09-20T10:00:00Z' }),
-        ROW({ sourceArticleId: 'y', commentCount: 5, sourcePostedAt: '2026-09-20T10:30:00Z' }),
+        ROW({ sourceArticleId: 'y', commentCount: 5, sourcePostedAt: '2026-09-20T09:00:00Z' }),
       ], limit: 2,
     })
     return two.workset.sources.map(sid).join(',') === 'y' && two.dropped.slotUnknown === 1
@@ -900,25 +901,25 @@ console.log('\n⑧-b 🔴 🔴 신규·재시도 모두 실제 원문 신선도 
   const R = (id: string, postedAt: string): WorksetRow => ROW({ sourceArticleId: id, sourcePostedAt: postedAt })
   check('🔴 더 최신 재시도가 더 오래된 신규보다 먼저다',
     sel({
-      // 🔴 (2026-11-25 밤 4) 둘 다 게시 뒤 N 안 — 만료가 아니라 순서로 진다
-      rows: [R('new-stale', '2026-09-20T10:00:00Z'), R('retry-fresh', '2026-09-20T11:00:00Z')],
+      // 🔴 (2026-11-25 밤 4) 둘 다 수집 6시간 안 — 옛 new-stale(전날)은 만료라 순서가 아니라 만료로 졌다
+      rows: [R('new-stale', '2026-09-20T08:00:00Z'), R('retry-fresh', '2026-09-20T10:00:00Z')],
       attempted: { 'retry-fresh': at(1) }, limit: 1,
     }).workset.sources.map(sid).join(',') === 'retry-fresh')
   check('🔴 더 최신 신규가 오래 기다린 재시도보다 먼저다', (() => {
     const p = sel({
-      rows: [R('retry-stale', '2026-09-20T09:30:00Z'), R('new-fresh', '2026-09-20T10:45:00Z')],
+      rows: [R('retry-stale', '2026-09-20T07:00:00Z'), R('new-fresh', '2026-09-20T09:30:00Z')],
       attempted: { 'retry-stale': at(1) }, limit: 1,
     })
     return p.workset.sources.map(sid).join(',') === 'new-fresh'
   })())
   check('🔴 재시도 시각을 바꿔도 원문 순서가 바뀌지 않는다', (() => {
-    const rows = [R('r-new', '2026-09-20T10:30:00Z'), R('r-old', '2026-09-20T09:45:00Z')]
+    const rows = [R('r-new', '2026-09-20T09:00:00Z'), R('r-old', '2026-09-20T07:30:00Z')]
     const a = sel({ rows, attempted: { 'r-new': at(10), 'r-old': at(1) }, limit: 2 }).workset.sources.map(sid).join(',')
     const b = sel({ rows, attempted: { 'r-new': at(1), 'r-old': at(10) }, limit: 2 }).workset.sources.map(sid).join(',')
     return a === 'r-new,r-old' && b === a
   })())
   check('🔴 🔴 **끝난 원천은 재시도 자리에도 들어오지 않는다**', (() => {
-    const rows = [R('n0', '2026-09-20T11:00:00Z'), R('r1', '2026-09-20T11:30:00Z'), R('r2', '2026-09-20T10:30:00Z')]
+    const rows = [R('n0', '2026-09-20T10:00:00Z'), R('r1', '2026-09-20T11:00:00Z'), R('r2', '2026-09-20T09:00:00Z')]
     const got = sel({ rows, concluded: ['r1'], attempted: { r1: at(1), r2: at(2) }, limit: 5 })
     return !got.workset.sources.map(sid).includes('r1') && got.workset.sources.map(sid).includes('r2')
       && got.dropped.terminal === 1
@@ -1013,7 +1014,7 @@ console.log('\n⑩ 🔴 🔴 축별 자리 — raw 는 자리를 제한하고, �
     const p = sel({ rows: [...raws(10), ...seeds(10)], limit: 5 })
     check('🔴 🔴 **raw 댓글이 더 많아도 seed 4 · raw 1**',
       axisCount(p).seed === 4 && axisCount(p).raw === 1, JSON.stringify(axisCount(p)))
-    check('🔴 🔴 **각 축 안에서는 정본 순위(이 fixture 는 댓글이 많을수록 반응이 높고 늦게 게시) 그대로** — seed 상위 4 · raw 상위 1',
+    check('🔴 🔴 **각 축 안에서는 정본 순위(게시 최신순 — 이 fixture 는 댓글이 많을수록 늦게 게시) 그대로** — seed 상위 4 · raw 상위 1',
       ids(p) === 'w0,s0,s1,s2,s3', ids(p))
     check('🔴 plan.axis 가 실제 고른 수와 같다',
       p.axis.picked.seed === 4 && p.axis.picked.raw === 1
@@ -1082,12 +1083,12 @@ console.log('\n⑩ 🔴 🔴 축별 자리 — raw 는 자리를 제한하고, �
   // ── 상한 1도 source rank 하나 ──
   {
     const rows = [
-      ROW({ sourceArticleId: 'n0', sourcePostedAt: '2026-09-20T10:30:00Z' }),
-      ROW({ sourceArticleId: 'r1', sourcePostedAt: '2026-09-20T09:30:00Z' }),
+      ROW({ sourceArticleId: 'n0', sourcePostedAt: '2026-09-20T09:00:00Z' }),
+      ROW({ sourceArticleId: 'r1', sourcePostedAt: '2026-09-20T07:00:00Z' }),
     ]
-    // 🔴 (2026-11-25 밤 4) 두 실행 시각 모두 두 원천의 게시 뒤 N 안이다 — 만료가 아니라 순서로 진다
+    // 🔴 (2026-11-25 밤 4) 두 실행 시각 모두 두 원천의 수집 6시간 안이다 — 옛 둘째 시각(다음 날 11:00Z)은 둘 다 만료다
     const first = ids(sel({ rows, attempted: { r1: at(1) }, limit: 1, takenAt: NOW }))
-    const second = ids(sel({ rows, attempted: { r1: at(1) }, limit: 1, takenAt: new Date('2026-09-20T12:20:00Z') }))
+    const second = ids(sel({ rows, attempted: { r1: at(1) }, limit: 1, takenAt: new Date('2026-09-20T14:00:00Z') }))
     check('🔴 상한 1 · 실행 시각이 바뀌어도 더 최신 원문이 그 자리를 쓴다',
       first === 'n0' && second === 'n0', `${first} / ${second}`)
   }
@@ -1104,9 +1105,9 @@ console.log('\n⑩ 🔴 🔴 축별 자리 — raw 는 자리를 제한하고, �
       const n = 1 + rnd(12)
       const takenAt = new Date(`2026-09-2${String(rnd(2))}T0${String(rnd(9))}:00:00.000Z`)
       const rows = Array.from({ length: n }, (_, i) =>
-        // 🔴 (2026-11-25 밤 4) 게시는 그 회차 1~2.9시간 전(N 안)이다 — N 밖이면
-        //    선택이 늘 비고, 그러면 "같다" 가 아무것도 증명하지 않는다. 여기서는 자리 나눔 규칙만 대조한다
-        ROW({ sourceArticleId: `c${k}-${i}`, commentCount: rnd(6), sourcePostedAt: new Date(takenAt.getTime() - (60 + rnd(115)) * 60_000).toISOString() }))
+        // 🔴 (2026-11-25 밤 4) 게시는 그 회차 2~6시간 전 · 수집은 회차 6시간 안이다 — 옛 게시(그 전 이틀)는 수집 뒤 6시간이 지나
+        //    선택이 늘 비었고, 그러면 "같다" 가 아무것도 증명하지 않는다. 여기서는 자리 나눔 규칙만 대조한다
+        ROW({ sourceArticleId: `c${k}-${i}`, commentCount: rnd(6), sourcePostedAt: new Date(takenAt.getTime() - (2 * 60 + rnd(230)) * 60_000).toISOString() }))
       const att: Record<string, string> = {}
       for (const r of rows) if (rnd(3) === 0) att[r.sourceArticleId] = at(1 + rnd(20))
       const limit = 1 + rnd(8)
@@ -1356,7 +1357,7 @@ console.log('\n⑫ 🔴 🔴 같은 원문으로 두 번째 글을 만들지 않
         { runId: '20260927-051506', stages: [{ stage: 'draft', status: 'ok' }, { stage: 'fill', status: 'failed' }] },
         { runId: '20260927-081505', stages: [{ stage: 'draft', status: 'ok' }, { stage: 'fill', status: 'ok' }] },
       ],
-      currentRunId: '20260927-101504', nowMs: Date.parse('2026-09-27T10:15:04Z'),
+      currentRunId: '20260927-121504', nowMs: Date.parse('2026-09-27T12:15:04Z'),
     })
     const picked = r.picked.map((x) => x.name)
     // 🔴 품질 계약이 빈 봉투는 CONTRACT 로 빠질 수 있다 — 여기서는 "끝낸 파일은 고르지 않는다" 와 원천 전달만 본다
@@ -1449,14 +1450,14 @@ console.log('\n⑭ 🔴 비운영 legacy 경로(jit 없는 selectWorkset) — �
     retryTierOf(att.get('sd')) === 0 && retryTierOf(att.get('dr')) === 1 && retryTierOf(att.get('jr')) === 2
     && att.get('jr')?.state === 'retryable' && att.get('sd')?.state === 'seeded')
   const fresh = Array.from({ length: 20 }, (_, i) => {
-    const minutes = 10 * 60 + 45 - i * 15
+    const minutes = 9 * 60 + 30 - i * 30
     return R(`n${i}`, `2026-09-20T${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00Z`)
   })
   const rows = [
     ...fresh,
-    R('jr', '2026-09-20T10:23:00Z'),
-    R('dr', '2026-09-20T09:53:00Z'),
-    R('sd', '2026-09-20T09:23:00Z'),
+    R('jr', '2026-09-20T08:45:00Z'),
+    R('dr', '2026-09-20T07:45:00Z'),
+    R('sd', '2026-09-20T06:45:00Z'),
   ]
   const p5 = sel({ rows, attemptedOutcomes: att, limit: 5 })
   check('🔴 legacy 경로 · 상한 5 — 최신 원문 다섯 건(운영 JIT 의 신규 먼저 · 재선정 몫은 check:retry-authority 가 본다)',
@@ -1465,7 +1466,7 @@ console.log('\n⑭ 🔴 비운영 legacy 경로(jit 없는 selectWorkset) — �
   check('🔴 legacy 경로 · 상한 10 — 최신 원문 열 건(이 경로는 lane 을 가르지 않는다 · 운영 JIT 계약 아님)',
     p10.workset.sources.map(sid).join(',') === 'n0,n1,jr,n2,n3,dr,n4,n5,sd,n6', p10.workset.sources.map(sid).join(','))
   const pAll = sel({
-    rows: [R('jr', '2026-09-20T10:23:00Z'), R('dr', '2026-09-20T09:53:00Z'), R('sd', '2026-09-20T09:23:00Z')],
+    rows: [R('jr', '2026-09-20T08:45:00Z'), R('dr', '2026-09-20T07:45:00Z'), R('sd', '2026-09-20T06:45:00Z')],
     attemptedOutcomes: att, limit: 10,
   })
   check('🔴 재시도만 있어도 단계가 아니라 실제 원문 최신 순',
@@ -1589,9 +1590,9 @@ console.log('\n⑬ 🔴 🔴 JIT 선택과 다음 단계 stage-neutral 기회를
     && JSON.stringify(plan.dropped) === JSON.stringify(e.dropped))
 
   // 스냅샷(생성 가능 원천의 증거) → preflight 기회 — 같은 변환(`sourceOpportunitiesOf`)
-  // 🔴 (2026-11-25 밤 4) 지금 원천은 게시 뒤 N 안의 자리에만 걸린다 — 다음 날 d3 세 자리(09:30 · 13:30 · 19:00)는 이 원천이
+  // 🔴 (2026-11-25 밤 4) 지금 원천은 수집 뒤 6시간 안의 자리에만 걸린다 — 다음 날 d3 세 자리(09:30 · 13:30 · 19:00)는 이 원천이
   //    덮지 못한다(그날 자리는 그날 수집이 채운다 · 남은 날 순유입은 `measuredFutureSourceOpportunities`). 변환 규칙만 재려고
-  //    d3 자리 수(3)만큼의 자리를 게시(−1.1h) 뒤 N 안(+0.25h · +0.5h · +1h)에 둔다
+  //    d3 자리 수(3)만큼의 자리를 수집(−4.5h) 6시간 안(+0.25h · +0.5h · +1h)에 둔다
   const slots = [0.25, 0.5, 1].map((h) => new Date(NOW.getTime() + h * 3_600_000))
   check('fixture 전제 — d3 하루 자리 수와 같은 3칸', slots.length === slotTimesOn('2026-09-21', profileOf('d3')).length)
   const facts = (opps: number): PreflightFacts => ({
@@ -1640,7 +1641,7 @@ console.log('\n⑬ 🔴 🔴 JIT 선택과 다음 단계 stage-neutral 기회를
   const transitionSnapshot = buildOpportunitySnapshot({
     runId: RUN, takenAt: NOW, inputRows: transitionRows.length, inventory: transitionInventory,
   })
-  // 🔴 (2026-11-25 밤 4) D20 하루 자리 수(20)만큼의 자리를 게시(−1.1h) 뒤 N 안(4분 간격 · +80분까지)에 둔다 — 다음 날 자리는 지금 원천이 덮지 못한다
+  // 🔴 (2026-11-25 밤 4) D20 하루 자리 수(20)만큼의 자리를 수집(−4.5h) 6시간 안(4분 간격 · +80분까지)에 둔다 — 다음 날 자리는 지금 원천이 덮지 못한다
   const d20Slots = Array.from({ length: slotTimesOn('2026-09-21', profileOf('d20')).length }, (_, k) => new Date(NOW.getTime() + (k + 1) * 4 * 60_000))
   const d20Opp = slotValidOpportunitiesOf({
     slots: d20Slots, ready: [], readyPerSource: 1,
@@ -1677,15 +1678,15 @@ console.log('\n⑬ 🔴 🔴 JIT 선택과 다음 단계 stage-neutral 기회를
 console.log('\n⑳ 🔴 🔴 부족 슬롯마다 원천을 따로 짝짓는다 · current-quality workset-v4 의도 필수')
 // ─────────────────────────────────────────────────────────
 {
-  // 🔴 (2026-12-12 A) 자리 +0.5h · +1.5h · 자격은 게시 뒤 N(3h). 게시는 A(−0.75h) > B(−1h) > C(−2.25h) 순(순위도 이 순) —
-  //    A · B 는 두 자리 모두 N 안 · C 는 첫 자리(+0.5h)에서 2.75h — eligible · 두 번째 자리(+1.5h)에서 3.75h — 만료(N 이 막는다).
-  //    C 는 댓글이 가장 많다 — 반응은 순위에 들지 않는다. 수집은 각자 게시 뒤 · 초안(수집 + 0.3h)이 기준 시각 앞이게 둔다
-  const s1 = new Date(NOW.getTime() + 0.5 * 3_600_000)
-  const s2 = new Date(NOW.getTime() + 1.5 * 3_600_000)
+  // 🔴 (2026-12-12 A) 자리 +1h · +3h · 자격은 게시 뒤 N(6h). 게시는 A(−1.5h) > B(−2h) > C(−4.5h) 순(순위도 이 순) —
+  //    A · B 는 두 자리 모두 N 안 · C 는 첫 자리(+1h)에서 5.5h — eligible · 두 번째 자리(+3h)에서 7.5h — 만료(N 이 막는다).
+  //    C 는 댓글이 가장 많다 — 반응은 순위에 들지 않는다. 수집은 각자 게시 뒤 · 초안(수집 + 0.9h)이 기준 시각 앞이게 둔다
+  const s1 = new Date(NOW.getTime() + 1 * 3_600_000)
+  const s2 = new Date(NOW.getTime() + 3 * 3_600_000)
   const ago = (h: number): Date => new Date(NOW.getTime() - h * 3_600_000)
-  const A = ROW({ sourceArticleId: 'jitA', commentCount: 30, sourcePostedAt: ago(0.75).toISOString(), capturedAt: ago(0.5) })
-  const B = ROW({ sourceArticleId: 'jitB', commentCount: 20, sourcePostedAt: ago(1).toISOString(), capturedAt: ago(0.6) })
-  const C = ROW({ sourceArticleId: 'jitC', commentCount: 90, sourcePostedAt: ago(2.25).toISOString(), capturedAt: ago(1.25) })
+  const A = ROW({ sourceArticleId: 'jitA', commentCount: 30, sourcePostedAt: ago(1.5).toISOString(), capturedAt: ago(1) })
+  const B = ROW({ sourceArticleId: 'jitB', commentCount: 20, sourcePostedAt: ago(2).toISOString(), capturedAt: ago(1.2) })
+  const C = ROW({ sourceArticleId: 'jitC', commentCount: 90, sourcePostedAt: ago(4.5).toISOString(), capturedAt: ago(2.5) })
   // 🔴 (2026-10-10 P0-B1) 배정은 JIT 선택 하나(`selectWorkset({ jit })`)가 한다 — 고른 집합에만 EDF 로 슬롯을 준다
   const jsel = (rows: readonly WorksetRow[], slots: readonly Date[], cap: number) => selectWorkset({
     rows, humanDecided: humanDecisionIndexOf([]), queuePending: new Set(), queuedSources: EMPTY_SOURCE_KEYS,
@@ -1711,10 +1712,9 @@ console.log('\n⑳ 🔴 🔴 부족 슬롯마다 원천을 따로 짝짓는다 �
     && mixed.get(sourceIdentityOf(W, 'jitA')!) === s2.toISOString(), JSON.stringify([...mixed]))
   check('🔴 유료 상한이 1 이면 한 원천만 · 상한 0 이면 0',
     jsel([A, B], [s1, s2], 1).picked.length === 1 && jsel([A, B], [s1, s2], 0).picked.length === 0)
-  // 🔴 반응 자리 — C 0.9(가장 오래됨) > A · B 0.6(조회) · 둘은 게시가 최신인 A 가 먼저다
   const plan = jsel([A, B, C], [s1, s2], 2)
-  check('🔴 상한 밖의 후순위 원천(B)은 고르지 않는다 — slotUnassigned · 고른 둘(반응 1위 C · 다음 A)이 두 슬롯을 덮는다',
-    plan.picked.map(sid).sort().join(',') === 'jitA,jitC' && plan.dropped.slotUnassigned === 1
+  check('🔴 상한 밖의 더 오래된 원천(C)은 고르지 않는다 — slotUnassigned · 고른 둘이 두 슬롯을 덮는다',
+    plan.picked.map(sid).sort().join(',') === 'jitA,jitB' && plan.dropped.slotUnassigned === 1
     && plan.jit?.coveredSlots === 2 && plan.jit?.maxFillableSlots === 2, JSON.stringify(plan.dropped))
   const twoMap = slotMap(plan)
   const ws = plan.workset

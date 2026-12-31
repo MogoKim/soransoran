@@ -62,11 +62,11 @@ const H = 3_600_000
 const NOW = new Date('2026-10-04T07:00:00+09:00')
 const QUALITY = currentQualityContract()
 /**
- * 다가오는 슬롯 5개 — 07:30 · 08:00 · 08:30 · 09:00 · 09:20 KST.
- * 🔴 (2026-11-25 밤 4 · 2026-12-12 A) 지평은 지금 창 끝 + 다음 창 첫 자리이고 원천은 게시 뒤 N(3h) 안의 자리에만 걸린다 —
- *    그보다 넓게 벌린 다섯 자리는 한 회차의 READY 가 덮을 수 없는 모양이다. 게시(06:30) 뒤 N 안 다섯 자리로 잰다.
+ * 다가오는 슬롯 5개 — 08:00 · 09:00 · 10:00 · 11:00 · 12:00 KST.
+ * 🔴 (2026-11-25 밤 4 · 2026-12-12 A) 지평은 지금 창 끝 + 다음 창 첫 자리이고 원천은 게시 뒤 N(6h) 안의 자리에만 걸린다 —
+ *    옛 09:00~17:00 다섯 자리(10시간 폭)는 한 회차의 READY 가 덮을 수 없는 모양이다. 게시(06:30) 뒤 N 안 다섯 자리로 잰다.
  */
-const SLOTS = ['07:30', '08:00', '08:30', '09:00', '09:20'].map((t) => new Date(`2026-10-04T${t}:00+09:00`))
+const SLOTS = [8, 9, 10, 11, 12].map((h) => new Date(`2026-10-04T${String(h).padStart(2, '0')}:00:00+09:00`))
 const iso = (ms: number): string => new Date(ms).toISOString()
 /** 🔴 정본 판정이 읽는 증거 — 게시 시각만 바꾼다(반응 · 원천 상대 표본 · 참여 동력 있음) */
 const gate = (postedMs: number, o: { capturedMs?: number; driver?: string } = {}): unknown => {
@@ -87,7 +87,7 @@ const readyOpp = (key: string, g: unknown): SlotOpportunity => ({
     gateResults: g, slotAt, now: NOW, hardGates: { ok: true, codes: [] }, assignment: { ok: true }, tieBreak: key,
   }).verdict === 'eligible',
 })
-/** 게시 07:00 − 0.5h = 06:30 · 수집 07:00 — 09:20 자리까지 게시 뒤 2.83h */
+/** 게시 07:00 − 0.5h = 06:30 · 수집 07:00 — 12:00 자리까지 게시 뒤 5.5h */
 const fresh = NOW.getTime() - 0.5 * H
 
 console.log('\n① 반례 — 슬롯 5 · slot-valid READY 5 → 수요 0 · 유료 0')
@@ -107,8 +107,7 @@ console.log('\n①-b 🔴 사람 승인 READY 는 자동 공급을 닫지 않는
   //    가까운 지평은 다음 창 첫 자리(10:50) 1칸이다. 옛 판은 23:55 · 내일 08:10 이었다 — 게시 뒤 N 밖이라
   //    어떤 READY 도 그 칸을 덮지 못한다(지평 · 만료가 같이 바뀌었다)
   const late = new Date('2026-10-04T08:15:00+09:00')
-  // 게시 07:57 · 수집 08:05 — 10:50 자리까지 게시 뒤 2.88h
-  const g = gate(late.getTime() - 0.3 * H, { capturedMs: late.getTime() - 10 * 60_000 })
+  const g = gate(late.getTime() - 2 * H)
   const row = (id: string, decidedBy: string): Record<string, unknown> => ({ id, decidedBy, gateResults: g, matchedPersonaId: null })
   const view = (rows: Record<string, unknown>[]): { loaded: LoadedStock; resolved: ResolvedScale } => ({
     loaded: { targets: rows, history: [], publishedToday: 1, codeOfPersonaId: new Map() } as unknown as LoadedStock,
@@ -157,11 +156,11 @@ console.log('\n② 반례 — 슬롯 5 · 유효 READY 3 → 부족 2 만')
 
 console.log('\n③ 반례 — 지금은 유효하지만 예정 슬롯 전에 만료')
 {
-  // 🔴 (2026-12-12 A) 게시 04:29 원문을 방금(06:30) 수집했다 — 수집 뒤로는 1h 지만 게시 뒤 N 이 먼저 닫는다
-  const g = gate(SLOTS[0]!.getTime() - 3 * H - 60_000, { capturedMs: NOW.getTime() - 30 * 60_000 })
+  // 🔴 (2026-12-12 A) 게시 01:59 원문을 방금(06:30) 수집했다 — 수집 뒤로는 1.5h 지만 게시 뒤 N 이 먼저 닫는다
+  const g = gate(SLOTS[0]!.getTime() - 6 * H - 60_000, { capturedMs: NOW.getTime() - 30 * 60_000 })
   const nowV = judgeSlotRelease({ gateResults: g, slotAt: NOW, now: NOW, hardGates: { ok: true, codes: [] }, assignment: { ok: true }, tieBreak: 'x' })
   const filled = matchOpportunitiesToSlots(SLOTS, [readyOpp('soon', g)]).filled
-  check('🔴 지금(07:00 · 게시 뒤 2.52h)은 eligible · 첫 슬롯(07:30)에서는 게시 뒤 N 초과 → 커버리지 0 · 수요 5',
+  check('🔴 지금(07:00 · 게시 뒤 5.02h)은 eligible · 첫 슬롯(08:00)에서는 게시 뒤 N 초과 → 커버리지 0 · 수요 5',
     nowV.verdict === 'eligible' && filled === 0 && judgeJitDemand({ slots: 5, readyFilled: filled, writable: 5 }).upTo === 5)
   const f = pendingFateOf({ gateResults: g, matched: false, horizon: SLOTS, now: NOW, tieBreak: 'soon' })
   check('🔴 그 대기 READY 는 손실 확정(SOURCE_TOO_OLD_AT_SLOT) — 구제하지 않는다',
@@ -170,12 +169,12 @@ console.log('\n③ 반례 — 지금은 유효하지만 예정 슬롯 전에 만
 
 console.log('\n③-b 🔴 🔴 반례 — 늦게 수집해도 게시 뒤 N 은 줄지 않는다 (2026-11-25 밤 4 R12 → 2026-12-12 A)')
 {
-  // 게시 05:00 · 수집 06:50(지금 07:00 기준 10분 전) — 08:00 자리부터 게시 뒤 3h 이상(수집 뒤로는 1.2h 뿐)
-  const g = gate(NOW.getTime() - 2 * H, { capturedMs: NOW.getTime() - 10 * 60_000 })
+  // 게시 02:00 · 수집 06:50(지금 07:00 기준 10분 전) — 09:00 자리부터 게시 뒤 7h 이상(수집 뒤로는 2.2h 뿐)
+  const g = gate(NOW.getTime() - 5 * H, { capturedMs: NOW.getTime() - 10 * 60_000 })
   const nowV = judgeSlotRelease({ gateResults: g, slotAt: NOW, now: NOW, hardGates: { ok: true, codes: [] }, assignment: { ok: true }, tieBreak: 'x' })
   const lateSlots = SLOTS.slice(1)
   const filled = matchOpportunitiesToSlots(lateSlots, [readyOpp('cap', g)]).filled
-  check('🔴 지금(07:00)은 eligible · 08:00 부터는 게시 뒤 N 초과 → 그 자리들의 커버리지 0 (방금 수집했어도)',
+  check('🔴 지금(07:00)은 eligible · 09:00 부터는 게시 뒤 N 초과 → 그 자리들의 커버리지 0 (방금 수집했어도)',
     nowV.verdict === 'eligible' && filled === 0, JSON.stringify({ v: nowV.verdict, filled }))
   const f = pendingFateOf({ gateResults: g, matched: false, horizon: lateSlots, now: NOW, tieBreak: 'cap' })
   check('🔴 🔴 **그 대기 READY 는 손실 확정(SOURCE_TOO_OLD_AT_SLOT) — unknown 으로 남겨 수율을 부풀리지 않는다**',
