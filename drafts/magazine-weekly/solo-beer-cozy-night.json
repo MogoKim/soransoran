@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2026-12-31",
+  "slug": "solo-beer-cozy-night",
+  "branch": "magazine/2026-12-31-solo-beer-cozy-night",
+  "hubs": [
+    "solo"
+  ],
+  "postIds": [
+    "cmy32c2gr0001xmy2tdl45a0n"
+  ],
+  "questions": [
+    "같이 맥주 한잔 하실래요"
+  ],
+  "commentIds": [
+    "cmy32lhlk0002xm0h8ygj17a0",
+    "cmy339a8x0009xmoks91wf79e",
+    "cmy33gwnx0004xmk8zrz68hv6"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 894,
+    "outputTokens": 959,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}
