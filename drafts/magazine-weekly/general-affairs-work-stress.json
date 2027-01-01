@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2027-01-01",
+  "slug": "general-affairs-work-stress",
+  "branch": "magazine/2027-01-01-general-affairs-work-stress",
+  "hubs": [
+    "working-mom"
+  ],
+  "postIds": [
+    "cmxumj6rj0001xmx4o4mjijwo"
+  ],
+  "questions": [
+    "총무 업무 하시는 분들 고충 다들 있으시죠"
+  ],
+  "commentIds": [
+    "cmxumsim00002xmyxrvhhxi9g",
+    "cmxuntx7j0003xm1y3uczkaw8",
+    "cmxupm5jz0002xmyu72qr4d5h"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 884,
+    "outputTokens": 936,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}
