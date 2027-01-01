@@ -5,6 +5,7 @@ import { TextLink } from '@/components/ui/text-link'
 import { SITE } from '@/lib/brand'
 import { WRITABLE_BOARDS } from '@/lib/board-registry'
 import { GUEST_PASSWORD_LENGTH } from '@/lib/guest-comment-policy'
+import { MAX_IMAGE_COUNT } from '@/lib/post-media-policy'
 
 export const metadata: Metadata = {
   title: '자주 묻는 질문',
@@ -58,7 +59,10 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
           {GUEST_PASSWORD_LENGTH}자리로 남길 수 있어요. 카카오로 로그인하면 내 글과 댓글에 답이 달릴 때
           알림으로 알려드립니다.
         </p>
-        <p>글과 댓글 모두 지금은 글자만 올릴 수 있습니다. 사진이나 동영상은 아직 올릴 수 없어요.</p>
+        <p>
+          글에는 사진을 {MAX_IMAGE_COUNT}장까지, 유튜브 영상도 넣을 수 있어요. 카카오로 로그인한 뒤 글쓰기 화면에서
+          사진 버튼을 누르면 됩니다. 댓글은 지금은 글자만 올릴 수 있고, 동영상 파일은 아직 올릴 수 없어요.
+        </p>
       </>
     ),
   },
