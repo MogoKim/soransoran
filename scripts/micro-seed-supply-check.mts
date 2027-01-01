@@ -139,10 +139,11 @@ check('같은 입력이면 같은 결과다 (재현성)', (() => {
 })())
 
 // ─────────────────────────────────────────────────────────
-console.log('\n⑤-E 🔴 반응 자리는 여는 순서만 바꾼다 — 요청 총량 · 제외 사유 불변 (무작위 500벌)')
+console.log('\n⑤-E 🔴 앞자리(화제 자리 · 2026-12-24 PR-B) — 요청 총량 불변 · 앞자리가 없거나 비면 결과 그대로 (무작위 500벌)')
 // ─────────────────────────────────────────────────────────
 //
-// 🔴 자리를 알아도(관측 판독 성공) 몰라도(실패) 이 카페가 여는 수(요청 수)와 빠지는 글은 같아야 한다.
+// 🔴 화제 자리는 카페 몫 `max` **안**에서 나뉜다 — 켜도(on) 꺼도(shadow · off) 이 카페가 여는 수(요청 수)는 같아야 한다.
+//    그림자(앞자리 없음)와 앞자리 0 의 결과가 한 글자도 같아야 「그림자 = 읽기」 가 이 PR 뒤에도 유지된다.
 {
   let s = 20261224 >>> 0
   const g = (): number => {
@@ -155,9 +156,10 @@ console.log('\n⑤-E 🔴 반응 자리는 여는 순서만 바꾼다 — 요청
   const N = 500
   const base = Date.parse('2026-12-24T03:00:00.000Z')
   let sameCount = 0
+  let sameEmpty = 0
   let sameBlocked = 0
-  let ordered = 0
-  let moved = 0
+  let frontOk = 0
+  let hotUsed = 0
   let overMaxSeen = 0
   for (let k = 0; k < N; k += 1) {
     const rows = Array.from({ length: Math.floor(g() * 30) }, (_, i) => ({
@@ -165,34 +167,32 @@ console.log('\n⑤-E 🔴 반응 자리는 여는 순서만 바꾼다 — 요청
       flags: g() < 0.08 ? [...AUTO_SKIP_LIST_FLAGS] : [],
       postedOrderAt: g() < 0.9 ? new Date(base - g() * 6 * 3_600_000).toISOString() : null,
       alreadyInVault: g() < 0.15,
-      ...(g() < 0.2 ? {} : { reaction: Math.floor(g() * 11) / 10 }),
     }))
     const max = Math.floor(g() * 8)
-    const known = planAutoFetch(rows, { max })
-    const blind = planAutoFetch(rows.map((r) => ({ ...r, reaction: undefined })), { max })
-    if (known.picked.length === blind.picked.length) sameCount += 1
-    const blocked = (p: typeof known): string => p.skipped.filter((x) => x.reason !== 'OVER_MAX').map((x) => `${x.sourceArticleId}:${x.reason}`).sort().join()
-    if (blocked(known) === blocked(blind)) sameBlocked += 1
-    // 앞 글은 뒤 글보다 — 시각을 알거나 · 자리가 크거나 · (같으면) 더 최신이다. 몫 밖 글도 고른 글을 앞서지 못한다
-    const byId = new Map(rows.map((r) => [r.sourceArticleId, r]))
-    const keyOf = (id: string): [number, number, number] => {
-      const r = byId.get(id)!
-      return [r.postedOrderAt === null ? 0 : 1, r.reaction ?? 0.5, r.postedOrderAt === null ? 0 : Date.parse(r.postedOrderAt)]
-    }
-    const line = [...known.picked, ...known.skipped.filter((x) => x.reason === 'OVER_MAX').map((x) => x.sourceArticleId)].map(keyOf)
-    if (line.every((b, i) => {
-      if (i === 0) return true
-      const a = line[i - 1]!
-      const at = a.findIndex((v, j) => v !== b[j])
-      return at === -1 || a[at]! > b[at]!
-    })) ordered += 1
-    if (known.picked.join() !== blind.picked.join()) moved += 1
-    if (known.skipped.some((x) => x.reason === 'OVER_MAX')) overMaxSeen += 1
+    // 부르는 쪽(화제 모듈)이 정한 순서를 흉내 낸 무작위 id 목록 — 모르는 id · 중복 · 이미 연 글이 섞인다
+    const ids = [...rows.filter(() => g() < 0.4).map((r) => r.sourceArticleId), ...(g() < 0.3 ? ['nope'] : [])]
+    if (ids.length > 1 && g() < 0.3) ids.push(ids[0]!)
+    const hotMax = Math.floor(g() * 4)
+    const shadow = planAutoFetch(rows, { max })
+    const on = planAutoFetch(rows, { max, hot: { ids, max: hotMax } })
+    if (on.picked.length === shadow.picked.length) sameCount += 1
+    const blocked = (p: typeof on): string => p.skipped.filter((x) => x.reason !== 'OVER_MAX').map((x) => `${x.sourceArticleId}:${x.reason}`).sort().join()
+    if (blocked(on) === blocked(shadow)) sameBlocked += 1
+    const empty1 = planAutoFetch(rows, { max, hot: { ids: [], max: hotMax } })
+    const empty2 = planAutoFetch(rows, { max, hot: { ids, max: 0 } })
+    const strip = (p: typeof on): string => JSON.stringify({ picked: p.picked, skipped: p.skipped })
+    if (strip(empty1) === strip(shadow) && strip(empty2) === strip(shadow)) sameEmpty += 1
+    const front = on.hotPicked ?? []
+    if (front.length <= Math.min(hotMax, max) && on.picked.slice(0, front.length).join() === front.join()
+      && new Set(on.picked).size === on.picked.length && front.every((id) => ids.includes(id))) frontOk += 1
+    if (front.length > 0) hotUsed += 1
+    if (shadow.skipped.some((x) => x.reason === 'OVER_MAX')) overMaxSeen += 1
   }
-  check(`🔴 요청 총량 불변 — 자리를 알아도 여는 수가 같다 · ${N}벌`, sameCount === N, `${sameCount}/${N}`)
-  check(`🔴 이미 연 글 · 자동 제외는 같은 글이 같은 사유로 빠진다 · ${N}벌`, sameBlocked === N, `${sameBlocked}/${N}`)
-  check(`🔴 여는 순서 = 시각을 아는 글 → 반응 자리 ↓ → 게시 최신 · ${N}벌`, ordered === N, `${ordered}/${N}`)
-  check(`표본이 비지 않았다 — 자리가 고른 글을 바꾼 벌 ${moved} · 몫 밖이 생긴 벌 ${overMaxSeen}`, moved > N / 4 && overMaxSeen > N / 4)
+  check(`🔴 요청 총량 R 불변 — 앞자리가 있어도 여는 수(picked 수)가 그림자와 같다 · ${N}벌`, sameCount === N, `${sameCount}/${N}`)
+  check(`🔴 이미 연 글 · 자동 제외는 앞자리가 있어도 같은 글이 같은 사유로 빠진다 · ${N}벌`, sameBlocked === N, `${sameBlocked}/${N}`)
+  check(`🔴 앞자리가 비면(목록 0 · 몫 0) 그림자와 한 글자도 같다 · ${N}벌`, sameEmpty === N, `${sameEmpty}/${N}`)
+  check(`앞자리는 min(hot.max, max) 이하 · picked 맨 앞 · 중복 없음 · 넘긴 id 만 · ${N}벌`, frontOk === N, `${frontOk}/${N}`)
+  check(`표본이 비지 않았다 — 앞자리를 쓴 벌 ${hotUsed} · 몫 밖이 생긴 벌 ${overMaxSeen}`, hotUsed > N / 4 && overMaxSeen > N / 4)
 }
 
 // ─────────────────────────────────────────────────────────

@@ -113,6 +113,7 @@ import {
 } from '../src/lib/content-core/generation-failure'
 import { speakerSetAlreadyFailed } from '../src/lib/supply-workset'
 import type { HeldBy, HeldCode } from '../src/lib/micro-seed-auto-draft'
+import { pickLaneField, pickLaneOf, type PickLane } from '../src/lib/pick-lane'
 import { ledgerAskOf } from './lib/content-core-ledger-ask.mjs'
 import { buildSpeakerPlanSystemPrompt } from './lib/content-core-prompts.mjs'
 import {
@@ -577,6 +578,11 @@ type Meta = {
    *    (`isCutAtCollection`). 칸이 없거나 0 이면 `null`(모른다).
    */
   bodyLength: number | null
+  /**
+   * 🔴 **고른 자리 표식**(홉 ⑥ · `pick-lane.ts`) — 상세 행에서 봉투로 옮길 뿐이다. 프롬프트 · 원천 지문에 넣지 않는다.
+   *    아는 값이 모르는 값에 지워지지 않는다(세 시각과 같은 길). 모르면 null.
+   */
+  pickLane: PickLane | null
 }
 
 /**
@@ -609,7 +615,7 @@ const sourceIdentityHash = (m: Meta): string => inputHashOf({
  *    다른 사이트 글의 제목 · 본문 · 시각이 한 Meta 로 섞였다(`keep` 이 앞 사이트 값을 지켜 혼합 레코드가 됐다).
  *    🔴 사이트를 모르는 행은 어느 원천의 메타도 아니다 — 건너뛴다.
  */
-function loadMeta(): Map<string, Meta> {
+export function loadMeta(): Map<string, Meta> {
   const out = new Map<string, Meta>()
   for (const suffix of ['.detail.jsonl', '.raw-detail.jsonl']) {
     for (const f of filesEnding(suffix)) {
@@ -646,6 +652,7 @@ function loadMeta(): Map<string, Meta> {
             ? r.imageCount
             : (was?.imageCount ?? (typeof r.imageCount === 'number' && Number.isFinite(r.imageCount) ? r.imageCount : null)),
           bodyLength: S(r.bodyHead) !== '' ? len : (was?.bodyLength ?? null),
+          pickLane: pickLaneOf(r.pickLane) ?? was?.pickLane ?? null,
         })
       }
     }
@@ -1475,6 +1482,8 @@ async function main(): Promise<void> {
          *    반응(댓글 · 조회)은 싣지 않는다 — 적재가 `sourceListedAt` 으로 목록 관측(정본)에서 찾는다(Lane B).
          */
         participationDriver: a.meta.angle,
+        // 🔴 고른 자리 표식(홉 ⑥) — 모르면 싣지 않는다
+        ...pickLaneField(a.meta.pickLane),
       },
       draft: {
         title: a.draft.title, body: a.draft.body,

@@ -43,7 +43,7 @@ export const TRACE_REASONS_V1 = [
 ] as const
 export type TraceReasonV1 = (typeof TRACE_REASONS_V1)[number]
 
-/** 🔴 v1 을 쓰던 때의 공급 순위 성분 그대로 — 새 점수가 아니다 */
+/** 🔴 지금 공급 순위(`compareReleaseRank`)가 실제로 쓰는 성분 그대로 — 새 점수가 아니다 */
 export type TraceRankV1 = { commentsPct: number | null; viewsPct: number | null; ageAtSlotH: number | null; velocity: number | null }
 
 export type TraceCandidateV1 = {

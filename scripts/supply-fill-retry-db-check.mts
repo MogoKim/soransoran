@@ -188,9 +188,8 @@ export async function runFillRetryDbScenarios(check: Check, prisma: PrismaClient
     rmSync(DATA, { recursive: true, force: true })
     mkdirSync(DATA, { recursive: true })
     writeFileSync(join(DATA, 'held-candidates.json'), JSON.stringify({ held: [] }))
-    // 🔴 A 는 이월 기한 N(3h) 안이어야 한다 — 2.5h 전
-    const A = runIdOf(nowMs - 2.5 * 3_600_000)
-    const B = runIdOf(nowMs - 1.5 * 3_600_000)
+    const A = runIdOf(nowMs - 3 * 3_600_000)
+    const B = runIdOf(nowMs - 2 * 3_600_000)
     const C = runIdOf(nowMs - 1 * 3_600_000)
     const Dn = runIdOf(nowMs - 30 * 60_000)
     // A: fill 이 끊김으로 실패한 앞 회차(옛 기록 모양 — 이 PR 전 러너가 쓴 것과 같다)

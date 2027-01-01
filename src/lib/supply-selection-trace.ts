@@ -3,7 +3,7 @@
  *
  *   공급 한 회차에서 원천 하나하나가 **어느 단계에서 왜** 골라지거나 빠졌는지를 남긴다.
  *     생성 가능 판정(`worksetEligibility`) → JIT 선택(`selectJitWorkset`: raw 제외 · 슬롯 연결 ·
- *     정본 순위 · EDF 배정) → 최종 묶음
+ *     신선도 우선 단일 순위 · EDF 배정) → 최종 묶음
  *   기록은 선택 함수에 넘긴 기록기(`WorksetTraceSink`)가 모은다. 이 파일은 모은 것을 **읽기만** 해서 조립한다.
  *
  * 🔴 **선택을 바꾸지 않는다.** 묶음 · 순서 · 배정은 trace 를 주든 안 주든 같다(검사가 digest 로 대조한다).
@@ -59,7 +59,7 @@ const STEP_REASON: Readonly<Record<JitSelectStep, TraceReason>> = {
   SELECTED_COVER: 'SELECTED_COVER', SELECTED_EXTRA: 'SELECTED_EXTRA',
 }
 
-/** 🔴 기준 슬롯(가장 이른 부족 슬롯)의 정본 rank 그대로 — 순위 성분은 두 백분위(반응 자리)와 `postedAtMs`(2026-12-28), 나머지는 관측값이다. 날짜만 아는 글은 백분위가 null 이다 */
+/** 🔴 기준 슬롯(가장 이른 부족 슬롯)의 정본 rank 그대로 — 순위 성분은 `postedAtMs` 하나(2026-12-12 A), 나머지는 관측값이다 */
 export type TraceRank = { postedAtMs: number | null; commentsPct: number | null; viewsPct: number | null; ageAtSlotH: number | null; velocity: number | null }
 
 export type TraceCandidate = {
@@ -307,7 +307,7 @@ const rankPart = (a: TraceCandidate, b: TraceCandidate): number =>
   compareReleaseRank({ ...a.rank!, tieBreak: '' }, { ...b.rank!, tieBreak: '' })
 /**
  * 🔴 선택과 같은 순위에서 열쇠만 뺀 엄격 비교 — 음수면 a 가 앞선다.
- *    출처·주제 우대는 없다(2026-10-19 창업자 결정).
+ *    2026-10-19 창업자 결정: 공급 순위가 신선도 1순위 + 반응 tie-break 로 바뀌었다 — 출처·주제 우대 제거.
  *    `menopauseCore` · `wgangSource` 는 관측용 bool 로 남지만 선택 ordering 에는 쓰지 않는다.
  */
 const strictBefore = (a: TraceCandidate, b: TraceCandidate): number => rankPart(a, b)

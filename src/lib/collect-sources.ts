@@ -297,9 +297,8 @@ export function listRowSpanOf(r: ListRowTiming, listedAtMs: number): PostedSpan 
 }
 
 /**
- * 🔴 **후보의 바깥 창 — 「지금 − N ~ 지금」**(2026-12-12 A). 게시 시각의 어린 끝이 N 안인 줄 —
+ * 🔴 **후보 창 — 「지금 − N ~ 지금」 하나**(2026-12-12 A). 게시 시각의 어린 끝이 N 안인 줄 —
  *    공개 자격과 같은 함수(`withinEligibilityWindow`) · 같은 N 이다. 고정 글 · 시각 모름은 창 밖이다.
- *    쪽 넘김(`readNextPage`)은 이 창만 본다 — 앞 목록이 후보를 좁혀도 목록은 같은 깊이로 읽는다(반응 자리를 견줄 표본).
  */
 export function inCandidateWindow(r: ListRowTiming, listedAtMs: number): boolean {
   if (r.sourcePinned === true) return false
@@ -307,33 +306,15 @@ export function inCandidateWindow(r: ListRowTiming, listedAtMs: number): boolean
   return span !== null && withinEligibilityWindow(span.youngestMs, listedAtMs)
 }
 
-const MINUTE_MS = 60_000
-
 /**
- * 🔴 **앞 목록 전 글인가** — 앞 수집이 이미 보고 고른 글이다(2026-12-29). 후보의 시작점은 `max(지금 − N, 앞 목록 시각)`이다.
- *    게시 라벨은 분 단위(`HH:MM`)라 앞 목록 시각을 분으로 내림해 「같거나 뒤」를 새 글로 본다 — 같은 분에 올라온 글을 놓치지 않는다.
- *    겹쳐 든 글은 이미 연 글 목록이 뺀다. 앞 목록이 없으면(null) 거짓 — N 만 본다. 견주는 점은 창과 같은 어린 끝이다.
- */
-export function beforePreviousList(r: ListRowTiming, listedAtMs: number, previousListedAtMs: number | null): boolean {
-  if (previousListedAtMs === null) return false
-  const span = listRowSpanOf(r, listedAtMs)
-  return span !== null && span.youngestMs < Math.floor(previousListedAtMs / MINUTE_MS) * MINUTE_MS
-}
-
-/**
- * 🔴 **고르는 한 줄 — 수집 쪽** (2026-12-12 A · 후보의 시작점은 2026-12-29 · 창업자 승인): 원천에서 이미 대화가 시작된(댓글 ≥1) 글 가운데 ·
- *    원문이 쓰인 지 N 안(`inCandidateWindow`)이고 앞 수집 뒤에 올라온(`beforePreviousList` 아님) 줄. 후보면 순서 점(게시 시각 · 날짜만 알면 구간 가운데 · ms)을,
- *    아니면 null 을 낸다. 순서는 `sortBySourceRank`(반응 자리 → 게시 최신 → 글 번호) 하나다 — 공개 쪽과 같은 정렬이다.
- *    🔴 글마다 볼 기회는 보통 한 번이다 — 앞 수집 때 댓글 0 이었거나 몫 밖이던 글은 다음 바퀴의 후보가 아니다.
- *       앞 수집이 마감 · 막힘으로 다 고르지 못했으면 그 회차는 앞 목록이 아니다(`navercafe-list-carry.candidateMarkOf`) — 그 글들은 다시 후보다.
- *       이미 연 글은 부르는 쪽이 뺀다. 🔴 `previousListedAtMs` 는 빼먹을 수 없다 — 없으면 null 을 적는다.
+ * 🔴 **고르는 한 줄 — 수집 쪽** (2026-12-12 A · 창업자 승인): 원천에서 이미 대화가 시작된(댓글 ≥1) 글 가운데 ·
+ *    원문이 쓰인 지 N 안(`inCandidateWindow`)인 줄. 후보면 순서 점(게시 시각 · 날짜만 알면 구간 가운데 · ms)을,
+ *    아니면 null 을 낸다. 순서는 `sortBySourceRank`(게시 최신 → 글 번호) 하나다 — 공개 쪽과 같은 정렬이다.
+ *    🔴 댓글 0 인 글은 이번 바퀴에 열지 않을 뿐이다 — 다음 바퀴에도 N 안이면 다시 본다(이미 연 글은 부르는 쪽이 뺀다).
  *    댓글 수를 못 읽었으면(null) 대화가 시작됐는지 모른다 — 후보가 아니다.
  */
-export function pickCandidateOf(
-  r: ListRowTiming & { commentCount: number | null }, listedAtMs: number, previousListedAtMs: number | null,
-): number | null {
+export function pickCandidateOf(r: ListRowTiming & { commentCount: number | null }, listedAtMs: number): number | null {
   if (r.commentCount === null || !(r.commentCount >= 1) || !inCandidateWindow(r, listedAtMs)) return null
-  if (beforePreviousList(r, listedAtMs, previousListedAtMs)) return null
   return listRowSpanOf(r, listedAtMs)!.orderMs
 }
 
@@ -391,7 +372,7 @@ export function cycleReadTarget(i: number, stage: RuntimeStage = READ_SEAT_STAGE
 }
 
 /** 회차 기록 가운데 실행기 차감이 읽는 칸 — `collect-run-record` 의 `CollectRunRecord` 와 같은 모양 */
-export type CycleRunLite = { startedAt: string; detailRequests?: number }
+export type CycleRunLite = { startedAt: string; detailRequests?: number; hotDetailRequests?: number | null }
 
 /**
  * 🔴 **이 카페의 몫** = ⌈남은 R ÷ (이 카페 + 아직 안 돈 카페 수)⌉ — 카페 사이는 고르게 하나다(2026-12-15 메인 결정).
@@ -403,11 +384,16 @@ export function cafeReadShare(input: { readLeft: number; cafesLeft: number }): n
   return left === 0 ? 0 : Math.ceil(left / Math.max(1, Math.floor(input.cafesLeft)))
 }
 
-/** 그 카페가 이 바퀴(시작 `sinceMs` 이후)에 실제로 연 본문 수 — 실행기가 남은 R 을 줄일 때 쓴다 */
-export function detailRequestsSince(runs: readonly CycleRunLite[], sinceMs: number): number {
+/**
+ * 그 카페가 이 바퀴(시작 `sinceMs` 이후)에 실제로 연 본문 수 — 실행기가 남은 R 을 줄일 때 쓴다.
+ *    `hotDetailRequests` 로 부르면 그 가운데 화제 자리로 연 수다(남은 화제 몫 · HOT-LANE PR-B). 칸이 없는 옛 기록은 0 이다.
+ */
+export function detailRequestsSince(
+  runs: readonly CycleRunLite[], sinceMs: number, field: 'detailRequests' | 'hotDetailRequests' = 'detailRequests',
+): number {
   return runs.reduce((n, r) => {
     const at = Date.parse(r.startedAt)
-    const d = r.detailRequests
+    const d = r[field]
     return Number.isFinite(at) && at >= sinceMs && typeof d === 'number' && Number.isFinite(d) && d > 0 ? n + d : n
   }, 0)
 }

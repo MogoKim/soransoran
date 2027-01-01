@@ -89,13 +89,14 @@ async function personas(): Promise<void> {
   }
 }
 /**
- * 🔴 (2026-11-25 밤 4) 수집 나이도 1/20 로 줄여 **옛 수집 순서를 그대로** 둔다
+ * 🔴 (2026-11-25 밤 4) 수집 뒤 6시간 — 옛 fixture 의 수집(게시 + 1.1h)은 50시간 · 23시간 전이라 시험 시계에서 전부 만료다.
+ *    게시 나이(72h 판정)는 그대로 두고 수집 나이만 1/10 로 줄여 **수집 최신순(정본 순서)을 그대로** 둔다
  *    (`publish-lane-fairness-db-check` 와 같은 식). 함수 선언이라 아래 `EVIDENCE_AT` 를 부를 때 읽는다.
- * 🔴 자격은 게시 뒤 N(3h) · 순서는 반응 자리(전부 같음) → 게시 최신이다. 게시 나이는 1/20 로 줄여 옛 나이 순서
- *    (사람 행이 더 오래 · 자동 행이 더 최신)를 그대로 둔다 — 사람 2.58~2.7h · 자동 0.72~1.2h 전 게시 · 수집은 게시 0.055h 뒤.
+ * 🔴 (2026-12-12 A) 자격 · 순서는 게시 시각이다(게시 뒤 N(6h) · 게시 최신순). 게시 나이도 1/10 로 줄여 옛 나이 순서
+ *    (사람 행이 더 오래 · 자동 행이 더 최신)를 그대로 둔다 — 사람 5.15~5.4h · 자동 1.44~2.4h 전 게시 · 수집은 게시 0.11h 뒤.
  */
-function capturedOf(ageH: number): Date { return new Date(EVIDENCE_AT.getTime() - ((ageH - 1.1) * 3_600_000) / 20) }
-const postedAgeOf = (ageH: number): number => ageH / 20
+function capturedOf(ageH: number): Date { return new Date(EVIDENCE_AT.getTime() - ((ageH - 1.1) * 3_600_000) / 10) }
+const postedAgeOf = (ageH: number): number => ageH / 10
 const human = async (daysAgo: number, pinnedCode: string | null = null) => {
   const r = await raw(`${AUTOFILL_SITE_PREFIX}fixture`, new Date(NOW.getTime() - daysAgo * DAY))
   const pinned = pinnedCode === null ? null
@@ -129,7 +130,7 @@ const auto = async (voice: string, daysAgo: number) => {
 
 /** 러너 env 모양 — consumer 가 넣는 그대로: 단계 칸 둘과 표식 */
 const ENV: Record<string, string> = markedStageEnv({ [RELEASE_ENV]: 'd3', [CAPACITY_ENV]: 'd3', [AUTO_READY_ENV]: 'on' }, TODAY)
-/** 🔴 증거 기준 시각 — 계획(NOW) · 트랜잭션(TX_BASE) 어느 쪽에서도 게시 뒤 N(3h) 안 · 미래 시각 없음 (둘 다 시험 시계) */
+/** 🔴 증거 기준 시각 — 계획(NOW) · 트랜잭션(TX_BASE) 어느 쪽에서도 게시 뒤 N(6h) 안 · 미래 시각 없음 (둘 다 시험 시계) */
 const EVIDENCE_AT = new Date(Math.min(NOW.getTime(), TX_BASE.getTime()))
 
 /** 러너와 같은 조립 — 로더 → 규모 → 계획 */

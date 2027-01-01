@@ -4,12 +4,11 @@
  *
  *   npm run supply:latency-mutation   (`supply:stock-parity-db-check` 뒤에 이어 돈다 — D100 격리 DB 사슬)
  *
- *   지점 넷을 하나씩 되돌리거나 바꾸면 그 계약을 재는 검사가 반드시 FAIL 해야 한다. 한 변이라도 살아남으면 exit 1.
+ *   지점 셋을 하나씩 되돌리거나 바꾸면 그 계약을 재는 검사가 반드시 FAIL 해야 한다. 한 변이라도 살아남으면 exit 1.
  *     ① 지평 끝   — 지금 창 끝까지 + 다음 창 첫 자리 1칸(`upcomingSlots`) · 판정서 §2.1 반례 표
- *     ② 게시 뒤 N — 고르는 창 N(3h · 게시 시각의 어린 끝 · `judgeSlotRelease`) · 대기 결말 lost(`pendingFateOf`) · 칸 ·
+ *     ② 게시 뒤 N — 고르는 창 N(6h · 게시 시각의 어린 끝 · `judgeSlotRelease`) · 대기 결말 lost(`pendingFateOf`) · 칸 ·
  *                   이월 셈 · 이월 기한 · 순서 점(2026-12-12 A 「고르는 한 줄」 — 옛 「수집 뒤 6시간」 지점을 옮겼다)
- *     ③ 반응 자리 — 정본 비교의 첫 열쇠(`compareSignal`) · 큐 행 신호의 자리 칸(`sourceRankSignalOf`)
- *     ④ 읽기 범위 — 큐 `createdAt ≥ 지금 − N − 시계 오차`(`loadPublishableStock` · 도장 회차 `stampTargetWhere`) · 발행 이력 8일
+ *     ③ 읽기 범위 — 큐 `createdAt ≥ 지금 − N − 시계 오차`(`loadPublishableStock` · 도장 회차 `stampTargetWhere`) · 발행 이력 8일
  *        🔴 가짜 prisma 는 where 를 무시한다 — 이 지점은 **실제 DB 검사**(`supply-stock-parity-db-check` ⑥)만 잡을 수 있다.
  *
  * 🔴 worktree 를 고치지 않는다. `src` · `scripts` 를 OS 임시 디렉터리에 복사하고 나머지는 symlink 로 잇는다.
@@ -42,7 +41,7 @@ const CHECKS = {
 } as const
 type CheckName = keyof typeof CHECKS
 
-type Mutation = { point: '지평 끝' | '게시 뒤 N' | '반응 자리' | '읽기 범위'; name: string; file: string; from: string; to: string; caughtBy: CheckName }
+type Mutation = { point: '지평 끝' | '게시 뒤 N' | '읽기 범위'; name: string; file: string; from: string; to: string; caughtBy: CheckName }
 const M = (point: Mutation['point'], name: string, file: string, from: string, to: string, caughtBy: CheckName): Mutation =>
   ({ point, name, file, from, to, caughtBy })
 const MUTATIONS: Mutation[] = [
@@ -63,8 +62,8 @@ const MUTATIONS: Mutation[] = [
   M('게시 뒤 N', 'N 판정을 지운다', RELEASE,
     "  if (!withinEligibilityWindow(span.youngestMs, i.slotAt.getTime())) return out('ineligible', 'SOURCE_TOO_OLD_AT_SLOT')\n", '', 'release'),
   M('게시 뒤 N', 'N 을 24시간으로 늘린다', RELEASE,
-    'export const ELIGIBILITY_WINDOW_MS = 3 * HOUR_MS', 'export const ELIGIBILITY_WINDOW_MS = 24 * HOUR_MS', 'release'),
-  M('게시 뒤 N', 'N 경계를 닫힌 쪽으로 바꾼다(정확히 3시간을 통과시킨다)', RELEASE,
+    'export const ELIGIBILITY_WINDOW_MS = 6 * HOUR_MS', 'export const ELIGIBILITY_WINDOW_MS = 24 * HOUR_MS', 'release'),
+  M('게시 뒤 N', 'N 경계를 닫힌 쪽으로 바꾼다(정확히 6시간을 통과시킨다)', RELEASE,
     '  return atMs - clockMs < ELIGIBILITY_WINDOW_MS\n', '  return atMs - clockMs <= ELIGIBILITY_WINDOW_MS\n', 'release'),
   M('게시 뒤 N', '🔴 자격 시계를 수집 시각으로 되돌린다(옛 「수집 뒤 6시간」)', RELEASE,
     'if (!withinEligibilityWindow(span.youngestMs, i.slotAt.getTime()))', 'if (!withinEligibilityWindow(captured.getTime(), i.slotAt.getTime()))', 'release'),
@@ -88,14 +87,9 @@ const MUTATIONS: Mutation[] = [
   M('게시 뒤 N', '🔴 날짜만 아는 원문의 순서 점을 구간 가운데가 아니라 그날 00:00 으로 세운다', RELEASE,
     'orderMs: from + (youngest - from) / 2', 'orderMs: from', 'release'),
   M('게시 뒤 N', '🔴 큐 행 순위 신호가 게시 대신 수집 시각을 읽는다(옛 「수집 최신순」)', RELEASE,
-    '  return { reaction: reactionPlaceOf(read.record), latestAtMs: span === null ? null : span.orderMs, tieBreak }',
-    '  return { reaction: reactionPlaceOf(read.record), latestAtMs: captured instanceof Date ? captured.getTime() : null, tieBreak }', 'rank'),
-  // ③ 반응 자리
-  M('반응 자리', '🔴 정본 비교에서 반응 자리(첫 열쇠)를 지운다(옛 「게시 최신순」으로 되돌아간다)', RELEASE,
-    '    || (b.reaction ?? UNKNOWN_REACTION_PLACE) - (a.reaction ?? UNKNOWN_REACTION_PLACE)\n', '', 'rank'),
-  M('반응 자리', '🔴 큐 행 순위 신호가 자리 칸을 빼먹는다(발행 줄만 옛 순서로 선다)', RELEASE,
-    '  return { reaction: reactionPlaceOf(read.record), latestAtMs:', '  return { latestAtMs:', 'rank'),
-  // ④ 읽기 범위 — 실제 DB 만 잡는다
+    '  return { latestAtMs: span === null ? null : span.orderMs, tieBreak }',
+    '  return { latestAtMs: captured instanceof Date ? captured.getTime() : null, tieBreak }', 'rank'),
+  // ③ 읽기 범위 — 실제 DB 만 잡는다
   M('읽기 범위', '큐 읽기 범위를 지운다(죽은 행을 매 틱 다시 읽는다)', STOCK,
     "where: { status: { in: ['APPROVED', 'EDITED'] }, createdPostId: null, createdAt: { gte: queueReadFromOf(now) } },",
     "where: { status: { in: ['APPROVED', 'EDITED'] }, createdPostId: null },", 'db'),
@@ -152,7 +146,7 @@ try {
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
-const points: Mutation['point'][] = ['지평 끝', '게시 뒤 N', '반응 자리', '읽기 범위']
+const points: Mutation['point'][] = ['지평 끝', '게시 뒤 N', '읽기 범위']
 const deadPoint = points.filter((p) => (caughtByPoint.get(p) ?? 0) === 0)
 console.log(`\n  지점별 잡힘 — ${points.map((p) => `${p} ${caughtByPoint.get(p) ?? 0}/${MUTATIONS.filter((m) => m.point === p).length}`).join(' · ')}`)
 const ok = survived === 0 && deadPoint.length === 0

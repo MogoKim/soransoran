@@ -5,8 +5,8 @@
  *    스크립트 안에 두면 브라우저 없이는 검증할 수 없다. fixture 가 직접 부른다
  *    (import 는 원천 순위 정본 `source-slot-release` 하나 — DB · 파일 · 네트워크 없음).
  * 🔴 한 바퀴에 몇 건을 여는지는 여기 없다 — 실행 때 `collect-sources.cycleDetailQuota` 가 정한다.
- * 🔴 후보(댓글 ≥1 · 쓴 지 N 안 · 앞 목록 뒤)를 고르는 것도 여기 없다 — `collect-sources.pickCandidateOf` 가 정하고,
- *    여기서는 받은 후보의 **순서**(반응 자리 → 게시 최신 → 글 번호 · `sortBySourceRank`)와 건너뛰기만 정한다.
+ * 🔴 후보(댓글 ≥1 · 쓴 지 N 안)를 고르는 것도 여기 없다 — `collect-sources.pickCandidateOf` 가 정하고,
+ *    여기서는 받은 후보의 **순서**(게시 최신 → 글 번호 · `sortBySourceRank`)와 건너뛰기만 정한다.
  */
 import { sortBySourceRank } from '../../src/lib/source-slot-release'
 
@@ -88,7 +88,7 @@ export const AUTO_SKIP_LIST_FLAGS = ['hanjaLanguageFit'] as const
  *
  *    점수 하한으로 본문을 열기 **전에** 후보를 버리던 값이다(20).
  *    실측: remonterrace 후보 15 → 상세 4, wgang 후보 15 → 상세 2 —
- *    상한이 10 인데 점수 때문에 빈손으로 끝났다. 자동 상세 열기 순서는 반응 자리와 실제 원문 게시 시각을 쓴다.
+ *    상한이 10 인데 점수 때문에 빈손으로 끝났다. 자동 상세 열기 순서는 실제 원문 게시 시각을 쓴다.
  *    품질은 본문을 읽은 뒤 safety·judge·draft 가 본다. 🔴 점수 칸의 계산 · 전달도 2026-12-23 지웠다 —
  *    순서 · 관문 어디에도 쓰이지 않는 값을 매 줄 계산해 넘기고 있었다.
  */
@@ -98,21 +98,27 @@ export type AutoFetchInput = {
   flags: readonly string[]
   /**
    * 🔴 **게시 시각의 순서 점**(ISO · `pickCandidateOf`) — 정확한 시각이면 그 시각, 날짜만 알면 구간 가운데, 모르면 null/생략.
-   *    반응 자리가 같으면 최신이 먼저다.
+   *    자동 상세 열기의 1순위다(최신이 먼저).
    */
   postedOrderAt?: string | null
-  /** 🔴 반응 자리(`source-slot-release.reactionPlaceOf`) — 부르는 쪽이 목록 관측으로 계산해 넘긴다. 모르면 생략(보통 글로 선다) */
-  reaction?: number
   /** 이미 Raw Vault 에 있는가 — 부르는 쪽이 실측해 넘긴다 */
   alreadyInVault?: boolean
 }
 
 export type AutoSkipReason = 'ALREADY_IN_VAULT' | 'SKIP_FLAG' | 'OVER_MAX'
 
+/**
+ * 🔴 **앞자리 목록**(2026-12-24 · HOT-LANE PR-B · 화제 자리) — 부르는 쪽이 **이미 순서를 정한** id 와 그 몫.
+ *    이 파일은 그 순서를 만들지도 바꾸지도 않는다(화제 순서 · 문턱은 `hot-lane-pick.ts` 하나).
+ */
+export type AutoFetchFront = { ids: readonly string[]; max: number }
+
 export type AutoFetchPlan = {
-  /** 고른 글 — 순위 순(1등이 앞). 🔴 본문도 이 순서로 연다(하류도 같은 순서라 뒤집을 이유가 없다) */
+  /** 고른 글 — 순위 순(1등이 앞). 🔴 본문도 이 순서로 연다(2026-12-12 A · 하류 순서도 게시 시각이라 뒤집을 이유가 없다) */
   picked: string[]
   skipped: { sourceArticleId: string; reason: AutoSkipReason; detail: string }[]
+  /** 🔴 앞자리(`opts.hot`)로 담은 글 — `picked` 의 앞쪽 그대로. 앞자리를 넘긴 호출에만 있다 */
+  hotPicked?: string[]
 }
 
 // 🔴 2026-10-19 창업자/Codex — DIGITS 를 지웠다. 숫자 article id 를 source-time proxy 로 쓰지 않는다.
@@ -120,6 +126,8 @@ const postedMsOf = (r: AutoFetchInput): number | null => {
   const ms = typeof r.postedOrderAt === 'string' ? Date.parse(r.postedOrderAt) : Number.NaN
   return Number.isFinite(ms) ? ms : null
 }
+/** 목록 단계 자동 제외 플래그인가 — 앞자리와 정본 루프가 같은 판정 하나를 쓴다 */
+const isAutoSkipFlag = (f: string): boolean => (AUTO_SKIP_LIST_FLAGS as readonly string[]).includes(f)
 
 /**
  * 목록에서 상세를 열 후보를 고른다.
@@ -129,26 +137,46 @@ const postedMsOf = (r: AutoFetchInput): number | null => {
  */
 export function planAutoFetch(
   rows: readonly AutoFetchInput[],
-  opts: { max: number },
+  opts: { max: number; hot?: AutoFetchFront },
 ): AutoFetchPlan {
   const max = opts.max
   const picked: string[] = []
   const skipped: AutoFetchPlan['skipped'] = []
 
-  // 🔴 반응 자리 → 게시 시각 최신 → 결정적 열쇠(글 번호, 코드 포인트) — 공개 쪽과 같은 정렬(`sortBySourceRank`) 하나다.
-  //    점수·주제·출처는 순위에 들어오지 않는다. 숫자 글 번호를 게시 시각 대용으로 쓰지 않는다.
-  const ordered = sortBySourceRank(rows, (r) => ({ reaction: r.reaction, latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId }))
+  // 🔴 게시 시각 최신 → 결정적 열쇠(글 번호, 코드 포인트) — 공개 쪽과 같은 정렬(`sortBySourceRank`) 하나다.
+  //    점수·주제·출처·반응은 순위에 들어오지 않는다. 숫자 글 번호를 게시 시각 대용으로 쓰지 않는다.
+  const ordered = sortBySourceRank(rows, (r) => ({ latestAtMs: postedMsOf(r), tieBreak: r.sourceArticleId }))
+
+  /**
+   * 🔴 **앞자리(화제 자리 · 2026-12-24 PR-B)** — 넘겨받은 id 를 **받은 순서 그대로** `min(hot.max, max)` 편까지 먼저 담는다.
+   *    이미 연 글 · 자동 제외 플래그는 아래 정본 루프와 같은 판정으로 건너뛰고 다음 id 로 몫을 채운다(사유 기록은 아래 루프가 한 번 남긴다).
+   *    🔴 앞자리는 몫 `max` **안**이다 — 고르는 수(요청 수)는 앞자리가 있든 없든 같다. 앞자리가 없거나 비면 아래 루프가 예전과 한 글자도 같다.
+   */
+  const front = new Set<string>()
+  if (opts.hot !== undefined) {
+    const byId = new Map(rows.map((r) => [r.sourceArticleId, r]))
+    const room = Math.min(max, opts.hot.max)
+    for (const id of opts.hot.ids) {
+      if (front.size >= room) break
+      const r = byId.get(id)
+      if (r === undefined || front.has(id) || r.alreadyInVault === true || r.flags.some(isAutoSkipFlag)) continue
+      front.add(id)
+      picked.push(id)
+    }
+  }
 
   for (const r of ordered) {
     if (r.alreadyInVault === true) {
       skipped.push({ sourceArticleId: r.sourceArticleId, reason: 'ALREADY_IN_VAULT', detail: '이미 Raw Vault 에 있다' })
       continue
     }
-    const hit = r.flags.filter((f) => (AUTO_SKIP_LIST_FLAGS as readonly string[]).includes(f))
+    const hit = r.flags.filter(isAutoSkipFlag)
     if (hit.length > 0) {
       skipped.push({ sourceArticleId: r.sourceArticleId, reason: 'SKIP_FLAG', detail: `자동 제외 플래그 ${hit.join('·')}` })
       continue
     }
+    // 🔴 앞자리로 이미 담은 글 — 두 번 담지 않는다
+    if (front.has(r.sourceArticleId)) continue
     /**
      * 🔴 **점수는 관측값이지 순서나 관문이 아니다** (2026-10-19).
      *
@@ -156,7 +184,7 @@ export function planAutoFetch(
      *    실측: remonterrace 목록 23 → 후보 15 → 상세 **4**, wgang 21 → 15 → 상세 **2**.
      *    상한은 10 인데 점수 때문에 2~4 건만 열렸다 — 후보가 남아 있는데도 빈손으로 끝났다.
      *
-     *    자동 상세 열기는 위에서 고른 순서(반응 자리 → 게시 최신)로 정렬했다. 상한(`max`)이 그 뒤를 자른다.
+     *    자동 상세 열기는 위에서 고른 순서(게시 시각 최신)로 정렬했다. 상한(`max`)이 그 뒤를 자른다.
      *    품질은 본문을 읽은 뒤 safety·judge·draft 게이트가 판단한다 —
      *    읽지도 않고 버리면 그 게이트들이 볼 것이 없다.
      *
@@ -164,11 +192,11 @@ export function planAutoFetch(
      *    위의 `ALREADY_IN_VAULT`(중복)와 `SKIP_FLAG`(언어 핏) 둘뿐이다.
      */
     if (picked.length >= max) {
-      skipped.push({ sourceArticleId: r.sourceArticleId, reason: 'OVER_MAX', detail: `이 바퀴 몫 ${max}건 밖 — 고르기의 결과다(다음 바퀴는 이 목록 뒤 글을 본다)` })
+      skipped.push({ sourceArticleId: r.sourceArticleId, reason: 'OVER_MAX', detail: `이 바퀴 몫 ${max}건 밖 — 다음 바퀴에서 열린다` })
       continue
     }
     picked.push(r.sourceArticleId)
   }
 
-  return { picked, skipped }
+  return opts.hot === undefined ? { picked, skipped } : { picked, skipped, hotPicked: [...front] }
 }

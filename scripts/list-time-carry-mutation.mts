@@ -52,27 +52,6 @@ const MUTATIONS: { name: string; edits: Edit[] }[] = [
     edits: [{ file: F.collector, find: '    }, prev))\n', replace: '    }, null))\n' }] },
   { name: '수집기 — 앞 목록을 회차마다 한 번이 아니라 부를 때마다 읽는다',
     edits: [{ file: F.collector, find: '  if (!previousLists.has(menuId)) previousLists.set(menuId, readPreviousList(menuId))\n', replace: '  previousLists.set(menuId, readPreviousList(menuId))\n' }] },
-  // 2026-12-29 — 후보의 앞 목록(`candidateMarkOf`)
-  { name: '앞 목록 — 실패한 회차도 쓴다',
-    edits: [{ file: F.lib, find: 'r.status === \'ok\' && ', replace: '' }] },
-  { name: '앞 목록 — 손 실행도 쓴다',
-    edits: [{ file: F.lib, find: ' && r.trigger === \'schedule\'', replace: '' }] },
-  { name: '앞 목록 — 목록만 본 회차도 쓴다',
-    edits: [{ file: F.lib, find: ' && r.mode === \'detail\'', replace: '' }] },
-  { name: '앞 목록 — 계정 창 1쪽 대체 회차도 쓴다',
-    edits: [{ file: F.lib, find: '(r.listFallback ?? null) === null && ', replace: '' }] },
-  { name: '앞 목록 — 마감에 걸린 회차도 쓴다',
-    edits: [{ file: F.lib, find: ' && !((r.deadlineLeft ?? 0) > 0)', replace: '' }] },
-  { name: '앞 목록 — 본문이 연달아 빈 회차도 쓴다',
-    edits: [{ file: F.lib, find: '    && r.detailRequests - r.bodyRows < emptyBodyStop\n', replace: '' }] },
-  { name: '앞 목록 — N 보다 오래된 회차도 쓴다',
-    edits: [{ file: F.lib, find: '    if (!(i.nowMs - Date.parse(r.startedAt) < ELIGIBILITY_WINDOW_MS)) return null\n', replace: '' }] },
-  { name: '앞 목록 — 가장 오래된 회차부터 본다',
-    edits: [{ file: F.lib, find: 'collapseByRunId(i.runs).reverse()', replace: 'collapseByRunId(i.runs)' }] },
-  { name: '수집기 — 확인 실행이 앞 목록을 넘기지 않는다(후보 수가 정기 회차와 갈린다)',
-    edits: [{ file: F.collector, find: 'listedAt.getTime(), previousListedAtMs) !== null', replace: 'listedAt.getTime(), null) !== null' }] },
-  { name: '수집기 — 앞 목록 시각을 늘 null 로 낸다',
-    edits: [{ file: F.collector, find: '    const previousListedAtMs = candidateMarkFor(lane.menuId, listedAtMs)\n', replace: '    const previousListedAtMs = null as number | null\n' }] },
 ]
 
 const sha = (f: string): string => createHash('sha256').update(readFileSync(join(ROOT, f))).digest('hex')

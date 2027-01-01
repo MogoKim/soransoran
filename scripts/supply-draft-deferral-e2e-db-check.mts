@@ -73,24 +73,24 @@ const birthdayKst = (y: number): number => Date.parse(`${y}-${bm}-${bd}T00:00:00
 while (birthdayKst(year) - wall < 7 * 864e5) year += 1
 const RUN_AT = new Date(birthdayKst(year) - 500)
 /**
- * 🔴 (2026-09-30 · source-slot-v1) 원천 시각은 회차 시각 기준이다 — 게시 0.7h 전 · 목록 관측 0.6h 전 · 수집 0.5h 전.
- * 🔴 (2026-12-12 A) 자격은 게시 뒤 N(3h) — 게시 0.7h 전이면 ⑤ 의 08:10 자리(회차 06:25 뒤 1h45m)에서 2.45h 로 eligible 이다.
- *    그보다 이른 회차(04:15)는 08:10 자리가 3h55m 뒤라 어떤 원천도 닿지 못해 생성 전 판정이 묶음을 비운다.
+ * 🔴 (2026-09-30 · source-slot-v1) 원천 시각은 회차 시각 기준이다 — 게시 1.5h 전 · 목록 관측 1.1h 전 · 수집 1h 전.
+ * 🔴 (2026-12-12 A) 자격은 게시 뒤 N(6h) — 게시 1.5h 전이면 ⑤ 의 08:10 자리(회차 04:15 뒤 3h55m)에서 5.4h 로 eligible 이다.
+ *    옛 「게시 6h 전」은 그 자리에서 9.9h 라 생성 전 판정이 묶음을 비운다.
  *    고정 날짜(2026-09-27)를 쓰면 회차가 그 72h 뒤일 때 원천이 전부 SOURCE_TOO_OLD_AT_SLOT 이 되어
  *    생성 전 판정이 묶음을 비운다(이 검사가 보려는 여력 대기 경로에 닿지 않는다).
- * 🔴 (2026-11-25 밤 4) 지평 = 지금 창 끝 + 다음 창 첫 자리 — 원천은 **그 회차** 30분 전에 수집했고,
- *    러너 회차(⑤ · ⑥)는 그 원천이 닿는 자리가 지평에 있는 시각에 띄운다(23:59 · 02:00 회차는 08:10 자리까지
- *    N 을 넘어 아무것도 못 산다).
+ * 🔴 (2026-11-25 밤 4) 수집 뒤 6시간 · 지평 = 지금 창 끝 + 다음 창 첫 자리 — 원천은 **그 회차** 1시간 전에 수집했고,
+ *    러너 회차(⑤ · ⑥)는 그 원천이 닿는 자리가 지평에 있는 시각에 띄운다(옛: 23:59 · 02:00 회차가 내일 08:10 자리를 샀다 —
+ *    수집 뒤 6시간 밖이라 이제 아무것도 못 산다).
  */
 type SrcTimes = { posted: string; listed: string; captured: string; listFile: string }
 const srcTimesAt = (runAt: Date): SrcTimes => ({
-  posted: new Date(runAt.getTime() - 0.7 * 3_600_000).toISOString(),
-  listed: new Date(runAt.getTime() - 0.6 * 3_600_000).toISOString(),
-  captured: new Date(runAt.getTime() - 0.5 * 3_600_000).toISOString(),
-  listFile: new Date(runAt.getTime() - 0.6 * 3_600_000).toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-'),
+  posted: new Date(runAt.getTime() - 1.5 * 3_600_000).toISOString(),
+  listed: new Date(runAt.getTime() - 1.1 * 3_600_000).toISOString(),
+  captured: new Date(runAt.getTime() - 1 * 3_600_000).toISOString(),
+  listFile: new Date(runAt.getTime() - 1.1 * 3_600_000).toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-'),
 })
-/** 🔴 ⑤ JIT 선택 회차 — 생일 당일 06:25(04:00 바퀴 안 · 06:30 바퀴 전). d10 지평 = 다음 창 첫 자리 08:10 한 칸 · 부족 1 */
-const RUN5_AT = new Date(birthdayKst(year) + (6 * 60 + 25) * 60_000)
+/** 🔴 ⑤ JIT 선택 회차 — 생일 당일 04:15(04:00 바퀴 공급 · 창 끝 07:00). d10 지평 = 다음 창 첫 자리 08:10 한 칸 · 부족 1 */
+const RUN5_AT = new Date(birthdayKst(year) + (4 * 60 + 15) * 60_000)
 /** 🔴 ⑥ 중복 회차 — 생일 당일 21:35(20:20 바퀴 · 창 끝 22:50) · 발행 0 이라 d10 자리 10칸이 밀려 지평이 넓다 · 2회차는 1시간 뒤 */
 const RUN6_AT = new Date(birthdayKst(year) + (21 * 60 + 35) * 60_000)
 /** 🔴 목록 관측 파일 — 원천 상대 표본(sourceStats)의 재료. 러너가 읽는 이름 모양 그대로(`navercafe-<카페>-<RUN>.list.jsonl`) */
@@ -227,8 +227,8 @@ async function main(): Promise<void> {
           draftRuleVersion: MACHINE_PROFILE.envelopeRuleVersion, voice: { personaCode: code, bundleDigest: `bd-${code}`, comments: 3 },
         }, [QUALITY_CONTRACT_KEY]: currentQualityContract(), ...fakeEvidenceGate(RUN_AT, { id: `dd-${seq}` }) } as never,
         decidedBy: 'machine:auto-draft-v5', dedupKey: `dd-${seq}`,
-        // 🔴 (2026-11-25 밤 4) 큐 읽기 범위(지금 − N(3h) − 시계 오차) — 회차 시각(벽시계보다 미래)의 2시간 전에 적재됐다
-        createdAt: new Date(RUN_AT.getTime() - 2 * 3_600_000),
+        // 🔴 (2026-11-25 밤 4) 큐 읽기 범위(지금 − 6h − 시계 오차) — 회차 시각(벽시계보다 미래)의 4시간 전에 적재됐다
+        createdAt: new Date(RUN_AT.getTime() - 4 * 3_600_000),
       },
     })
   }
@@ -418,7 +418,7 @@ async function worksetAxisRunner(
       NODE_OPTIONS: `--import=${join(REPO, 'scripts', 'lib', 'fake-provider-hook.mjs')}`,
       // 🔴 러너는 마지막 정기 슬롯 회차로 뜬다 — 정기 회차 몫 보호가 이 시험을 시각에 따라 막지 않게(2026-09-29)
       ...LAST_SLOT_SCHEDULED_ENV,
-      // 🔴 (2026-11-25 밤 4) 회차 시각 06:25 — 아직 04:00 바퀴라 그 창에 d10 자리가 없어 지평은 다음 창 첫 자리 08:10 한 칸이다
+      // 🔴 (2026-11-25 밤 4) 회차 시각 04:15 — 04:00 바퀴 창(04:30~07:00)에 d10 자리가 없어 지평은 다음 창 첫 자리 08:10 한 칸이다
       SORAN_RUN_AT: RUN5_AT.toISOString(),
       // 🔴 JIT(2026-10-04 P0-2) — 유료 원천 수 = 부족 슬롯 수다. 결정이 넣은 모양(표식 포함) d10.
       //    🔴 (2026-10-11 Batch A2) 가까운 지평 → 다음 첫 기회 1칸 · 부족 1 · 묶음 1
@@ -644,7 +644,7 @@ async function duplicateSourceRunner(
   check('🔴 1회차가 후보를 실제로 적재했다 (가짜 provider · 격리 DB)', loaded1.length > 0, [...q1.entries()].map(([k, n]) => `${k}:${n}`).join(' '))
   check('🔴 🔴 **원천마다 큐 행 ≤ 1 — 중복 0**', [...q1.values()].every((n) => n === 1), [...q1.entries()].map(([k, n]) => `${k}:${n}`).join(' '))
 
-  // 🔴 (2026-11-25 밤 4) 2회차는 1시간 뒤(22:35 · 같은 날) — 원천이 게시 뒤 N(3h) 안이라 남은 원천을 실제로 다시 고를 수 있다
+  // 🔴 (2026-11-25 밤 4) 2회차는 1시간 뒤(22:35 · 같은 날) — 원천이 게시 뒤 N(6h) 안이라 남은 원천을 실제로 다시 고를 수 있다
   const r2At = new Date(r1At.getTime() + 1 * 3600e3)
   const r2 = runOnce(r2At)
   const ids2 = r2.ws?.sources.map((s) => s.sourceArticleId) ?? []

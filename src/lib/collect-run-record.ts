@@ -17,7 +17,6 @@
  *
  * 🔴 이 파일은 쿠키 값을 다루지 않는다. 이름과 만료 시각만 본다.
  */
-import { ELIGIBILITY_WINDOW_MS } from './source-slot-release'
 
 /** 🔴 서로 다른 조치를 요구하는 것은 서로 다른 코드다 */
 export type CollectFailureCode =
@@ -102,7 +101,6 @@ export type CollectRunRecord = {
   newUniqueThinRows: number
   /**
    * 🔴 **이 바퀴의 후보 수** — 고르는 한 줄(`pickCandidateOf`)을 지난 아직 안 연 글(2026-12-12 A).
-   *    🔴 2026-12-29 부터 앞 목록 뒤에 올라온 글만 센다 — 그 전 기록(N 안 전부)보다 작다. 두 때의 수를 견주지 않는다.
    *    관측 칸이다 — 몫 계산은 읽지 않는다(카페 사이 몫은 고르게 · `collect-sources.cafeReadShare`). 옛 기록에는 없다 — 모르면 없는 것이다.
    *    🔴 A 전 판의 `newSincePrevious`(앞 바퀴 뒤 새 글)와 단위가 다르다 — 그 칸을 읽지 않는다(섞으면 바꾼 첫날 몫이 한 바퀴로 쏠린다).
    */
@@ -115,9 +113,15 @@ export type CollectRunRecord = {
   listPages?: number | null
   /**
    * 🔴 **바퀴 마감으로 열지 못한 고른 글 수**(S2 ⑤ · 관측 칸). 본문을 한 편이라도 읽었으면 그 회차는 `ok` 다 —
-   *    이 칸이 0 보다 크면 다음 바퀴가 이 회차를 후보의 앞 목록으로 쓰지 않는다(`candidateMarkOf`) — 남은 글이 N 안이면 다시 후보다. 마감에 안 걸린 회차 · 옛 기록에는 없다.
+   *    남은 글은 다음 바퀴가 다시 본다. 마감에 안 걸린 회차 · 옛 기록에는 없다.
    */
   deadlineLeft?: number | null
+  /**
+   * 🔴 **화제 자리로 연 본문 수**(2026-12-24 · HOT-LANE PR-B · 🟣 P-1) — `detailRequests` 가운데 화제 자리 몫. 실행기가 이 바퀴
+   *    남은 화제 몫을 이 값만큼 줄인다(`collect-sources.detailRequestsSince` · 읽는 수와 같은 길). 화제 레인이 켜진(on) 회차에만 있다 —
+   *    옛 기록 · 그림자 · off 에는 없다(없으면 0 으로 센다). 판독기는 키 집합을 세지 않는다 — 칸 추가다.
+   */
+  hotDetailRequests?: number | null
 }
 
 /**
@@ -251,8 +255,7 @@ export const DEPENDENCY_DOWN_ALERT = {
   key: 'RUNTIME_DEPENDENCY',
   severity: 'BLOCKED',
   title: '네이버 카페 수집 멈춤 — Safari 가 열리지 않는다',
-  // 🔴 멈추는 때는 고르는 창 N 이다 — 숫자를 다시 적지 않는다(큐의 글이 게시 뒤 N 에 모두 만료된다)
-  reason: `한 바퀴에서 모든 카페가 Safari 자동화 세션을 못 열었다. 이어지면 약 ${ELIGIBILITY_WINDOW_MS / 3_600_000}시간 뒤 새 글 발행이 멈춘다`,
+  reason: '한 바퀴에서 모든 카페가 Safari 자동화 세션을 못 열었다. 이어지면 약 6시간 뒤 새 글 발행이 멈춘다',
   next: '창업자: 보조 Mac 화면에서 Safari 를 완전히 종료(⌘Q)하고, 떠 있는 안내 창이 있으면 닫는다. 다음 바퀴가 저절로 다시 연다 — 또 실패하면 Safari 설정의 「원격 자동화 허용」이 켜져 있는지 본다',
 } as const
 
