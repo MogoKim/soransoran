@@ -278,7 +278,7 @@ check('탭 import 는 Link 하나', JSON.stringify(imports(P.tabs)) === JSON.str
 // ─────────── 6. 정본 참조 ───────────
 console.log('\n■ 6. 고객 구성 정본 참조 — 현재 절(§11) · 동작 diff 0')
 const BEFORE_FIX = '8d2129e5c2bfed293fa12f71b706fbdd2330c4dc'
-const COMPOSITION_FILES = ['scripts/customer-composition-db-check.mts', 'scripts/customer-composition-check.mts', 'src/lib/customer-composition.ts', 'src/lib/queries/customer-composition.ts']
+const COMPOSITION_FILES = ['scripts/customer-composition-check.mts', 'src/lib/customer-composition.ts', 'src/lib/queries/customer-composition.ts']
 const allText = (readdirSync(join(ROOT, 'src'), { recursive: true }) as string[]).map((f) => f.split('\\').join('/')).filter((f) => /\.(ts|tsx)$/.test(f)).map((f) => read(join('src', f)))
   .concat((readdirSync(join(ROOT, 'scripts')) as string[]).filter((f) => /\.(mts|ts|mjs)$/.test(f)).map((f) => read(join('scripts', f))))
 check('낡은 정본 버전 번호 참조(v2.1 · v2.3 형태) 0', allText.every((s) => !/MEMBER-CONVERSION-CANON\.md v\d/.test(s)))

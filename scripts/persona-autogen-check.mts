@@ -170,6 +170,16 @@ console.log('①-b 🔴 코드 발급 — append-only · 폐기 코드 재사용
   check('🔴 숫자로 비교한다 — "P9" < "P40" < "P100"(사전순이면 P9 가 최대)',
     nextAutogenCodes({ usedCodes: ['P40', 'P9'], count: 1 }).codes[0] === 'P41'
     && nextAutogenCodes({ usedCodes: ['P100', 'P9'], count: 1 }).codes[0] === 'P101')
+  // 코드를 차례 세우는 운영 파일은 전부 comparePersonaCodes · sortPersonaCodes 를 쓴다 — 문자열 정렬이면 P100 이 P10 과 P11 사이에 낀다
+  for (const f of [
+    'src/lib/persona-cohort.ts', 'src/lib/original-post-persona-match.ts', 'src/lib/persona-comment-planner.ts',
+    'src/lib/content-core/speaker.ts', 'src/lib/content-core/speaker-availability.ts', 'src/lib/persona-contract-remediation.ts',
+    'src/lib/persona-reserve.ts', 'src/lib/persona-creative.ts', 'scripts/lib/persona-autogen.mts', 'scripts/lib/persona-reference-store.mts',
+  ]) {
+    const s = readFileSync(f, 'utf-8')
+    check(`🔴 ${f} — 코드를 문자열로 정렬하지 않는다`,
+      !/\.code\.localeCompare\(|codes\)\]\.sort\(\)|personaCodes\)\]\.sort\(\)|\.codes\)\)\]\.sort\(\)/.test(s) && /comparePersonaCodes|sortPersonaCodes/.test(s))
+  }
   check('Persona 코드 모양이 아닌 값은 high-water 에 넣지 않는다', nextAutogenCodes({ usedCodes: ['X999', 'P4x', ''], count: 1 }).codes[0] === 'P34')
   // 반례 5 — 상한까지 쓰였으면 후보 0 · 사유
   const top = nextAutogenCodes({ usedCodes: [...cards, autogenCodeOf(AUTOGEN_CODE_LAST)], count: 8 })

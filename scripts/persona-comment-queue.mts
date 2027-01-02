@@ -266,7 +266,7 @@ for (const b of material.providerBlockers) console.log(`     차단: ${b}`)
 /**
  * 🔴 **말투 근거** (2026-09-10, Wave E). 자산이 있으면 강제하고, 없으면 끈다 —
  *    이 경로는 shadow·미리보기라 자산 부재로 멈추면 관제가 죽는다.
- *    유료 생성 경로(`persona-comment-eval` · `persona-comment-generate`)는 강제한다.
+ *    유료 생성 경로(`persona-comment-eval`)는 강제한다.
  */
 const reference = bundlesForPersonas({
   repoRoot: process.cwd(),

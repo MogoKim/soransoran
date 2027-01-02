@@ -351,20 +351,6 @@ console.log('\n⑥ 설계 카드 검증 (persona-card-verify)')
     && duplicateKeys('{"P01":{"a":1},"P01":{"a":2}}').join(',') === 'P01')
 }
 
-// ── ⑦ 🔴 --apply 가 설계 카드를 거부하는가 (소스 계약) ──
-console.log('\n⑦ --apply 거부 계약')
-{
-  const src = readFileSync('scripts/persona-seed-apply.mts', 'utf-8')
-  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-  check('🔴 --apply 는 설계 카드를 만나면 멈춘다',
-    /if \(APPLY && DRAFT_CARDS\.length > 0\) \{[\s\S]{0,200}?fail\(/.test(code))
-  check('🔴 --check-cards 는 DB 반영 검증으로 넘어가지 않는다',
-    /if \(CHECK_CARDS\) \{[\s\S]{0,200}?process\.exit\(0\)/.test(code))
-  check('🔴 판정을 스크립트가 다시 만들지 않는다 — verifySeedCard 를 부른다',
-    /verifySeedCard\(/.test(code) && !/function verifySeedCard/.test(code))
-  check('🔴 정본 문서를 읽어 대조한다', /parsePoolDoc\(/.test(code))
-}
-
 // ── ⑧ 🔴 정본 문서 내부 정합 — §7-1 말투 배분 ↔ 카드 voiceCore (2026-09-08) ──
 //
 //    §7-1 은 20명을 한눈에 놓고 길이를 배분한 표다. 카드가 그것과 어긋나면

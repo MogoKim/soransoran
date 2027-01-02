@@ -13,7 +13,7 @@
  *
  * 🔴 **write 로직을 여기서 다시 짜지 않는다.**
  *    src/lib/original-post-publish-tx.ts 의 publishOriginalPostTx 를 부른다.
- *    둘로 나뉘면 게이트도 둘이 된다 (persona-publish-live 와 같은 원칙).
+ *    둘로 나뉘면 게이트도 둘이 된다.
  *
  * 🔴 **dry-run 결과를 신뢰하지 않는다.**
  *    dry-run 은 판정 시점의 사진이다. 실제 발행은 트랜잭션 안에서 다시 판정한다 —

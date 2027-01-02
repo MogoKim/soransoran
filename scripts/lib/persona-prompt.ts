@@ -5,7 +5,7 @@
  *       docs/operations/2026-08-30-persona-safety-originality-gate-design.md
  *
  * 🔴 이 파일은 **부르지 않는다.** 프롬프트 문자열을 만들고, 응답을 파싱하고,
- *    저장 레코드를 만드는 것까지다. 호출은 persona-comment-generate.mts 가 하고,
+ *    저장 레코드를 만드는 것까지다. 호출은 이 함수를 부르는 쪽이 하고,
  *    실제 API 는 voice-m3-provider.mts 하나만 부른다(이 저장소의 단일 유료 경로).
  *
  * 🔴 **원문 저장 금지 계약**
