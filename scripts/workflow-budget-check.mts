@@ -347,6 +347,8 @@ const EXPECTED_D100_DB_COMMANDS = [
   // 2026-10-21 작성자 대댓글 — 운영 직접 작성 DB 검사를 같은 격리 DB 한 번에서 잰다(새 job·container·step 없음)
   'operator:compose-db-check',
   'member-response:db-check',
+  // 2027-01-02 회원 로그인 저장 · 실회원 조건 — 실제 로그인 처리로 잰다 (새 job·container·step 없음)
+  'member-login:db-check',
   // 2026-12-03 종 알림(#935) — 내 글 댓글 · 내 댓글 답글 · 본인/차단/삭제 제외를 같은 격리 DB 한 번에서 잰다(새 job·step 없음)
   'notifications:db-check',
   // 2026-12-19 알림 2단계(웹 푸시) — 5분 cron · 구독 저장을 같은 격리 DB 한 번에서 잰다(자기 변이 포함 · 새 job·step 없음)
