@@ -351,7 +351,7 @@ const EXPECTED_D100_DB_COMMANDS = [
   'member-response:db-check',
   // 2026-12-03 종 알림(#935) — 내 글 댓글 · 내 댓글 답글 · 본인/차단/삭제 제외를 같은 격리 DB 한 번에서 잰다(새 job·step 없음)
   'notifications:db-check',
-  // 2026-12-19 알림 2단계(웹 푸시) — 5분 cron · 구독 저장을 같은 격리 DB 한 번에서 잰다(자기 변이 포함 · 새 job·step 없음)
+  // 2026-12-19 밖으로 보내는 알림(웹 푸시 · 앱) — 5분 cron · 구독 저장을 같은 격리 DB 한 번에서 잰다(자기 변이 포함 · 새 job·step 없음)
   'push:db-check',
   // 2027-01-02 이 회원 글 안 보기 — 누르기 · 되돌리기와 모든 목록의 걸러짐을 잰다 (새 job·container·step 없음)
   'member-block:db-check',
