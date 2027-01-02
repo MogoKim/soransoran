@@ -28,10 +28,17 @@ export type WithdrawalResult =
       reason: 'not-found' | 'refused' | 'busy' | 'failed'
     }
 
-/** 되살려도 되는 댓글 — 탈퇴한 회원의 댓글(MEMBER · 작성자 없음)은 내용이 비어 있어 되살릴 것이 없다 */
+/** 운영자가 되살리거나 고쳐도 되는 댓글 — 탈퇴한 회원의 댓글(MEMBER · 작성자 없음)은 내용을 비웠으므로 빈 채로 둔다 */
 export const RESTORABLE_COMMENT_WHERE = {
   NOT: { commentOrigin: 'MEMBER', authorId: null },
 } satisfies Prisma.CommentWhereInput
+
+/**
+ * 회원이 고칠 수 있는 댓글 — 내가 쓴 것 · 지워지지 않은 것. 🔴 읽고 나서 막지 않고 **쓰는 조건**에 건다.
+ * 읽은 뒤 저장하기 전에 탈퇴(또는 삭제)가 끝나면, 번호만으로 저장할 때 비운 댓글에 글자가 다시 들어간다.
+ */
+export const editableCommentWhere = (commentId: string, userId: string) =>
+  ({ id: commentId, authorId: userId, isDeleted: false }) satisfies Prisma.CommentWhereInput
 
 /** 부딪히면 처음부터 다시 — 모두 합쳐 이만큼 */
 const MAX_ATTEMPTS = 3
