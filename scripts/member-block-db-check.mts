@@ -14,9 +14,11 @@
  */
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { BoardType } from '@prisma/client'
 
 const URL_ = process.env.DATABASE_URL ?? ''
 if (!/^postgresql:\/\/[^@/]*@(127\.0\.0\.1|localhost):\d+\/soran_test(\?|$)/.test(URL_) || (process.env.SORAN_ISOLATED_DB ?? '').trim() !== 'yes-throwaway') {
@@ -122,12 +124,9 @@ if (process.argv.includes('--mutation')) runMutations()
 
 const { prisma } = await import('../src/lib/prisma')
 const { setViewer } = await import('./lib/viewer-session-shim')
-const { blockMember, unblockMember } = await import('../src/lib/actions/blocks')
-const { getBlockedUserIds, getHomePopularViews, getPostDetail, getPostsByBoard, getRecentDiscoveryPosts } = await import('../src/lib/queries/posts')
 const { getGreetingsPage, getRecentGreetings } = await import('../src/lib/queries/greeting')
 const { getHubSiblings } = await import('../src/lib/queries/tags')
 const { loadBestPage } = await import('../src/lib/queries/best')
-const { getMyBlockedMembers, getMyComments, getMyScraps } = await import('../src/lib/queries/my')
 const { countNewReactions, getReactionList, hasUnreadReactions } = await import('../src/lib/queries/notifications')
 const { readMemberBlockedPersonas } = await import('../src/lib/persona-member-block')
 const { BEST_POLICY_VERSION } = await import('../src/lib/best-ranking')
@@ -135,6 +134,29 @@ const { GREETING_CATEGORY } = await import('../src/lib/greeting-policy')
 const { MEMBER_BLOCKED, MEMBER_NOT_FOUND, ONBOARDING_REQUIRED } = await import('../src/lib/onboarding-guard')
 const { POST_NOT_FOUND } = await import('../src/lib/post-policy')
 const { COMMENT_NOT_FOUND } = await import('../src/lib/comment-policy')
+
+// 🔴 아래 셋은 로그인 모듈을 읽는다. `import` · `typeof import` 로 타입을 끌어오면 Next 전역 타입이 따라 들어와
+//    scripts 전체의 ProcessEnv 모양이 바뀌고 다른 검사 파일의 typecheck:ops 가 깨진다. 쓰는 칸만 적는다.
+const require = createRequire(import.meta.url)
+type Row = { id: string }
+type ThreadComment = Row & { state: string }
+type BlockResult = { error?: string; done?: boolean; redirectTo?: string; needsOnboarding?: boolean }
+const { blockMember, unblockMember } = require('../src/lib/actions/blocks') as {
+  blockMember: (prev: BlockResult, formData: FormData) => Promise<BlockResult>
+  unblockMember: (blockId: string) => Promise<BlockResult>
+}
+const { getBlockedUserIds, getHomePopularViews, getPostDetail, getPostsByBoard, getRecentDiscoveryPosts } = require('../src/lib/queries/posts') as {
+  getBlockedUserIds: () => Promise<string[]>
+  getHomePopularViews: () => Promise<{ mobile: Row[] }>
+  getPostDetail: (id: string) => Promise<{ threads: { root: ThreadComment; replies: ThreadComment[] }[] } | null>
+  getPostsByBoard: (boards: BoardType[], sort?: 'latest', page?: number, tagSlug?: string) => Promise<{ posts: Row[]; total: number }>
+  getRecentDiscoveryPosts: (take: number) => Promise<Row[]>
+}
+const { getMyBlockedMembers, getMyComments, getMyScraps } = require('../src/lib/queries/my') as {
+  getMyBlockedMembers: (userId: string) => Promise<{ blockId: string; name: string }[]>
+  getMyComments: (userId: string) => Promise<{ post: Row }[]>
+  getMyScraps: (userId: string) => Promise<{ post: Row }[]>
+}
 
 let pass = 0
 let fail = 0
