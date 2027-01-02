@@ -10,6 +10,7 @@ import { toPublishState, type CommentPublishState } from '@/lib/comment-publish'
 import { checkActionRateLimit, retryMessage } from '@/lib/rate-limit'
 import { checkContent } from '@/lib/content-guard'
 import { requireOnboarded } from '@/lib/onboarding-guard'
+import { editableCommentWhere } from '@/lib/member-withdrawal'
 import {
   MIN_COMMENT_LENGTH,
   MAX_COMMENT_LENGTH,
@@ -151,10 +152,12 @@ export async function updateComment(
 
   if (comment.authorId !== userId) return { error: '본인이 쓴 댓글만 고칠 수 있습니다.' }
 
-  await prisma.comment.update({
-    where: { id: commentId },
+  // 읽은 뒤 탈퇴 · 삭제가 끝났으면 0건이다 — 비운 댓글에 글자를 되돌려 놓지 않는다
+  const { count } = await prisma.comment.updateMany({
+    where: editableCommentWhere(commentId, userId),
     data: { content },
   })
+  if (count === 0) return { error: COMMENT_NOT_FOUND }
 
   revalidatePath(postHref({ id: postId, boardType: board.type }))
 

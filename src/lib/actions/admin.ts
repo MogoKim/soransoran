@@ -260,7 +260,9 @@ export async function updateCommentContent(
   })
   if (!comment) return { error: '댓글을 찾지 못했습니다.' }
 
-  await prisma.comment.update({ where: { id: commentId }, data: { content } })
+  // 탈퇴로 비운 댓글은 0건이다 — 열어 둔 화면의 옛 글자를 저장해도 떠난 회원의 글이 되살아나지 않는다
+  const { count } = await prisma.comment.updateMany({ where: { id: commentId, ...RESTORABLE_COMMENT_WHERE }, data: { content } })
+  if (count === 0) return { error: '댓글을 찾지 못했습니다.' }
 
   revalidatePath(`/admin/content/${comment.postId}`)
   revalidatePath('/admin/content')

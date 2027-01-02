@@ -21,6 +21,7 @@ import { writeComment } from '../src/lib/comment-write'
 import {
   RESTORABLE_COMMENT_WHERE,
   cleanUpAfterWithdrawal,
+  editableCommentWhere,
   unlinkKakao,
   withdrawMember as withdrawWith,
 } from '../src/lib/member-withdrawal'
@@ -59,6 +60,7 @@ const MUTATIONS: readonly Mutation[] = [
   { name: '모든 실패를 다시 하기', file: LIB, from: 'if (!isRetryable(error)) {', to: 'if (!error) {' },
   { name: '사진 다시 하기 빼기', file: LIB, from: 'const PHOTO_ATTEMPTS = 3', to: 'const PHOTO_ATTEMPTS = 1' },
   { name: '탈퇴한 회원의 댓글 복구 허용', file: LIB, from: "NOT: { commentOrigin: 'MEMBER', authorId: null },", to: "NOT: { id: '__none__' }," },
+  { name: '댓글 고치기를 번호만으로 저장', file: LIB, from: '({ id: commentId, authorId: userId, isDeleted: false })', to: '({ id: commentId })' },
   { name: '회원 번호 모양 확인 빼기', file: R2, from: "if (typeof memberId !== 'string' || !MEMBER_ID.test(memberId)) throw new Error('회원 번호 모양이 아니다')", to: '' },
   { name: '접두사 끝 빗금 빼기', file: R2, from: 'const prefix = `posts/${memberId}/`', to: 'const prefix = `posts/${memberId}`' },
   { name: '일부 실패(Errors) 무시', file: R2, from: 'if (result.Errors && result.Errors.length > 0)', to: 'if (false as boolean)' },
@@ -379,10 +381,29 @@ try {
     const traces = [s.m.id, s.m.nickname!, s.m.email!, '떠날이름', '010-0000-1234', '4242424242', '비밀스러운 내 댓글', '내가 쓴 신고'].filter((w) => text.includes(w))
     expect('DB 전체 글자에서 이 회원의 흔적 0', traces, [])
 
+    // 댓글 고치기: 화면이 읽을 때는 내 댓글이었고, 저장하기 전에 탈퇴가 끝났다
+    const edited = await a.comment.updateMany({ where: editableCommentWhere(s.myComment.id, s.m.id), data: { content: '늦게 저장한 글자' } })
+    expect('읽은 뒤 탈퇴 → 고치기 저장 0건 · 글자는 빈 채', [edited.count, (await a.comment.findUnique({ where: { id: s.myComment.id } }))?.content], [0, ''])
+    const liveEdit = await a.comment.updateMany({ where: editableCommentWhere(s.reply.id, s.third.id), data: { content: '고친 답글' } })
+    const othersEdit = await a.comment.updateMany({ where: editableCommentWhere(s.reply.id, s.other.id), data: { content: '남이 고침' } })
+    expect('살아 있는 내 댓글은 1건 · 남의 댓글은 0건', [liveEdit.count, othersEdit.count], [1, 0])
+    const editAction = readFileSync('src/lib/actions/comments.ts', 'utf-8')
+    expect('댓글 고치기 액션이 이 조건으로만 저장한다', [/where: editableCommentWhere\(commentId, userId\)/.test(editAction), /comment\.update\(/.test(editAction), /if \(count === 0\) return \{ error: COMMENT_NOT_FOUND \}/.test(editAction)], [true, false, true])
+
     const restored = await a.comment.updateMany({ where: { id: s.myComment.id, ...RESTORABLE_COMMENT_WHERE }, data: { isDeleted: false } })
     const normal = await a.comment.updateMany({ where: { id: s.reply.id, ...RESTORABLE_COMMENT_WHERE }, data: { isDeleted: false } })
     expect('어드민 복구 조건: 탈퇴한 댓글 0 · 보통 댓글 1', [restored.count, normal.count], [0, 1])
     expect('어드민 복구가 이 조건을 쓴다', /hidden \? \{\} : RESTORABLE_COMMENT_WHERE/.test(readFileSync('src/lib/actions/admin.ts', 'utf-8')), true)
+
+    // 운영자 댓글 고치기 — 같은 조건. 숨긴 댓글과 비회원 댓글은 지금처럼 고쳐지고 숨김은 그대로다
+    const adminEdit = (id: string) => a.comment.updateMany({ where: { id, ...RESTORABLE_COMMENT_WHERE }, data: { content: '운영자가 고침' } })
+    const read = async (id: string) => { const c = await a.comment.findUnique({ where: { id } }); return [c?.content, c?.isDeleted] }
+    expect('운영자 고치기: 탈퇴한 댓글은 0건 · 글자는 빈 채', [(await adminEdit(s.myComment.id)).count, await read(s.myComment.id)], [0, ['', true]])
+    await a.comment.update({ where: { id: s.reply.id }, data: { isDeleted: true } })
+    const guest = await a.comment.create({ data: { postId: s.theirs.id, content: '비회원 댓글', commentOrigin: 'GUEST', guestNickname: '손님' } })
+    expect('운영자 고치기: 숨긴 회원 댓글 · 비회원 댓글은 그대로 고쳐진다', [(await adminEdit(s.reply.id)).count, await read(s.reply.id), (await adminEdit(guest.id)).count, await read(guest.id)], [1, ['운영자가 고침', true], 1, ['운영자가 고침', false]])
+    const adminAction = readFileSync('src/lib/actions/admin.ts', 'utf-8')
+    expect('운영자 고치기 액션이 이 조건으로만 저장한다', [/where: \{ id: commentId, \.\.\.RESTORABLE_COMMENT_WHERE \}, data: \{ content \}/.test(adminAction), /comment\.update\(/.test(adminAction)], [true, false])
 
     expect('두 번째 탈퇴 = 이미 없음', await withdrawMember(a, s.m.id), { ok: false, reason: 'not-found' })
     expect('빈 회원 번호 = 없음', await withdrawMember(a, ''), { ok: false, reason: 'not-found' })
