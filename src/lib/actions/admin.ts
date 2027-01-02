@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/lib/admin'
+import { RESTORABLE_COMMENT_WHERE } from '@/lib/member-withdrawal'
 import { getBoardByType, type BoardType } from '@/lib/board-registry'
 import { communityPostHref } from '@/lib/admin-format'
 import {
@@ -179,7 +180,14 @@ export async function movePostBoard(postId: string, from: string, to: string): P
   return { ok: true, from: res.from, to: res.to, href: communityPostHref(postId, res.to) }
 }
 
-/** 댓글 숨김/복구 — isDeleted 만 바꾼다 (행을 지우지 않는다) */
+const COMMENT_WITHDRAWN: AdminActionState = { error: '탈퇴한 회원의 댓글은 되살릴 수 없습니다. 내용이 남아 있지 않습니다.' }
+
+/**
+ * 댓글 숨김/복구 — isDeleted 만 바꾼다 (행을 지우지 않는다)
+ *
+ * 🔴 탈퇴한 회원의 댓글(MEMBER · 작성자 없음)은 복구하지 않는다. 내용이 비어 있어 빈 댓글만 살아난다.
+ *    읽고 나서 막지 않고 **쓰는 조건**에 건다 — 그 사이 탈퇴가 끝나도 되살아나지 않는다.
+ */
 export async function setCommentHidden(
   commentId: string,
   hidden: boolean,
@@ -195,10 +203,15 @@ export async function setCommentHidden(
   if (!comment) return { error: '댓글을 찾지 못했습니다.' }
 
   // 숨김·복구 모두 실반응 수가 바뀐다. /best 자격(W · 최초 입성)을 같은 트랜잭션에서 다시 본다.
-  await prisma.$transaction(async (tx) => {
-    await tx.comment.update({ where: { id: commentId }, data: { isDeleted: hidden }, select: { id: true } })
-    await syncBestEligibility(tx, comment.postId)
+  const changed = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.comment.updateMany({
+      where: { id: commentId, ...(hidden ? {} : RESTORABLE_COMMENT_WHERE) },
+      data: { isDeleted: hidden },
+    })
+    if (count > 0) await syncBestEligibility(tx, comment.postId)
+    return count > 0
   })
+  if (!changed) return hidden ? { error: '댓글을 찾지 못했습니다.' } : COMMENT_WITHDRAWN
 
   revalidatePath(`/admin/content/${comment.postId}`)
   revalidatePath('/admin/reports')
