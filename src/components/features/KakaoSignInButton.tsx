@@ -1,8 +1,10 @@
 'use client'
 
+import { useEffect } from 'react'
 import { signIn } from 'next-auth/react'
 import { TOUCH_MIN } from '@/lib/spacing'
 import { onboardingHref } from '@/lib/callback-url'
+import { isAppShell } from '@/lib/app-shell'
 
 /**
  * 카카오 로그인 버튼
@@ -23,6 +25,9 @@ import { onboardingHref } from '@/lib/callback-url'
  *    홈·글쓰기·상세 어디서 시작하든 같은 길로 간다 — 화면마다 각자
  *    감싸면 한 곳을 빠뜨리는 날이 오고, 그 입구로 들어온 사람만
  *    가입을 마치지 않은 채 서비스에 남는다.
+ *
+ * 🔴 앱 안에서만 시작하는 법이 다르다(kakao-app-login.ts). 목적지와 로그인 주소는 같은 signIn 이 만든다.
+ *    브라우저에서는 SDK 도 그 파일도 받지 않는다.
  */
 
 /**
@@ -35,6 +40,23 @@ const SHAPE: Record<Variant, string> = {
   default: `${TOUCH_MIN} max-w-xs rounded-lg px-6`,
   onboarding: 'min-h-[60px] rounded-xl px-4 py-2 shadow-kakao',
   prompt: 'min-h-[56px] rounded-xl px-4 py-2 disabled:cursor-default disabled:opacity-70',
+}
+
+const loadAppLogin = () => import('@/lib/kakao-app-login')
+
+// 연타하면 state 쿠키가 나중 것으로 바뀌어 먼저 시작한 로그인이 거절된다. 카카오톡이 열릴 동안만 막는다
+const RESTART_AFTER_MS = 3_000
+let startedAt = 0
+
+async function signInFromApp(callbackUrl: string): Promise<void> {
+  if (Date.now() - startedAt < RESTART_AFTER_MS) return
+  startedAt = Date.now()
+  const [{ startKakaoAppLogin }, result] = await Promise.all([
+    loadAppLogin(),
+    signIn('kakao', { callbackUrl, redirect: false }),
+  ])
+  if (result?.url) await startKakaoAppLogin(result.url)
+  else if (result) window.location.href = '/login?error=Configuration'
 }
 
 /** 시작 CTA는 같은 라벨을 쓴다. */
@@ -73,12 +95,21 @@ export default function KakaoSignInButton({
   /** 진행 중 표시 — 넘기지 않으면 기존 화면의 버튼 마크업은 그대로다 */
   disabled?: boolean
 }) {
+  useEffect(() => {
+    // 누른 뒤에 받기 시작하면 카카오톡이 늦게 열린다
+    if (isAppShell(navigator.userAgent)) void loadAppLogin().then((m) => m.prepareKakaoAppLogin()).catch(() => undefined)
+  }, [])
+
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={() => {
         if (onSignInStart?.() === false) return
+        if (isAppShell(navigator.userAgent)) {
+          void signInFromApp(onboardingHref(callbackUrl))
+          return
+        }
         signIn('kakao', { callbackUrl: onboardingHref(callbackUrl) })
       }}
       className={`inline-flex w-full flex-wrap items-center justify-center gap-2 break-keep bg-kakao text-center font-bold leading-tight text-kakao-text transition duration-150 hover:brightness-95 active:scale-95 ${SHAPE[variant]}`}

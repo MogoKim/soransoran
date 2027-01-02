@@ -1,4 +1,4 @@
-import NextAuth from 'next-auth'
+import NextAuth, { type NextAuthConfig } from 'next-auth'
 import { PrismaAdapter } from '@auth/prisma-adapter'
 import { prisma } from './prisma'
 import { authConfig } from './auth.config'
@@ -16,7 +16,7 @@ import { SIGNUP_BLOCKED_PATH, decideSignup } from '@/lib/signup-policy'
  *
  * Session 테이블은 JWT 전략에서 사용하지 않는다(비어 있는 것이 정상).
  */
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const config: NextAuthConfig = {
   adapter: PrismaAdapter(prisma),
   ...authConfig,
   callbacks: {
@@ -91,6 +91,34 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
 
       return true
+    },
+  },
+}
+
+export const { handlers, auth, signIn, signOut } = NextAuth(config)
+
+/**
+ * 앱에서 온 로그인 — 위와 같은 설정에 확인값(state)만 더한다. 쿠키 · 회원 · 가입 자격은 그대로 같다.
+ *
+ * 🔴 state 를 빼지 않는다. 앱은 카카오 SDK 로 시작하는데 SDK 는 PKCE 의 code_challenge 를 보내지 않고,
+ *    카카오는 그렇게 받은 code 에 verifier 를 보내도 거절하지 않는다(2027-01-02 실제 폰 확인).
+ *    즉 이 길에서 남의 code 를 끼워 넣는 것을 막는 것은 state 하나다.
+ * 🔴 카카오 콘솔의 OpenID Connect 가 OFF 여야 한다. 켜면 카카오톡을 거친 응답에 ID 토큰이 실려 오고
+ *    Auth.js 가 발급자를 다르게 봐서 앱 로그인만 실패한다(unexpected JWT "iss").
+ * 🔴 실패를 한 줄로 남긴다. code · state · 토큰 · 카카오의 설명 문장은 싣지 않는다.
+ */
+export const { handlers: appHandlers } = NextAuth({
+  ...config,
+  providers: config.providers.map((provider) => Object.assign({}, provider, { checks: ['pkce', 'state'] })),
+  logger: {
+    error(error) {
+      const reason = (error.cause as { err?: unknown } | undefined)?.err
+      const code = ((reason as Error | undefined)?.cause as { error_code?: unknown } | undefined)?.error_code
+      console.error(
+        `[auth] 앱 로그인 실패: ${(error as { type?: string }).type ?? error.name}`,
+        reason instanceof Error ? (reason.message.trim().split('\n')[0] ?? '').slice(0, 120) : '',
+        typeof code === 'string' && /^KOE\d{3}$/.test(code) ? code : '',
+      )
     },
   },
 })

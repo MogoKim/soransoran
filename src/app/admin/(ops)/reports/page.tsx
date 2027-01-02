@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/lib/admin'
+import { REAL_MEMBER_ACCOUNT_WHERE } from '@/lib/admin-format'
 import ReportCard from '@/components/admin/ReportCard'
 import { AdminPageHeader, AdminSection, AdminEmptyState } from '@/components/admin/AdminUi'
 
@@ -38,7 +39,7 @@ const AUTHOR_SELECT = {
     name: true,
     isAdmin: true,
     isBlocked: true,
-    accounts: { where: { provider: 'kakao' }, select: { id: true }, take: 1 },
+    accounts: { where: REAL_MEMBER_ACCOUNT_WHERE, select: { id: true }, take: 1 },
     persona: { select: { id: true } },
     // 🔴 실회원 판정 정본(`isRealMember`)이 요구하는 세 번째 값이다
     operatorWriter: { select: { id: true } },
