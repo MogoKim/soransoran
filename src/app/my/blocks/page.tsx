@@ -28,7 +28,7 @@ export default async function MyBlocksPage() {
 
         {members.length === 0 ? (
           <EmptyNotice
-            text="안 보기로 한 회원이 없어요. 글 아래 더보기나 댓글 아래에서 고르실 수 있어요."
+            text="안 보기로 한 회원이 없어요. 글 아래 더보기의 “이 회원 글 안 보기”나 댓글 아래의 “안 보기”로 고르실 수 있어요."
             cta="글 보러 가기"
             href={BROWSE_HREF}
           />

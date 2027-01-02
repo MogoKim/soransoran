@@ -9,8 +9,10 @@ import { QuietBox } from '@/components/ui/quiet-box'
 import { useToast } from '@/components/ui/toast'
 import { blockMember, type BlockActionState } from '@/lib/actions/blocks'
 
-/** 글 더보기와 댓글 행동 줄이 같은 이름을 쓴다 */
+/** 글 더보기의 이름 — 댓글 아래에서는 화면 읽기용 이름으로 쓴다 */
 export const BLOCK_MEMBER_LABEL = '이 회원 글 안 보기'
+/** 댓글 아래에 보이는 짧은 이름 — 좁은 폭에서도 행동 줄이 한 줄에 들도록 */
+export const BLOCK_MEMBER_SHORT_LABEL = '안 보기'
 export const BLOCK_NEEDS_LOGIN = '로그인하시면 이 회원의 글을 안 보실 수 있어요.'
 
 /**

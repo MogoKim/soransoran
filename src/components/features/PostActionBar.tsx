@@ -62,6 +62,7 @@ export default function PostActionBar({
   addedLikes,
   isLiked,
   isScrapped,
+  isOwn,
 }: {
   postId: string
   title: string
@@ -72,6 +73,8 @@ export default function PostActionBar({
   addedLikes: number
   isLiked: boolean
   isScrapped: boolean
+  /** 내가 쓴 글인가(서버가 판정). 글쓴이 회원 번호는 브라우저로 넘기지 않는다 */
+  isOwn: boolean
 }) {
   /** 🔴 로그인 링크는 안내마다 다르다. 문장과 함께 들고 다니지 않으면
       공유 성공 안내에까지 "로그인" 이 붙는다(실측으로 잡은 문제). */
@@ -362,7 +365,7 @@ export default function PostActionBar({
         <MoreMenu
           scrapped={scrapped}
           onScrap={onScrap}
-          onBlock={onBlock}
+          onBlock={isOwn ? undefined : onBlock}
           onReport={() => {
             setSheetOpen(false)
             setBlockOpen(false)

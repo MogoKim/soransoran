@@ -35,7 +35,7 @@ const COMMUNITY_BOARD_TYPES = COMMUNITY_BOARDS.map((b) => b.type) as BoardType[]
  * 믿는데 실제로는 아니다 — 미구현보다 나쁘다.
  * 그래서 목록·상세 쿼리 모두에서 필터를 적용한다.
  *
- * 막는 곳은 글 더보기와 댓글 아래의 「이 회원 글 안 보기」, 되돌리는 곳은 /my/blocks 다(actions/blocks.ts).
+ * 막는 곳은 글 더보기의 「이 회원 글 안 보기」와 댓글 아래의 「안 보기」, 되돌리는 곳은 /my/blocks 다(actions/blocks.ts).
  * 막은 사람의 화면에서만 사라진다 — 상대의 화면은 그대로다.
  */
 export async function getBlockedUserIds(): Promise<string[]> {
