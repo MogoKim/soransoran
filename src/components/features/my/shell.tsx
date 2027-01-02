@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation'
 import { auth } from '@/lib/auth'
 import { loginHref, onboardingHref } from '@/lib/callback-url'
-import { requireOnboarded } from '@/lib/onboarding-guard'
+import { MEMBER_NOT_FOUND, requireOnboarded } from '@/lib/onboarding-guard'
+import { MEMBER_GONE_PATH } from '@/lib/request-session'
 import { Chevron } from '@/components/ui/chevron'
 import { NavRow } from '@/components/ui/nav-row'
 import { QuietBox } from '@/components/ui/quiet-box'
@@ -22,7 +23,8 @@ export async function requireMyUserId(returnTo: string): Promise<string> {
 
   const blocked = await requireOnboarded(userId)
   if (blocked?.needsOnboarding) redirect(onboardingHref(returnTo))
-  // 회원 정보가 없으면 세션만 남은 상태다. 다시 로그인시킨다.
+  // 회원 행이 없으면 세션만 남은 상태다(다른 기기에서 탈퇴). 까닭을 말하고 로그아웃을 안내하는 곳으로 보낸다
+  if (blocked?.error === MEMBER_NOT_FOUND) redirect(MEMBER_GONE_PATH)
   if (blocked) redirect(loginHref(returnTo))
 
   return userId

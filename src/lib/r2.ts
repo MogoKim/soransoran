@@ -1,5 +1,5 @@
 import 'server-only'
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3'
+import { DeleteObjectsCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { primaryPublicOrigin, publicUrlFromKey } from '@/lib/r2-public'
 
 /**
@@ -88,15 +88,52 @@ export async function uploadToR2(
   return { key, url }
 }
 
+/** 회원 번호의 모양 — prisma `@default(cuid())`. 🔴 이 모양이 아니면 한 장도 지우지 않는다 */
+const MEMBER_ID = /^c[a-z0-9]{24}$/
+const PHOTO_CALL_TIMEOUT_MS = 10_000
+
 /**
- * 🔴 지금은 어디서도 부르지 않는다. 삭제 정책이 정해지기 전까지 호출하지 않는다 —
- *    같은 사진 주소가 여러 글에 붙어 있을 수 있고(복붙), 참조를 세는 곳이 없다.
- *    세지 않고 지우면 살아 있는 글의 사진이 깨진다.
- *    자세한 판단은 docs/decisions/post-media-orphan-files.md 에 적었다.
+ * 탈퇴한 회원이 올린 사진을 폴더째 지운다 — `posts/<회원 번호>/`(키를 만드는 곳은 post-image-upload.ts).
+ * 지운 장수를 돌려준다. 하나라도 못 지웠으면 던진다 — 다시 불러도 안전하다(남은 것만 다시 본다).
+ *
+ * 🔴 **탈퇴(member-withdrawal.ts)만 부른다.** 글을 고치거나 지울 때 사진을 지우지 않는 결정은 그대로다
+ *    (docs/decisions/post-media-orphan-files.md).
+ * 🔴 회원 번호가 비었거나 모양이 다르면 목록조차 읽지 않는다. `posts//` 나 `posts/` 로 줄어들면 모두의 사진이다.
+ * 🔴 접두사는 끝 빗금까지다. 빗금이 없으면 앞부분이 같은 다른 회원의 폴더까지 잡힌다.
  */
-export async function deleteFromR2(key: string): Promise<void> {
-  if (!isR2Configured()) throw new Error('R2 미설정')
-  await r2Client().send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }))
+export async function deleteMemberPhotos(
+  memberId: string,
+  store?: { client: Pick<S3Client, 'send'>; bucket: string },
+): Promise<number> {
+  if (typeof memberId !== 'string' || !MEMBER_ID.test(memberId)) throw new Error('회원 번호 모양이 아니다')
+  if (!store && !isR2Configured()) throw new Error('R2 미설정')
+  const { client, bucket } = store ?? { client: r2Client(), bucket: BUCKET }
+  const prefix = `posts/${memberId}/`
+  const timeout = () => ({ abortSignal: AbortSignal.timeout(PHOTO_CALL_TIMEOUT_MS) })
+
+  let deleted = 0
+  let token: string | undefined
+  do {
+    // 한 쪽에 1,000개까지 — 지우기 한 번의 한도와 같다
+    const page = await client.send(
+      new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
+      timeout(),
+    )
+    const keys = (page.Contents ?? []).flatMap((o) => (o.Key ? [o.Key] : []))
+    if (keys.some((key) => !key.startsWith(prefix))) throw new Error('목록에 다른 폴더의 파일이 섞였다')
+    if (keys.length > 0) {
+      const result = await client.send(
+        new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } }),
+        timeout(),
+      )
+      // 🔴 일부만 실패해도 응답은 200 이다. 실패는 Errors 에만 적힌다
+      if (result.Errors && result.Errors.length > 0) throw new Error(`사진 ${result.Errors.length}장을 지우지 못했다`)
+      deleted += keys.length
+    }
+    if (page.IsTruncated && !page.NextContinuationToken) throw new Error('목록의 다음 쪽을 읽을 수 없다')
+    token = page.IsTruncated ? page.NextContinuationToken : undefined
+  } while (token)
+  return deleted
 }
 
 /**

@@ -4,9 +4,9 @@ import { prisma } from '@/lib/prisma'
 import { runPushCron } from '@/lib/push-cron'
 
 /**
- * Vercel cron(5분마다 · vercel.json) — 새 반응이 생긴 구독 회원에게 웹 푸시 1건(src/lib/push-cron.ts).
+ * Vercel cron(5분마다 · vercel.json) — 새 반응이 생긴 회원에게 앱 또는 웹으로 알림 1건(src/lib/push-cron.ts).
  * 인증은 indexnow · post-exposure-cleanup 과 같은 CRON_SECRET Bearer 다(runPushCron 안 · validCleanupAuthorization).
- * VAPID env 둘 중 하나라도 없으면 「구성 없음」 한 줄 · 0 건.
+ * 웹(VAPID env 둘)과 앱(FCM_SERVICE_ACCOUNT_JSON) 구성이 둘 다 없으면 「구성 없음」 한 줄 · 0 건.
  */
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'

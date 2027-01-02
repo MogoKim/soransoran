@@ -15,6 +15,7 @@ import BottomSheet from '@/components/ui/BottomSheet'
 import { Button } from '@/components/ui/button'
 import { TextLink } from '@/components/ui/text-link'
 import { MoreMenu, ShareMenu } from '@/components/features/PostActionMenus'
+import BlockMemberForm, { BLOCK_NEEDS_LOGIN } from '@/components/features/BlockMemberForm'
 import ReportButton from '@/components/features/ReportButton'
 import { ACTION_BAR_MARK } from '@/lib/comment-compose-bar'
 
@@ -61,6 +62,7 @@ export default function PostActionBar({
   addedLikes,
   isLiked,
   isScrapped,
+  isOwn,
 }: {
   postId: string
   title: string
@@ -71,6 +73,8 @@ export default function PostActionBar({
   addedLikes: number
   isLiked: boolean
   isScrapped: boolean
+  /** 내가 쓴 글인가(서버가 판정). 글쓴이 회원 번호는 브라우저로 넘기지 않는다 */
+  isOwn: boolean
 }) {
   /** 🔴 로그인 링크는 안내마다 다르다. 문장과 함께 들고 다니지 않으면
       공유 성공 안내에까지 "로그인" 이 붙는다(실측으로 잡은 문제). */
@@ -82,6 +86,7 @@ export default function PostActionBar({
   const [webShareReady, setWebShareReady] = useState(false)
   const shareRef = useRef<HTMLDivElement>(null)
   const [reportOpen, setReportOpen] = useState(false)
+  const [blockOpen, setBlockOpen] = useState(false)
   const [liked, setLiked] = useState(isLiked)
   const [count, setCount] = useState(likeCount)
   const [, startTransition] = useTransition()
@@ -224,6 +229,17 @@ export default function PostActionBar({
     })
   }
 
+  /** 확인은 시트를 닫고 아래에 편다(신고와 같은 자리). 둘을 함께 펴지 않는다. */
+  function onBlock() {
+    setSheetOpen(false)
+    if (!isLoggedIn) {
+      setNotice({ text: BLOCK_NEEDS_LOGIN, login: true })
+      return
+    }
+    setReportOpen(false)
+    setBlockOpen(true)
+  }
+
   return (
     /**
      * 🔴 이 줄이 화면에 들어오는 순간이 하단 댓글 바가 뜨는 기준이다.
@@ -339,12 +355,20 @@ export default function PostActionBar({
         </div>
       ) : null}
 
+      {blockOpen ? (
+        <div className="mt-2">
+          <BlockMemberForm postId={postId} onClose={() => setBlockOpen(false)} />
+        </div>
+      ) : null}
+
       <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="더보기">
         <MoreMenu
           scrapped={scrapped}
           onScrap={onScrap}
+          onBlock={isOwn ? undefined : onBlock}
           onReport={() => {
             setSheetOpen(false)
+            setBlockOpen(false)
             setReportOpen(true)
           }}
         />

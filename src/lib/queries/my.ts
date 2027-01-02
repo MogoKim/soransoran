@@ -1,5 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { COMMUNITY_VISIBLE_WHERE } from '@/lib/post-visibility'
+import { getBlockedUserIds } from '@/lib/queries/posts'
+import { displayName } from '@/lib/display-name'
 import type { BoardType } from '@prisma/client'
 
 /** 목록은 "최근 것부터 조금만". 훑어보는 자리지 관리하는 자리가 아니다 */
@@ -23,6 +25,12 @@ export type MyPostRow = {
 export type MyScrapRow = {
   id: string
   post: { id: string; title: string; boardType: BoardType; createdAt: Date }
+}
+
+export type MyBlockedMember = {
+  /** UserBlock 줄 번호 — 상대의 회원 번호는 화면에 넘기지 않는다 */
+  blockId: string
+  name: string
 }
 
 export type MyCommentRow = {
@@ -67,10 +75,15 @@ export function getMyPosts(userId: string): Promise<MyPostRow[]> {
  *
  * 🔴 내려간 글은 조용히 빠진다. 눌러도 갈 곳이 없는 행을 목록에 두지 않는다 —
  *    "삭제된 글입니다" 껍데기를 남기면 지운 사람의 의사를 화면이 되살린다.
+ *    안 보기로 한 회원의 글도 같다. 스크랩 줄은 지우지 않으므로 되돌리면 다시 보인다.
  */
-export function getMyScraps(userId: string): Promise<MyScrapRow[]> {
+export async function getMyScraps(userId: string): Promise<MyScrapRow[]> {
+  const blockedIds = await getBlockedUserIds()
   return prisma.scrap.findMany({
-    where: { userId, post: { ...COMMUNITY_VISIBLE_WHERE } },
+    where: {
+      userId,
+      post: { ...COMMUNITY_VISIBLE_WHERE, ...(blockedIds.length ? { authorId: { notIn: blockedIds } } : {}) },
+    },
     select: {
       id: true,
       post: { select: { id: true, title: true, boardType: true, createdAt: true } },
@@ -80,10 +93,15 @@ export function getMyScraps(userId: string): Promise<MyScrapRow[]> {
   })
 }
 
-export function getMyComments(userId: string): Promise<MyCommentRow[]> {
+export async function getMyComments(userId: string): Promise<MyCommentRow[]> {
+  const blockedIds = await getBlockedUserIds()
   return prisma.comment.findMany({
-    // 지운 댓글과, 원글이 내려간 댓글은 보이지 않는다 — 눌러도 갈 곳이 없다
-    where: { authorId: userId, isDeleted: false, post: { ...COMMUNITY_VISIBLE_WHERE } },
+    // 지운 댓글과, 원글이 내려갔거나 안 보기로 한 회원의 글인 댓글은 보이지 않는다 — 눌러도 갈 곳이 없다
+    where: {
+      authorId: userId,
+      isDeleted: false,
+      post: { ...COMMUNITY_VISIBLE_WHERE, ...(blockedIds.length ? { authorId: { notIn: blockedIds } } : {}) },
+    },
     select: {
       id: true,
       content: true,
@@ -93,4 +111,14 @@ export function getMyComments(userId: string): Promise<MyCommentRow[]> {
     orderBy: { createdAt: 'desc' },
     take: MY_LIST_LIMIT,
   })
+}
+
+/** 안 보기로 한 회원 전부 — 되돌리는 유일한 자리라 개수를 자르지 않는다 */
+export async function getMyBlockedMembers(userId: string): Promise<MyBlockedMember[]> {
+  const rows = await prisma.userBlock.findMany({
+    where: { blockerId: userId },
+    select: { id: true, blockedUser: { select: { nickname: true, name: true } } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  })
+  return rows.map((row) => ({ blockId: row.id, name: displayName(row.blockedUser) }))
 }

@@ -72,14 +72,19 @@ npm run auto-ready:audit-db-check
 npm run auto-ready:audit-day-db-check
 npm run auto-ready:defect-resolution-db-check
 npm run check:comment-thread-db
+# 회원 탈퇴 — 전 표 대조 · 연결 둘로 겹친 쓰기 · 실제 교착 · 도중 실패 되돌림 · 가짜 사진 저장소/카카오 + 자기 변이 19(2027-01-02)
+npm run member:withdrawal-db-check
 # 운영 직접 작성 · 작성자 대댓글 — 원글 작성자 고정 · 원자성 · 중복 · 집계 불변을 실제 트랜잭션으로 잰다(2026-10-21)
 npm run operator:compose-db-check
 # 답 기다리는 글 — 실회원 글 조회 조건 · 실제 운영 댓글 저장과의 연결 · 7일·200편 경계(2026-11-16)
 npm run member-response:db-check
 # 종 알림 — 내 글의 댓글 · 내 댓글의 답글 · 본인/차단/삭제 제외 · 본 뒤 0 · parentId/authorId 색인(2026-12-03)
 npm run notifications:db-check
-# 알림 2단계(웹 푸시) — 5분 cron 거꾸로 돌기 · 두 번 안 보냄 · 차단/삭제 제외 · 410/3회 실패 삭제 · 소유자 교체 + 자기 변이 6(2026-12-19)
+# 밖으로 보내는 알림(웹 푸시 · 앱) — 5분 cron 거꾸로 돌기 · 두 번 안 보냄 · 차단/삭제 제외 · 사라진 기기/3회 실패 삭제 · 소유자 교체 ·
+# 앱 먼저, 앱 성공 0이면 웹 · 등록/해제 route · 가짜 Firebase + 자기 변이 28(2027-01-02)
 npm run push:db-check
+# 이 회원 글 안 보기 — 누르기 · 되돌리기와 홈 · 게시판 · 태그 · 베스트 · 이웃 · 상세 · 댓글 · 스크랩 · 알림 + 자기 변이 17(2027-01-02)
+npm run member-block:db-check
 # sitemap — 수정일(글 · 마지막 공개 댓글) · 목록 1쪽 줄 · 5,000 편마다 파일 나눔(2026-12-03)
 npm run sitemap:db-check
 npm run persona:comment-loop-db-check
