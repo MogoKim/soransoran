@@ -15,6 +15,7 @@ import BottomSheet from '@/components/ui/BottomSheet'
 import { Button } from '@/components/ui/button'
 import { TextLink } from '@/components/ui/text-link'
 import { MoreMenu, ShareMenu } from '@/components/features/PostActionMenus'
+import BlockMemberForm, { BLOCK_NEEDS_LOGIN } from '@/components/features/BlockMemberForm'
 import ReportButton from '@/components/features/ReportButton'
 import { ACTION_BAR_MARK } from '@/lib/comment-compose-bar'
 
@@ -82,6 +83,7 @@ export default function PostActionBar({
   const [webShareReady, setWebShareReady] = useState(false)
   const shareRef = useRef<HTMLDivElement>(null)
   const [reportOpen, setReportOpen] = useState(false)
+  const [blockOpen, setBlockOpen] = useState(false)
   const [liked, setLiked] = useState(isLiked)
   const [count, setCount] = useState(likeCount)
   const [, startTransition] = useTransition()
@@ -224,6 +226,17 @@ export default function PostActionBar({
     })
   }
 
+  /** 확인은 시트를 닫고 아래에 편다(신고와 같은 자리). 둘을 함께 펴지 않는다. */
+  function onBlock() {
+    setSheetOpen(false)
+    if (!isLoggedIn) {
+      setNotice({ text: BLOCK_NEEDS_LOGIN, login: true })
+      return
+    }
+    setReportOpen(false)
+    setBlockOpen(true)
+  }
+
   return (
     /**
      * 🔴 이 줄이 화면에 들어오는 순간이 하단 댓글 바가 뜨는 기준이다.
@@ -339,12 +352,20 @@ export default function PostActionBar({
         </div>
       ) : null}
 
+      {blockOpen ? (
+        <div className="mt-2">
+          <BlockMemberForm postId={postId} onClose={() => setBlockOpen(false)} />
+        </div>
+      ) : null}
+
       <BottomSheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="더보기">
         <MoreMenu
           scrapped={scrapped}
           onScrap={onScrap}
+          onBlock={onBlock}
           onReport={() => {
             setSheetOpen(false)
+            setBlockOpen(false)
             setReportOpen(true)
           }}
         />

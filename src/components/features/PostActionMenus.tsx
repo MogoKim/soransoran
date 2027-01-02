@@ -1,3 +1,4 @@
+import { BLOCK_MEMBER_LABEL } from '@/components/features/BlockMemberForm'
 import { TOUCH_MIN } from '@/lib/spacing'
 
 /**
@@ -99,10 +100,12 @@ export function ShareMenu({
 export function MoreMenu({
   scrapped,
   onScrap,
+  onBlock,
   onReport,
 }: {
   scrapped: boolean
   onScrap: () => void
+  onBlock: () => void
   onReport: () => void
 }) {
   return (
@@ -126,6 +129,27 @@ export function MoreMenu({
           <path d="M6.5 4h11a1 1 0 0 1 1 1v15l-6.5-4-6.5 4V5a1 1 0 0 1 1-1Z" />
         </svg>
         <span>{scrapped ? '스크랩 해제' : '스크랩'}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onBlock}
+        className={`flex ${TOUCH_MIN} items-center gap-3 text-content-primary transition-colors duration-150 hover:text-brand-strong`}
+      >
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          className="h-[22px] w-[22px] shrink-0"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M3.5 12S6.6 6.5 12 6.5 20.5 12 20.5 12 17.4 17.5 12 17.5 3.5 12 3.5 12Z" />
+          <path d="M5 19.5 19 4.5" />
+        </svg>
+        <span>{BLOCK_MEMBER_LABEL}</span>
       </button>
 
       <button

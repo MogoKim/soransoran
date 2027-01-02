@@ -34,6 +34,7 @@ const MENU = [
   { href: '/my/posts', label: '내가 쓴 글' },
   { href: '/my/comments', label: '내가 쓴 댓글' },
   { href: '/my/scraps', label: '스크랩한 글' },
+  { href: '/my/blocks', label: '안 보기로 한 회원' },
 ] as const
 
 const GUIDE = [
