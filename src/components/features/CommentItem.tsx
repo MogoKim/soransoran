@@ -3,7 +3,7 @@ import { formatRelativeTime } from '@/lib/date'
 import CommentActionRow from '@/components/features/CommentActionRow'
 import CommentEditor from '@/components/features/CommentEditor'
 import GuestCommentControls from '@/components/features/GuestCommentControls'
-import ReportButton from '@/components/features/ReportButton'
+import CommentSafetyActions from '@/components/features/CommentSafetyActions'
 import CommentLikeButton from '@/components/features/CommentLikeButton'
 import ReplyForm from '@/components/features/ReplyForm'
 import ReplyTargetLink from '@/components/features/ReplyTargetLink'
@@ -22,7 +22,7 @@ import { commentAnchorId, type CommentView } from '@/lib/comment-view'
  * 🔴 지운 · 차단한 회원의 댓글은 자리만 남는다(뒤에 살아 있는 대답이 있을 때만 여기 온다).
  *    이름 · 본문 · 배지 · 조작을 하나도 내보내지 않는다 — comment-view 가 이미 비웠고, 여기서도 그리지 않는다.
  *    대상 줄은 남긴다. 그 줄은 **다른** 댓글을 가리키므로 이 댓글의 정보를 되살리지 않는다.
- * 🔴 수정 · 삭제 · 신고 · 공감 · 비회원 댓글 수정은 기존 컴포넌트를 그대로 쓴다.
+ * 🔴 수정 · 삭제 · 신고 · 안 보기 · 공감 · 비회원 댓글 수정은 기존 컴포넌트를 그대로 쓴다.
  */
 export default function CommentItem({
   comment,
@@ -135,12 +135,13 @@ export default function CommentItem({
           {body}
           <CommentActionRow
             manage={
-              comment.isGuest ? (
-                // 비회원 댓글은 비밀번호로 고치고 지운다. 신고는 1차 범위가 아니다.
-                <GuestCommentControls commentId={comment.id} boardSlug={boardSlug} content={comment.content} />
-              ) : currentUserId ? (
-                <ReportButton commentId={comment.id} />
-              ) : null
+              <>
+                {/* 비회원 댓글은 비밀번호로 고치고 지운다 */}
+                {comment.isGuest ? (
+                  <GuestCommentControls commentId={comment.id} boardSlug={boardSlug} content={comment.content} />
+                ) : null}
+                <CommentSafetyActions commentId={comment.id} isGuest={comment.isGuest} isLoggedIn={isLoggedIn} />
+              </>
             }
           >
             {actions}

@@ -41,7 +41,7 @@
 | A | 화면 뼈대 | `PageShell` → `<main>` `max-w-3xl` · 좌우 20px · 구역 사이 48px · 제목과 내용 사이 14px |
 | B | 목록 + 꼬리 | `SectionHeader` → `List` → `NavRow` 하나 → (있으면) `QuietBox media` 하나. 긴 목록은 꼬리 대신 `more` |
 | C | 글 상세 | `NavRow back` → `<h1>` → `MetaLine lead` → 본문 → `Chip` 줄 → 행동 줄(왼쪽 공감만 `quiet`/`selected`, 오른쪽 끝 공유 · 더보기는 `text`) → 댓글(D) → 이어읽기(B) → 끝맺음(E) |
-| D | 댓글 | `SectionHeader count` + `action`(등록순 · 공감순) → `QuietBox flag` → 댓글(`MetaLine lead` + 본문 + `Button text` 한 줄: 왼쪽 공감 · 답글, 오른쪽 끝 수정 · 삭제 · 신고) → `FieldPrompt` → `FieldTextarea` + `ActionButton`. 삭제 · 신고 확인은 `QuietBox confirm` |
+| D | 댓글 | `SectionHeader count` + `action`(등록순 · 공감순) → `QuietBox flag` → 댓글(`MetaLine lead` + 본문 + `Button text` 한 줄: 왼쪽 공감 · 답글, 오른쪽 끝 수정 · 삭제 · 신고 · 안 보기) → `FieldPrompt` → `FieldTextarea` + `ActionButton`. 삭제 · 신고 확인은 `QuietBox confirm` |
 | E | 끝맺음 · 빈 상태 | 끝맺음은 캡션 한 줄 + `Button primary block`. 빈 상태는 `QuietBox empty` 안에 제목 · 한 줄 · `Button`. 내 화면은 `QuietBox notice` + `TextLink`. 대표 버튼은 되도록 한 화면에 하나 |
 | F | 목록 화면 | 부품 조립 대상이 아니다. `BoardListScreen` · `MagazineList` · `Pagination` 이 정한 지금 모양을 지킨다. 비었을 때만 `EmptyState`(E) |
 | G | 폼 | `Field`(라벨 · 입력 · 오류) → `Choice*` → 맨 아래 `ActionButton` |

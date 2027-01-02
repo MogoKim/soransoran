@@ -9,6 +9,7 @@
  *    점은 켜졌는데 목록에 새 것이 없는 화면이 된다.
  *     · 내 글(공개 글)의 댓글 또는 내 댓글의 답글
  *     · 지운 댓글 · 내가 쓴 댓글 · 내가 차단한 사람의 댓글은 뺀다
+ *     · 내가 차단한 사람의 글에서 온 반응도 뺀다 — 눌러도 그 글은 나에게 404 다
  *     · Persona · 운영자 · 비회원 댓글도 센다 — 회원이 받은 반응이다
  * 🔴 비회원 댓글은 authorId 가 null 이다. `authorId: { notIn }` 만 쓰면 SQL NOT IN 이 null 에
  *    참을 돌려주지 않아 비회원 댓글이 통째로 빠진다 — null 을 따로 연다.
@@ -47,11 +48,13 @@ export function reactionsWhere(args: {
   myCommentIds: readonly string[]
   /** 세지 않는 쓴 이 — 나 + 내가 차단한 사람 */
   excludedAuthorIds: readonly string[]
+  /** 글쓴이가 이 사람이면 그 글의 반응을 세지 않는다 — 내가 차단한 사람(나는 넣지 않는다) */
+  blockedPostAuthorIds: readonly string[]
 }): Prisma.CommentWhereInput {
   return {
     isDeleted: false,
     createdAt: { gt: args.since },
-    post: { ...COMMUNITY_VISIBLE_WHERE },
+    post: { ...COMMUNITY_VISIBLE_WHERE, authorId: { notIn: [...args.blockedPostAuthorIds] } },
     OR: [{ postId: { in: [...args.myPostIds] } }, { parentId: { in: [...args.myCommentIds] } }],
     AND: [{ OR: [{ authorId: null }, { authorId: { notIn: [...args.excludedAuthorIds] } }] }],
   }
@@ -80,6 +83,7 @@ async function loadScope(db: Db, userId: string, now: Date) {
     myPostIds: myPosts.map((p) => p.id),
     myCommentIds: myComments.map((c) => c.id),
     excludedAuthorIds: [userId, ...blocks.map((b) => b.blockedUserId)],
+    blockedPostAuthorIds: blocks.map((b) => b.blockedUserId),
   }
 }
 

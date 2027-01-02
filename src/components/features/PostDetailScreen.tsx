@@ -199,6 +199,7 @@ export default async function PostDetailScreen({ detail, board }: { detail: Post
             addedLikes={shown.likes - likeState.likeCount}
             isLiked={likeState.isLiked}
             isScrapped={isScrapped}
+            isOwn={session?.user?.id === post.author.id}
           />
 
           {/* 가입 제안 복귀 위치(댓글 영역) — 로그인한 사람에게도 늘 있다. 높이 0 · 고정 헤더 아래로 멈춘다. */}
