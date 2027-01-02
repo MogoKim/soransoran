@@ -344,6 +344,8 @@ const EXPECTED_D100_DB_COMMANDS = [
   'auto-ready:audit-day-db-check',
   'auto-ready:defect-resolution-db-check',
   'check:comment-thread-db',
+  // 2027-01-02 회원 탈퇴 — 실제 트랜잭션 · 되돌림 · 겹친 쓰기를 잰다 (새 job·container·step 없음)
+  'member:withdrawal-db-check',
   // 2026-10-21 작성자 대댓글 — 운영 직접 작성 DB 검사를 같은 격리 DB 한 번에서 잰다(새 job·container·step 없음)
   'operator:compose-db-check',
   'member-response:db-check',
