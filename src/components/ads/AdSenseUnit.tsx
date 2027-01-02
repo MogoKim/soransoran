@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { isAppShell } from '@/lib/app-shell'
 
 /**
  * AdSense 광고 한 칸 — 켜진 슬롯이 실제로 그려졌을 때만 Google script 를 한 번 불러온다.
@@ -10,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
  * 🔴 비맞춤형 광고(NPA) 신호를 script 를 붙이기 전에, 따라서 첫 광고 요청 전에 설정한다.
  *    NPA 는 CMP·동의 의무를 대신하지 않는다(정본 §7).
  * 🔴 script 는 칸이 화면 근처에 왔을 때 붙인다. 첫 화면·hero 의 로딩과 경쟁하지 않는다.
+ * 🔴 앱 안에서는 칸을 접고 요청하지 않는다. 서버가 아니라 여기서 보는 까닭은 홈이 미리 만들어 둔 한 벌이라서다.
  * 🔴 실패는 이 칸 안에서 끝난다. 미충전(`data-ad-status="unfilled"`) · script 차단·실패 · push 오류면
  *    칸을 통째로 접는다. 예외를 밖으로 던지지 않는다.
  * 🔴 공간은 고정 높이로 미리 잡는다. 칸이 페이지 맨 아래라 접혀도 밀리는 것은 footer 뿐이다.
@@ -54,6 +56,10 @@ export default function AdSenseUnit({ clientId, unitId }: { clientId: string; un
   const [collapsed, setCollapsed] = useState(false)
 
   useEffect(() => {
+    if (isAppShell(navigator.userAgent)) {
+      setCollapsed(true)
+      return
+    }
     const box = boxRef.current
     const ins = insRef.current
     if (!box || !ins) return

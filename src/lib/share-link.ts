@@ -1,5 +1,5 @@
 /**
- * 링크 공유 — 브라우저 기능(Web Share·클립보드)과 카카오 SDK 두 갈래를 함께 둔다.
+ * 링크 공유 — 공유 창(브라우저 · 앱) · 클립보드와 카카오 SDK 두 갈래를 함께 둔다.
  *
  * 🔴 결과를 갈래로 돌려준다. 공유 시트를 띄운 것과 링크를 복사한 것은
  *    사용자에게 다른 일이고, 안내 문구도 달라야 한다.
@@ -11,6 +11,7 @@
  *    키 미설정·도메인 미등록·SDK 로드 실패는 모두 같은 자리로 떨어진다 — 링크 복사.
  *    막다른 길을 만들지 않는 것이 이 파일의 성격이다.
  */
+import { appShare } from '@/lib/app-shell'
 import { SITE } from '@/lib/brand'
 
 interface KakaoShareOptions {
@@ -62,11 +63,22 @@ export async function copyShareLink(path: string): Promise<boolean> {
 
 /** 이 기기가 OS 공유 시트를 열 수 있는가. 버튼을 그릴지 정하는 데 쓴다. */
 export function canWebShare(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+  return Boolean(appShare()) || (typeof navigator !== 'undefined' && typeof navigator.share === 'function')
 }
 
 export async function shareOrCopy(title: string, path: string): Promise<ShareOutcome> {
   const url = postShareUrl(path)
+
+  // 앱 안의 화면에는 navigator.share 가 없다 — 앱이 폰의 공유 창을 대신 연다
+  const app = appShare()
+  if (app) {
+    try {
+      await app.share({ title, url })
+      return 'shared'
+    } catch (error) {
+      if (error instanceof Error && /cancel/i.test(error.message)) return 'cancelled'
+    }
+  }
 
   if (typeof navigator.share === 'function') {
     try {
