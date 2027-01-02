@@ -353,6 +353,8 @@ const EXPECTED_D100_DB_COMMANDS = [
   'notifications:db-check',
   // 2026-12-19 알림 2단계(웹 푸시) — 5분 cron · 구독 저장을 같은 격리 DB 한 번에서 잰다(자기 변이 포함 · 새 job·step 없음)
   'push:db-check',
+  // 2027-01-02 이 회원 글 안 보기 — 누르기 · 되돌리기와 모든 목록의 걸러짐을 잰다 (새 job·container·step 없음)
+  'member-block:db-check',
   // 2026-12-03 검색 · GEO(#937) — sitemap 수정일 · 목록 1쪽 줄 · 파일 나눔을 같은 격리 DB 한 번에서 잰다(새 job·step 없음)
   'sitemap:db-check',
   'persona:comment-loop-db-check',
