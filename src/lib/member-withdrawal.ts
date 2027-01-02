@@ -12,7 +12,7 @@ import { deleteMemberPhotos } from '@/lib/r2'
  * 🔴 회원 번호는 부르는 쪽이 **세션에서만** 얻는다(actions/withdrawal.ts). 화면이 보낸 값을 넘기지 않는다.
  * 🔴 이용 제한 · 가입 미완료를 보지 않는다 — 누구든 떠날 수는 있어야 한다(onboarding-guard.ts 와 같은 약속).
  * 🔴 표마다 무엇이 바뀌는지는 scripts/member-withdrawal-db-check.mts 의 표가 정본이다.
- *    User 를 가리키는 관계를 schema 에 더하면 그 표에도 줄을 더해야 검사가 통과한다.
+ *    회원 · 글 · 댓글을 가리키는 관계를 schema 에 더하면 그 표에도 줄을 더해야 검사가 통과한다.
  */
 
 export type WithdrawalResult =

@@ -7,7 +7,7 @@
  * 실제 함수를 부른다: withdrawMember · cleanUpAfterWithdrawal · deleteMemberPhotos · unlinkKakao ·
  * requireOnboarded · writeComment · syncBestEligibility. 「탈퇴 중」은 연결 둘 이상으로 실제로 겹쳐서 만든다.
  *
- * 🔴 RELATIONS 표가 정본이다. schema 에서 User 를 가리키는 관계가 늘면 표에 줄을 더하기 전까지 실패한다.
+ * 🔴 RELATIONS · CONTENT_RELATIONS 표가 정본이다. schema 에서 회원 · 글 · 댓글을 가리키는 관계가 늘면 표에 줄을 더하기 전까지 실패한다.
  * `--mutation` — OS 임시 사본에서 막는 줄을 하나씩 깨뜨린다(이 폴더는 고치지 않는다). 변이마다 FAIL 이 나와야 통과다.
  */
 import { spawnSync } from 'node:child_process'
@@ -138,6 +138,34 @@ const RELATIONS: Record<string, { onDelete: 'Cascade' | 'SetNull' | 'Restrict'; 
   'HeroBanner.createdByUserId': { onDelete: 'SetNull', effect: '관리자' },
   'HeroBanner.updatedByUserId': { onDelete: 'SetNull', effect: '관리자' },
   'OperatorWriteLog.actorUserId': { onDelete: 'SetNull', effect: '관리자' },
+}
+
+/**
+ * 회원 글 · 댓글을 가리키는 관계 전부 — 글을 지울 때 DB 가 막는 것(Restrict)이 없어야 탈퇴가 끝난다.
+ * 🔴 Restrict 를 더할 때는 둘 중 하나다: withdrawMember 가 먼저 지우거나, 회원 글에 붙지 않는 까닭을 여기 적는다.
+ */
+const CONTENT_RELATIONS: Record<'Post' | 'Comment', Record<string, 'Cascade' | 'SetNull' | 'Restrict'>> = {
+  Post: {
+    'PostExposureEvent.postId': 'Cascade',
+    'PostTag.postId': 'Cascade',
+    'Comment.postId': 'Cascade',
+    'Like.postId': 'Cascade',
+    'Scrap.postId': 'Cascade',
+    'Report.postId': 'Cascade',
+    'BestSelection.postId': 'Cascade',
+    'ScheduledThread.postId': 'SetNull',
+    // withdrawMember 가 글보다 먼저 지운다
+    'HomeExposureOverride.postId': 'Restrict',
+    // 회원 글에 붙지 않는다 — 이 칸을 쓰는 곳은 original-post-publish-tx.ts 하나이고, 그 글의 작성자는 탈퇴가 거절되는 계정(Persona.userId)이다
+    'OriginalPostApprovalQueue.createdPostId': 'Restrict',
+    // 위 칸이 가리키는 글만 고른다
+    'AutoReadyAudit.postId': 'Restrict',
+  },
+  Comment: {
+    'Comment.parentId': 'SetNull',
+    'CommentLike.commentId': 'Cascade',
+    'Report.commentId': 'Cascade',
+  },
 }
 
 // ─────────── 도구 ───────────
@@ -321,19 +349,24 @@ async function seedFull() {
 // ─────────── 검사 ───────────
 
 try {
-  console.log('\n■ 표 — schema 에서 User 를 가리키는 관계와 같다')
-  {
+  console.log('\n■ 표 — schema 에서 회원 · 글 · 댓글을 가리키는 관계와 같다')
+  const relationsTo = async (target: 'User' | 'Post' | 'Comment') => {
     const fromSchema: Record<string, string> = {}
     for (const model of Prisma.dmmf.datamodel.models)
       for (const f of model.fields)
-        if (f.type === 'User' && (f.relationFromFields ?? []).length > 0) fromSchema[`${model.name}.${f.relationFromFields![0]}`] = ''
+        if (f.type === target && (f.relationFromFields ?? []).length > 0) fromSchema[`${model.name}.${f.relationFromFields![0]}`] = ''
     const rules = await a.$queryRaw<{ t: string; c: string; r: string }[]>`
       SELECT con.conrelid::regclass::text AS t, att.attname AS c, con.confdeltype::text AS r
       FROM pg_constraint con JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = con.conkey[1]
-      WHERE con.contype = 'f' AND con.confrelid = '"User"'::regclass`
+      WHERE con.contype = 'f' AND con.confrelid = ${`"${target}"`}::regclass`
     const name = { c: 'Cascade', n: 'SetNull', r: 'Restrict', a: 'NoAction' } as Record<string, string>
     for (const r of rules) fromSchema[`${r.t.replaceAll('"', '')}.${r.c}`] = name[r.r] ?? r.r
-    expect('관계 이름과 DB 의 onDelete 가 표와 같다', sorted(fromSchema), sorted(Object.fromEntries(Object.entries(RELATIONS).map(([k, v]) => [k, v.onDelete]))))
+    return sorted(fromSchema)
+  }
+  {
+    expect('회원 — 관계 이름과 DB 의 onDelete 가 표와 같다', await relationsTo('User'), sorted(Object.fromEntries(Object.entries(RELATIONS).map(([k, v]) => [k, v.onDelete]))))
+    for (const target of ['Post', 'Comment'] as const)
+      expect(`${target === 'Post' ? '글' : '댓글'} — 관계 이름과 DB 의 onDelete 가 표와 같다`, await relationsTo(target), sorted(CONTENT_RELATIONS[target]))
   }
 
   console.log('\n■ (1) 자료가 다 있는 회원 — 미리 적은 변화와 같고 그 밖은 0')
