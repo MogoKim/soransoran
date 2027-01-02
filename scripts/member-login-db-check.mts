@@ -4,6 +4,7 @@
  *
  *   ① 앱의 실제 로그인 처리(src/lib/auth.ts handlers)로 카카오 가입 · 재로그인을 끝까지 돌린다.
  *      카카오 서버만 가짜다(fetch 대역 · 외부 호출 0). Account 연결은 그대로이고 토큰 칸은 비어야 한다.
+ *      앱에서 온 로그인은 확인값(state)이 맞아야만 끝나고, 브라우저 로그인은 그대로인지도 본다.
  *   ② 실회원 조건 — 애플 회원이 없으면 카카오만 보던 때와 결과가 같고, 있으면 실회원으로 센다.
  *      조건을 읽는 실제 함수(베스트 · 홈 인기 · 고객 구성)와 신고 화면을 그대로 부른다.
  *
@@ -35,7 +36,7 @@ const require = createRequire(import.meta.url)
 // 🔴 auth 와 next/server 는 `typeof import` 로 타입을 끌어오지 않는다. Next 전역 타입이 따라 들어와
 //    scripts 전체의 ProcessEnv 모양이 바뀌고 다른 검사 파일의 typecheck:ops 가 깨진다.
 type Handler = (req: Request) => Promise<Response>
-const { handlers } = require('../src/lib/auth') as { handlers: { GET: Handler; POST: Handler } }
+const handlers = require('../src/app/api/auth/[...nextauth]/route') as { GET: Handler; POST: Handler }
 const { NextRequest } = require('next/server') as { NextRequest: new (url: string, init: RequestInit) => Request }
 // 화면 파일은 JSX 를 React.createElement 로 부른다(앱 빌드는 Next 가 대신 넣는다).
 Object.assign(globalThis, { React: require('react') })
@@ -60,13 +61,14 @@ const expect = (label: string, actual: unknown, want: unknown): void => {
 type KakaoUser = { id: number; nickname: string; email: string; gender: 'female' | 'male' }
 let kakaoUser: KakaoUser
 let calls: string[] = []
+let idToken: string | undefined
 globalThis.fetch = async (input) => {
   const url = input instanceof Request ? input.url : String(input)
   calls.push(url)
   if (url === 'https://kauth.kakao.com/oauth/token') {
     return Response.json({
       access_token: 'AT-check', refresh_token: 'RT-check', token_type: 'bearer',
-      expires_in: 21599, refresh_token_expires_in: 5183999, scope: 'account_email gender', session_state: 'SS-check',
+      expires_in: 21599, refresh_token_expires_in: 5183999, scope: 'account_email gender', session_state: 'SS-check', ...(idToken && { id_token: idToken }),
     })
   }
   if (url === 'https://kapi.kakao.com/v2/user/me') {
@@ -82,12 +84,19 @@ globalThis.fetch = async (input) => {
 }
 
 /** 브라우저 한 대 — 쿠키를 모아 csrf → 카카오로 보내기 → 돌아오기를 그대로 밟는다 */
-async function kakaoLogin(user: KakaoUser): Promise<{ location: string; uid: string | null }> {
+const APP_UA = 'Mozilla/5.0 (Linux; Android 12; wv) Chrome/140 Mobile SoranApp/1.0.0'
+type LoginOptions = { ua?: string; callbackUa?: string; tamper?: (state: string | null) => string | null }
+async function kakaoLogin(
+  user: KakaoUser,
+  { ua = 'Mozilla/5.0 Chrome/140', callbackUa = ua, tamper = (s) => s }: LoginOptions = {},
+): Promise<{ location: string; uid: string | null; state: string | null; challenge: boolean }> {
   kakaoUser = user
   calls = []
   const jar = new Map<string, string>()
+  let agent = ua
   const send = async (path: string, init: RequestInit = {}): Promise<Response> => {
     const headers = new Headers(init.headers)
+    headers.set('user-agent', agent)
     headers.set('cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '))
     const req = new NextRequest(`${ORIGIN}/api/auth${path}`, { method: init.method, body: init.body, headers })
     const res = await (init.method === 'POST' ? handlers.POST(req) : handlers.GET(req))
@@ -110,10 +119,12 @@ async function kakaoLogin(user: KakaoUser): Promise<{ location: string; uid: str
   }
   const back = new URLSearchParams({ code: 'check-code' })
   const state = authorize.searchParams.get('state')
-  if (state) back.set('state', state)
+  const returned = tamper(state)
+  if (returned) back.set('state', returned)
+  agent = callbackUa
   const done = await send(`/callback/kakao?${back}`)
   const session = (await (await send('/session')).json()) as { user?: { id?: string } } | null
-  return { location: done.headers.get('location') ?? '', uid: session?.user?.id ?? null }
+  return { location: done.headers.get('location') ?? '', uid: session?.user?.id ?? null, state, challenge: authorize.searchParams.has('code_challenge') }
 }
 
 const TOKEN_COLUMNS = ['access_token', 'refresh_token', 'id_token', 'expires_at', 'token_type', 'scope', 'session_state'] as const
@@ -190,6 +201,53 @@ async function main(): Promise<void> {
   const blocked = await kakaoLogin({ id: 900002, nickname: '차단시험', email: 'check-b@example.test', gender: 'male' })
   expect('가입 자격 차단 그대로 — 안내 주소 · 행 0',
     [blocked.location.replace(ORIGIN, ''), blocked.uid, await prisma.user.count()], ['/login?error=female_only', null, 1])
+
+  console.log('\n■ 1-2. 앱에서 온 로그인 — 확인값(state)')
+  await prisma.account.updateMany({ data: EMPTY_TOKENS })
+  expect('브라우저 로그인은 그대로 — state 없음 · PKCE 있음', [legacy.state, legacy.challenge], [null, true])
+  const errors: string[] = []
+  const originalError = console.error
+  console.error = (...args: unknown[]) => { errors.push(args.join(' ')) }
+  const rows = async () => [await prisma.user.count(), await prisma.account.count()]
+  const app = await kakaoLogin(A, { ua: APP_UA })
+  expect('앱 — state · PKCE 둘 다 있고 같은 회원으로 로그인 · 새 행 0',
+    [Boolean(app.state), app.challenge, app.uid, app.location, await rows()], [true, true, user?.id, `${ORIGIN}/onboarding`, [1, 1]])
+  const other = await kakaoLogin(A, { ua: APP_UA })
+  expect('앞의 정상 로그인은 실패 기록 0', errors, [])
+  const rejected = async (label: string, options: LoginOptions) => {
+    const r = await kakaoLogin(A, { ua: APP_UA, ...options })
+    expect(`🔴 ${label} → 로그인 안 됨 · 카카오에 묻지도 않음`, [r.uid, calls, r.location.includes('error=')], [null, [], true])
+  }
+  await rejected('남의 state', { tamper: () => other.state })
+  await rejected('state 없음', { tamper: () => null })
+  await rejected('브라우저에서 시작하고 앱에서 끝냄', { ua: 'Mozilla/5.0', callbackUa: APP_UA })
+  errors.length = 0
+  const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const now = Math.floor(Date.now() / 1000)
+  idToken = `${part({ alg: 'RS256' })}.${part({ iss: 'https://kauth.kakao.com', aud: 'check-client', sub: '900001', iat: now, exp: now + 600 })}.c2ln`
+  const oidc = await kakaoLogin(A, { ua: APP_UA })
+  expect('카카오 설정이 켜져 ID 토큰이 오면 실패하고 이유가 한 줄로 남는다', [oidc.uid, errors.length, /JWT "iss"/.test(errors[0] ?? '')], [null, 1, true])
+  expect('🔴 그 줄에 code · 토큰 · state 0', [idToken, 'check-code', 'AT-check', oidc.state ?? 'x'].filter((v) => errors[0]?.includes(v)), [])
+  idToken = undefined
+  console.error = originalError
+
+  console.log('\n■ 1-3. 앱의 로그인 시작')
+  const { startKakaoAppLogin } = require('../src/lib/kakao-app-login') as typeof import('../src/lib/kakao-app-login')
+  const { isAppShell } = require('../src/lib/app-shell') as typeof import('../src/lib/app-shell')
+  expect('앱 판정', [APP_UA, 'Mozilla/5.0 Chrome/140', 'NotSoranApp/1', '', null].map(isAppShell), [true, false, false, false, false])
+  const started: unknown[] = []
+  const location = { href: '' }
+  const kakaoSdk = (authorize: (o: unknown) => void) => Object.assign(globalThis, { window: { location, Kakao: { isInitialized: () => true, init() {}, Auth: { authorize } } } })
+  const loginUrl = 'https://kauth.kakao.com/oauth/authorize?client_id=c&redirect_uri=https%3A%2F%2Fx.test%2Fcb&state=S1'
+  kakaoSdk((o) => started.push(o))
+  await startKakaoAppLogin(loginUrl)
+  expect('SDK 에 서버가 만든 주소와 state 를 그대로 넘긴다', [started, location.href], [[{ redirectUri: 'https://x.test/cb', state: 'S1' }], ''])
+  await startKakaoAppLogin(loginUrl.replace('&state=S1', ''))
+  expect('🔴 state 가 없으면 SDK 로 시작하지 않는다', [started.length, location.href.includes('state=')], [1, false])
+  kakaoSdk(() => { throw new Error('sdk') })
+  await startKakaoAppLogin(loginUrl)
+  expect('SDK 가 실패하면 카카오계정 로그인으로 간다', location.href, loginUrl)
+  Reflect.deleteProperty(globalThis, 'window')
 
   console.log('\n■ 2. 실회원 조건')
   await reset()
