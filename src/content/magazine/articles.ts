@@ -8312,6 +8312,71 @@ const MAGAZINE_ARTICLE_RECORD = {
       }
     ]
   },
+  "job-offer-before-preferred-company": {
+    "title": "덜 원하는 회사 먼저 붙으면 어떻게 할까?",
+    "description": "가고 싶은 회사 결과를 기다리는 중 다른 회사에 먼저 합격했을 때 현실적으로 선택할 수 있는 방법을 정리했어요. 입사일 조율, 우선 입사, 이후 이동까지 마음의 부담을 줄이는 기준을 담았습니다.",
+    "cluster": "money-work",
+    "publishedAt": "2027-01-02",
+    "heroImage": {
+      "src": "/magazine/job-offer-before-preferred-company/hero.webp",
+      "alt": "노트북과 서류가 놓인 책상 위에서 구직 결정을 고민하는 차분한 장면",
+      "width": 1200,
+      "height": 675
+    },
+    "body": [
+      {
+        "type": "p",
+        "text": "가장 가고 싶은 회사 결과가 아직이라면, 먼저 합격한 회사에 입사일 조율이 가능한지 확인해보는 게 좋습니다. 조율이 어렵다면 일단 입사해 안정성을 확보하고, 원하는 회사에 합격했을 때 옮기는 선택도 현실적인 방법이에요."
+      },
+      {
+        "type": "h2",
+        "text": "먼저 할 일은 입사일 조율하기"
+      },
+      {
+        "type": "p",
+        "text": "합격한 회사에 바로 포기 의사를 전하기 전에, 입사일을 조금 늦출 수 있는지 정중하게 물어볼 수 있어요. 사유를 너무 길게 설명하기보다 “개인 일정 조율이 필요하다” 정도로 말하면 부담이 덜합니다."
+      },
+      {
+        "type": "h2",
+        "text": "일단 다니면서 기다리는 선택도 가능해요"
+      },
+      {
+        "type": "p",
+        "text": "구직 중에는 공백이 길어지는 것 자체가 부담이 될 수 있습니다. 덜 원하는 회사라도 먼저 출근하면 급여와 경력의 흐름을 이어갈 수 있고, 이후 더 맞는 기회가 왔을 때 다시 결정할 수 있어요."
+      },
+      {
+        "type": "h2",
+        "text": "마음에 걸릴 때 생각해볼 기준"
+      },
+      {
+        "type": "list",
+        "items": [
+          "지금 경제적으로 당장 출근이 필요한 상황인지 보기",
+          "원하는 회사의 결과 발표 시점이 너무 멀지 않은지 확인하기",
+          "현재 합격한 회사의 조건이 버틸 만한지 따져보기",
+          "이직하게 될 경우 인수인계와 퇴사 예의를 지킬 수 있는지 생각하기"
+        ]
+      },
+      {
+        "type": "callout",
+        "text": "눈치가 보일 수는 있지만, 결국 일과 생계는 내가 감당해야 하는 문제예요. 무리해서 기다리기보다 안전한 선택지를 쥐고 판단하는 것도 충분히 괜찮습니다."
+      },
+      {
+        "type": "quotes",
+        "commentIds": [
+          "cmy9juuek0002xmrxa5faswou",
+          "cmy9kejdn0009xmnrku2x7tjc",
+          "cmy9ktamq000hxm8n64acgswu"
+        ]
+      },
+      {
+        "type": "cta",
+        "href": "/tag/work",
+        "label": "직장 이야기 더 보기",
+        "text": "이직과 구직 사이에서 고민되는 순간들, 소란소란에서 더 나눠보세요."
+      }
+    ]
+  },
 } satisfies Record<string, MagazineArticleBody>
 
 export const MAGAZINE_ARTICLES: MagazineArticle[] = Object.entries(
