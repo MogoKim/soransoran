@@ -1273,8 +1273,8 @@ expect('업로드는 nodejs 런타임이다 — sharp 가 edge 에서 돌지 않
 console.log('\n══════ hard delete · R2 삭제 금지')
 
 expect('액션에 prisma delete 가 없다', /\.delete\(|\.deleteMany\(/.test(ACTIONS), false)
-expect('액션에 deleteFromR2 호출이 없다', /deleteFromR2/.test(ACTIONS), false)
-expect('업로드 라우트에 deleteFromR2 호출이 없다', /deleteFromR2/.test(UPLOAD), false)
+expect('액션에 R2 삭제 호출이 없다', /deleteMemberPhotos|DeleteObject/.test(ACTIONS), false)
+expect('업로드 라우트에 R2 삭제 호출이 없다', /deleteMemberPhotos|DeleteObject/.test(UPLOAD), false)
 expect('업로드 라우트에 prisma delete 가 없다', /\.delete\(|\.deleteMany\(/.test(UPLOAD), false)
 expect(
   '보관은 archivedAt 로 한다',

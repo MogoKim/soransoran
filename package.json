@@ -308,6 +308,7 @@
     "check:seo-s4": "tsx --tsconfig tsconfig.ops.json scripts/seo-s4-check.mts",
     "check:comment-compose": "tsx scripts/comment-compose-check.mts",
     "check:comment-thread": "tsx scripts/comment-thread-check.mts",
+    "member:withdrawal-db-check": "tsx --tsconfig tsconfig.ops.json scripts/member-withdrawal-db-check.mts && tsx --tsconfig tsconfig.ops.json scripts/member-withdrawal-db-check.mts --mutation",
     "check:comment-thread-db": "tsx --tsconfig tsconfig.ops.json scripts/comment-thread-db-check.mts",
     "check:persona-comment-read-window": "tsx scripts/persona-comment-read-window-check.mts",
     "check:persona-comment-read-window-mutation": "tsx scripts/persona-comment-read-window-mutation.mts",
