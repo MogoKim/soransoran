@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { getBoardByType, type BoardType } from '@/lib/board-registry'
 import { postHref } from '@/lib/post-href'
 
@@ -23,16 +24,27 @@ export function orDash(value: string | null | undefined): string {
 }
 
 /**
+ * 실회원의 로그인 수단 — 카카오 또는 애플.
+ *
+ * 🔴 로그인 수단을 더하면 여기만 고친다. where(REAL_MEMBER_WHERE)와
+ *    select(신고 화면의 대상 작성자)가 같은 조각을 쓴다 — 한쪽만 고치면
+ *    목록에는 있는 회원의 신고 카드에서 조치 버튼이 사라진다.
+ */
+export const REAL_MEMBER_ACCOUNT_WHERE = {
+  provider: { in: ['kakao', 'apple'] },
+} satisfies Prisma.AccountWhereInput
+
+/**
  * 실회원 판정 — 어드민 회원 화면의 단일 기준.
  *
  * 🔴 providerId 로 판정하지 않는다. 그 컬럼은 아무도 채우지 않는다.
  *    schema 주석은 "실회원 판별 기준" 이라 말하지만 write 하는 코드가 없고,
  *    auth.ts 도 "User.providerId 는 adapter 가 채우지 않는다" 라고 적어 두었다.
- *    실측 결과 카카오로 들어온 회원까지 전원 null 이었고, 그래서 회원 목록이
+ *    실측 결과 로그인해 들어온 회원까지 전원 null 이었고, 그래서 회원 목록이
  *    0 건 · 회원 상세가 전원 notFound 였다. 기준을 실제로 채워지는 값으로 옮긴다.
  *
- * 🔴 카카오 Account 유무로 본다. NextAuth adapter 가 로그인 시 반드시 만든다 —
- *    "카카오로 들어온 사람" 이라는 원래 뜻을 그대로 지키면서 실제로 존재하는 값이다.
+ * 🔴 카카오·애플 Account 유무로 본다(REAL_MEMBER_ACCOUNT_WHERE). NextAuth adapter 가
+ *    첫 로그인 때 반드시 만든다 — "직접 로그인해 들어온 사람" 이라는 뜻이면서 실제로 존재하는 값이다.
  *    providerId 컬럼과 auth 흐름은 건드리지 않는다(인증 변경 체크리스트 대상).
  *
  * 🔴 페르소나가 연결된 User 는 뺀다.
@@ -40,7 +52,7 @@ export function orDash(value: string | null | undefined): string {
  *    persona 파일을 건드리지 않고 관계 유무만 본다.
  *
  * 🔴 **운영용 작성자도 뺀다** (2026-09-17).
- *    창업자가 직접 쓰는 운영용 닉네임도 User 행을 갖는다. 카카오 Account 를 붙이지
+ *    창업자가 직접 쓰는 운영용 닉네임도 User 행을 갖는다. 로그인 Account 를 붙이지
  *    않으므로 위 조건만으로도 이미 빠지지만, 관계를 **명시**해 둔다 —
  *    누군가 실수로 그 계정에 로그인 수단을 붙이는 날 이 한 줄이 마지막 방어다.
  *    (페르소나 조건이 같은 이유로 남아 있다)
@@ -49,7 +61,7 @@ export function orDash(value: string | null | undefined): string {
  *    상태가 가장 위험하다 — 목록·상세·집계가 같은 조각을 쓴다.
  */
 export const REAL_MEMBER_WHERE = {
-  accounts: { some: { provider: 'kakao' } },
+  accounts: { some: REAL_MEMBER_ACCOUNT_WHERE },
   persona: { is: null },
   operatorWriter: { is: null },
 } as const
@@ -65,8 +77,8 @@ export const REAL_MEMBER_WHERE = {
  * 🔴 판정 근거를 여기 한 곳에 둔다. 화면에서 accounts.length 를 직접 세면
  *    REAL_MEMBER_WHERE 를 고칠 때 그쪽이 따라오지 않는다.
  *
- * 🔴 select 에 accounts(provider:'kakao' 필터)·persona·operatorWriter 를 반드시 포함해야 한다.
- *    빠뜨리면 타입이 막는다 — 런타임에 조용히 false 가 되지 않게 하려는 것이다.
+ * 🔴 select 에 accounts(where: REAL_MEMBER_ACCOUNT_WHERE)·persona·operatorWriter 를 반드시 포함해야 한다.
+ *    관계를 빠뜨리면 타입이 막는다. accounts 의 where 는 타입이 못 막으니 꼭 그 조각을 쓴다.
  */
 export function isRealMember(user: {
   accounts: { id: string }[]

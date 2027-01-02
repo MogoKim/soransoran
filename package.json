@@ -299,6 +299,7 @@
     "check:member-response-mutation": "tsx scripts/member-response-mutation.mts",
     "member-response:db-check": "tsx --tsconfig tsconfig.ops.json scripts/member-response-db-check.mts",
     "notifications:db-check": "tsx --tsconfig tsconfig.ops.json scripts/notifications-db-check.mts",
+    "member-login:db-check": "tsx --tsconfig tsconfig.ops.json scripts/member-login-db-check.mts",
     "push:db-check": "tsx --tsconfig tsconfig.ops.json scripts/push-notify-db-check.mts && tsx --tsconfig tsconfig.ops.json scripts/push-notify-db-check.mts --mutation",
     "sitemap:db-check": "tsx --tsconfig tsconfig.ops.json scripts/sitemap-db-check.mts",
     "check:hub-siblings": "tsx --tsconfig tsconfig.ops.json scripts/hub-siblings-check.mts",

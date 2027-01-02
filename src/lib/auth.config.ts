@@ -56,6 +56,19 @@ export const authConfig: NextAuthConfig = {
           ...(hasAnyConsentField(consent) ? { profileConsentAt: new Date() } : {}),
         }
       },
+
+      /**
+       * 카카오 토큰을 저장하지 않는다. 로그인한 뒤 카카오 API 를 다시 부르는 코드가 없다.
+       *
+       * 여기서 돌려준 값만 Account 행에 더해진다. 빈 객체여도 연결에 필요한
+       * provider · providerAccountId · type · userId 는 Auth.js 가 따로 채운다
+       * (@auth/core lib/actions/callback/handle-login.js). 이 함수를 지우면 기본값이
+       * access_token · refresh_token 등을 다시 저장한다.
+       *
+       * 🔴 첫 연결 때만 불린다. 재로그인은 Account 행을 고치지 않으므로
+       *    이미 저장된 옛 토큰은 이 설정으로 지워지지 않는다.
+       */
+      account: () => ({}),
     }),
   ],
   session: { strategy: 'jwt' },

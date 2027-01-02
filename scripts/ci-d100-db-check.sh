@@ -76,6 +76,8 @@ npm run check:comment-thread-db
 npm run operator:compose-db-check
 # 답 기다리는 글 — 실회원 글 조회 조건 · 실제 운영 댓글 저장과의 연결 · 7일·200편 경계(2026-11-16)
 npm run member-response:db-check
+# 회원 로그인 저장 · 실회원 조건 — 실제 로그인 처리로 카카오 가입 · 재로그인과 토큰 칸 비어 있음 · 애플 회원 셈(2027-01-02)
+npm run member-login:db-check
 # 종 알림 — 내 글의 댓글 · 내 댓글의 답글 · 본인/차단/삭제 제외 · 본 뒤 0 · parentId/authorId 색인(2026-12-03)
 npm run notifications:db-check
 # 알림 2단계(웹 푸시) — 5분 cron 거꾸로 돌기 · 두 번 안 보냄 · 차단/삭제 제외 · 410/3회 실패 삭제 · 소유자 교체 + 자기 변이 6(2026-12-19)
