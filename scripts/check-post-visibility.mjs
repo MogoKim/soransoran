@@ -110,6 +110,9 @@ const REQUIRED = [
  */
 const BLOCK_FILTERED = [
   { file: 'src/lib/queries/posts.ts', fn: 'getPostsByBoard', needs: /authorId:\s*\{\s*notIn:\s*blockedIds\s*\}/ },
+  { file: 'src/lib/queries/my.ts', fn: 'getMyScraps', needs: /authorId:\s*\{\s*notIn:\s*blockedIds\s*\}/ },
+  { file: 'src/lib/queries/my.ts', fn: 'getMyComments', needs: /authorId:\s*\{\s*notIn:\s*blockedIds\s*\}/ },
+  { file: 'src/lib/queries/notifications.ts', fn: 'reactionsWhere', needs: /authorId:\s*\{\s*notIn:\s*\[\.\.\.args\.blockedPostAuthorIds\]\s*\}/ },
   { file: 'src/lib/queries/greeting.ts', fn: 'greetingWhere', needs: /authorId:\s*\{\s*notIn:\s*\[\.\.\.blockedIds\]\s*\}/ },
   { file: 'src/lib/queries/greeting.ts', fn: 'getRecentGreetings', needs: /greetingWhere\(blockedIds\)/ },
   { file: 'src/lib/queries/greeting.ts', fn: 'getGreetingsPage', needs: /greetingWhere\(blockedIds\)/ },

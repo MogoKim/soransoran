@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.ops.json",
+  "compilerOptions": {
+    "paths": {
+      "@/lib/auth": ["./lib/viewer-session-shim.ts"],
+      "next/headers": ["./lib/viewer-session-shim.ts"],
+      "server-only": ["./lib/server-only-shim.ts"],
+      "@/*": ["../src/*"]
+    }
+  },
+  "include": ["./**/*.ts", "./**/*.mts"]
+}
