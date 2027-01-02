@@ -1,0 +1,32 @@
+{
+  "kind": "weekly",
+  "date": "2027-01-02",
+  "slug": "job-offer-before-preferred-company",
+  "branch": "magazine/2027-01-02-job-offer-before-preferred-company",
+  "hubs": [
+    "work"
+  ],
+  "postIds": [
+    "cmy9jlwx50001xmqwale9eyjs"
+  ],
+  "questions": [
+    "이직 준비/구직 중 회사 합격 순서 질문"
+  ],
+  "commentIds": [
+    "cmy9juuek0002xmrxa5faswou",
+    "cmy9kejdn0009xmnrku2x7tjc",
+    "cmy9ktamq000hxm8n64acgswu"
+  ],
+  "models": {
+    "text": "gpt-5.5",
+    "image": "gpt-image-2"
+  },
+  "usage": {
+    "inputTokens": 893,
+    "outputTokens": 846,
+    "images": 1
+  },
+  "hero": {
+    "ok": true
+  }
+}
