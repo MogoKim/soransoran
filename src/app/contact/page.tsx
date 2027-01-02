@@ -1,8 +1,7 @@
 import type { Metadata } from 'next'
+import { TOUCH_MIN } from '@/lib/spacing'
+import Link from 'next/link'
 import PageShell from '@/components/layouts/PageShell'
-import { Button } from '@/components/ui/button'
-import { SectionHeader } from '@/components/ui/section-header'
-import { TextLink } from '@/components/ui/text-link'
 import { CONTACT_EMAIL } from '@/lib/public-site-info'
 import { SITE } from '@/lib/brand'
 
@@ -14,9 +13,9 @@ export const metadata: Metadata = {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-12">
-      <SectionHeader title={title} />
-      <div className="mt-3.5 flex flex-col gap-3 leading-relaxed text-content-primary">{children}</div>
+    <section className="mt-10">
+      <h2 className="text-lg font-bold leading-relaxed text-content-primary">{title}</h2>
+      <div className="mt-3 flex flex-col gap-3 leading-relaxed text-content-primary">{children}</div>
     </section>
   )
 }
@@ -24,16 +23,19 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export default function ContactPage() {
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-5 pb-16">
+      <main className="mx-auto max-w-3xl px-4 pb-16">
         <h1 className="pt-8 text-xl font-bold text-content-primary">문의</h1>
 
         <p className="mt-4 leading-relaxed text-content-primary">
           이용하시다 불편한 일이 있거나 궁금한 점이 생기면 아래 메일로 알려주세요.
         </p>
 
-        <Button variant="quiet" href={`mailto:${CONTACT_EMAIL}`} className="mt-3.5">
-          <span className="break-all">{CONTACT_EMAIL}</span>
-        </Button>
+        <a
+          href={`mailto:${CONTACT_EMAIL}`}
+          className={`mt-3 inline-flex ${TOUCH_MIN} items-center break-all text-link underline underline-offset-2`}
+        >
+          {CONTACT_EMAIL}
+        </a>
 
         <Section title="이렇게 적어주시면 빠릅니다">
           <ul className="flex flex-col gap-2">
@@ -63,9 +65,9 @@ export default function ContactPage() {
         <Section title="글이나 댓글을 신고하실 때는">
           <p>
             불편한 글과 댓글은 화면 안의 신고 기능이 더 빠릅니다. 어떤 글이 가려질 수 있는지는{' '}
-            <TextLink href="/rules">
+            <Link href="/rules" className="text-link underline underline-offset-2">
               커뮤니티 규칙
-            </TextLink>
+            </Link>
             에 적어 두었습니다.
           </p>
         </Section>

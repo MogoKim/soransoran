@@ -1,12 +1,13 @@
 'use client'
 
 import { useEffect, useState, useTransition } from 'react'
-import { ChoiceSwitch } from '@/components/ui/choice'
+import { TOUCH_MIN } from '@/lib/spacing'
 
 type Feedback = { tone: 'ok' | 'error'; text: string } | null
 /** checking = 아직 브라우저를 못 봤다 · ios-home = iPhone 인데 홈 화면 앱이 아니다 · none = 푸시를 못 받는 브라우저 */
 type Support = 'checking' | 'ready' | 'ios-home' | 'none'
 
+const LABEL_ID = 'push-notify-label'
 const SUBSCRIBE_URL = '/api/push/subscribe'
 
 /** VAPID 공개 키(base64url) → 구독에 넘기는 바이트 */
@@ -40,6 +41,8 @@ async function currentSubscription(): Promise<PushSubscription | null> {
  * 🔴 구성(VAPID env 둘)이 없으면 이 줄 자체가 나오지 않는다 — 내 정보 화면(page.tsx)이 공개 키가 있을 때만 그린다.
  * 🔴 iPhone 은 홈 화면에 추가한 앱 안에서만 웹 푸시를 받는다(iOS 16.4+). 그 밖이면 스위치 대신 안내 한 줄.
  *    푸시를 아예 못 받는 브라우저면 줄을 숨긴다 — 눌러도 아무 일이 없는 스위치를 세우지 않는다.
+ * 🔴 스위치 모양 · 색은 「광고성 정보 받기」 줄(MarketingConsentRow)과 같다 — 켜진 면은 `--brand-strong`,
+ *    상태는 색만이 아니라 「받음 / 안 받음」 글자로도 알린다.
  * 🔴 끄면 서버 행을 먼저 지우고 기기 구독도 푼다(개인정보처리방침 「끄면 즉시 삭제」).
  */
 export default function PushNotifyRow({ publicKey }: { publicKey: string }) {
@@ -131,7 +134,7 @@ export default function PushNotifyRow({ publicKey }: { publicKey: string }) {
     return (
       <li>
         <div className="flex min-h-[56px] flex-col justify-center gap-1 py-2">
-          <span className="break-keep text-sm text-content-primary">댓글 알림 받기</span>
+          <span className="break-keep text-content-primary">댓글 알림 받기</span>
           <span className="break-keep text-sm text-content-muted">홈 화면에 추가한 뒤 켤 수 있어요</span>
         </div>
       </li>
@@ -140,13 +143,34 @@ export default function PushNotifyRow({ publicKey }: { publicKey: string }) {
 
   return (
     <li>
-      <ChoiceSwitch
-        id="push-notify"
-        label="댓글 알림 받기"
-        checked={on}
-        disabled={pending || support === 'checking'}
-        onClick={onToggle}
-      />
+      <div className="flex min-h-[56px] items-center gap-3 py-1">
+        <span id={LABEL_ID} className="break-keep text-content-primary">
+          댓글 알림 받기
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-labelledby={LABEL_ID}
+          disabled={pending || support === 'checking'}
+          onClick={onToggle}
+          className={`ml-auto inline-flex ${TOUCH_MIN} shrink-0 items-center gap-2 disabled:opacity-60`}
+        >
+          <span className="whitespace-nowrap text-sm text-content-muted">{on ? '받음' : '안 받음'}</span>
+          <span
+            aria-hidden
+            className={`relative inline-block h-8 w-[52px] shrink-0 rounded-full border transition-colors duration-150 ${
+              on ? 'border-transparent bg-brand-strong' : 'border-interactive bg-surface-page'
+            }`}
+          >
+            <span
+              className={`absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full bg-surface-card shadow-sm transition-[left] duration-150 ${
+                on ? 'left-[23px]' : 'left-[3px]'
+              }`}
+            />
+          </span>
+        </button>
+      </div>
       {feedback ? (
         <p
           role="status"

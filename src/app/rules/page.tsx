@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import PageShell from '@/components/layouts/PageShell'
-import { SectionHeader } from '@/components/ui/section-header'
 import { SITE } from '@/lib/brand'
 import { CONTACT_EMAIL } from '@/lib/public-site-info'
 
@@ -12,14 +11,14 @@ export const metadata: Metadata = {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mt-12">
-      <SectionHeader title={title} />
-      <div className="mt-3.5 flex flex-col gap-3 leading-relaxed text-content-primary">{children}</div>
+    <section className="mt-10">
+      <h2 className="text-lg font-bold leading-relaxed text-content-primary">{title}</h2>
+      <div className="mt-3 flex flex-col gap-3 leading-relaxed text-content-primary">{children}</div>
     </section>
   )
 }
 
-function Bullets({ items }: { items: string[] }) {
+function List({ items }: { items: string[] }) {
   return (
     <ul className="flex flex-col gap-2">
       {items.map((item) => (
@@ -35,7 +34,7 @@ function Bullets({ items }: { items: string[] }) {
 export default function RulesPage() {
   return (
     <PageShell>
-      <main className="mx-auto max-w-3xl px-5 pb-16 [overflow-wrap:anywhere]">
+      <main className="mx-auto max-w-3xl px-4 pb-16">
         <h1 className="pt-8 text-xl font-bold text-content-primary">커뮤니티 규칙</h1>
 
         <p className="mt-4 leading-relaxed text-content-primary">
@@ -44,7 +43,7 @@ export default function RulesPage() {
         </p>
 
         <Section title="이런 이야기, 편하게 써주세요">
-          <Bullets
+          <List
             items={[
               '요즘 몸이 예전 같지 않다는 이야기',
               '남편, 아이, 부모님과 지내며 생긴 마음',
@@ -58,7 +57,7 @@ export default function RulesPage() {
 
         <Section title="서로를 판단하지 않아요">
           <p>같은 나이를 지나도 살아온 모습은 저마다 다릅니다.</p>
-          <Bullets
+          <List
             items={[
               '나와 다른 선택을 한 사람에게 옳고 그름을 말하지 않아요',
               '“그 나이에”, “그러니까 그렇지” 같은 말은 하지 않아요',
@@ -69,7 +68,7 @@ export default function RulesPage() {
         </Section>
 
         <Section title="건강과 돈 이야기는 내 경험으로">
-          <Bullets
+          <List
             items={[
               '“나는 이렇게 해봤어요”는 언제든 좋습니다',
               '“이거 먹으면 낫는다”, “여기 넣으면 된다” 같은 단정은 삼가주세요',
@@ -83,7 +82,7 @@ export default function RulesPage() {
         </Section>
 
         <Section title="나와 다른 사람의 정보는 지켜요">
-          <Bullets
+          <List
             items={[
               '실명, 전화번호, 주소, 직장 이름은 쓰지 않는 편이 안전해요',
               '다른 사람 이야기를 옮길 때는 알아볼 수 있는 부분을 지워주세요',
@@ -94,7 +93,7 @@ export default function RulesPage() {
         </Section>
 
         <Section title="광고와 도배는 받지 않아요">
-          <Bullets
+          <List
             items={[
               '물건이나 서비스를 팔거나 가입을 권하는 글',
               '같은 내용을 여러 게시판에 반복해 올리는 글',
@@ -104,7 +103,7 @@ export default function RulesPage() {
         </Section>
 
         <Section title="이런 글은 가려지거나 지워질 수 있어요">
-          <Bullets
+          <List
             items={[
               '욕설, 비방, 특정 집단을 깎아내리는 말',
               '다른 사람의 개인정보가 담긴 글',

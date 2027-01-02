@@ -25,7 +25,7 @@ type ChipProps =
   | (Common & { variant: 'selectable'; href: string; selected: boolean } & LinkRest)
   | (Common & { variant: 'selectable'; href?: undefined; selected: boolean } & ButtonRest)
 
-/** 태그 · 작은 분류 · 고르는 칩. 더 고를 수 없는 칩(`disabled`)은 흐려질 뿐 자리를 지킨다. */
+/** 태그 · 작은 분류 · 고르는 칩 */
 export function Chip(props: ChipProps) {
   if (props.variant === 'link' || props.variant === 'selectable') {
     const face = <span className={cn(FACE_CLASS, props.selected && SELECTED_FACE)}>{props.children}</span>
@@ -39,7 +39,7 @@ export function Chip(props: ChipProps) {
     }
     const { variant: _variant, selected: _selected, className, children: _children, type = 'button', ...button } = props
     return (
-      <button {...button} type={type} className={cn(className, HIT_CLASS, 'disabled:opacity-40')}>
+      <button {...button} type={type} className={cn(className, HIT_CLASS)}>
         {face}
       </button>
     )

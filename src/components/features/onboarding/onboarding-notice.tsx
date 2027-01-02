@@ -1,5 +1,5 @@
-import { Button } from '@/components/ui/button'
-import { QuietBox } from '@/components/ui/quiet-box'
+import Link from 'next/link'
+import { TOUCH_MIN } from '@/lib/spacing'
 
 /**
  * 가입을 마쳐야 쓸 수 있다는 안내와 그리로 가는 길.
@@ -29,19 +29,17 @@ export default function OnboardingNotice({
   callbackUrl: string
 }) {
   return (
-    <QuietBox variant="notice" role="alert">
-      <p className="break-keep">{message}</p>
+    <div role="alert" className="rounded-xl bg-surface-soft p-4">
+      <p className="break-keep leading-relaxed text-content-primary">{message}</p>
 
       {/* 🔴 거르는 곳은 /onboarding 하나다. 여기서 규칙을 다시 만들지 않는다 —
             서버가 toInternalPath 로 다시 본다. */}
-      <Button
-        variant="primary"
-        block
+      <Link
         href={`/onboarding?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-        className="mt-3"
+        className={`mt-3 inline-flex ${TOUCH_MIN} w-full items-center justify-center rounded-lg bg-cta px-5 text-lg font-bold text-cta-content no-underline transition duration-150 hover:brightness-95 active:scale-95`}
       >
         가입 마저 하기
-      </Button>
-    </QuietBox>
+      </Link>
+    </div>
   )
 }

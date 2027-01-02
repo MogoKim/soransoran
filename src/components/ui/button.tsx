@@ -60,9 +60,7 @@ type ButtonProps =
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(props, ref) {
   if (props.href !== undefined) {
     const { variant, block, className, ...link } = props
-    // 메일 주소는 라우터에 맡기지 않는다 — next/link 로 열면 메일 앱이 뜬 뒤 화면 이동이 멎는다
-    const Anchor = link.href.startsWith('mailto:') ? ('a' as unknown as typeof Link) : Link
-    return <Anchor {...link} className={cn(className, BASE_CLASS, LINK_STATE, VARIANT_CLASS[variant], block && 'flex w-full')} />
+    return <Link {...link} className={cn(className, BASE_CLASS, LINK_STATE, VARIANT_CLASS[variant], block && 'flex w-full')} />
   }
   const { variant, block, className, type = 'button', ...button } = props
   return (

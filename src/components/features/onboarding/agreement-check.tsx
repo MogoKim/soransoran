@@ -1,8 +1,7 @@
 'use client'
 
-import { ChoiceCheck } from '@/components/ui/choice'
-import { QuietBox } from '@/components/ui/quiet-box'
-import { TextLink } from '@/components/ui/text-link'
+import Link from 'next/link'
+import { TOUCH_MIN } from '@/lib/spacing'
 import { cn } from '@/lib/utils'
 
 type Badge = 'required' | 'optional'
@@ -12,14 +11,22 @@ const BADGE_TEXT: Record<Badge, string> = {
   optional: '[선택]',
 }
 
-/** 필수는 색이 아니라 굵기로 가른다 — 주황은 누르는 것에만 쓴다 */
+/** 🔴 --brand 는 글자로 못 쓴다(바탕 위 2.46:1). 읽는 브랜드색은 brand-ink 다 */
 const BADGE_CLASS: Record<Badge, string> = {
-  required: 'font-bold text-content-secondary',
+  required: 'font-bold text-brand-strong',
   optional: 'text-content-muted',
 }
 
 /**
- * 동의 한 줄. 「전체 동의」(summary)만 조용한 면에 올려 아래 항목들을 대표하는 줄임을 보인다.
+ * 동의 한 줄.
+ *
+ * 🔴 진짜 checkbox 를 쓴다.
+ *    span 에 role="checkbox" 를 얹으면 키보드 조작과 스크린리더 안내를 손으로 다시
+ *    만들어야 하고, 하나라도 빠지면 그 사람에게만 조용히 망가진다.
+ *    label 로 감싸면 줄 전체가 누를 곳이 되는 덤도 따라온다.
+ *
+ * 🔴 '보기' 는 label 밖에 둔다.
+ *    안에 두면 약관을 읽으려고 누른 것이 동의를 켜고 끄는 일이 된다.
  *
  * 🔴 배지를 이름과 같은 흐름에 둔다.
  *    따로 떼면 320px 에서 이름 쪽 폭이 눌려 한 줄이 서너 줄로 접힌다.
@@ -45,43 +52,44 @@ export default function AgreementCheck({
   variant?: 'item' | 'summary'
 }) {
   const isSummary = variant === 'summary'
-  const check = (
-    <ChoiceCheck
-      id={id}
-      checked={checked}
-      onChange={onToggle}
-      className="min-w-0 flex-1"
-      label={
-        <span className={cn(isSummary && 'font-bold')}>
+
+  return (
+    <div className="flex items-center gap-1">
+      <label
+        htmlFor={id}
+        className={cn(
+          `flex ${TOUCH_MIN} min-w-0 flex-1 cursor-pointer items-center gap-3 text-content-primary transition-colors`,
+          isSummary
+            ? cn(
+                'rounded-xl border-2 px-4 py-3 font-bold',
+                checked ? 'border-cta bg-surface-soft' : 'border-subtle bg-surface-page',
+              )
+            : 'rounded-lg px-2 py-2 hover:bg-surface-page',
+        )}
+      >
+        <input
+          id={id}
+          type="checkbox"
+          checked={checked}
+          onChange={onToggle}
+          className="h-6 w-6 shrink-0 accent-cta"
+        />
+        <span className="min-w-0 flex-1 break-keep leading-snug">
           {label}
           {badge ? <span className={cn('ml-1', BADGE_CLASS[badge])}>{BADGE_TEXT[badge]}</span> : null}
         </span>
-      }
-    />
-  )
+      </label>
 
-  if (isSummary) {
-    return (
-      <QuietBox variant="flag">
-        <div className="-my-2">{check}</div>
-      </QuietBox>
-    )
-  }
-
-  return (
-    <div className="flex items-center gap-1 px-4 text-sm">
-      {check}
       {href ? (
-        <TextLink
-          variant="standalone"
+        <Link
           href={href}
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`${label} 전문 보기`}
-          className="min-w-[52px] shrink-0 justify-end"
+          className={`inline-flex ${TOUCH_MIN} min-w-[52px] shrink-0 items-center justify-center text-link underline underline-offset-2`}
         >
           보기
-        </TextLink>
+        </Link>
       ) : null}
     </div>
   )

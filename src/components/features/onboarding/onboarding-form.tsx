@@ -1,12 +1,12 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { TOUCH_MIN } from '@/lib/spacing'
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import AgreementCheck from '@/components/features/onboarding/agreement-check'
 import NicknameField, {
   type NicknameStatus,
 } from '@/components/features/onboarding/nickname-field'
-import { Button } from '@/components/ui/button'
 import { AGREEMENT_TYPE, REQUIRED_AGREEMENTS } from '@/lib/agreement-policy'
 import { checkNickname, completeOnboarding } from '@/lib/actions/onboarding'
 import { trackEvent } from '@/lib/analytics/track'
@@ -42,6 +42,16 @@ const REQUIRED_TYPES: readonly string[] = REQUIRED_AGREEMENTS
 function isRequired(key: AgreementKey): boolean {
   return REQUIRED_TYPES.includes(AGREEMENT_TYPE[key])
 }
+
+const CTA_CLASS =
+  `${TOUCH_MIN} w-full rounded-xl bg-cta px-5 text-lg font-bold text-cta-content transition duration-150 ` +
+  'enabled:hover:brightness-95 enabled:active:scale-95 ' +
+  /* 🔴 못 누르는 버튼은 흐린 브랜드색이 아니라 회색이다 (ActionButton 과 같은 계약).
+     opacity 로만 죽이면 "누를 수 있는데 흐린 것" 으로 읽힌다. */
+  'disabled:bg-surface-page disabled:text-content-muted disabled:opacity-100'
+
+const BACK_CLASS =
+  `${TOUCH_MIN} w-full rounded-xl border border-interactive px-5 font-bold text-content-primary transition duration-150 hover:bg-surface-soft active:scale-[0.98]`
 
 /**
  * 가입 마무리 — 닉네임을 정하고 약관에 동의한다.
@@ -286,12 +296,17 @@ export default function OnboardingForm({ destination }: { destination: string })
   }
 
   return (
-    <div className="flex min-h-[100dvh] w-full flex-col sm:min-h-0 sm:max-h-[86vh] sm:max-w-[440px]">
+    <div className="flex min-h-[100dvh] w-full flex-col bg-surface-card sm:min-h-0 sm:max-h-[86vh] sm:max-w-[440px] sm:rounded-2xl sm:shadow-modal">
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-[max(32px,env(safe-area-inset-top))]">
         {/* 두 칸짜리 진행 표시 — 지금 어디쯤인지, 얼마나 남았는지 */}
         <div className="mb-8 flex gap-2" aria-hidden>
-          <span className="h-1 flex-1 bg-brand" />
-          <span className={cn('h-1 flex-1 bg-brand transition-opacity duration-300', step === 1 && 'opacity-20')} />
+          <span className="h-1 flex-1 rounded-full bg-brand" />
+          <span
+            className={cn(
+              'h-1 flex-1 rounded-full transition-colors duration-300',
+              step === 2 ? 'bg-brand' : 'bg-surface-page',
+            )}
+          />
         </div>
         <p className="sr-only" aria-live="polite">
           2단계 중 {step}단계
@@ -337,7 +352,7 @@ export default function OnboardingForm({ destination }: { destination: string })
             {submitError ? (
               <p
                 role="alert"
-                className="mb-4 break-keep text-sm font-bold text-state-danger"
+                className="mb-4 rounded-xl bg-surface-soft p-4 break-keep font-bold leading-relaxed text-state-danger"
               >
                 {submitError}
               </p>
@@ -370,11 +385,10 @@ export default function OnboardingForm({ destination }: { destination: string })
         )}
       </div>
 
-      <div className="shrink-0 px-6 pb-[max(20px,env(safe-area-inset-bottom))] pt-4">
+      <div className="shrink-0 border-t border-subtle px-6 pb-[max(20px,env(safe-area-inset-bottom))] pt-4">
         {step === 1 ? (
-          <Button
-            variant="primary"
-            block
+          <button
+            type="button"
             onClick={handleNext}
             /**
              * 🔴 형식만 본다. 서버 응답을 문으로 쓰지 않는다.
@@ -383,22 +397,23 @@ export default function OnboardingForm({ destination }: { destination: string })
              *    중복은 눌렀을 때 보고, 저장 직전에 한 번 더 본다.
              */
             disabled={validateNicknameFormat(nickname.trim()) !== null || checkingNext}
+            className={CTA_CLASS}
           >
             {checkingNext ? '확인하는 중…' : '다음'}
-          </Button>
+          </button>
         ) : (
           <div className="flex flex-col gap-2">
-            <Button
-              variant="primary"
-              block
+            <button
+              type="button"
               onClick={handleSubmit}
               disabled={!requiredDone || isPending}
+              className={CTA_CLASS}
             >
               {isPending ? '시작하는 중...' : '시작하기'}
-            </Button>
-            <Button variant="quiet" block onClick={() => setStep(1)}>
+            </button>
+            <button type="button" onClick={() => setStep(1)} className={BACK_CLASS}>
               이전
-            </Button>
+            </button>
           </div>
         )}
       </div>

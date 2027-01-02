@@ -1,9 +1,8 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { TOUCH_MIN } from '@/lib/spacing'
 import { useRouter } from 'next/navigation'
-import ActionButton from '@/components/ui/ActionButton'
-import { Field, FieldInput } from '@/components/ui/field'
 import { updateNickname } from '@/lib/actions/profile'
 import {
   NICKNAME_MAX,
@@ -54,25 +53,35 @@ export default function NicknameForm({ current }: { current: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-6">
-      <Field label="닉네임" htmlFor="nickname" hint={NICKNAME_RULE_HINT}>
-        <div className="flex flex-wrap items-start gap-2">
-          <FieldInput
-            id="nickname"
-            name="nickname"
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value)
-              setFeedback(null)
-            }}
-            maxLength={NICKNAME_MAX}
-            placeholder={NICKNAME_PLACEHOLDER}
-            aria-describedby="nickname-hint"
-            className="min-w-0 flex-1"
-          />
-          <ActionButton tone="primary" label="변경" pendingLabel="저장 중" busy={pending} className="shrink-0" />
-        </div>
-      </Field>
+    <form onSubmit={onSubmit} className="mt-3">
+      <label htmlFor="nickname" className="block text-sm font-medium text-content-primary">
+        닉네임
+      </label>
+      <div className="mt-2 flex flex-wrap items-start gap-2">
+        <input
+          id="nickname"
+          name="nickname"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value)
+            setFeedback(null)
+          }}
+          maxLength={NICKNAME_MAX}
+          placeholder={NICKNAME_PLACEHOLDER}
+          aria-describedby="nickname-hint"
+          className="min-h-[52px] min-w-0 flex-1 rounded-lg border border-interactive bg-surface-card px-3 text-content-primary"
+        />
+        <button
+          type="submit"
+          disabled={pending}
+          className={`inline-flex ${TOUCH_MIN} shrink-0 items-center rounded-lg border border-interactive px-4 font-bold text-brand-strong transition duration-150 hover:bg-surface-soft active:scale-[0.98] disabled:opacity-60`}
+        >
+          {pending ? '저장 중' : '변경'}
+        </button>
+      </div>
+      <p id="nickname-hint" className="mt-2 text-sm text-content-muted">
+        {NICKNAME_RULE_HINT}
+      </p>
       {feedback ? (
         /* 색만으로 알리지 않는다 — 글자와 함께 바뀐다 */
         <p
