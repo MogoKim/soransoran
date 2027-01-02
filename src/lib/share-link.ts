@@ -31,7 +31,6 @@ declare global {
     Kakao?: {
       init: (key: string) => void
       isInitialized: () => boolean
-      Auth?: { authorize: (options: { redirectUri: string; state: string }) => unknown }
       Share?: { sendDefault: (options: KakaoShareOptions) => void }
     }
   }
