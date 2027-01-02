@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Persona 2차 확장 도구 fixture — 🔴 **DB 0 · 네트워크 0 · 파일 write 0**
+ * Persona 2차 확장 판정 규칙 fixture — 🔴 **DB 0 · 네트워크 0 · 파일 write 0**
  *
  * 🔴 순서(생성 → seed → 검증 → 활성화)를 어기면 fail-closed 인지,
  *    대상이 P01·P02·P11 로 못박혀 있는지, 실행 게이트가 하나로 열리지 않는지를 고정한다.
@@ -32,7 +32,7 @@ const S = (o: Partial<Wave2State> = {}): Wave2State => ({
 /** 세 명 전부 같은 상태 */
 const all = (o: Partial<Wave2State> = {}): Wave2State[] => WAVE2_CODES.map((code) => S({ code, ...o }))
 
-console.log('\n══ Persona 2차 확장 도구 fixture ══\n')
+console.log('\n══ Persona 2차 확장 판정 규칙 fixture ══\n')
 
 console.log('① 대상이 못박혀 있다')
 {
@@ -103,73 +103,18 @@ console.log('\n④ 🔴 실행 게이트 — 하나로 열리지 않는다')
   check('활성화 출발 상태는 draft 뿐이다', ACTIVATABLE_FROM === 'draft')
 }
 
-console.log('\n⑤ 🔴 스크립트 계약 (소스)')
-{
-  const src = (f: string): string => readFileSync(join(HERE, '..', f), 'utf-8')
-  const code = (f: string): string => src(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-
-  const assign = code('scripts/persona-wave2-assign.mts')
-  const seed = code('scripts/persona-wave2-seed-apply.mts')
-  const act = code('scripts/persona-wave2-activate.mts')
-
-  // 🔴 대상을 인자로 받지 않는다
-  for (const [name, c] of [['assign', assign], ['seed', seed], ['activate', act]] as const) {
-    check(`🔴 ${name}: --code 인자를 받지 않는다`, !/--code/.test(c))
-    check(`🔴 ${name}: WAVE2_CODES 정본을 쓴다`, /WAVE2_CODES/.test(c))
-    check(`🔴 ${name}: 단일 트랜잭션이다`, /\$transaction/.test(c) || name === 'seed' || /\$transaction/.test(c))
-    // 🔴 activate 는 `--apply` 하나가 아니라 **네 개**를 요구하므로 게이트 함수로 막는다
-    check(`🔴 ${name}: 기본이 dry-run 이다 — --apply 없이 write 하지 않는다`,
-      /if \(!APPLY\)/.test(c) || /judgeActivateArgs\(/.test(c))
-  }
-  // 🔴 생성은 draft 로만
-  check('🔴 assign: status 를 active 로 올리지 않는다', !/status:\s*'active'/.test(assign))
-  check('🔴 assign: Post · Comment 를 만들지 않는다', !/\.post\.create|\.comment\.create/.test(assign))
-  check('🔴 assign: 기존 User 를 재사용하지 않는다', !/user\.upsert|user\.findFirst/.test(assign))
-  check('🔴 assign: Gate ⑥-B 를 적용 직전에 다시 본다', /checkNameCollision\(/.test(assign))
-  check('🔴 assign: 하나라도 막히면 전부 중단', /일부만 만들지 않습니다/.test(src('scripts/persona-wave2-assign.mts')))
-  check('🔴 assign: 사후에 Post·Comment·Queue 불변을 대조한다', /drift/.test(assign))
-
-  // 🔴 seed 는 status 를 건드리지 않는다
-  check('🔴 seed: status 를 바꾸지 않는다', !/status:\s*'active'/.test(seed))
-  check('🔴 seed: 정본 Pool 문서와 대조한다', /parsePoolDoc\(/.test(seed) && /verifySeedCard\(/.test(seed))
-  check('🔴 seed: 순서 게이트를 부른다', /judgeSeed\(/.test(seed))
-  check('🔴 seed: 적용 후 draft 유지를 확인한다', /status=draft 유지|!== 'draft'/.test(seed))
-
-  // 🔴 활성화
-  check('🔴 activate: 네 개를 모두 요구한다', /judgeActivateArgs\(/.test(act))
-  check('🔴 activate: ACTOR_USER_ID 를 환경변수로 받는다', /process\.env\.ACTOR_USER_ID/.test(act))
-  check('🔴 activate: 실회원 판정 정본을 부른다', /judgeRealMember\(/.test(act))
-  check('🔴 activate: 발행하지 않는다', !/publishOriginalPostTx|\.post\.create/.test(act))
-  check('🔴 activate: 순서 게이트를 부른다', /judgeActivate\(/.test(act))
-
-  // 🔴 MVP 5명 도구·입력을 건드리지 않는다
-  for (const [name, c] of [['assign', assign], ['seed', seed], ['activate', act]] as const) {
-    // 🔴 **읽거나 쓰지** 않으면 된다. 안내 문구에서 "그 파일을 덮어쓰지 마세요" 라고
-    //    언급하는 것은 오히려 필요하다 — 그것까지 위반으로 잡으면 경고를 못 적는다
-    check(`🔴 ${name}: MVP 입력 파일을 읽거나 쓰지 않는다`,
-      !/(readFileSync|existsSync|writeFileSync)\([^)]*persona-(displayname-selected|seed)\.json/.test(c))
-  }
-}
-
-// ── ⑥ 🔴 Gate ⑥-B — 이미 있는 이름(회원 · Persona)은 막는다 · 크롤 작가 대조는 없다(2026-10-01 · #641) ──
-console.log('\n⑥ Gate ⑥-B · 회원 · Persona 충돌')
+// ── ⑤ 🔴 Gate ⑥-B — 이미 있는 이름(회원 · Persona)은 막는다 · 크롤 작가 대조는 없다(2026-10-01 · #641) ──
+console.log('\n⑤ Gate ⑥-B · 회원 · Persona 충돌')
 {
   const NAME = '도토리'
   check('🔴 회원 이름과 겹치면 pass 가 아니다 (B1)',
     checkNameCollision(NAME, { memberNames: [NAME], personaNames: [] }).status !== 'pass')
   check('🔴 다른 Persona 이름과 겹치면 pass 가 아니다 (B3)',
     checkNameCollision(NAME, { memberNames: [], personaNames: [NAME] }).hits.some((h) => h.kind === 'B3_PERSONA'))
-
-  // 🔴 생산 경로가 정본 조회 계층(B1 · B3)을 쓰고, 작가 해시 · salt 를 다시 들이지 않는가
-  const assignSrc = readFileSync(join(HERE, '..', 'scripts/persona-wave2-assign.mts'), 'utf-8')
-    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-  check('🔴 assign 이 loadNameCollisionSets 로 대조 집합을 받는다', /loadNameCollisionSets\(/.test(assignSrc))
-  check('🔴 assign 이 작가 해시 · salt · 공개 사슬을 쓰지 않는다',
-    !/hashOf|authorHash|soransoran-voice-v1|VOICE_AUTHOR_HASH_SALT|createHash/.test(assignSrc))
 }
 
-// ── ⑦ 🔴 seed 완전성 — 생활사 5축만으로 판정하지 않는다 ──
-console.log('\n⑦ seed 완전성 (DB 값 · 정본 대조)')
+// ── ⑥ 🔴 seed 완전성 — 생활사 5축만으로 판정하지 않는다 ──
+console.log('\n⑥ seed 완전성 (DB 값 · 정본 대조)')
 {
   const pool = parsePoolDoc(readFileSync(join(HERE, '..', 'docs/operations/2026-08-30-persona-pool-design.md'), 'utf-8'))
   const p01 = pool.cards.find((c) => c.code === 'P01')!
@@ -239,8 +184,8 @@ console.log('\n⑦ seed 완전성 (DB 값 · 정본 대조)')
   }
 }
 
-// ── ⑧ 🔴 seed 는 draft 에만 — paused · retired · active 전부 거부 ──
-console.log('\n⑧ seed 대상 상태')
+// ── ⑦ 🔴 seed 는 draft 에만 — paused · retired · active 전부 거부 ──
+console.log('\n⑦ seed 대상 상태')
 {
   const st = (status: string): Wave2State[] => WAVE2_CODES.map((code) => S({ code, status, seeded: false }))
   check('🟢 draft 면 허용', judgeSeed(st('draft')).ok)
@@ -254,10 +199,10 @@ console.log('\n⑧ seed 대상 상태')
   check('🔴 대상이 빠지면 거부', !judgeSeed([S({ code: 'P01' })]).ok)
 }
 
-// ── ⑨ 🔴 audit 은 **persona 한 명씩** 센다 ──
+// ── ⑧ 🔴 audit 은 **persona 한 명씩** 센다 ──
 //
 //    총합만 보면 한 명에 두 번 남고 다른 한 명은 0건이어도 3건이라 통과한다.
-console.log('\n⑨ audit 분포 · 활성화 흔적')
+console.log('\n⑧ audit 분포 · 활성화 흔적')
 {
   const pool = parsePoolDoc(readFileSync(join(HERE, '..', 'docs/operations/2026-08-30-persona-pool-design.md'), 'utf-8'))
   const p01 = pool.cards.find((c) => c.code === 'P01')!
@@ -323,44 +268,6 @@ console.log('\n⑨ audit 분포 · 활성화 흔적')
     const r = row({ code: d.code, auditCreated: d.created, auditNameAssigned: d.named })
     check(`🔴 ${d.code} (created ${d.created}) 판정이 맞다`, okAt(r) === (d.created === 1 && d.named === 1))
   }
-}
-
-// ── ⑩ 🔴 write 조건이 **생산 경로에 연결됐는가** ──
-//
-//    "바뀐 객체를 함수에 넣는" 시험은 순수 판정만 본다. 실제로 DB 에 쓰는 문장이
-//    조건을 걸었는지는 소스의 **write 구문**을 봐야 안다.
-console.log('\n⑩ write 조건 · 트랜잭션 계약')
-{
-  const code = (f: string): string => readFileSync(join(HERE, '..', f), 'utf-8')
-    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-  const seed = code('scripts/persona-wave2-seed-apply.mts')
-  const act = code('scripts/persona-wave2-activate.mts')
-
-  for (const [name, c, cond] of [
-    ['seed', seed, "status: 'draft'"],
-    ['activate', act, 'status: ACTIVATABLE_FROM'],
-  ] as const) {
-    // 🔴 조건부 updateMany 여야 한다 — `update({ where: { code } })` 는 그 사이 변경을 덮어쓴다
-    check(`🔴 ${name}: 조건부 updateMany 를 쓴다 (code + status)`,
-      new RegExp(`updateMany\\(\\{[\\s\\S]{0,120}?where:\\s*\\{\\s*code,\\s*${cond.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(c))
-    check(`🔴 ${name}: count 가 1 이 아니면 throw 한다`, /u\.count !== 1/.test(c) && /throw new Error/.test(c))
-    // 🔴 조건 없는 update 로 되돌아가지 않았는가
-    check(`🔴 ${name}: 조건 없는 persona.update 를 쓰지 않는다`,
-      !/\.persona\.update\(\{\s*where:\s*\{\s*code\s*\}/.test(c))
-    // 🔴 Serializable — Account 경합까지 막는다
-    check(`🔴 ${name}: Serializable 트랜잭션이다`, /isolationLevel:\s*'Serializable'/.test(c))
-    // 🔴 트랜잭션 안에서 다시 읽고 preflight 를 부른다
-    check(`🔴 ${name}: 트랜잭션 안에서 재확인한다`, /readDbRows\(tx\)/.test(c) && /preflightAll\(/.test(c))
-    check(`🔴 ${name}: 재확인 실패면 throw 한다 — 3명 전부 롤백`, /throw new Error\(`트랜잭션 안 재확인 실패/.test(c))
-  }
-  // 🔴 assign --check 가 persona 단위로 센다
-  const assign = code('scripts/persona-wave2-assign.mts')
-  check('🔴 assign --check: personaId 단위로 groupBy 한다', /by:\s*\['personaId',\s*'action'\]/.test(assign))
-  check('🔴 assign --check: 한 명씩 1건인지 본다', /n === 1/.test(assign))
-  // 🔴 activate --check 가 status_changed 를 본다
-  check('🔴 activate --check: status_changed 를 조회한다',
-    /fromStatus:\s*true/.test(act) && /actorUserId:\s*true/.test(act) && /reason:\s*true/.test(act))
-  check('🔴 activate --check: active 를 기대해 preflight 를 부른다', /expectStatus:\s*'active'/.test(act))
 }
 
 console.log('\n─────────────────────────────────────────────────────────')

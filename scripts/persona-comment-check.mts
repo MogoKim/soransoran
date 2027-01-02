@@ -25,7 +25,6 @@ import { planPersonaPreflight, planPriorOutputPrecondition } from './lib/persona
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const LIB = join(HERE, 'lib/persona-comment-candidate.mts')
-const RUNNER = join(HERE, 'persona-comment-dry-run.mts')
 const GATE_DETAIL = join(HERE, 'lib/persona-gate-identifying-detail.mts')
 const GATE78 = join(HERE, 'lib/persona-gate-78.mts')
 const SELF = join(HERE, 'persona-comment-check.mts')
@@ -41,7 +40,6 @@ const stripComments = (raw: string): string =>
   raw.split('\n').filter((l) => !/^\s*(\/\*|\*|\/\/|--)/.test(l)).join('\n')
 
 const libCode = stripComments(readFileSync(LIB, 'utf-8'))
-const runnerCode = stripComments(readFileSync(RUNNER, 'utf-8'))
 
 const SOURCE = ['시어머니 모시는 게 이렇게 힘든 줄 몰랐어요 매일 병원 모시고 다니느라']
 
@@ -279,22 +277,8 @@ const SOURCE = ['시어머니 모시는 게 이렇게 힘든 줄 몰랐어요 �
     offenders.push('🔴 assertNoSourceLeak 이 try 블록 안에 있다 — 그 함수는 throw 하지 않는다')
   }
   if (!/\.leaked/.test(libCode)) offenders.push('🔴 assertNoSourceLeak 의 반환값을 보지 않는다')
-  // 🔴 발행 경로가 들어오지 않았는가
-  for (const key of ['--apply', 'publish']) {
-    if (runnerCode.includes(key)) offenders.push(`🔴 runner 에 ${key} 가 있다`)
-  }
-  // 🔴 runner 가 --enqueue 로 대기열에 적재하게 되면서 write 자체는 생겼다.
-  //    막아야 할 것은 "대기열 적재" 가 아니라 **고객에게 나가는 write** 다.
-  //    그래서 문자열 매칭을 푸는 대신 **쓰기 대상 모델을 화이트리스트로** 좁힌다.
-  //    ('.create(' 만 보던 이전 가드는 createHash().update() 까지 잡는 거친 검사였다)
-  const QUEUE_ONLY = ['personaApprovalQueue']
-  const writeTargets = [...runnerCode.matchAll(
-    /prisma\.([A-Za-z]+)\.(create|update|upsert|delete|createMany|updateMany|deleteMany)\b/g,
-  )].map((m) => m[1] ?? '')
-  const badWrites = [...new Set(writeTargets)].filter((m) => !QUEUE_ONLY.includes(m))
-  if (badWrites.length > 0) offenders.push(`🔴 runner 가 ${badWrites.join(' · ')} 에 쓴다`)
-  if (offenders.length) bad('순수 함수 · 발행 없음', 'guard', `🔴 ${offenders.join(' / ')}`)
-  else ok('순수 함수 · 발행 없음', 'guard', 'DB · LLM · 발행 경로 없음 · ① 반환값 확인')
+  if (offenders.length) bad('순수 함수', 'guard', `🔴 ${offenders.join(' / ')}`)
+  else ok('순수 함수', 'guard', 'DB · LLM 없음 · ① 반환값 확인')
 }
 
 // ══ 🔴 윗글 낱말을 받아 말하는 댓글 — 막지 않는다 · 통째 복사는 ① 이 막는다 ═══
@@ -522,7 +506,7 @@ const SOURCE = ['시어머니 모시는 게 이렇게 힘든 줄 몰랐어요 �
   'f12942fde1f5', 'f201d54d7389', 'f2e55d98c878', 'f30b0e7ec55e', 'f3ca2467fc94', 'f4dd769bda91',
   'f595b70ba5f3', 'f63f92a61f23', 'f7f6088823e3', 'fa06cc139b3e', 'fc4a5a95ed78', 'feffd7eb59e7',
   ])
-  const raw = [SELF, LIB, GATE_DETAIL, GATE78, RUNNER].map((f) => readFileSync(f, 'utf-8'))
+  const raw = [SELF, LIB, GATE_DETAIL, GATE78].map((f) => readFileSync(f, 'utf-8'))
   const hits = new Set<string>()
   for (const src of raw) {
     for (const m of src.matchAll(/[가-힣]{2,4}(?:시|구|동|읍|면)/gu)) {

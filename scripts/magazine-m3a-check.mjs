@@ -908,7 +908,7 @@ const FILES = [
     'scripts/lib/magazine-graph-control.mjs',
     'scripts/lib/magazine-auto-lane.mjs','scripts/lib/magazine-merge-gate.mjs',
     'scripts/lib/magazine-editorial.mjs','scripts/magazine-webui-runner.mjs',
-    'scripts/magazine-register.mjs','scripts/magazine-brief-auto.mjs','scripts/magazine-pr.mjs',
+    'scripts/magazine-register.mjs','scripts/magazine-brief-auto.mjs',
     'drafts/magazine/topic-queue.ts','docs/operations/M-GRAPH-PROJECT-CHARTER.md',
   ]
   /** 🔴 뜻으로 찾는다 — 정확한 문구 목록이 아니라 개념 조합 */

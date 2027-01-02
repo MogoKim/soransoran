@@ -15,8 +15,7 @@ import {
  *
  * 정본: docs/operations/2026-08-30-persona-architecture-design.md §13
  *
- * 🔴 발행 자체는 여기서 구현하지 않는다 — persona-publish-tx.ts 를 부른다.
- *    CLI(scripts/persona-publish-live.mts)와 **같은 함수**를 쓰기 위해서다.
+ * 🔴 발행 자체는 여기서 구현하지 않는다 — persona-publish-tx.ts 를 부른다(댓글 러너와 **같은 함수**다).
  *    이 파일이 맡는 것은 권한 · 세션 · 캐시 무효화뿐이다.
  *
  * 🔴 자동 발행이 아니다. 사람이 버튼을 눌러야 한다.

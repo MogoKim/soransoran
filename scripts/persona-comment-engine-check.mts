@@ -3064,20 +3064,10 @@ console.log('㉙ 실제 배선 — 재검사가 발행 함수에 닿아 있는�
       && seen[0]!.getTime() <= post2355 && seen[0]!.getTime() <= post2230 && seen[1]!.getTime() === dayStart.getTime())
   }
 
-  /** 🔴 server action 과 CLI 가 **같은 함수**를 쓴다 — 우회 경로가 없어야 한다 */
+  /** 🔴 server action 은 정본 함수로만 발행한다 — 우회 경로가 없어야 한다 */
   const actionSrc = readFileSync('src/lib/actions/persona-publish.ts', 'utf-8')
-  const cliSrc = readFileSync('scripts/persona-publish-live.mts', 'utf-8')
   check('🔴 server action 이 publishCandidateTx 를 쓴다', actionSrc.includes('publishCandidateTx('))
-  check('🔴 CLI 가 publishCandidateTx 를 쓴다', cliSrc.includes('publishCandidateTx('))
-  for (const [label, src] of [['server action', actionSrc], ['CLI', cliSrc]] as const) {
-    check(`🔴 ${label} 이 comment.create 를 직접 부르지 않는다`, !src.includes('comment.create('))
-  }
-  /** 🔴 옛 --enqueue 경로가 직접 create 하지 않는다 */
-  const dryRunSrc = readFileSync('scripts/persona-comment-dry-run.mts', 'utf-8')
-  check('🔴 옛 dry-run 이 Queue 를 직접 create 하지 않는다',
-    !dryRunSrc.includes('personaApprovalQueue.create('))
-  check('🔴 옛 --enqueue 는 막히고 정본을 가리킨다',
-    dryRunSrc.includes('persona:comment-queue'))
+  check('🔴 server action 이 comment.create 를 직접 부르지 않는다', !actionSrc.includes('comment.create('))
   /** 🔴 어드민 안내도 옛 명령을 가리키지 않는다 */
   check('🔴 어드민 안내가 새 정본을 가리킨다', (() => {
     const admin = readFileSync('src/app/admin/persona-candidates/page.tsx', 'utf-8')
@@ -3651,8 +3641,6 @@ console.log('㊱ 실행 주체 — bootstrap dead-end 를 없앤다')
   const runnerSrc = readFileSync('scripts/persona-comment-runner.mts', 'utf-8')
   check('🔴 runner 는 actor 를 넘기지 않는다 (= automation)',
     runnerSrc.includes('publishCandidateTx(') && !runnerSrc.includes("actor: 'manual-admin'"))
-  const cliSrc = readFileSync('scripts/persona-publish-live.mts', 'utf-8')
-  check('🔴 CLI 도 manual-admin 을 넘기지 않는다', !cliSrc.includes("actor: 'manual-admin'"))
 
   /** 🔴 자동 경로는 생성 근거 없는 후보를 발행하지 않는다 */
   check('🔴 provenance 가 없으면 automation 은 막힌다',

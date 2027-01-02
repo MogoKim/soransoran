@@ -861,7 +861,7 @@ function always0Diff(): number {
     if (!/_count:\s*\{\s*select:\s*\{\s*accounts:\s*true/.test(src)) offenders.push(`${f}: Account 를 select 하지 않는다`)
   }
   // 🔴 Persona 를 고치는 경로 — 실회원 User 를 수정하면 안 된다
-  for (const f of ['scripts/persona-children-age-bands.mts', 'scripts/persona-voice-profile.mts'] as const) {
+  for (const f of ['scripts/persona-children-age-bands.mts'] as const) {
     const src = readFileSync(join(HERE, '..', f), 'utf-8')
     if (!/_count:\s*\{\s*select:\s*\{\s*accounts:\s*true/.test(src)) offenders.push(`${f}: Account 를 select 하지 않는다`)
     if (!/judgeRealMember\(/.test(src)) offenders.push(`${f}: 판정을 정본(judgeRealMember)으로 하지 않는다`)
@@ -871,7 +871,7 @@ function always0Diff(): number {
     'src/lib/original-post-persona-match.ts',
     // 🔴 발행 직전 게이트도 같은 계약이다 — 여기서 다시 쓰면 배정과 발행이 다른 말을 한다
     'src/lib/original-post-publish.ts',
-    'scripts/persona-children-age-bands.mts', 'scripts/persona-voice-profile.mts',
+    'scripts/persona-children-age-bands.mts',
   ] as const) {
     const src = readFileSync(join(HERE, '..', f), 'utf-8')
       .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
@@ -892,7 +892,7 @@ function always0Diff(): number {
   if (!/실회원 판별 정본이 아니다/.test(schema)) offenders.push('schema 의 providerId 주석이 옛 계약을 말한다')
 
   if (offenders.length) bad('🔴 생산 경로 전수 (Account 전달)', offenders.join(' / '))
-  else ok('🔴 생산 경로 전수 (Account 전달)', '배정 5 · 발행 게이트 2 · micro-seed 2 · persona write 2 + 카드 + schema · 복붙 0')
+  else ok('🔴 생산 경로 전수 (Account 전달)', '배정 5 · 발행 게이트 2 · micro-seed 2 · persona write 1 + 카드 + schema · 복붙 0')
 }
 
 /**

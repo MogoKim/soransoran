@@ -392,8 +392,6 @@ console.log('\n⑥ Gate ⑥-B (세 호출 같은 함수 · 작가 해시 · salt
    */
   check('🔴 cohort 도구가 작가 해시 · salt · 공개 사슬을 쓰지 않는다',
     !/hashOf|authorHash|VOICE_AUTHOR_HASH_SALT|soransoran-voice-v1|const salt = /.test(src))
-  check('🔴 형제 도구(persona-wave2-assign)도 같다',
-    !/hashOf|authorHash|VOICE_AUTHOR_HASH_SALT|soransoran-voice-v1|const salt = /.test(codeOf('scripts/persona-wave2-assign.mts')))
   check('🔴 죽은 변수(salt0)를 남기지 않았다', !/salt0/.test(src))
   const collisionCalls = src.match(/checkNameCollision\([^;]*?\)/g) ?? []
   check('🔴 자동 선정 · 사전 검사 · 트랜잭션 재판정 셋 다 같은 함수다', collisionCalls.length === 3)
