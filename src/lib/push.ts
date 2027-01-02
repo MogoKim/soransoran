@@ -1,9 +1,9 @@
 /**
- * 웹 푸시(알림 2단계) — `web-push` 래퍼 · 구독 입력 검사 · 구독 저장.
+ * 밖으로 보내는 알림 — 내용 · `web-push` 래퍼 · 웹 구독과 앱 기기의 입력 검사 · 저장. 앱으로 보내기는 src/lib/fcm.ts.
  *
- * 🔴 구성은 env 둘이다 — `NEXT_PUBLIC_PUSH_VAPID_PUBLIC`(브라우저가 구독할 때 필요) · `PUSH_VAPID_PRIVATE`.
- *    하나라도 비면 cron 은 「구성 없음」 한 줄만 남기고 0 건 · 내 정보 화면의 구독 줄도 숨는다(죽은 게이트 아님).
- *    끄는 길이 이것 하나다 — env 둘을 비우면 코드 되돌림 없이 발송 0.
+ * 🔴 웹 푸시의 구성은 env 둘이다 — `NEXT_PUBLIC_PUSH_VAPID_PUBLIC`(브라우저가 구독할 때 필요) · `PUSH_VAPID_PRIVATE`.
+ *    하나라도 비면 웹 발송 0 · 내 정보 화면의 구독 줄도 숨는다(죽은 게이트 아님). 앱 구성과 서로 기대지 않는다.
+ *    웹 푸시를 끄는 길이 이것 하나다 — env 둘을 비우면 코드 되돌림 없이 웹 발송 0.
  * 🔴 VAPID subject 는 SITE.url 이다(새 env 0). 키 값 · endpoint 값을 로그에 남기지 않는다.
  * 🔴 푸시 내용에 글 제목 · 댓글 본문을 넣지 않는다 — 잠금 화면에 그대로 보인다. 「새 댓글 N개」만 보낸다.
  * 🔴 이 파일은 서버 전용이다(web-push 는 node 모듈). 브라우저 쪽은 PushNotifyRow 가 공개 키만 props 로 받는다.
@@ -43,7 +43,7 @@ export type SendPush = (target: PushTarget, payload: PushPayload) => Promise<Sen
 export const PUSH_HREF = '/my/notifications'
 
 /** 푸시 서비스가 못 전한 알림을 들고 있는 시간 — 하루 지난 「새 댓글」은 늦은 소식이다 */
-const PUSH_TTL_SECONDS = 24 * 60 * 60
+export const PUSH_TTL_SECONDS = 24 * 60 * 60
 
 export function reactionPushPayload(count: number): PushPayload {
   return { title: BRAND_NAME, body: `새 댓글 ${count}개가 달렸어요`, href: PUSH_HREF }
@@ -149,5 +149,60 @@ export async function upsertPushSubscription(
 /** 끄기 — 본인 것만 지운다(남의 endpoint 를 보내도 0) */
 export async function removePushSubscription(db: Pick<PrismaClient, 'pushSubscription'>, userId: string, endpoint: string): Promise<number> {
   const { count } = await db.pushSubscription.deleteMany({ where: { endpoint, userId } })
+  return count
+}
+
+// ─────────── 앱 기기 입력 · 저장 ───────────
+
+/** 등록 토큰 길이 상한 — Firebase 는 길이를 약속하지 않는다. 유일 색인 한 줄에 들어가는 만큼만 받는다 */
+const APP_TOKEN_MAX = 2048
+const APP_TOKEN_RE = /^[A-Za-z0-9_:-]{20,}$/
+const APP_PLATFORMS = ['android', 'ios'] as const
+
+export type AppPushDeviceInput = { token: string; platform: (typeof APP_PLATFORMS)[number] }
+
+/** 해제 본문 `{ token }` 검사 */
+export function parseAppPushToken(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null) return null
+  const { token } = body as { token?: unknown }
+  return typeof token === 'string' && token.length <= APP_TOKEN_MAX && APP_TOKEN_RE.test(token) ? token : null
+}
+
+/** 등록 본문 `{ token, platform }` 검사. 틀리면 null */
+export function parseAppPushDeviceInput(body: unknown): AppPushDeviceInput | null {
+  const token = parseAppPushToken(body)
+  const platform = APP_PLATFORMS.find((p) => p === (body as { platform?: unknown } | null)?.platform)
+  return token && platform ? { token, platform } : null
+}
+
+/**
+ * 앱 기기 저장(token 으로 upsert) — 규칙은 upsertPushSubscription 과 같다.
+ * 처음 등록 · 주인 바꿈이면 `user.lastPushAt = now`, 같은 회원이 다시 등록하면(앱을 열 때마다) 그대로 둔다 —
+ * 다시 등록할 때도 now 로 맞추면 앱을 연 순간 아직 알리지 않은 반응을 잃는다.
+ */
+export async function upsertAppPushDevice(
+  db: Pick<PrismaClient, '$transaction' | 'appPushDevice' | 'user'>,
+  userId: string,
+  input: AppPushDeviceInput,
+  now: Date = new Date(),
+): Promise<'created' | 'transferred' | 'refreshed'> {
+  const existing = await db.appPushDevice.findUnique({ where: { token: input.token }, select: { id: true, userId: true } })
+  const data = { platform: input.platform, failCount: 0 }
+  if (existing && existing.userId === userId) {
+    await db.appPushDevice.update({ where: { id: existing.id }, data })
+    return 'refreshed'
+  }
+  await db.$transaction([
+    existing
+      ? db.appPushDevice.update({ where: { id: existing.id }, data: { ...data, userId, createdAt: now, lastOkAt: null } })
+      : db.appPushDevice.create({ data: { ...data, userId, token: input.token, createdAt: now } }),
+    db.user.update({ where: { id: userId }, data: { lastPushAt: now } }),
+  ])
+  return existing ? 'transferred' : 'created'
+}
+
+/** 해제 — 본인 것만 지운다(남의 토큰을 보내도 0) */
+export async function removeAppPushDevice(db: Pick<PrismaClient, 'appPushDevice'>, userId: string, token: string): Promise<number> {
+  const { count } = await db.appPushDevice.deleteMany({ where: { token, userId } })
   return count
 }

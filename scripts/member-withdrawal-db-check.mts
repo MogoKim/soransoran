@@ -128,6 +128,7 @@ const RELATIONS: Record<string, { onDelete: 'Cascade' | 'SetNull' | 'Restrict'; 
   'UserBlock.blockerId': { onDelete: 'Cascade', effect: '지움' },
   'UserBlock.blockedUserId': { onDelete: 'Cascade', effect: '지움' },
   'PushSubscription.userId': { onDelete: 'Cascade', effect: '지움' },
+  'AppPushDevice.userId': { onDelete: 'Cascade', effect: '지움' },
   'PersonaUserRelationship.userId': { onDelete: 'Cascade', effect: '지움' },
   'Persona.userId': { onDelete: 'Restrict', effect: '거절' },
   'OperatorWriter.userId': { onDelete: 'Restrict', effect: '거절' },
@@ -272,6 +273,7 @@ async function seedFull() {
   await a.agreement.create({ data: { userId: m.id, type: 'terms', version: 'v1' } })
   await a.agreement.create({ data: { userId: other.id, type: 'terms', version: 'v1' } })
   await a.pushSubscription.create({ data: { userId: m.id, endpoint: 'https://push.example.test/m', p256dh: 'k', auth: 'x' } })
+  await a.appPushDevice.create({ data: { userId: m.id, token: 'w-app-token', platform: 'android' } })
   await a.userBlock.create({ data: { blockerId: m.id, blockedUserId: third.id } })
   await a.userBlock.create({ data: { blockerId: other.id, blockedUserId: m.id } })
   await a.userBlock.create({ data: { blockerId: other.id, blockedUserId: third.id } })

@@ -141,6 +141,7 @@ model User {
   /// null = 한 번도 열지 않았다.
   notificationsSeenAt DateTime?
   /// 웹 푸시(알림 2단계)로 마지막에 알린 반응의 시각 = 그때 센 반응의 max(createdAt).
+  /// 웹 푸시와 앱 알림이 이 칸 하나를 같이 쓴다 — 길이 둘이어도 같은 반응은 한 번만 알린다(0037).
   /// 다음 푸시는 max(이 시각, notificationsSeenAt, 30일 전) 뒤 반응만 센다 — 같은 반응을 두 번 보내지 않는다.
   /// 🔴 발송 시각(now)을 적지 않는다. 늦게 커밋된 댓글(createdAt < now)을 놓친다(0035 · N-3).
   /// 구독을 만들거나 다른 회원 것을 넘겨받을 때 now 로 맞춘다(첫 푸시가 「30일치」가 되지 않게 · N-2).
@@ -162,6 +163,8 @@ model User {
   agreements   Agreement[]
   /// 웹 푸시 구독(기기마다 한 행). 🔴 Cascade — 회원이 지워지면 기기 구독도 같이 지운다(0035 · N-4)
   pushSubscriptions PushSubscription[]
+  /// 앱 알림 기기(기기마다 한 행). 🔴 Cascade — 위와 같다(0037)
+  appPushDevices    AppPushDevice[]
 
   /// 🔴 이 회원이 페르소나인가 — 존재 여부가 유일한 답이다.
   ///    User 에 isPersona 플래그를 두지 않는다 (설계 §3-1)
@@ -621,6 +624,30 @@ model PushSubscription {
   p256dh    String
   auth      String
   userAgent String?
+  createdAt DateTime  @default(now())
+  /// 마지막으로 보내기에 성공한 시각
+  lastOkAt  DateTime?
+  /// 연달아 실패한 수 — 성공하면 0 · 3 이면 행을 지운다
+  failCount Int       @default(0)
+
+  @@index([userId])
+}
+
+// ─────────── 앱 알림 기기 (0037) ───────────
+
+/// 앱이 깔린 기기 한 대. 보내는 cron 과 세는 조건은 웹 푸시와 같다 — 앱 기기가 있으면 앱으로 먼저 보낸다(src/lib/push-cron.ts).
+///
+/// 🔴 token 이 기기 하나다(unique). 같은 기기에서 다른 회원이 등록하면 소유자를 바꾼다 — 가족이 같은 폰을 쓸 때
+///    전 주인의 알림이 가지 않는다.
+/// 🔴 해제하면 행을 바로 지운다. Firebase 가 사라진 토큰이라고 답하거나 3번 연달아 실패해도 지운다.
+model AppPushDevice {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Firebase 등록 토큰
+  token     String    @unique
+  /// `android` · `ios` — 등록 끝점이 이 둘만 받는다
+  platform  String
   createdAt DateTime  @default(now())
   /// 마지막으로 보내기에 성공한 시각
   lastOkAt  DateTime?

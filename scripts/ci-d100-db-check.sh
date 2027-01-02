@@ -80,7 +80,8 @@ npm run operator:compose-db-check
 npm run member-response:db-check
 # 종 알림 — 내 글의 댓글 · 내 댓글의 답글 · 본인/차단/삭제 제외 · 본 뒤 0 · parentId/authorId 색인(2026-12-03)
 npm run notifications:db-check
-# 알림 2단계(웹 푸시) — 5분 cron 거꾸로 돌기 · 두 번 안 보냄 · 차단/삭제 제외 · 410/3회 실패 삭제 · 소유자 교체 + 자기 변이 6(2026-12-19)
+# 밖으로 보내는 알림(웹 푸시 · 앱) — 5분 cron 거꾸로 돌기 · 두 번 안 보냄 · 차단/삭제 제외 · 사라진 기기/3회 실패 삭제 · 소유자 교체 ·
+# 앱 먼저, 앱 성공 0이면 웹 · 등록/해제 route · 가짜 Firebase + 자기 변이 28(2027-01-02)
 npm run push:db-check
 # 이 회원 글 안 보기 — 누르기 · 되돌리기와 홈 · 게시판 · 태그 · 베스트 · 이웃 · 상세 · 댓글 · 스크랩 · 알림 + 자기 변이 17(2027-01-02)
 npm run member-block:db-check

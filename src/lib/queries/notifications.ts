@@ -103,7 +103,7 @@ export async function hasUnreadReactions(db: Db, userId: string, now: Date = new
 }
 
 /**
- * 새 반응 수 — 웹 푸시(알림 2단계 · src/lib/push-cron.ts)가 회원마다 부른다(🟣 N-1).
+ * 새 반응 수 — 밖으로 보내는 알림(웹 푸시 · 앱 · src/lib/push-cron.ts)이 회원마다 부른다(🟣 N-1).
  * 🔴 점 · 목록과 같은 범위(loadScope) · 같은 조건(reactionsWhere)이다. 푸시가 조건을 따로 적으면
  *    「점은 꺼졌는데 푸시가 온다」 · 「차단한 사람 댓글로 푸시가 온다」가 생긴다.
  * 🔴 `since` 는 부르는 쪽이 정한다(푸시: max(lastPushAt, notificationsSeenAt, 30일 전)). 여기서는 30일 창보다
